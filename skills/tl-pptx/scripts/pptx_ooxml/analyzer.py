@@ -324,7 +324,7 @@ def analyze_pptx(pptx_path: Path) -> dict[str, Any]:
 
     return {
         "schema": "pptx_intake_slide_library.v1",
-        "source_pptx": str(pptx_path),
+        "source_pptx": pptx_path.name,
         "slide_count": len(slides),
         "canvas_px": _canvas_px(pres_root),
         "slides": slides,

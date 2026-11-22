@@ -93,7 +93,9 @@ class ExternalFormatCheck(unittest.TestCase):
         before = source()
         good = external(before, request())
         for formatting in ({}, {'bold': 1}, {'size_pt': True}, {'size_pt': float('nan')},
-                           {'color': 'red'}, {'font_ascii': ''}, {'unsupported': 1}):
+                           {'size_pt': 12.4}, {'size_pt': 12.75},
+                           {'font_latin': 'Arial', 'font_ascii': 'Calibri'},
+                           {'color': 'red'}, {'font_ascii': ''}, {'font_latin': ''}, {'unsupported': 1}):
             spec = request()
             spec['operations'][0]['format'] = formatting
             with self.subTest(formatting=formatting), self.assertRaises(ValueError):

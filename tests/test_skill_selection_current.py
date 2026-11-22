@@ -106,6 +106,26 @@ class CurrentSelectionCasesTests(unittest.TestCase):
             self.assertIn(name, cases)
             self.assertTrue(cases[name]['expected_exclude'])
 
+    def test_navigation_prefers_tl_skills_for_standard_docx_and_pptx(self):
+        cases = {case['id']: case for case in self.data['cases']}
+        for case in self.data['cases']:
+            case_id = case['id']
+            if '-legacy-' in case_id:
+                continue
+            include = set(case.get('expected_include', []))
+            exclude = set(case.get('expected_exclude', []))
+            if 'document-navigation' in include:
+                self.assertNotIn('docx', include, case_id)
+                self.assertNotIn('pptx', include, case_id)
+            if 'tl-docx' in include:
+                self.assertNotIn('tl-docx', exclude, case_id)
+            if 'tl-pptx' in include:
+                self.assertNotIn('tl-pptx', exclude, case_id)
+        for case_id in ('mixed-bank-docx', 'native-docx-reading', 'wps-app-native-docx', 'navigation-known-format'):
+            self.assertIn('tl-docx', cases[case_id]['expected_include'], case_id)
+        for case_id in ('pptx-positive', 'mixed-ofd-pptx-read', 'pptx-prose-create', 'pptx-math-read-limit', 'pptx-read-not-native-edit'):
+            self.assertIn('tl-pptx', cases[case_id]['expected_include'], case_id)
+
 
 if __name__ == '__main__':
     unittest.main()

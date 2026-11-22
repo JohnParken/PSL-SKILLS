@@ -10,7 +10,7 @@ JSON
 
 | 操作 | 定位和允许的修改 |
 | --- | --- |
-| `format_run` | `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。`format` 可选 `font_east_asia`、`font_ascii`、`size_pt`、`bold`、`italic`、`underline`、`color`，仅改所列属性。 |
+| `format_run` | `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。`format` 可选 `font_east_asia`、`font_latin`（兼容别名 `font_ascii`，两者同传须一致）、`size_pt`、`bold`、`italic`、`underline`、`color`，仅改所列属性。 |
 | `replace_run_text` | 同上定位，传新 `text`。目标 run 须为普通文本。 |
 | `tracked_replace_run` | 与 `format_run` 相同定位，另传新 `text`、`author`、UTC `date`（`YYYY-MM-DDTHH:MM:SSZ`）。生成删除/插入修订并保留字体和段落格式；限正文纯文本单 run，目标段已有修订、字段、范围锚点时拒绝。不接受/拒绝既有修订，不创建移动或格式修订。 |
 | `merge_runs` | `paragraph_index`、`expected_text`、`start_run` 及至少两个 `expected_runs` 文本。只合并连续、显式格式及属性相同的纯文本 run，保留原文字节点与空白；有字段、书签、批注范围、修订或分节的段落拒绝，不能跨不同格式合并。 |
@@ -25,7 +25,7 @@ JSON
 
 `format_run` 每步使用独立差异守卫：先核对源正文 XML 与组件加载结果，再以本步编辑前快照核对整个正文树；序列化后的正文还须等于已验收快照。只允许指定 run 的对应属性变化，以及必要的新建 `w:rPr` / 属性节点。解析后既存节点的顺序、文本、空白、命名空间绑定、未请求属性、其他 run、段落、表格、字段、锚点和分节均须保持；重复的目标属性或其他超范围变化使整个批次在发布前失败。混合批次逐步保护 `format_run`，其他操作仍按各自边界执行，不宣称它们获得同等差异守卫。
 
-字体只改指定通道，移除该通道 theme 引用，保留其他字体通道。显式 RGB 同时清除 `themeColor`、`themeTint`、`themeShade`，保留其他属性；下划线只改 `val`，保留颜色等属性。字号保持既有量化：普通字号截取到半磅，已存在的复杂文字字号按 Python `round(size_pt * 2)` 取半磅整数，不新增原本没有的 `szCs`；避免不必要差异时使用整数或半磅值。守卫验证 XML 结构和属性，不承诺修改部件的 XML 字节、格式化缩进、声明或属性排列不变，也不代替完整 OOXML schema 或阅读器视觉验收。
+字体只改指定通道，移除该通道 theme 引用，保留其他字体通道。显式 RGB 同时清除 `themeColor`、`themeTint`、`themeShade`，保留其他属性；下划线只改 `val`，保留颜色等属性。字号须为 `1..400` 范围内的 0.5 磅步进值，普通字号 `w:sz` 与已存在的复杂文字字号 `w:szCs` 写入相同的半磅整数，不新增原本没有的 `szCs`；非 0.5 步进小数拒绝。守卫验证 XML 结构和属性，不承诺修改部件的 XML 字节、格式化缩进、声明或属性排列不变，也不代替完整 OOXML schema 或阅读器视觉验收。
 
 表格 run 编辑只定位正文直属表格的物理行/单元格，不把合并后的视觉列当物理索引。目标单元格须仅含普通段落和文本 run，允许空段、空 run、制表符与普通换行；默认拒绝合并；始终拒绝嵌套表格、内容控件、字段、超链接、范围锚点和修订，以及目标行/表格的修订属性。不重建整格，不增删段落，不扩大旧 `replace_cell_text` 和行增删的单段单 run 限制。`format_cell_run` 复用独立属性差异守卫；`replace_cell_run_text` 独立核对新文字对应的文本/制表/换行节点序列，保留 run 属性、原 `rPr` 与其余整棵正文树。两者均核对源树加载与最终序列化读回；文字替换可以重建目标 run 的文字载荷及必要 `xml:space`，不承诺原文字节点拆分不变。不将表格定位用于其他部件。
 

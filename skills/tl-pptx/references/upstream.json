@@ -4825,7 +4825,7 @@
     },
     {
       "target": "scripts/pptx_ooxml/analyzer.py",
-      "sha256": "8efea320968e24d7bccbeb5ea203000af96df0dcf9546b73e7dbb26eccb59efd",
+      "sha256": "71fa2fc5a9cef9aef3513ee1fd3d7babb2a7b7f0225c7a8e1c99e7faad32792d",
       "bytes": 12845,
       "sources": [
         {
@@ -18115,9 +18115,9 @@
       "mapping_evidence_status": "Historical worker records; current classification/hash supersede older unchanged/limited-capability claims."
     },
     {
-      "target": "scripts/svg_to_pptx/pptx_package/builder_export_slides.py",
-      "sha256": "46c99e162373d50baa71cf853bac1cac2f93e61a715695839ba7e1b82c708de9",
-      "bytes": 19939,
+      "target": "scripts/svg_to_pptx/pptx_package/builder_export_slide_helpers.py",
+      "sha256": "a927d0bdf4766e41bf15ab4aa56961f573f630d1b36d4ff3a1742aeba1e7ae0e",
+      "bytes": 16718,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18149,9 +18149,9 @@
       "mapping_evidence_status": "Historical worker records; current classification/hash supersede older unchanged/limited-capability claims."
     },
     {
-      "target": "scripts/svg_to_pptx/pptx_package/builder_export_slide_helpers.py",
-      "sha256": "a927d0bdf4766e41bf15ab4aa56961f573f630d1b36d4ff3a1742aeba1e7ae0e",
-      "bytes": 16718,
+      "target": "scripts/svg_to_pptx/pptx_package/builder_export_slides.py",
+      "sha256": "46c99e162373d50baa71cf853bac1cac2f93e61a715695839ba7e1b82c708de9",
+      "bytes": 19939,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -20421,6 +20421,11 @@
       }
     },
     {
+      "target": "scripts/tl_inspect.py",
+      "origin": "psl_adapter",
+      "sha256": "3564a720bf96c55dc2b4923f1b1088ca505a62c39d59200d2f1bc34ee0fa82e2"
+    },
+    {
       "target": "scripts/tl_package_guard.py",
       "sha256": "0f7668d92e3a7d84ad19cc2b9274161a5691809c8e1b93271bcd542755437d3c",
       "bytes": 15375,
@@ -20449,8 +20454,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "654b29e5b619b1a75c792d635485e457ae141098e65f764f5d1aff93693d0ced",
-      "bytes": 28711,
+      "sha256": "c8b191510e68f0883e64f69be1baeab4d9cfc7cec2d7126b18a6963c19315024",
+      "bytes": 29774,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "b1862790ff189114bce4f154cd1d1412955e24c89114de004cb535ae524090fa",
@@ -20749,7 +20754,7 @@
       "new_local_adapter_or_guard": 18
     }
   },
-  "skill_version": "20261120.2315.3746",
+  "skill_version": "20261122.1022.1078",
   "removed_from_runtime": [
     {
       "target": "scripts/narration_sync.py",

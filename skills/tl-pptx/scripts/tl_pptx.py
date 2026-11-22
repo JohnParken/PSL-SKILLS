@@ -487,6 +487,14 @@ def main(argv=None):
     svg_check = sub.add_parser('svg-check')
     svg_check.add_argument('inputs', nargs='+')
     svg_check.add_argument('--quick', action='store_true')
+    inspector = sub.add_parser('inspect')
+    inspector.add_argument('input')
+    inspector.add_argument('--summary', action='store_true')
+    inspector.add_argument('--slides', default=None)
+    inspector.add_argument('--notes', choices=('include', 'omit'), default='include')
+    inspector.add_argument('--max-output-bytes', type=int, default=None)
+    inspector.add_argument('--cursor', default=None)
+    inspector.add_argument('--within-slide', action='store_true')
     measure = sub.add_parser('text-measure')
     measure.add_argument('text', nargs='?', default=None)
     measure.add_argument('--manifest', default=None)
@@ -514,11 +522,26 @@ def main(argv=None):
             result = {'status': 'verified', 'api_version': API_VERSION,
                       'catalog': query_asset_pack(args.input, query=args.query, limit=args.limit, offset=args.offset)}
             code = 0
+        elif args.command == 'inspect':
+            from tl_inspect import inspect_pptx
+            environment_check(write=False)
+            result = inspect_pptx(
+                args.input,
+                api_version=API_VERSION,
+                summary=args.summary,
+                slides=args.slides,
+                notes=args.notes,
+                max_output_bytes=args.max_output_bytes,
+                cursor=args.cursor,
+                within_slide=args.within_slide,
+            )
+            code = 3 if result['status'] == 'partial' else 0
+        elif args.command == 'svg-check':
+            environment_check(write=False)
+            result, code = svg_check_operation(args.inputs, quick=args.quick)
         else:
             environment_check(write=True)
-            if args.command == 'svg-check':
-                result, code = svg_check_operation(args.inputs, quick=args.quick)
-            elif args.command == 'text-outline':
+            if args.command == 'text-outline':
                 result, code = text_outline_operation(args.manifest, args.output)
             elif args.command == 'boolean':
                 result, code = boolean_operation(args.input, args.manifest, args.output)

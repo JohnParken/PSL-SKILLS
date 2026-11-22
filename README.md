@@ -13,7 +13,7 @@
 - [裸文件名输出契约与迁移](docs/output-filenames.md)：全 Skill 输出范围、接口版本与兼容边界。
 - [架构与功能文档](docs/README.md)：13 个独立 Skill 的模块、架构图、流程图和输入输出边界。
 - [tl-docx](docs/skills/tl-docx.md) 提供独立的 `python-docx` 路线，普通 `read` 默认以内容优先视图 聚焦复杂报告的正文、表格与图表保存值；原完整记录通过 `--full` 获取，也支持创建和受控编辑及文字修订副本。
-- [tl-pptx](docs/skills/tl-pptx.md) 基于固定最新核对的 ppt-master 完整原生能力迁移，提供安全新建/导入/重建入口；保留模板与普通备注，移除旁白、字幕和视频处理，不替换既有 `pptx`。
+- [tl-pptx](docs/skills/tl-pptx.md) 基于固定最新核对的 ppt-master 完整原生能力迁移，提供只读 `inspect`（默认有界、保留图表点位和页码）与安全新建/导入/重建入口；保留模板与普通备注，移除旁白、字幕和视频处理，按导航约定作为 PPTX 首选入口（原 `pptx` 视作废弃版本）。
 - [文档任务导航](docs/skills/document-navigation.md)：上传文档优先列出本轮附件，再交给格式专用技能；导航不直接读取文档内容。
 - 当前导读以 2026-11-12（UTC）的源码 `fb6cdff0161a137ebb0e64ebc64d09d11534d6d2` 加本轮工作区变更为基线，涵盖 ET 容错读取、文档导航与归档展示契约，Skill 版本以各自 `SKILL.md` 为准。[分批提交核验](docs/maintenance/commit-preparation/validation-20261112.md) 记录本轮实际检查；下文日期化验收记录只代表当时基线，不自动成为当前全量重测。
 - [历史文档核验](docs/skill-docs-validation-20261107.json) 与 [文档防漂移检查](tools/check_project_docs.py) 分别记录实际检查结果和可重复检查入口。
@@ -27,15 +27,15 @@
 | Skill | 来源 | 版本 | 主要能力 |
 | --- | --- | --- | --- |
 | [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261120.2054.3020 | 上传文档优先导航：在 `./` 用 `ls -la` 查看本轮候选，再按格式优先加载专业技能（有 `tl-` 版本即选用 `tl-`）。 |
-| [银行专业写作（bank-writing）](skills/bank-writing/SKILL.md) | 用户附件 `bank-material-writing-enhanced(2).zip` | 20261119.0634.2207 | 银行材料起草、改写、摘要、仿写与审校；独立月报分析、比较、创建/续写与增长机会验证，区分事实与假设；仅交付文本，表格计算按需交接，明确需要 DOCX 时由 docx 制作 |
-| [docx](skills/docx/SKILL.md) | `skills/docx` | 20261120.2019.5451 | DOCX 生成、DOCX/DOTX 读取与受控编辑。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、表头与合并行、文本框、图表保存值及缺值范围。提供静态排版诊断、自动命名与交付收尾。旧版 WPS 文字交给 wps，ET/ETT 交给 et。 |
-| [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261120.2147.0000 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，支持报告和无损分片；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 |
+| [银行专业写作（bank-writing）](skills/bank-writing/SKILL.md) | 用户附件 `bank-material-writing-enhanced(2).zip` | 20261122.1022.1078 | 银行材料起草、改写、摘要、仿写与审校；独立月报分析、比较、创建/续写与增长机会验证，区分事实与假设；仅交付文本，表格计算按需交接，明确需要 DOCX 时由 tl-docx 制作 |
+| [docx](skills/docx/SKILL.md) | `skills/docx` | 20261120.2019.5451 | DOCX 生成、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、表头与合并行、文本框、图表保存值及缺值范围。提供静态排版诊断、自动命名与交付收尾。旧版 WPS 文字交给 wps，ET/ETT 交给 et。 |
+| [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261122.1022.1078 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，支持报告和无损分片；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 |
 | [xlsx](skills/xlsx/SKILL.md) | `minimax-skills/skills/minimax-xlsx` | 20261120.2315.3746 | XLSX/XLSM 原生读取、XLSX 创建和受控编辑、CSV/TSV 与分析；标准任务入口自动检测同名并递增版本命名，失败立即清理中间文件；支持公式子集计算与复杂 JSON 模板；可消费 et 技能提取的受支持电子表格 JSON；不直接读取 WPS 专有格式 |
-| [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261120.2147.0000 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选LibreOffice；ET/ETT使用et、原生XLSX/XLSM使用xlsx，不自动转换 |
+| [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261122.1022.1078 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选LibreOffice；原生DOCX优先使用tl-docx，ET/ETT使用et、原生XLSX/XLSM使用xlsx，不自动转换 |
 | [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261120.2315.3746 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存；CLI 默认有界内容页（含支持的 OOXML 图表保存值，可续读），完整原 schema 与行列/绘图证据用 --profile full；有限解释数字格式、样式继承与富文本；支持表头区域预览（含 OOXML 保存公式与可转写的 BIFF8 公式）、按物理行号排除行、区域筛选、排序、去重、统计及分组汇总，返回统计质量报告并可追溯地填充合并文本标签；非单元格元数据有界保留并报告 partial；BIFF8 Note 批注与 HLink 超链接只读元数据分别返回 comments/hyperlinks；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261120.2315.3746 | 默认按页读取标题、文字和页码，明确要求时读取完整结构；支持分层筛选及续读长文本；范围不等于整份XML已验证；不提供创建、编辑、OCR、验签、转换或渲染 |
-| [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261119.0634.2207 | 受限 SVG 创建原生 PPTX；默认读取文字/备注、结构化表格与图表保存值，保留内容缺口与数学有损诊断；全包验证、整页及显式页内有界续读；按任务直达创建/读取参考，无任意编辑或视觉验收 |
-| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261120.2315.3746 | 离线原生 SVG/PPTX 创建、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
+| [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261119.0634.2207 | 受限 SVG 创建原生 PPTX（已由 `tl-pptx` 替代）；默认读取文字/备注、结构化表格与图表保存值，保留内容缺口与数学有损诊断；全包验证、整页及显式页内有界续读；按任务直达创建/读取参考，无任意编辑或视觉验收 |
+| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261122.1112.4749 | 离线原生 SVG/PPTX 创建、只读有界 `inspect` 提取、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
 | [table-workflow](skills/table-workflow/SKILL.md) | 独立轻量编排；通过版本化CLI显式依赖 xlsx，ET 来源另依赖 et | 20261120.2054.3020 | 多个 XLSX/ET 来源按明确口径聚合匹配，计算后填入既有 XLSX 模板副本；有界结构摘要、名称续读、公开批量地址解析与舍入、公式预检及逐格溯源；不支持 ET 写回或任意明细连接 |
 | [artifact-lifecycle](skills/artifact-lifecycle/SKILL.md) | DOCX已验证模块的显式自包含提取 | 20261120.2054.3020 | 本轮临时文件登记、最终交付物清单归档（无覆盖、安全幂等重试）、封存与受控清理；失败立即清理中间文件与清单；不生成或验收业务内容、不清理历史发布 ZIP |
 | [skill-development-standards](skills/skill-development-standards/SKILL.md) | 本地规范定义与质量控制工具 | 20261120.2315.3746 | Skill 新建、修改、导入、迁移、审查与发布质量规范；`<skill-root>` 资源路径与文档契约检查器、结构回归测试与环境自检基准 |
@@ -97,6 +97,7 @@ TL-PPTX 完整性、DOCX 入口预算和 WPS 临时文件保护的相关回归�
 - **et**：Python 3.9 及以上标准库；OOXML 表格分支另需 Expat >=2.6。
 - **ofd**：读取需 Python >=3.10、Expat >=2.6.0、内置 zlib 和安全文件操作能力；仅用标准库。OFD 写入服务暂不可用。
 - **pptx**：Python >=3.10 标准库，含 zlib、Expat >=2.6.0 及 POSIX 描述符相对安全 I/O；Linux 为目标平台，Windows 不支持，不依赖外部程序。macOS 上已有维护回归不等于目标 Linux 当前版本验收。
+- **tl-pptx**：Python ≥3.10、Expat >=2.6.0、无跟随链接文件操作及 `skills/tl-pptx/requirements.txt` 声明的 7 项固定第三方依赖（使用 `"<skill-root>/scripts/.venv/bin/python" -I -B`，禁止 `-S`）。
 - **artifact-lifecycle**：Python 3.10 及以上标准库（需描述符相对安全文件操作及不跟随链接等能力）；零第三方包、零外部软件。实际操作前以自检结果为准。
 - **skill-development-standards**：Python 3.10 及以上标准库（需系统 IANA 时区支持以生成规范版本时间戳）；零第三方包依赖。
 - 上述明确为标准库实现的主流程使用 `-I -S -B`；`tl-` 系列按自身声明加载第三方组件，例如 `tl-docx` 使用 `-I -B`，不加屏蔽 site-packages 的 `-S`。WPS 二进制导出可选使用系统 LibreOffice；纯文本写作不需要 Python。
@@ -126,7 +127,7 @@ TL-PPTX 完整性、DOCX 入口预算和 WPS 临时文件保护的相关回归�
 
 非月报经营复盘按实际频率比较本期与前一可比期间，月报仍明确对比上月。常见邮件直接使用通用页的场景结构表；详细示例可选，客户服务/投诉专业内容按需追加。邮件示例均注明合成素材并保留审批、部署、收益与单据审查的证据边界，见[本轮精修验收](docs/maintenance/bank-writing/period-email-refinement-20261115.md)。
 
-摘要、参考范文仿写和先摘要再仿写按需读取专项参考；组合页只保留阶段与事实交接，不把范文摘要当成目标事实，也不保证素材已核实。范文与目标事实分开，摘要保留关键限定，严格篇幅实际计数，直接交付文本。默认不追问导出；用户确认或原请求已明确要求 DOCX 时，交给本项目 [docx](skills/docx/SKILL.md)，不重复确认。写作技能不生成文件，DOCX 不可用时保留正文并说明限制。
+摘要、参考范文仿写和先摘要再仿写按需读取专项参考；组合页只保留阶段与事实交接，不把范文摘要当成目标事实，也不保证素材已核实。范文与目标事实分开，摘要保留关键限定，严格篇幅实际计数，直接交付文本。默认不追问导出；用户确认或原请求已明确要求 DOCX 时，交给本项目 [tl-docx](skills/tl-docx/SKILL.md)，不重复确认。写作技能不生成文件，tl-docx 不可用时保留正文并说明限制。
 
 业务参考按实际证据区分金额口径、交易特征、审计状态与审批权限；制度、工时、会议、活动和项目排期示例不作统一规则，规划中的服务与接口不默认已部署。仿写可保留目标素材独立支持的同名实体与数值，不凭范文补事实。对外文稿核对承诺与披露边界，排名证据不自动证明宣传用语合法，共情也不代替责任认定。修订与合成任务验证见[参考证据边界验收](docs/maintenance/bank-writing/reference-evidence-refinement-20261115.md)。
 

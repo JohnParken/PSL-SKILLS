@@ -1,6 +1,6 @@
 # bank-writing：银行经营解读、专业写作与文本交接
 
-> 文档核对日期：2026-11-15（UTC）；当前Skill源码基线：`3b81b0af824d23c0c21d344fea9e7effc0a6174a`；Skill 版本：`20261119.0634.2207`。本文是仓库级说明，不替代 [SKILL.md](../../skills/bank-writing/SKILL.md) 的运行约束；历史日期记录只对应各自基线。
+> 文档核对日期：2026-11-15（UTC）；当前Skill源码基线：`3b81b0af824d23c0c21d344fea9e7effc0a6174a`；Skill 版本：`20261122.1022.1078`。本文是仓库级说明，不替代 [SKILL.md](../../skills/bank-writing/SKILL.md) 的运行约束；历史日期记录只对应各自基线。
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 
@@ -12,7 +12,7 @@
 
 典型文种包括总结述职、正式公文、领导讲话、经营分析、工作邮件、信贷尽调、审计及 AML 分析、产业调研、制度与 SOP、数字化需求、活动方案和对外沟通口径。这些是基于素材的分析与写作支持范围，不表示可以代替业务审批、专业调查、政策有效性核验或外部发布。
 
-该 Skill 没有 `scripts/`、`requirements.txt` 或自检程序，不生成 DOCX/PDF，不写中间稿、导出 JSON 或清理清单，不发送邮件。明确要求 DOCX 时才将文本交给独立的 `docx` Skill；文件生成、验收、归档和清理由后者负责。
+该 Skill 没有 `scripts/`、`requirements.txt` 或自检程序，不生成 DOCX/PDF，不写中间稿、导出 JSON 或清理清单，不发送邮件。明确要求 DOCX 时才将文本交给独立的 `tl-docx` Skill；文件生成、验收、归档和清理由后者负责。
 
 ## 知识架构
 
@@ -31,7 +31,7 @@ flowchart TD
     C --> F
     F --> G["对话中的正文、提纲或审校意见"]
     G --> H["明确授权 DOCX 时：docx-handoff.md"]
-    H --> I["由宿主定位独立 docx Skill"]
+    H --> I["由宿主定位独立 tl-docx Skill"]
     B --> J["读取故障时：source-access.md"]
 ```
 
@@ -50,7 +50,7 @@ flowchart TD
 | [summary-and-imitation.md](../../skills/bank-writing/references/summary-and-imitation.md) | 明确的先摘要再仿写、长素材确需组合 | 按阶段交接目标事实与限定；范文摘要不成为目标事实，来源可追溯不等于真实性已核验 |
 | [writing-review.md](../../skills/bank-writing/references/writing-review.md) | 审校、专业措辞风险、重要复杂稿的读者检查 | 区分事实/口径、逻辑和风格问题，不用措辞替换掩盖违规事实 |
 | [source-access.md](../../skills/bank-writing/references/source-access.md) | 附件不可访问、工具参数异常、结果截断或转存 | 报告真实读取范围，不猜挂载或绕过宿主读取边界 |
-| [docx-handoff.md](../../skills/bank-writing/references/docx-handoff.md) | 已授权 DOCX、交接内容有歧义、导出受阻 | 交接确定正文与缺口，定位真实 docx 入口，不自行转换 |
+| [docx-handoff.md](../../skills/bank-writing/references/docx-handoff.md) | 已授权 DOCX、交接内容有歧义、导出受阻 | 交接确定正文与缺口，定位真实 tl-docx 入口，不自行转换 |
 
 ### 文种与业务路径
 
@@ -95,7 +95,7 @@ flowchart TD
     I --> J{"是否明确要求 DOCX"}
     J -->|"否"| K["文本任务结束"]
     J -->|"是"| L["交接最终正文、格式要求与待核信息"]
-    L --> M["独立 docx 流程；失败仍保留文本"]
+    L --> M["独立 tl-docx 流程；失败仍保留文本"]
     M --> N["继承已核对的业务、归档、清理状态和用户提示"]
 ```
 
@@ -141,7 +141,7 @@ XLSX/ET 是批量数据任务的可选提供方，由宿主定位和检查实际
 
 大结果由宿主转存到 `/large_tool_results/` 等引用时，按 [source-access.md](../../skills/bank-writing/references/source-access.md) 仅用宿主 `read_file` 和实际 schema 补读，核对顺序、覆盖、重叠/遗漏与结束标记；预览或最后一段不是全文。不能把引用当作 Shell/Python 可见路径或复制到其他目录绕过。缺工具、仍截断或完整性未知时报告缺口，只继续不依赖缺口的部分。补读不消除原工具的摘要/partial，不为取回日志重复有副作用操作，也不能证明真实宿主回传已验证。
 
-DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必须定位其真实入口；不假定安装在 bank-writing 旁边，也不因写作任务提前运行 docx 自检。导出阶段的复杂 JSON 序列化和文件生命周期均由 docx 的当前契约处理。
+DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必须定位其真实入口；不假定安装在 bank-writing 旁边，也不因写作任务提前运行 tl-docx 自检。导出阶段的复杂 JSON 序列化和文件生命周期均由 tl-docx 的当前契约处理。
 
 ## 验证范围与维护提示
 
@@ -158,7 +158,7 @@ DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必
 - [多轮编辑与来源冲突规则](../../skills/bank-writing/references/editing-and-integration.md)
 - [素材读取边界](../../skills/bank-writing/references/source-access.md)
 - [文本到 DOCX 的授权交接](../../skills/bank-writing/references/docx-handoff.md)
-- [相关 docx 入口](../../skills/docx/SKILL.md)
+- [相关 tl-docx 入口](../../skills/tl-docx/SKILL.md)
 
 ## 归档结果与用户提示
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+from io import BytesIO
 import os
 import posixpath
 from pathlib import Path, PurePosixPath
@@ -379,6 +380,111 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         report = self.invoke('convert', 'result.pptx', 'page.svg', expected=1)
         self.assertEqual(report['status'], 'error')
         self.assertEqual({path.name for path in self.task.iterdir()}, {'page.svg'})
+
+    @staticmethod
+    def _inspect_fixture():
+        """Create a real chart frame, two presentation parts, and a long mixed-Unicode note."""
+        from pptx import Presentation
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Inches
+
+        deck = Presentation()
+        for title in ('First by part name', 'Second by part name'):
+            slide = deck.slides.add_slide(deck.slide_layouts[5])
+            slide.shapes.title.text = title
+        data = CategoryChartData()
+        data.categories = ('Q1', 'Q2', 'Q3')
+        data.add_series('Sales', (0, 20, 30))
+        slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(5), Inches(3), data)
+        note = ('长备注🙂"\\&<> ' * 1400) + '末尾标记'
+        slide.notes_slide.notes_text_frame.text = note
+        output = BytesIO()
+        deck.save(output)
+        return output.getvalue(), note
+
+    @staticmethod
+    def _rewrite_fixture(data, changes):
+        out = BytesIO()
+        with zipfile.ZipFile(BytesIO(data)) as original, zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as updated:
+            for name in original.namelist():
+                raw = original.read(name)
+                if name in changes:
+                    root = ET.fromstring(raw)
+                    changes[name](root)
+                    raw = ET.tostring(root, encoding='utf-8')
+                updated.writestr(name, raw)
+        return out.getvalue()
+
+    def test_inspect_installed_roster_order_and_invalid_reference(self):
+        data, _ = self._inspect_fixture()
+        namespace = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
+        rid = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
+
+        def reverse(root):
+            roster = root.find(namespace + 'sldIdLst')
+            roster[:] = list(reversed(roster))
+
+        def break_reference(root):
+            root.find(namespace + 'sldIdLst')[0].set(rid, 'rId999')
+
+        for name, mutation in (('reversed.pptx', reverse), ('broken.pptx', break_reference)):
+            (self.task / name).write_bytes(self._rewrite_fixture(data, {'ppt/presentation.xml': mutation}))
+        result = self.invoke('inspect', 'reversed.pptx', '--notes', 'omit')
+        self.assertEqual([(slide['number'], slide['text']) for slide in result['slides']],
+                         [(1, ['Second by part name']), (2, ['First by part name'])])
+        rejected = self.invoke('inspect', 'broken.pptx', '--slides', '2', expected=1)
+        self.assertEqual('error', rejected['status'])
+        self.assertIn('relationship for slide 1', rejected['message'])
+
+    def test_inspect_installed_sparse_values_and_page_reassembly_read_only(self):
+        data, note = self._inspect_fixture()
+        chart_ns = {'c': 'http://schemas.openxmlformats.org/drawingml/2006/chart'}
+
+        def sparse(root):
+            cache = root.find('.//c:val/c:numRef/c:numCache', chart_ns)
+            middle = cache.findall('c:pt', chart_ns)[1]
+            cache.remove(middle)
+            # XML order differs from point index order.
+            first = cache.findall('c:pt', chart_ns)[0]
+            cache.remove(first)
+            cache.append(first)
+
+        name = 'sparse.pptx'
+        raw = self._rewrite_fixture(data, {'ppt/charts/chart1.xml': sparse})
+        (self.task / name).write_bytes(raw)
+        before = snapshots(self.task)
+        self.task.chmod(0o555)
+        try:
+            chosen = self.invoke('inspect', name, '--slides', '2', '--max-output-bytes', '250000')
+            expected = chosen['slides'][0]
+            self.assertEqual([note], expected['notes'])
+            self.assertEqual(['Q1', 'Q2', 'Q3'], expected['charts'][0]['categories'])
+            series = expected['charts'][0]['series'][0]
+            self.assertEqual('cached_from_xml', series['value_data']['source'])
+            self.assertEqual(3, series['value_data']['declared_count'])
+            self.assertEqual([{'index': 0, 'value': '0'}, {'index': 2, 'value': '30'}], series['value_data']['points'])
+            self.assertNotIn('raw_values', series)
+            args = ['inspect', name, '--slides', '2', '--within-slide', '--max-output-bytes', '4096']
+            cursor, chunks, end = None, [], 0
+            for _ in range(100):
+                result = self.invoke(*args, *(['--cursor', cursor] if cursor else []))
+                self.assertLessEqual(len((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8')), 4096)
+                fragment, = result['fragments']
+                self.assertEqual((['slides', 0], 2, end), (fragment['path'], fragment['source_slide'], fragment['start']))
+                chunks.append(fragment['text'])
+                end = fragment['end']
+                cursor = result['pagination']['next_cursor']
+                if not cursor:
+                    self.assertTrue(result['pagination']['complete'])
+                    self.assertEqual(end, fragment['total'])
+                    break
+            self.assertIsNone(cursor)
+            self.assertGreater(len(chunks), 2)
+            self.assertEqual(expected, json.loads(''.join(chunks)))
+            self.assertEqual(before, snapshots(self.task))
+        finally:
+            self.task.chmod(0o700)
 
     def test_argument_errors_remain_machine_readable(self):
         """Unknown commands return one JSON error and the actual argument-error exit."""

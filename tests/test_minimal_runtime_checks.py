@@ -8,7 +8,7 @@ import unittest
 from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
-READERS = ("docx", "tl-docx", "xlsx", "et", "ofd", "pptx", "wps", "table-workflow")
+READERS = ("docx", "tl-docx", "xlsx", "et", "ofd", "pptx", "tl-pptx", "wps", "table-workflow")
 AUDIT = r"""
 import os, runpy, sys
 script, *args = sys.argv[1:]

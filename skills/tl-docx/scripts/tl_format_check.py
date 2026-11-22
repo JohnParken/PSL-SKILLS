@@ -1,5 +1,4 @@
 """Read-only verification of one externally produced, addressed format change."""
-import math
 import re
 
 from docx.oxml.ns import qn
@@ -7,7 +6,7 @@ from docx.text.paragraph import Paragraph
 
 from tl_edit import (FORMAT_KEYS, addressed_cell_run, expect, fields, index,
                      ordinary_text_paragraphs, story_part, text)
-from tl_format_guard import verify_format_change, verify_xml_preserved
+from tl_format_guard import half_point_val, validate_latin_font_conflict, verify_format_change, verify_xml_preserved
 
 
 def validate_format(value):
@@ -15,13 +14,13 @@ def validate_format(value):
     fields(value, (), FORMAT_KEYS)
     if not value:
         raise ValueError('A format request must not be empty')
+    validate_latin_font_conflict(value)
     for key, item in value.items():
         if key in ('bold', 'italic', 'underline'):
             if type(item) is not bool:
                 raise ValueError('Style flags require booleans')
         elif key == 'size_pt':
-            if type(item) not in (int, float) or not math.isfinite(item) or not 1 <= item <= 400:
-                raise ValueError('Size is outside the supported range')
+            half_point_val(item)
         elif key == 'color':
             if not re.fullmatch('[0-9a-fA-F]{6}', text(item)):
                 raise ValueError('Color requires six RGB digits')

@@ -517,6 +517,7 @@
     "scripts/tl_capabilities.py",
     "scripts/tl_geometry.py",
     "scripts/tl_guard.py",
+    "scripts/tl_inspect.py",
     "scripts/tl_package_guard.py",
     "scripts/tl_payload_guard.py",
     "scripts/tl_pptx.py",

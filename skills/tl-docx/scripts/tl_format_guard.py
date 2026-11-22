@@ -5,11 +5,28 @@ XML trees, preserving element order, text, attributes and namespace bindings.
 XML declarations, attribute ordering and ZIP representation are not compared.
 """
 
+import math
+
 from docx.oxml.ns import qn
 from lxml import etree
 
 
 ERROR = 'format_run preservation guard rejected an unexpected XML change'
+
+
+def half_point_val(value):
+    """Validate a 0.5-pt stepped size in 1..400 pt and return half-point integer."""
+    if (type(value) not in (int, float) or not math.isfinite(value) or not 1 <= value <= 400
+            or not float(value * 2).is_integer()):
+        raise ValueError('Run size must be between 1 and 400 points in half-point increments')
+    return int(round(value * 2))
+
+
+def validate_latin_font_conflict(formatting):
+    """Reject conflicting font_latin and font_ascii values in the same format spec."""
+    if ('font_latin' in formatting and 'font_ascii' in formatting
+            and formatting['font_latin'] != formatting['font_ascii']):
+        raise ValueError('Conflicting font_latin and font_ascii values')
 
 
 def _require(condition):
@@ -111,6 +128,7 @@ def _target(root, operation):
 
 def _changes(formatting, old_props):
     """Map the public request to permitted attribute values, not setter output."""
+    validate_latin_font_conflict(formatting)
     changes = {}
     for key, value in formatting.items():
         if key in ('bold', 'italic'):
@@ -120,13 +138,12 @@ def _changes(formatting, old_props):
         elif key == 'color':
             changes['color'] = {'val': value.upper(), 'themeColor': None, 'themeTint': None, 'themeShade': None}
         elif key == 'size_pt':
-            # python-docx stores ordinary sizes as truncated half-points after
-            # converting to integer EMU; the existing complex-size rule rounds.
-            changes['sz'] = {'val': str(int(int(value * 12700) / 12700 * 2))}
+            half_points = str(half_point_val(value))
+            changes['sz'] = {'val': half_points}
             if old_props is not None and _one(old_props, 'szCs') is not None:
-                changes['szCs'] = {'val': str(round(value * 2))}
-        elif key in ('font_ascii', 'font_east_asia'):
-            attributes = ('ascii', 'hAnsi') if key == 'font_ascii' else ('eastAsia',)
+                changes['szCs'] = {'val': half_points}
+        elif key in ('font_latin', 'font_ascii', 'font_east_asia'):
+            attributes = ('eastAsia',) if key == 'font_east_asia' else ('ascii', 'hAnsi')
             fonts = changes.setdefault('rFonts', {})
             for name in attributes:
                 fonts[name] = value

@@ -3,7 +3,6 @@
 from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
-import math
 from pathlib import PurePosixPath
 import re
 
@@ -16,11 +15,12 @@ from docx.text.paragraph import Paragraph
 
 from tl_package import OFFICE_REL, REL, TYPES, Package, parse, rels_member
 from tl_revisions import tracked_replace
-from tl_format_guard import verify_format_change, verify_cell_text_change, verify_xml_preserved
+from tl_format_guard import (half_point_val, validate_latin_font_conflict,
+                             verify_cell_text_change, verify_format_change, verify_xml_preserved)
 
 COMMENT_REF = qn('w:commentReference')
 COMMENT_MARKERS = (COMMENT_REF, qn('w:commentRangeStart'), qn('w:commentRangeEnd'))
-FORMAT_KEYS = {'font_east_asia', 'font_ascii', 'size_pt', 'bold', 'italic', 'underline', 'color'}
+FORMAT_KEYS = {'font_east_asia', 'font_latin', 'font_ascii', 'size_pt', 'bold', 'italic', 'underline', 'color'}
 CELL_RUN_KINDS = {'format_cell_run', 'replace_cell_run_text'}
 STORY_RUN_KINDS = {'format_story_run', 'replace_story_run_text'}
 GUARDED_KINDS = {'format_run'} | CELL_RUN_KINDS
@@ -57,6 +57,7 @@ def format_run(run, formatting):
     fields(formatting, (), FORMAT_KEYS)
     if not formatting:
         raise ValueError('Run formatting must specify at least one property')
+    validate_latin_font_conflict(formatting)
     for key, value in formatting.items():
         if key in ('bold', 'italic', 'underline'):
             if type(value) is not bool:
@@ -75,13 +76,12 @@ def format_run(run, formatting):
             for attribute in ('themeColor', 'themeTint', 'themeShade'):
                 color.attrib.pop(qn('w:' + attribute), None)
         elif key == 'size_pt':
-            if type(value) not in (int, float) or not math.isfinite(value) or not 1 <= value <= 400:
-                raise ValueError('Run size must be between 1 and 400 points')
-            run.font.size = Pt(value)
+            half_points = half_point_val(value)
+            run.font.size = Pt(half_points / 2)
             properties = run._r.get_or_add_rPr()  # pylint: disable=protected-access
             complex_size = properties.find(qn('w:szCs'))
             if complex_size is not None:
-                complex_size.set(qn('w:val'), str(round(value * 2)))
+                complex_size.set(qn('w:val'), str(half_points))
         else:
             if not text(value).strip():
                 raise ValueError('Font name must be nonempty')

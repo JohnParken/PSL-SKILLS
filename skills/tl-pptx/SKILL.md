@@ -1,7 +1,7 @@
 ---
 name: tl-pptx
-version: "20261120.2315.3746"
-description: 离线创建可编辑的 PowerPoint 演示文稿，或在保留原生结构的前提下导入与重建已有 PPTX。适合汇报、教学、图片页面重建、按模板制作及版式美化，支持图表、表格、公式、备注和受控动画；不提供联网检索、旁白字幕、视频或浏览器视觉预览，客户端效果另行验收。
+version: "20261122.1112.4749"
+description: 离线创建可编辑的 PowerPoint 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、图片页面重建、按模板制作及版式美化，支持图表、表格、公式、备注和受控动画；不提供联网检索、旁白字幕、视频或浏览器视觉预览，客户端效果另行验收。
 dependency:
   python:
     - python-pptx==1.0.2
@@ -23,15 +23,18 @@ dependency:
 
 **部署运行与本地测试：** 生产命令使用本 Skill 预置的解释器并保留 `-I -B`，不加 `-S`。仓库本地实际测试使用默认 `python3`；不满足版本或依赖时报告，不将本地结果视作部署验收。
 
+**最小必要检查：** 仅读任务只做本入口指定的读取自检；任务 `./` 顶层目标可读且必要自检通过后直接读取，不先测试写入。不得主动运行全量 `mount`、`findmnt`、`df`、`env` 或读取 `/proc/mounts` 做系统侦察，不把根挂载 `/` 的 `ro` 推断为任务目录不可读/不可写。只有实际需要生成、编辑、导出、缓存或受控临时文件时，才按对应流程验证所需写入能力；安全、输入保护和解析检查不省略。失败仅针对实际错误做一次有界定位，输出失败项及必要摘要，不倾倒系统日志；条件未改变不重复自检。
+
 **宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读取准确引用，续读核对顺序、覆盖和截断；不交给 `execute`、`cat`、Shell 或 Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、读取失败或不完整则报告具体缺口并停止依赖；普通业务文件保留原有的读取及路径边界。
 
 路径占位符说明：取得宿主实际读取本主入口 `SKILL.md` 的真实 `file_path`；相对读取路径先按本次宿主确认的基准目录解析，再去掉文件名确定 `<skill-root>`，不是当前参考目录。使用前整体替换占位符并引用完整路径。无法定位或执行器无法访问时停止并报告，不猜测环境变量、其他会话路径或宿主掩码；宿主明确使用不同路径空间时仅采用其提供的映射。
 
 1. 任务工作目录固定为 `./`，不询问用户，也不另建或切换工作目录。上传文件、交付物和普通中间文件均在 `./` 顶层定位；通常不创建临时子目录。归档目录仅供内部归档；只有特定操作明确需要隔离时，才使用该操作管理的私有子目录。输入 SVG/PPTX/工作区 ZIP/JSON 与新输出均用任务根目录裸文件名，不传 `./`、子目录、父目录或绝对数据路径；拒绝符号链接、覆盖和越界。不在 Skill 安装目录生成任务文件。上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录；目标不明先澄清，不猜路径。不递归搜历史归档。
 2. 部署方须预先提供 `<skill-root>/scripts/.venv/bin/python`，Python ≥3.10、自带 Expat ≥2.6.0、无跟随链接文件操作以及 `<skill-root>/requirements.txt` 声明的组件。全部 Python 命令显式使用该解释器和 `-I -B`，不加 `-S`。解释器不存在、不可执行、依赖缺失或自检不通过时停止，不自动创建/安装、不回退到全局或其他 Skill 环境；虚拟环境不随源码及 ZIP 分发。
-3. 通过宿主真实 `execute(command=完整非空命令字符串)` 执行下列自检，先替换全部路径。纯环境诊断不加 `--write`；转换任务需要 `--write`，独占写入、读回并清理本次探针。核对退出 0、`status=environment-ok`、`api_version=1.0`；写任务还需 `task_write_check=passed`。失败仅针对该项做有界诊断，条件未改变不反复调用，不执行全量挂载、环境或系统日志侦察。
+3. 通过宿主真实 `execute(command=完整非空命令字符串)` 执行下列自检，先替换全部路径。纯读或纯诊断任务使用 `check`（不加 `--write`）；写入/转换/构建任务需要 `check --write`，独占写入、读回并清理本次探针。核对退出 0、`status=environment-ok`、`api_version=1.0`；写任务还需 `task_write_check=passed`。失败仅针对该项做有界诊断，条件未改变不反复调用，不执行全量挂载、环境或系统日志侦察。
 
 ```console
+"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" check
 "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" check --write
 ```
 
@@ -55,7 +58,8 @@ dependency:
 | 单页/批量 SVG 合规预检 | `svg-check INPUT.svg... [--quick]`（1–50 页，含跨页 `viewBox` 检查）；不修改输入、不产生输出 |
 | 自包含 SVG 快速新建 | `convert OUTPUT.pptx INPUT.svg...` |
 | 原生 builder，普通备注/动画/转场 | `build OUTPUT.pptx MANIFEST.json` |
-| 逐页正文/表格/图表/SmartArt及结构、备注与诊断 | `analyze OUTPUT.json INPUT.pptx`；保留覆盖与编辑能力诊断 |
+| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes include|omit --max-output-bytes N --cursor TOKEN --within-slide]`；纯 stdout JSON，不写盘不归档 |
+| 逐页正文/表格/图表/SmartArt及结构、备注与诊断（写盘归档） | `analyze OUTPUT.json INPUT.pptx`；保留覆盖与编辑能力诊断 |
 | 原生 PPTX 导入可编辑工作区 | `import OUTPUT.zip INPUT.pptx` |
 | 原生工作区编辑、页序/重复、备注与运动覆盖 | `rebuild OUTPUT.pptx MANIFEST.json` |
 | 提取模板参考事实与authoring材料 | `template-import OUTPUT.zip INPUT.pptx`，不自动生成四类spec |
@@ -76,7 +80,8 @@ dependency:
 - build 可显式提供 UTF-8 `.md` 主题规范（最多 1 MiB），保留上游字体/母版文字样式/颜色解析。本版不接受新音频、转场音效或旁白时间配置；不得将其静默丢弃后继续。
 - PPTX/工作区 ZIP 经包成员、路径、关系和累计预算检查；`rebuild` 从已验证原始 PPTX 再建私有基线，不信任上传 backing/config 的文件访问权限。只应用明确声明的编辑和覆盖，不承诺任意对象、SVG/CSS、动画或整包无损。各入口预算与未支持范围见 usage。
 - 不修改/覆盖用户源文件或安装目录。高级操作的独占私有目录在创建前登记、固定身份并于生产结束后清理；替换、异常链接或清理失败则保留并报告。不扫描历史文件。私有目录是一个受控整体，不支持同一用户并发注入文件；进程强杀不保证清理。私有任务工作区由公开 runner 管理；模型自建 SVG/JSON 若属临时输入，创建前通过已定位的公共生命周期能力登记，完成后按原清单收尾，不能事后认领或扫描历史文件。
-- 检查 `status=verified`、`publication.published=true`、实际主文件以及 `validation` 的结构结果。结构验收不代表视觉验收；`visual_validation=not_run` 不能改写为视觉通过。按用户任务核对页序、文字、数据、可编辑对象和版式，客户端不可用时明确未验证。
+- 对写文件命令检查 `status=verified`、`publication.published=true`、实际主文件以及 `validation` 的结构结果。结构验收不代表视觉验收；`visual_validation=not_run` 不能改写为视觉通过。按用户任务核对页序、文字、数据、可编辑对象和版式，客户端不可用时明确未验证。
+- `inspect` 只核对页码、内容范围、退出码及分页是否完成，不要求发布回执。默认回传预算 64 KiB，单页过大用 `--within-slide`；退出 3 保留已读内容并说明遗漏，不能当全文。点位、缺值与重组方式见 `<skill-root>/references/usage.md#inspect-只读提取与分页`。
 - 业务、归档和清理独立核对。`cleanup.cleanup_complete=false` 时说明收尾未完成，不扫描删除未知文件。生成失败不称交付成功；主文件已生成而归档失败时保留主文件，只重试归档，不重跑转换。
 - 仅当 `archive.archive_status=success`、非空完整清单且所有项为 `copied`/`already_archived` 才展示“归档完成”。保留 `archive_message`，按真实 `archive_user_notice` 说明失败或部分成功；这不表示验证过云上传。
 - 不向最终用户展示归档目录、任务 ID、快照路径或原始内部日志。只使用宿主确认可交付的主文件链接，不把归档副本地址或猜测路径当下载链接。已有自动收尾不重复登记、归档或清理。

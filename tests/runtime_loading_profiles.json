@@ -636,21 +636,21 @@
         "files": [
           {
             "path": "wps/SKILL.md",
-            "chars": 7205,
-            "bytes": 14084,
-            "sha256": "0e12ca4eb70f9dbac9924d0c0359d3c6d811a6672409040ef96871f8f64924b4",
+            "chars": 7211,
+            "bytes": 14090,
+            "sha256": "f83a5172db755908aa90f88ee0738c9a417c4b65dd5f7be23506e1d60e73d1b6",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7205,
-        "bytes": 14084,
+        "chars": 7211,
+        "bytes": 14090,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2068,
-        "bytes": -3657,
+        "chars": -2062,
+        "bytes": -3651,
         "tokens": null,
         "read_events": 0
       }
@@ -679,21 +679,21 @@
         "files": [
           {
             "path": "wps/SKILL.md",
-            "chars": 7205,
-            "bytes": 14084,
-            "sha256": "0e12ca4eb70f9dbac9924d0c0359d3c6d811a6672409040ef96871f8f64924b4",
+            "chars": 7211,
+            "bytes": 14090,
+            "sha256": "f83a5172db755908aa90f88ee0738c9a417c4b65dd5f7be23506e1d60e73d1b6",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7205,
-        "bytes": 14084,
+        "chars": 7211,
+        "bytes": 14090,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2068,
-        "bytes": -3657,
+        "chars": -2062,
+        "bytes": -3651,
         "tokens": null,
         "read_events": 0
       }
@@ -729,9 +729,9 @@
         "files": [
           {
             "path": "wps/SKILL.md",
-            "chars": 7205,
-            "bytes": 14084,
-            "sha256": "0e12ca4eb70f9dbac9924d0c0359d3c6d811a6672409040ef96871f8f64924b4",
+            "chars": 7211,
+            "bytes": 14090,
+            "sha256": "f83a5172db755908aa90f88ee0738c9a417c4b65dd5f7be23506e1d60e73d1b6",
             "tokens": null
           },
           {
@@ -744,13 +744,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 14126,
-        "bytes": 27305,
+        "chars": 14132,
+        "bytes": 27311,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2291,
-        "bytes": -4400,
+        "chars": -2285,
+        "bytes": -4394,
         "tokens": null,
         "read_events": 0
       }
@@ -828,21 +828,21 @@
           },
           {
             "path": "wps/SKILL.md",
-            "chars": 7205,
-            "bytes": 14084,
-            "sha256": "0e12ca4eb70f9dbac9924d0c0359d3c6d811a6672409040ef96871f8f64924b4",
+            "chars": 7211,
+            "bytes": 14090,
+            "sha256": "f83a5172db755908aa90f88ee0738c9a417c4b65dd5f7be23506e1d60e73d1b6",
             "tokens": null
           }
         ],
         "read_events": 4,
         "unique_files": 4,
-        "chars": 30223,
-        "bytes": 59681,
+        "chars": 30229,
+        "bytes": 59687,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -1422,
-        "bytes": 1094,
+        "chars": -1416,
+        "bytes": 1100,
         "tokens": null,
         "read_events": -1
       }
@@ -1368,21 +1368,21 @@
         "files": [
           {
             "path": "bank-writing/SKILL.md",
-            "chars": 4199,
-            "bytes": 9275,
-            "sha256": "d5cd2da1fa0352b0daadeaef2645e6a6a9db32b82e8775737c2a6d238fbd2c56",
+            "chars": 4202,
+            "bytes": 9278,
+            "sha256": "ff23b8650043aadc3127f5ef422a799d3f8eb4b4a73ce203e78be695e01889b8",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 4199,
-        "bytes": 9275,
+        "chars": 4202,
+        "bytes": 9278,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -1392,
-        "bytes": -3816,
+        "chars": -1389,
+        "bytes": -3813,
         "tokens": null,
         "read_events": 0
       }

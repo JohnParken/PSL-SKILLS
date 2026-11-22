@@ -110,13 +110,28 @@ class FormatGuardTests(unittest.TestCase):
                 self.assertEqual(18, run.font.size.pt)
                 self.assertIsNone(run._r.rPr.find(qn('w:szCs')))  # pylint: disable=protected-access
 
-    def test_existing_size_precision_contract_and_complex_size(self):
-        """Retain the existing ordinary truncation / complex rounding contract."""
-        for size, ordinary, complex_size in ((12.25, '24', '24'), (12.75, '25', '26'), (18.5, '37', '37')):
+    def test_latin_font_alias_and_conflict_rejection(self):
+        """Accept font_latin alongside font_ascii and reject conflicting values."""
+        for key in ('font_latin', 'font_ascii'):
+            result, _ = edited(fixture(), [operation({key: 'Times New Roman'})])
+            fonts = result.document().paragraphs[0].runs[0]._r.rPr.find(qn('w:rFonts'))  # pylint: disable=protected-access
+            self.assertEqual('Times New Roman', fonts.get(qn('w:ascii')))
+            self.assertEqual('Times New Roman', fonts.get(qn('w:hAnsi')))
+        result, _ = edited(fixture(), [operation({'font_latin': 'Arial', 'font_ascii': 'Arial'})])
+        self.assertEqual('Arial', result.document().paragraphs[0].runs[0]._r.rPr.find(qn('w:rFonts')).get(qn('w:ascii')))  # pylint: disable=protected-access
+        with self.assertRaises(ValueError):
+            edited(fixture(), [operation({'font_latin': 'Arial', 'font_ascii': 'Calibri'})])
+
+    def test_size_half_point_consistency_and_non_half_point_rejection(self):
+        """Require 0.5-pt increments and keep ordinary/complex half-point sizes identical."""
+        for size, half_points in ((12, '24'), (12.5, '25'), (18.5, '37')):
             result, _ = edited(fixture(True), [operation({'size_pt': size})])
             props = result.document().paragraphs[0].runs[0]._r.rPr  # pylint: disable=protected-access
-            self.assertEqual(ordinary, props.find(qn('w:sz')).get(qn('w:val')))
-            self.assertEqual(complex_size, props.find(qn('w:szCs')).get(qn('w:val')))
+            self.assertEqual(half_points, props.find(qn('w:sz')).get(qn('w:val')))
+            self.assertEqual(half_points, props.find(qn('w:szCs')).get(qn('w:val')))
+        for bad_size in (12.25, 12.4, 12.75):
+            with self.assertRaises(ValueError):
+                edited(fixture(True), [operation({'size_pt': bad_size})])
 
     def test_repeated_noop_and_mixed_sequential_operations(self):
         """Use each step's actual indexes; other supported edits keep their scope."""

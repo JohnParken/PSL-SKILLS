@@ -4,6 +4,7 @@
 
 - 公共约束与自检
 - convert 与 build
+- inspect 只读提取与分页
 - analyze、import 与 rebuild
 - 布尔与文字轮廓
 - 离线文本测量与 SVG 预检
@@ -60,6 +61,18 @@
 可选顶层 `resources` 是最多 1,000 项的逻辑路径→任务裸文件名映射，例如 `"resources":{"images/photo.png":"photo.png","icons/tabler/home.svg":"home.svg"}`。SVG 的 `image href="images/photo.png"` 或 `use data-icon="tabler/home"` 只从该名单和已列页面快照解析；资源限 PNG/JPEG/SVG，不访问实际逻辑目录、URL 或未列文件。逻辑名禁止绝对/父目录/歧义路径；循环、缺项、冲突及累计展开预算超限失败。展开写入私有副本，源 SVG 不改。外置 native payload 仍不开放。
 
 默认使用原生形状、native_objects=true、flat 结构和单 worker。只有显式结构契约与完整布局定义才能请求 structured；不能凭空生成隐式模板配置。完整选项白名单以 `<skill-root>/scripts/tl_build.py` 为准，仅维护或确需高级参数时读取。
+
+## inspect 只读提取与分页
+
+```console
+"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" inspect "原稿.pptx" --slides 1-5 --notes include --max-output-bytes 65536
+```
+
+`inspect` 只向 stdout 输出 JSON，不写探针、文件或归档，不受 SVG 转换的 50 页限制。按演示文稿声明顺序编号（从 1 开始），失效或重复的页引用拒绝读取，即使指定范围不含坏页。支持 `--summary`、`--slides 1-3,5`、`--notes include|omit`。预算计完整 UTF-8 stdout 及末尾换行，默认 65,536 字节，可选 512..67,108,864；预算太小明确报错，不截断。结构、媒体关系与图片不等于客户端显示，图片不做 OCR。
+
+- 普通响应按整页续读。单页过大时，从第一页重新用 `--within-slide`；返回 `fragment_schema=psl.tl_pptx.slide_json_text.v1`。同一 `path` 的 `text` 按 `start/end`（Unicode 字符偏移）依次拼接至 `total` 后，再解析为一页 JSON；`source_slide` 为原页码，片段本身不是完整页。保留原参数和预算、原样传回 `next_cursor`，直到 `complete=true`。游标绑定源文件字节和参数，不接受旧片段格式的游标。
+- 结果 `inspection_schema=psl.tl_pptx.inspect.v2`。各图表系列的 `category_data`、`value_data` 或坐标字段分别标明来源、已声明的点数、格式（可用时）与 `points`；每点用从 0 开始的 `index` 和原始 `value` 对齐。缺点不补零，显式零和原始精度保留；只有能安全顺序对齐时才返回 `raw_values` 或共享 `categories`。公式和缓存均来自已保存 XML，不重算或联网；ChartEx、不可读缓存或异常点位会保留限制说明，选中内容发生此类缺口时返回 `status=partial`、退出 3，仍按游标续读可用内容。只有完整读取才可称为本子集完整，不承诺所有对象或视觉覆盖。
+- AlternateContent 按命名空间 URI 选择可读分支，公式文字只做扁平化（见 `text_assessment`）。不提供 PNG 尾部放宽选项，不用旧读取器回退。
 
 ## analyze、import 与 rebuild
 
