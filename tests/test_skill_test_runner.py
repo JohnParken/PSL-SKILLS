@@ -41,7 +41,25 @@ class TestRunnerTests(unittest.TestCase):
     def test_nonmatching_pattern_cannot_be_reported_as_a_passing_suite(self):
         result = self.invoke('import unittest\n', pattern='missing_*.py')
         self.assertEqual(result.returncode, 2)
-        self.assertIn('Collected 0 tests', result.stdout)
+        self.assertIn('Collected 0 tests', result.stderr + result.stdout)
+
+    def test_exclude_filters_specified_test_file(self):
+        with tempfile.TemporaryDirectory(prefix='skill-test-runner-') as directory:
+            root = Path(directory)
+            (root / 'test_keep.py').write_text(
+                'import unittest\nclass Keep(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n',
+                encoding='utf-8',
+            )
+            (root / 'test_skip.py').write_text(
+                'raise ImportError("excluded file must not be imported")\n',
+                encoding='utf-8',
+            )
+            result = subprocess.run(
+                [sys.executable, '-I', '-S', '-B', str(RUNNER), directory, '--exclude', 'test_skip.py'],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('Collected 1 tests', result.stdout)
 
 
 if __name__ == '__main__':

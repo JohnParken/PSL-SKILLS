@@ -1,7 +1,9 @@
-"""Run repository regression suites in separate processes; never package tests.
+"""Run repository regression suites in stratified separate processes; never package tests.
 
-Use a compatible interpreter with -I -S -B. Optional report directory must be new.
-A skipped test is recorded, not silently presented as complete behavior coverage.
+Stdlib skill and repository unit suites run with -I -S -B.
+TL dependency-backed suites (tl-docx, tl-pptx) run with -I -B (site-packages visible)
+when dependencies are present or --include-tl is specified.
+Independent runtime/ZIP acceptance suites run when --include-runtime is specified.
 """
 import argparse
 import json
@@ -13,42 +15,161 @@ import time
 from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
+TL_REQUIREMENTS = {
+    "skills/tl-docx/scripts/test": ("docx",),
+    "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
+}
+RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py")
+
+
+def _has_modules(python_exe: str, modules: tuple[str, ...]) -> bool:
+    code = "import importlib.util, sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in sys.argv[1:]) else 1)"
+    res = subprocess.run([python_exe, "-I", "-B", "-c", code, *modules], capture_output=True, check=False)
+    return res.returncode == 0
+
+
+def _run_suite(
+    python_exe: str,
+    isolated_stdlib: bool,
+    directory: Path,
+    *,
+    pattern: str = "test_*.py",
+    excludes: tuple[str, ...] = (),
+    suite_name: str | None = None,
+    layer: str = "stdlib",
+    report_dir: Path | None = None,
+) -> dict:
+    relative = suite_name or directory.relative_to(ROOT).as_posix()
+    flags = ["-I", "-S", "-B"] if isolated_stdlib else ["-I", "-B"]
+    command = [python_exe, *flags, str(ROOT / "tools/run_skill_tests.py"), str(directory), "-p", pattern]
+    for item in excludes:
+        command.extend(["--exclude", item])
+    started = time.monotonic()
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+    collected = re.search(r"Collected ([0-9]+) tests", result.stdout)
+    skipped = re.search(r"skipped=([0-9]+)", result.stderr)
+    item = {
+        "suite": relative,
+        "layer": layer,
+        "status": "passed" if result.returncode == 0 else "failed",
+        "exit_code": result.returncode,
+        "tests": int(collected[1]) if collected else 0,
+        "skipped": int(skipped[1]) if skipped else 0,
+        "seconds": round(time.monotonic() - started, 3),
+    }
+    if report_dir is not None:
+        name = relative.replace("/", "_")
+        for channel in ("stdout", "stderr"):
+            (report_dir / (name + "." + channel + ".txt")).write_text(getattr(result, channel), encoding="utf-8")
+    elif result.returncode:
+        print(result.stdout, end="")
+        print(result.stderr, end="", file=sys.stderr)
+    print(json.dumps(item, ensure_ascii=False), flush=True)
+    return item
+
+
+def _not_run(suite_name: str, layer: str, reason: str) -> dict:
+    item = {
+        "suite": suite_name,
+        "layer": layer,
+        "status": "not_run",
+        "exit_code": None,
+        "tests": 0,
+        "skipped": 0,
+        "seconds": 0.0,
+        "reason": reason,
+    }
+    print(json.dumps(item, ensure_ascii=False), flush=True)
+    return item
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-dir", type=Path)
+    parser.add_argument("--tl-python", default=sys.executable, help="Python interpreter for TL dependency suites (-I -B).")
+    parser.add_argument("--include-tl", action="store_true", help="Require TL suites to run and fail if deps are missing.")
+    parser.add_argument("--include-runtime", action="store_true", help="Include independent runtime/ZIP acceptance suites.")
     args = parser.parse_args(argv)
     if args.report_dir is not None:
         args.report_dir.mkdir(parents=True, exist_ok=False)
-    directories = sorted((ROOT / "skills").glob("*/scripts/test"))
-    directories += [ROOT / "tests", ROOT / "tests/pptx"]
+
     reports = []
-    for directory in directories:
-        relative = directory.relative_to(ROOT).as_posix()
-        command = [sys.executable, "-I", "-S", "-B", str(ROOT / "tools/run_skill_tests.py"), str(directory)]
-        started = time.monotonic()
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
-        collected = re.search(r"Collected ([0-9]+) tests", result.stdout)
-        skipped = re.search(r"skipped=([0-9]+)", result.stderr)
-        item = {"suite": relative, "exit_code": result.returncode,
-                "tests": int(collected[1]) if collected else 0,
-                "skipped": int(skipped[1]) if skipped else 0,
-                "seconds": round(time.monotonic() - started, 3)}
-        reports.append(item)
-        if args.report_dir is not None:
-            name = relative.replace("/", "_")
-            for channel in ("stdout", "stderr"):
-                (args.report_dir / (name + "." + channel + ".txt")).write_text(getattr(result, channel), encoding="utf-8")
-        elif result.returncode:
-            print(result.stdout, end="")
-            print(result.stderr, end="", file=sys.stderr)
-        print(json.dumps(item, ensure_ascii=False), flush=True)
-    report = {"platform": sys.platform, "python": ".".join(map(str, sys.version_info[:3])), "expat": expat.EXPAT_VERSION,
-              "suites": reports, "tests": sum(item["tests"] for item in reports),
-              "skipped": sum(item["skipped"] for item in reports),
-              "ok": all(item["exit_code"] == 0 and item["tests"] > 0 for item in reports),
-              "limitations": "Regression results only; not all-platform, client visual or production host acceptance."}
+    skill_dirs = sorted((ROOT / "skills").glob("*/scripts/test"))
+
+    # 1. Stdlib unit suites (-I -S -B)
+    for directory in skill_dirs:
+        rel = directory.relative_to(ROOT).as_posix()
+        if rel in TL_REQUIREMENTS:
+            continue
+        reports.append(_run_suite(sys.executable, True, directory, layer="stdlib", report_dir=args.report_dir))
+
+    reports.append(
+        _run_suite(
+            sys.executable,
+            True,
+            ROOT / "tests",
+            excludes=RUNTIME_TESTS,
+            layer="stdlib",
+            report_dir=args.report_dir,
+        )
+    )
+    reports.append(_run_suite(sys.executable, True, ROOT / "tests/pptx", layer="stdlib", report_dir=args.report_dir))
+
+    # 2. TL dependency-backed suites (-I -B, site-packages visible)
+    for directory in skill_dirs:
+        rel = directory.relative_to(ROOT).as_posix()
+        if rel not in TL_REQUIREMENTS:
+            continue
+        modules = TL_REQUIREMENTS[rel]
+        if _has_modules(args.tl_python, modules):
+            reports.append(
+                _run_suite(args.tl_python, False, directory, layer="tl", report_dir=args.report_dir)
+            )
+        elif args.include_tl:
+            reports.append({
+                "suite": rel,
+                "layer": "tl",
+                "status": "failed",
+                "exit_code": 1,
+                "tests": 0,
+                "skipped": 0,
+                "seconds": 0.0,
+                "reason": f"missing TL dependencies ({', '.join(modules)}) in {args.tl_python}",
+            })
+            print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
+        else:
+            reports.append(_not_run(rel, "tl", f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"))
+
+    # 3. Runtime / ZIP acceptance suites
+    for pattern in RUNTIME_TESTS:
+        suite_name = f"tests/{pattern}"
+        if args.include_runtime:
+            reports.append(
+                _run_suite(
+                    args.tl_python,
+                    False,
+                    ROOT / "tests",
+                    pattern=pattern,
+                    suite_name=suite_name,
+                    layer="runtime",
+                    report_dir=args.report_dir,
+                )
+            )
+        else:
+            reports.append(_not_run(suite_name, "runtime", "pass --include-runtime to run isolated ZIP/venv acceptance"))
+
+    executed = [item for item in reports if item["status"] != "not_run"]
+    report = {
+        "platform": sys.platform,
+        "python": ".".join(map(str, sys.version_info[:3])),
+        "expat": expat.EXPAT_VERSION,
+        "suites": reports,
+        "tests": sum(item["tests"] for item in reports),
+        "skipped": sum(item["skipped"] for item in reports),
+        "not_run": [item["suite"] for item in reports if item["status"] == "not_run"],
+        "ok": bool(executed) and all(item["exit_code"] == 0 and item["tests"] > 0 for item in executed),
+        "limitations": "Stratified regression results only; not all-platform, client visual or production host acceptance.",
+    }
     if args.report_dir is not None:
         (args.report_dir / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False), flush=True)

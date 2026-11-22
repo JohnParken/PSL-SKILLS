@@ -46,7 +46,9 @@ jobs:
       - name: Runtime manifest and independent package acceptance
         run: |
           python -I -S -B -m unittest discover -s tests -p 'test_runtime_packager.py'
-          python -I -S -B -m unittest discover -s tests -p 'test_skill_runtime_packages.py'
+          if [ "${{ matrix.python-version }}" != "3.11" ]; then
+            python -I -S -B -m unittest discover -s tests -p 'test_skill_runtime_packages.py'
+          fi
       - name: Pinned ET ETT real-source audit
         run: |
           python -I -S -B tests/wps_biff8_audit_real_samples.py

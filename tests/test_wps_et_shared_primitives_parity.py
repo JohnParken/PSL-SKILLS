@@ -29,16 +29,21 @@ _INTENTIONAL_HIGHER_CAPS = (
 
 
 def _load_isolated_module(skill: str, module_name: str):
-    scripts_dir = str(ROOT / 'skills' / skill / 'scripts')
-    path = ROOT / 'skills' / skill / 'scripts' / f'{module_name}.py'
+    scripts_dir = ROOT / 'skills' / skill / 'scripts'
+    path = scripts_dir / f'{module_name}.py'
     unique_name = f'_parity_{skill}_{module_name}'
     spec = importlib.util.spec_from_file_location(unique_name, path)
     module = importlib.util.module_from_spec(spec)
+    sibling_names = {p.stem for p in scripts_dir.glob('*.py')}
     old_sys_path = sys.path[:]
+    saved_modules = {name: sys.modules.pop(name) for name in list(sys.modules) if name in sibling_names}
     try:
-        sys.path.insert(0, scripts_dir)
+        sys.path.insert(0, str(scripts_dir))
         spec.loader.exec_module(module)
     finally:
+        for name in sibling_names:
+            sys.modules.pop(name, None)
+        sys.modules.update(saved_modules)
         sys.path[:] = old_sys_path
     return module
 
@@ -69,6 +74,9 @@ class WpsEtSharedPrimitivesParityTests(unittest.TestCase):
     def test_access_modules_keep_matching_public_contract(self):
         wps_access = _load_isolated_module('wps', 'wps_access')
         et_access = _load_isolated_module('et', 'wps_access')
+        self.assertEqual(Path(wps_access.CompoundFile.__init__.__code__.co_filename).resolve().parent, ROOT / 'skills' / 'wps' / 'scripts')
+        self.assertEqual(Path(et_access.CompoundFile.__init__.__code__.co_filename).resolve().parent, ROOT / 'skills' / 'et' / 'scripts')
+        self.assertIsNot(wps_access.CompoundFile, et_access.CompoundFile)
         for name in ('ParseError', 'require', 'diagnostic_context', 'read_input',
                      'container_mode', 'load_compound', 'resolve_chart_policy'):
             with self.subTest(symbol=name):
