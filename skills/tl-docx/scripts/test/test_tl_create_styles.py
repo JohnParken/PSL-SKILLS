@@ -219,6 +219,121 @@ class CreationStylesTests(unittest.TestCase):
         self.assertEqual(paragraph.style.paragraph_format.space_after.pt, 8)
         self.assertIsNone(paragraph.paragraph_format.page_break_before)
 
+    def test_default_body_alignment_is_justify_and_overridable(self):
+        cases = (
+            {}, {'theme': 'official'}, {'theme': 'business'}, {'theme': 'academic'},
+            {'profile': 'official-basic'}, {'profile': 'business-report'},
+            {'profile': 'academic'}, {'profile': 'presentation-material'},
+        )
+        for options in cases:
+            with self.subTest(options=options):
+                document = build(**options, blocks=[
+                    {'type': 'title', 'text': '标题'},
+                    {'type': 'heading', 'level': 1, 'text': '一、概况'},
+                    {'type': 'paragraph', 'text': '正文'},
+                    {'type': 'table', 'header': True, 'rows': [['表头'], ['单元格']]},
+                ])
+                body_style = document.styles['Body Text']
+                self.assertEqual(body_style.paragraph_format.alignment, WD_ALIGN_PARAGRAPH.JUSTIFY)
+                self.assertEqual(body_style.element.pPr.find(qn('w:jc')).get(qn('w:val')), 'both')
+                self.assertEqual(document.styles['Heading 1'].paragraph_format.alignment, WD_ALIGN_PARAGRAPH.LEFT)
+                self.assertEqual(document.styles['Table Body'].paragraph_format.alignment, WD_ALIGN_PARAGRAPH.LEFT)
+                self.assertEqual(document.styles['Title'].paragraph_format.alignment, WD_ALIGN_PARAGRAPH.CENTER)
+                self.assertEqual(document.styles['Table Header'].paragraph_format.alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        overridden = build(styles={'body': {'align': 'left'}}, blocks=[
+            {'type': 'paragraph', 'text': '覆盖样式'},
+            {'type': 'paragraph', 'text': '块级对齐', 'align': 'center'},
+        ])
+        self.assertEqual(overridden.styles['Body Text'].paragraph_format.alignment, WD_ALIGN_PARAGRAPH.LEFT)
+        self.assertEqual(overridden.paragraphs[1].alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        local_left = build(blocks=[{'type': 'paragraph', 'text': '局部左对齐', 'align': 'left'}]).paragraphs[0]
+        self.assertEqual(local_left.alignment, WD_ALIGN_PARAGRAPH.LEFT)
+
+    def test_east_asia_font_hint_and_language_defaults(self):
+        document = build(blocks=[
+            {'type': 'title', 'text': '标题'},
+            {'type': 'subtitle', 'text': '副标题'},
+            {'type': 'heading', 'level': 1, 'text': '一级'},
+            {'type': 'paragraph', 'runs': [{'text': '显式', 'font_east_asia': '宋体'}, {'text': '混合', 'font': '黑体'}]},
+            {'type': 'table', 'header': True, 'rows': [['表头'], ['内容']]},
+        ])
+        for style_name in ('Normal', 'Body Text', 'Title', 'Subtitle',
+                           'Heading 1', 'Heading 2', 'Heading 3', 'Heading 4',
+                           'Table Body', 'Table Header'):
+            fonts = document.styles[style_name].element.rPr.find(qn('w:rFonts'))
+            self.assertEqual(fonts.get(qn('w:hint')), 'eastAsia', style_name)
+        for run in document.paragraphs[3].runs:
+            self.assertEqual(run._r.rPr.rFonts.get(qn('w:hint')), 'eastAsia')
+        doc_defaults = document.styles.element.find(qn('w:docDefaults'))
+        lang = doc_defaults.find(f"{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:lang')}")
+        self.assertEqual(lang.get(qn('w:eastAsia')), 'zh-CN')
+        theme_lang = document.settings.element.find(qn('w:themeFontLang'))
+        self.assertEqual(theme_lang.get(qn('w:eastAsia')), 'zh-CN')
+
+    def test_chinese_double_quotes_normalized_across_blocks_and_verified(self):
+        from tl_docx import create_verified_bytes
+        spec = {
+            'header': '关于"示范区"建设的说明',
+            'footer': '第"一"部分',
+            'blocks': [
+                {'type': 'title', 'text': '关于"数字化"转型的通知'},
+                {'type': 'heading', 'level': 1, 'text': '一、"试点"要求'},
+                {'type': 'paragraph', 'text': '推进"高质量发展"，强化"安全"底线。'},
+                {'type': 'paragraph', 'runs': [
+                    {'text': '围绕"'},
+                    {'text': '重点', 'bold': True},
+                    {'text': '"任务开展。'},
+                ]},
+                {'type': 'list', 'ordered': False, 'items': ['落实"首问负责"制']},
+                {'type': 'table', 'caption': '表1 "试点"清单', 'header': True,
+                 'rows': [['"指标"', '说明'], ['完成率', '达到"优秀"水平']]},
+                {'type': 'official_signature', 'issuer': '某"办公室"', 'date': '2026年11月26日'},
+            ],
+        }
+        before = deepcopy(spec)
+        data, details = create_verified_bytes(spec, lambda _p: b'')
+        self.assertEqual(spec, before)
+        self.assertEqual(details['content_verification']['status'], 'verified')
+        reopened = Document(BytesIO(data))
+        texts = [p.text for p in reopened.paragraphs]
+        self.assertEqual(texts[0], '关于\u201c数字化\u201d转型的通知')
+        self.assertEqual(texts[1], '一、\u201c试点\u201d要求')
+        self.assertEqual(texts[2], '推进\u201c高质量发展\u201d，强化\u201c安全\u201d底线。')
+        self.assertEqual(texts[3], '围绕\u201c重点\u201d任务开展。')
+        self.assertEqual(texts[4], '落实\u201c首问负责\u201d制')
+        self.assertEqual(texts[5], '表1 \u201c试点\u201d清单')
+        self.assertEqual(texts[6], '某\u201c办公室\u201d')
+        self.assertEqual(reopened.tables[0].cell(0, 0).text, '\u201c指标\u201d')
+        self.assertEqual(reopened.tables[0].cell(1, 1).text, '达到\u201c优秀\u201d水平')
+        self.assertEqual(reopened.sections[0].header.paragraphs[0].text, '关于\u201c示范区\u201d建设的说明')
+        self.assertEqual(reopened.sections[0].footer.paragraphs[0].text, '第\u201c一\u201d部分')
+
+    def test_chinese_double_quotes_preserve_exceptions_and_english_docs(self):
+        preserved = [
+            '屏幕尺寸为15.6"',
+            '支持13" 和 15"两种规格',
+            '未闭合"引号测试',
+            '配置为{"a": "b"}保持原样',
+            '属性w:val="both"不转换',
+            '命令参数--flag="x"不转换',
+            '转义\\"保留\\"原样',
+            '空引号""不转换',
+            "保留'单引号'不变",
+        ]
+        zh_doc = build(blocks=[{'type': 'paragraph', 'text': text} for text in preserved])
+        self.assertEqual([p.text for p in zh_doc.paragraphs], preserved)
+        en_doc = build(
+            header='Project "Alpha"',
+            blocks=[
+                {'type': 'title', 'text': 'Annual "Review"'},
+                {'type': 'paragraph', 'text': 'Use "standard" quotes in English.'},
+                {'type': 'table', 'header': True, 'rows': [['"Key"'], ['"Value"']]},
+            ],
+        )
+        self.assertEqual([p.text for p in en_doc.paragraphs], ['Annual "Review"', 'Use "standard" quotes in English.'])
+        self.assertEqual(en_doc.tables[0].cell(0, 0).text, '"Key"')
+        self.assertEqual(en_doc.sections[0].header.paragraphs[0].text, 'Project "Alpha"')
+
 
 if __name__ == '__main__':
     unittest.main()

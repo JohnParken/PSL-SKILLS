@@ -70,6 +70,40 @@ def escape_rtf_text(text: str) -> str:
     return "".join(out)
 
 
+_EAST_ASIA_QUOTES = frozenset("\u2018\u2019\u201c\u201d")
+
+
+def _escape_rtf_run_text(text: str, east_asia_font: int, latin_font: Optional[int]) -> str:
+    """Bind Chinese curly quotes to the East Asian font under composite RTF fonts."""
+    if latin_font is None or not text or not any(ch in _EAST_ASIA_QUOTES for ch in text):
+        return escape_rtf_text(text)
+    out = []
+    chunk = []
+    is_quote = text[0] in _EAST_ASIA_QUOTES
+    for ch in text:
+        ch_is_quote = ch in _EAST_ASIA_QUOTES
+        if ch_is_quote != is_quote:
+            escaped = escape_rtf_text("".join(chunk))
+            if is_quote:
+                out.append(
+                    f"{{\\loch\\af{east_asia_font}\\hich\\af{east_asia_font}\\dbch\\f{east_asia_font} {escaped}}}"
+                )
+            else:
+                out.append(escaped)
+            chunk = [ch]
+            is_quote = ch_is_quote
+        else:
+            chunk.append(ch)
+    escaped = escape_rtf_text("".join(chunk))
+    if is_quote:
+        out.append(
+            f"{{\\loch\\af{east_asia_font}\\hich\\af{east_asia_font}\\dbch\\f{east_asia_font} {escaped}}}"
+        )
+    else:
+        out.append(escaped)
+    return "".join(out)
+
+
 def resolve_font_index(font_name: Optional[str]) -> int:
     """Map common font family names to defined font table index."""
     if not font_name:
@@ -122,7 +156,7 @@ class RtfRun:
             ctrls.append(f"\\chcbpat{self.highlight_idx}")
 
         prefix = "".join(ctrls) + " " if ctrls else ""
-        escaped_text = escape_rtf_text(self.text)
+        escaped_text = _escape_rtf_run_text(self.text, self.font, self.latin_font)
         suffix = []
         if self.bold:
             suffix.append("\\b0")
@@ -559,7 +593,7 @@ class RtfDocument:
         return inspection
 
 
-def build_document_from_spec(spec: Dict[str, Any]) -> RtfDocument:
+def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True) -> RtfDocument:
     """Build an RtfDocument instance from a declarative document specification."""
     from wps_rtf_doc_builder import build_document_from_spec as _build
-    return _build(spec)
+    return _build(spec, normalize_quotes=normalize_quotes)

@@ -1,9 +1,7 @@
 # 修改副本
 
-```sh
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_docx.py" edit "原报告.docx" "修订版.docx" <<'JSON'
-{"operations":[{"type":"format_run","paragraph_index":0,"expected_text":"原文标题","run_index":0,"expected_run_text":"原文标题","format":{"font_east_asia":"黑体","size_pt":18}}]}
-JSON
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" edit \"原报告.docx\" \"修订版.docx\" <<'JSON'\n{\"operations\":[{\"type\":\"format_run\",\"paragraph_index\":0,\"expected_text\":\"原文标题\",\"run_index\":0,\"expected_run_text\":\"原文标题\",\"format\":{\"font_east_asia\":\"黑体\",\"size_pt\":18}}]}\nJSON\n")
 ```
 
 `operations` 按顺序应用，索引从零开始，按每步当时的位置核对。未另述时段落和表格索引取正文直属元素，run 索引取段落直属 run。错误会使整个批次停止发布。

@@ -65,6 +65,7 @@ def _set_run_font(run, east_asia: str, latin: str, size_pt: float) -> None:
     run._element.rPr.rFonts.set(qn("w:ascii"), latin)
     run._element.rPr.rFonts.set(qn("w:hAnsi"), latin)
     run._element.rPr.rFonts.set(qn("w:cs"), latin)
+    run._element.rPr.rFonts.set(qn("w:hint"), "eastAsia")
 
 
 def apply_theme(document, theme: str) -> None:
@@ -84,9 +85,18 @@ def apply_theme(document, theme: str) -> None:
     normal_fonts.set(qn("w:eastAsia"), defaults["east_asia"])
     normal_fonts.set(qn("w:ascii"), defaults["latin"])
     normal_fonts.set(qn("w:hAnsi"), defaults["latin"])
+    normal_fonts.set(qn("w:hint"), "eastAsia")
     if theme == "official":
         normal_fonts.set(qn("w:cs"), defaults["latin"])
         sync_complex_size(normal_properties)
+    doc_defaults = document.styles.element.find(qn("w:docDefaults"))
+    default_rpr = doc_defaults.find(f"{qn('w:rPrDefault')}/{qn('w:rPr')}") if doc_defaults is not None else None
+    default_lang = default_rpr.find(qn("w:lang")) if default_rpr is not None else None
+    if default_lang is not None:
+        default_lang.set(qn("w:eastAsia"), "zh-CN")
+    theme_font_lang = document.settings.element.find(qn("w:themeFontLang"))
+    if theme_font_lang is not None:
+        theme_font_lang.set(qn("w:eastAsia"), "zh-CN")
     for level in range(1, 10):
         style = document.styles[f"Heading {level}"]
         font_name = _heading_font(theme, level)
@@ -103,6 +113,7 @@ def apply_theme(document, theme: str) -> None:
         style_fonts.set(qn("w:eastAsia"), font_name)
         style_fonts.set(qn("w:ascii"), defaults["latin"])
         style_fonts.set(qn("w:hAnsi"), defaults["latin"])
+        style_fonts.set(qn("w:hint"), "eastAsia")
     title = document.styles["Title"]
     title.font.name = defaults["latin"]
     title.font.size = Pt(_OTHER_TITLE_SIZES["title"] if theme != "official" else 22)
@@ -116,6 +127,7 @@ def apply_theme(document, theme: str) -> None:
     title_fonts.set(qn("w:eastAsia"), _title_font(theme))
     title_fonts.set(qn("w:ascii"), defaults["latin"])
     title_fonts.set(qn("w:hAnsi"), defaults["latin"])
+    title_fonts.set(qn("w:hint"), "eastAsia")
     subtitle = document.styles["Subtitle"]
     subtitle.font.name = defaults["latin"]
     subtitle.font.size = Pt(_OTHER_TITLE_SIZES["subtitle"] if theme != "official" else 14)
@@ -129,6 +141,7 @@ def apply_theme(document, theme: str) -> None:
     subtitle_fonts.set(qn("w:eastAsia"), _title_font(theme))
     subtitle_fonts.set(qn("w:ascii"), defaults["latin"])
     subtitle_fonts.set(qn("w:hAnsi"), defaults["latin"])
+    subtitle_fonts.set(qn("w:hint"), "eastAsia")
 
 
 def _title_font(theme: str) -> str:
@@ -246,7 +259,12 @@ def apply_paragraph_defaults(paragraph, theme: str, kind: str) -> None:
     defaults = THEME_DEFAULTS[theme]
     paragraph.paragraph_format.space_before = Pt(0)
     paragraph.paragraph_format.space_after = Pt(_space_after(theme, kind))
-    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER if kind in {"title", "subtitle"} else WD_ALIGN_PARAGRAPH.LEFT
+    if kind in {"title", "subtitle"}:
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    elif kind == "body":
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    else:
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
     if kind == "body":
         if "first_indent_chars" in defaults:
             indent = paragraph._p.get_or_add_pPr().get_or_add_ind()
@@ -316,8 +334,10 @@ def apply_run_overrides(run, item: dict) -> None:
         run._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), item["font"])
         run._element.rPr.rFonts.set(qn("w:ascii"), item["font"])
         run._element.rPr.rFonts.set(qn("w:hAnsi"), item["font"])
+        run._element.rPr.rFonts.set(qn("w:hint"), "eastAsia")
     if "font_east_asia" in item:
         run._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:eastAsia"), item["font_east_asia"])
+        run._element.rPr.rFonts.set(qn("w:hint"), "eastAsia")
     if "font_latin" in item:
         run.font.name = item["font_latin"]
         run._element.get_or_add_rPr().get_or_add_rFonts().set(qn("w:cs"), item["font_latin"])

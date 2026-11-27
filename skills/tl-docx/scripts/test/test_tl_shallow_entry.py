@@ -1,5 +1,6 @@
 """Synthetic end-to-end checks for the Skill's shortest read/create entry."""
 
+import ast
 from hashlib import sha256
 import json
 import os
@@ -61,7 +62,11 @@ class ShallowEntryTests(unittest.TestCase):
         self.assertNotIn("<<'JSON'", text)
         guide = SKILL.parent / 'references' / 'create-basic.md'
         text = guide.read_text(encoding='utf-8')
-        examples = [json.loads(value) for value in re.findall(r"<<'JSON'\s*\n(.*?)\nJSON", text, re.DOTALL)]
+        examples = []
+        for call in re.findall(r'(?m)^\s*(execute\(command=.*\))\s*$', text):
+            expr = ast.parse(call, mode='eval').body
+            command = ast.literal_eval(expr.keywords[0].value)
+            examples.extend(json.loads(value) for value in re.findall(r"<<'JSON'\s*\n(.*?)\nJSON", command, re.DOTALL))
         self.assertIn(EXPECTED_SPEC, examples, 'Shortest Skill JSON example changed; update its independent contract test.')
         return self.invoke('create', '报告.docx', payload=EXPECTED_SPEC)
 

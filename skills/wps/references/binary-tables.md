@@ -6,16 +6,16 @@
 
 ## 目录
 
-- `<skill-root>/references/binary-tables.md#支持范围`
-- `<skill-root>/references/binary-tables.md#最大化读取的表格与段落证据`
-- `<skill-root>/references/binary-tables.md#表格分组与合并`
-- `<skill-root>/references/binary-tables.md#缺口和失败`
-- `<skill-root>/references/binary-tables.md#依据与验收边界`
-- `<skill-root>/references/binary-tables.md#固定段落属性与保守停止`
-- `<skill-root>/references/binary-tables.md#HugePapx与外部PrcData`
-- `<skill-root>/references/binary-tables.md#有界跳过与嵌套限制`
-- `<skill-root>/references/binary-tables.md#嵌套行片段读取`
-- `<skill-root>/references/binary-tables.md#子表分组与父单元格证据`
+- 支持范围
+- 最大化读取的表格与段落证据
+- 表格分组与合并
+- 缺口和失败
+- 依据与验收边界
+- 固定段落属性与保守停止
+- HugePapx与外部PrcData
+- 有界跳过与嵌套限制
+- 嵌套行片段读取
+- 子表分组与父单元格证据
 
 ## 支持范围
 

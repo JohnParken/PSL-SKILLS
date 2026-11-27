@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Build validated RtfDocument instances from declarative JSON specifications."""
 
+import copy
 import math
+import re
 from typing import Any, Dict
 
 from wps_rtf_builder import (
@@ -294,7 +296,7 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
         doc.add_paragraph(p)
     elif b_type == "paragraph":
         p = RtfParagraph(
-            align=block.get("align", "left" if theme == "official" else "justify"),
+            align=block.get("align", "justify"),
             space_before_pt=block.get("space_before_pt", 0.0),
             space_after_pt=block.get("space_after_pt", 0.0 if theme == "official" else 4.0),
             first_line_indent_chars=block.get("indent_chars", style["body_indent"]),
@@ -344,9 +346,139 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
         doc.add_page_break()
 
 
-def build_document_from_spec(spec: Dict[str, Any]) -> RtfDocument:
+_CJK_TEXT_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
+_JSON_KV_RE = re.compile(r'[{,]\s*"[^"\n]*"\s*:')
+_INCH_FOLLOWERS = frozenset(" \t,，。；;：:、)）]】×xX*")
+
+
+def normalize_chinese_double_quotes(segments: list[str]) -> list[str]:
+    """Convert paired ASCII double quotes to Chinese curly quotes across contiguous text segments."""
+    full = "".join(segments)
+    if '"' not in full or _JSON_KV_RE.search(full):
+        return list(segments)
+    pairs = []
+    open_idx = None
+    for index, char in enumerate(full):
+        if char != '"':
+            continue
+        if index > 0 and full[index - 1] == "\\":
+            return list(segments)
+        if open_idx is None:
+            if index > 0 and full[index - 1] == "=":
+                return list(segments)
+            if (index > 0 and full[index - 1].isascii() and full[index - 1].isdigit()
+                    and (index + 1 == len(full) or full[index + 1] in _INCH_FOLLOWERS)):
+                continue
+            open_idx = index
+        else:
+            if index == open_idx + 1:
+                return list(segments)
+            pairs.append((open_idx, index))
+            open_idx = None
+    if open_idx is not None or not pairs:
+        return list(segments)
+    chars = list(full)
+    for start, end in pairs:
+        chars[start] = "\u201c"
+        chars[end] = "\u201d"
+    converted = "".join(chars)
+    result = []
+    offset = 0
+    for segment in segments:
+        finish = offset + len(segment)
+        result.append(converted[offset:finish])
+        offset = finish
+    return result
+
+
+def normalize_chinese_double_quotes_text(text: str) -> str:
+    """Convert paired ASCII double quotes to Chinese curly quotes in a single string."""
+    return normalize_chinese_double_quotes([text])[0]
+
+
+def _normalize_runs_quotes(runs: list[dict]) -> None:
+    group = []
+
+    def flush():
+        if not group:
+            return
+        converted = normalize_chinese_double_quotes([runs[idx]["text"] for idx in group])
+        for idx, value in zip(group, converted):
+            runs[idx]["text"] = value
+        group.clear()
+
+    for index, run in enumerate(runs):
+        if isinstance(run, dict) and isinstance(run.get("text"), str) and "field" not in run and not run.get("tab"):
+            group.append(index)
+        else:
+            flush()
+    flush()
+
+
+def _spec_has_cjk(spec: Dict[str, Any]) -> bool:
+    for key in ("header_text", "header", "footer_text", "footer"):
+        value = spec.get(key)
+        if isinstance(value, str) and _CJK_TEXT_RE.search(value):
+            return True
+    for block in spec.get("blocks", []):
+        b_type = block.get("type")
+        if b_type in {"title", "subtitle", "heading", "callout"}:
+            text = block.get("text")
+            if isinstance(text, str) and _CJK_TEXT_RE.search(text):
+                return True
+        elif b_type == "paragraph":
+            if isinstance(block.get("text"), str) and _CJK_TEXT_RE.search(block["text"]):
+                return True
+            if isinstance(block.get("runs"), list) and any(
+                isinstance(run.get("text"), str) and _CJK_TEXT_RE.search(run["text"])
+                for run in block["runs"]
+            ):
+                return True
+        elif b_type == "list":
+            if any(isinstance(item, str) and _CJK_TEXT_RE.search(item) for item in block.get("items", [])):
+                return True
+        elif b_type == "table":
+            for row in block.get("rows", []):
+                if any(isinstance(cell, str) and _CJK_TEXT_RE.search(cell) for cell in row):
+                    return True
+    return False
+
+
+def _normalize_spec_quotes(spec: Dict[str, Any]) -> Dict[str, Any]:
+    if not _spec_has_cjk(spec):
+        return spec
+    normalized = copy.deepcopy(spec)
+    for key in ("header_text", "header", "footer_text", "footer"):
+        if isinstance(normalized.get(key), str):
+            normalized[key] = normalize_chinese_double_quotes_text(normalized[key])
+    for block in normalized.get("blocks", []):
+        b_type = block.get("type")
+        if b_type in {"title", "subtitle", "heading", "callout"}:
+            if isinstance(block.get("text"), str):
+                block["text"] = normalize_chinese_double_quotes_text(block["text"])
+        elif b_type == "paragraph":
+            if isinstance(block.get("text"), str):
+                block["text"] = normalize_chinese_double_quotes_text(block["text"])
+            elif isinstance(block.get("runs"), list):
+                _normalize_runs_quotes(block["runs"])
+        elif b_type == "list" and isinstance(block.get("items"), list):
+            block["items"] = [
+                normalize_chinese_double_quotes_text(item) if isinstance(item, str) else item
+                for item in block["items"]
+            ]
+        elif b_type == "table" and isinstance(block.get("rows"), list):
+            for row in block["rows"]:
+                for idx, cell in enumerate(row):
+                    if isinstance(cell, str):
+                        row[idx] = normalize_chinese_double_quotes_text(cell)
+    return normalized
+
+
+def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True) -> RtfDocument:
     """Build an RtfDocument instance from a declarative document specification."""
     _validate_spec(spec)
+    if normalize_quotes:
+        spec = _normalize_spec_quotes(spec)
     doc, style = _create_themed_document(spec)
     _apply_page_spec(doc, spec)
     for block_index, block in enumerate(spec.get("blocks", [])):

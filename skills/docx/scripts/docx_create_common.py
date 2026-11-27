@@ -87,7 +87,7 @@ _STYLE_FIELDS = {
 _STYLE_DEFAULTS = {
     "body": {
         "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
-        "bold": False, "align": "left", "first_line_chars": 2,
+        "bold": False, "align": "justify", "first_line_chars": 2,
         "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
     "heading1": {
@@ -500,3 +500,144 @@ def _twips(mm: float) -> int:
 
 def _emu(mm: float) -> int:
     return int(mm * 36000.0 + 0.5)
+
+
+_CJK_TEXT_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")
+_JSON_KV_RE = re.compile(r'[{,]\s*"[^"\n]*"\s*:')
+_INCH_FOLLOWERS = frozenset(" \t,，。；;：:、)）]】×xX*")
+
+
+def normalize_chinese_double_quotes(segments: list[str]) -> list[str]:
+    """Convert paired ASCII double quotes to Chinese curly quotes across contiguous text segments."""
+    full = "".join(segments)
+    if '"' not in full or _JSON_KV_RE.search(full):
+        return list(segments)
+    pairs = []
+    open_idx = None
+    for index, char in enumerate(full):
+        if char != '"':
+            continue
+        if index > 0 and full[index - 1] == "\\":
+            return list(segments)
+        if open_idx is None:
+            if index > 0 and full[index - 1] == "=":
+                return list(segments)
+            if (index > 0 and full[index - 1].isascii() and full[index - 1].isdigit()
+                    and (index + 1 == len(full) or full[index + 1] in _INCH_FOLLOWERS)):
+                continue
+            open_idx = index
+        else:
+            if index == open_idx + 1:
+                return list(segments)
+            pairs.append((open_idx, index))
+            open_idx = None
+    if open_idx is not None or not pairs:
+        return list(segments)
+    chars = list(full)
+    for start, end in pairs:
+        chars[start] = "\u201c"
+        chars[end] = "\u201d"
+    converted = "".join(chars)
+    result = []
+    offset = 0
+    for segment in segments:
+        finish = offset + len(segment)
+        result.append(converted[offset:finish])
+        offset = finish
+    return result
+
+
+def normalize_chinese_double_quotes_text(text: str) -> str:
+    """Convert paired ASCII double quotes to Chinese curly quotes in a single string."""
+    return normalize_chinese_double_quotes([text])[0]
+
+
+def _normalize_runs_quotes(runs: list[dict]) -> None:
+    group = []
+
+    def flush():
+        if not group:
+            return
+        converted = normalize_chinese_double_quotes([runs[idx]["text"] for idx in group])
+        for idx, value in zip(group, converted):
+            runs[idx]["text"] = value
+        group.clear()
+
+    for index, run in enumerate(runs):
+        if isinstance(run, dict) and isinstance(run.get("text"), str) and "field" not in run and not run.get("tab"):
+            group.append(index)
+        else:
+            flush()
+    flush()
+
+
+def _validated_has_cjk(validated: dict) -> bool:
+    for section in validated["sections"]:
+        for key in ("headers", "footers"):
+            if any(isinstance(val, str) and _CJK_TEXT_RE.search(val) for val in section[key].values()):
+                return True
+    for block in validated["blocks"]:
+        kind = block["type"]
+        if kind in {"title", "subtitle", "heading"} and _CJK_TEXT_RE.search(block["text"]):
+            return True
+        if kind == "toc" and _CJK_TEXT_RE.search(block["title"]):
+            return True
+        if kind == "paragraph":
+            content = block["content"]
+            if isinstance(content, str):
+                if _CJK_TEXT_RE.search(content):
+                    return True
+            elif any(isinstance(run.get("text"), str) and _CJK_TEXT_RE.search(run["text"]) for run in content):
+                return True
+        elif kind == "list" and any(_CJK_TEXT_RE.search(item) for item in block["items"]):
+            return True
+        elif kind == "table":
+            if isinstance(block["caption"], str) and _CJK_TEXT_RE.search(block["caption"]):
+                return True
+            for row in block["rows"]:
+                for cell in row:
+                    text = cell if isinstance(cell, str) else cell.get("text") if isinstance(cell, dict) else None
+                    if isinstance(text, str) and _CJK_TEXT_RE.search(text):
+                        return True
+        elif kind == "reference":
+            if _CJK_TEXT_RE.search(block["prefix"]) or _CJK_TEXT_RE.search(block["suffix"]):
+                return True
+    return False
+
+
+def _normalize_docx_validated_quotes(validated: dict) -> None:
+    if not _validated_has_cjk(validated):
+        return
+    for section in validated["sections"]:
+        for key in ("headers", "footers"):
+            for variant, val in list(section[key].items()):
+                if isinstance(val, str):
+                    section[key][variant] = normalize_chinese_double_quotes_text(val)
+    for key in ("header", "footer"):
+        if isinstance(validated.get(key), str):
+            validated[key] = normalize_chinese_double_quotes_text(validated[key])
+    for block in validated["blocks"]:
+        kind = block["type"]
+        if kind in {"title", "subtitle", "heading"}:
+            block["text"] = normalize_chinese_double_quotes_text(block["text"])
+        elif kind == "toc":
+            block["title"] = normalize_chinese_double_quotes_text(block["title"])
+        elif kind == "paragraph":
+            if isinstance(block["content"], str):
+                block["content"] = normalize_chinese_double_quotes_text(block["content"])
+            else:
+                _normalize_runs_quotes(block["content"])
+        elif kind == "list":
+            block["items"] = [normalize_chinese_double_quotes_text(item) for item in block["items"]]
+        elif kind == "table":
+            if isinstance(block["caption"], str):
+                block["caption"] = normalize_chinese_double_quotes_text(block["caption"])
+            for row in block["rows"]:
+                for idx, cell in enumerate(row):
+                    if isinstance(cell, str):
+                        row[idx] = normalize_chinese_double_quotes_text(cell)
+                    elif isinstance(cell, dict) and isinstance(cell.get("text"), str):
+                        cell["text"] = normalize_chinese_double_quotes_text(cell["text"])
+        elif kind == "reference":
+            block["prefix"] = normalize_chinese_double_quotes_text(block["prefix"])
+            block["suffix"] = normalize_chinese_double_quotes_text(block["suffix"])

@@ -49,6 +49,7 @@ def _format_maps(formatting):
     fonts = {}
     if "font_east_asia" in formatting:
         fonts[w("eastAsia")] = formatting["font_east_asia"]
+        fonts[w("hint")] = "eastAsia"
     if "font_latin" in formatting:
         fonts.update({w(key): formatting["font_latin"] for key in ("ascii", "hAnsi", "cs")})
     if fonts:

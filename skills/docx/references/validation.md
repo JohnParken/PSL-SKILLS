@@ -1,16 +1,14 @@
 # DOCX 业务验收与收尾
 
-路径占位符说明：`<skill-root>` 是本 DOCX Skill 根目录的文档占位符，不是 Shell 变量。取得宿主本次实际读取主入口 `SKILL.md` 的真实 `file_path`；若为相对路径，先按本次读取时宿主已确认的基准目录解析为绝对路径，再去掉末尾文件名，所得目录才是根目录，不能使用参考文档所在目录。读取资源或执行命令前，将 `<skill-root>` 整体替换为该真实目录，保留资源后缀，将完整路径作为一个参数正确引用；嵌入 execute 字符串时按其语法转义。无法确认主入口真实路径时停止依赖操作并报告，禁止猜测路径。示例的工作目录为宿主默认任务目录 `./`，任务输入、输出和临时文件均在该目录及其子目录内，不写入 Skill 安装目录。
-
 路径定位与任务目录边界统一遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`；占位符必须用宿主本次已确认的真实目录替换，禁止猜测路径。
 
 本页仅包含业务执行时使用的现行验收、重试和收尾规则。归档参数仅为 `questionId`，原因码为 `missing_question_id`、`duplicate_question_id`、`invalid_question_id`；旧参数弃用规则见 归档配置（`<skill-root>/references/generation-runtime.md#输出目录与文件名`）。不为业务验收运行维护测试或读取历史验证记录。
 
 ## 目录
 
-- 基础结构检查与验收（`<skill-root>/references/validation.md#基础结构检查与验收`）
-- 生成失败修正与有限重试（`<skill-root>/references/validation.md#生成失败修正与有限重试`）
-- 任务中间文件清理（`<skill-root>/references/validation.md#任务中间文件清理`）
+- 基础结构检查与验收
+- 生成失败修正与有限重试
+- 任务中间文件清理
 
 ## 基础结构检查与验收
 
@@ -90,9 +88,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 clean 前后核对最终文件指纹；前置失败不删除，后置失败不声明交付完整。读取 deleted/retained/failed 和 cleanup_complete/deliverables_unchanged，而非仅看退出码。通用CLI及新建/受控编辑在清理完成后均删除本次清单和回执；异常暂存并报告收尾未完成。强制终止后只按原清单恢复；未登记历史文件不自动清理。完整 CLI/API、退出码和平台边界见工具说明（`<skill-root>/references/task-cleanup.md`）。
 
-
 标准新建的验收证据还包括回执归属指纹：独占创建并同步回执后持久化inode/大小/mtime/单链接/SHA，父进程等worker退出后重读核对。回执证明已经提交的晚期清理异常只提示，不因worker非零退出重新生成；只有回执和主文件证据均匹配才交付成功。证明未提交或文件变化时保留材料并返回失败，不将“主文件存在”替代验收。
-
 
 ## P1 排版结构验证
 

@@ -10,7 +10,7 @@ from docx_create_common import (
     _number, _single_line_text, _validate_style_fields, _validate_table_text_fields,
     _validate_table_layout, _validate_borders, _merge_table_layout, _cell_borders,
     _theme_base_format, _validated_styles, _text, _content_widths,
-    _twips, _emu,
+    _twips, _emu, _normalize_docx_validated_quotes,
 )
 
 def _image_size(data: bytes, label: str) -> tuple[int, int]:
@@ -470,7 +470,7 @@ def _validate_spec(spec: Any, base_dir: Path) -> dict:
     for bookmark, location in references:
         if bookmark not in bookmarks:
             raise ValueError(f"{location}.bookmark refers to an undefined heading bookmark")
-    return {
+    validated = {
         "sections": sections, "odd_even_headers": odd_even_headers,
         "heading_numbering": heading_numbering,
         "page_twips": page_twips, "available_width_twips": available_width,
@@ -488,3 +488,5 @@ def _validate_spec(spec: Any, base_dir: Path) -> dict:
             "first_line_chars": 0, "space_before_pt": 0, "space_after_pt": 0,
         },
     }
+    _normalize_docx_validated_quotes(validated)
+    return validated

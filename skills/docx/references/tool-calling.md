@@ -1,7 +1,5 @@
 # 工具调用故障与宿主接入
 
-路径占位符说明：`<skill-root>` 是本 DOCX Skill 根目录的文档占位符，不是 Shell 变量。取得宿主本次实际读取主入口 `SKILL.md` 的真实 `file_path`；若为相对路径，先按本次读取时宿主已确认的基准目录解析为绝对路径，再去掉末尾文件名，所得目录才是根目录，不能使用参考文档所在目录。读取资源或执行命令前，将 `<skill-root>` 整体替换为该真实目录，保留资源后缀，将完整路径作为一个参数正确引用；嵌入 execute 字符串时按其语法转义。无法确认主入口真实路径时停止依赖操作并报告，禁止猜测路径。示例的工作目录为宿主默认任务目录 `./`，任务输入和受控临时文件沿用该目录内相对路径规则；交付输出只传裸文件名，由脚本固定写入任务根目录 `./`，不写入 Skill 安装目录。
-
 路径定位与任务目录边界统一遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`；占位符必须用宿主本次已确认的真实目录替换，禁止猜测路径。
 
 仅在工具参数报错、接入维护或调用异常时读取。正常文档任务按主入口（`<skill-root>/SKILL.md#工具调用约定`）调用，不把本页全部加载进每次生成上下文。所有命令仍遵守环境自检（`<skill-root>/SKILL.md#执行环境约束与首步自检`）与任务目录边界。
@@ -10,15 +8,15 @@
 
 ## 目录
 
-- 当前宿主的完整调用表示（`<skill-root>/references/tool-calling.md#当前宿主的完整调用表示`）
-- 参数与文档规格（`<skill-root>/references/tool-calling.md#参数与文档规格`）
-- 缺参、截断与执行状态（`<skill-root>/references/tool-calling.md#缺参截断与执行状态`）
-- 宿主需要实现的门禁（`<skill-root>/references/tool-calling.md#宿主需要实现的门禁`）
-- Qwen与DeepSeek接入核对（`<skill-root>/references/tool-calling.md#qwen与deepseek接入核对`）
-- 效果验收（`<skill-root>/references/tool-calling.md#效果验收`）
-- 自检结果与宿主回传（`<skill-root>/references/tool-calling.md#自检结果与宿主回传`）
-- 五类历史故障的执行规则（`<skill-root>/references/tool-calling.md#五类历史故障的执行规则`）
-- 宿主去重与结果引用契约（`<skill-root>/references/tool-calling.md#宿主去重与结果引用契约`）
+- 当前宿主的完整调用表示
+- 参数与文档规格
+- 缺参、截断与执行状态
+- 宿主需要实现的门禁
+- Qwen与DeepSeek接入核对
+- 效果验收
+- 自检结果与宿主回传
+- 五类历史故障的执行规则
+- 宿主去重与结果引用契约
 
 ## 当前宿主的完整调用表示
 
@@ -79,7 +77,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 分别记录调用次数、原始空参数、JSON/字段校验失败、首次有效调用、参数修复次数、截断、重复执行、最终文档验收及归档/清理状态。以预先确定的标题、全文、表格内容和编辑保护范围核对结果，不能只看工具退出0。提示缩短或结构检查通过不等于模型调用成功率提高。
 
 本次说明维护未接入真实Qwen/DeepSeek宿主；效果须由上述实测确认。没有原始响应和宿主实现时，不能宣称已修复空工具调用。
-
 
 ## 自检结果与宿主回传
 

@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261122.1022.1078`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261127.1353.5615`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -136,7 +136,7 @@ JSON
 
 ### 创建输入与排版
 
-创建输入为带非空 `blocks` 的 JSON 对象，块类型包括 `title/subtitle/heading/paragraph/list/table/callout/page_break`。主题为 `official/business/general`，默认 `official`。默认公文为 A4、上下 25.4 mm、左右 31.8 mm，正文仿宋 16 pt、固定 28 pt 行距、首行 2 字；这是一套预设，不是 GB/T 合规认证。
+创建输入为带非空 `blocks` 的 JSON 对象，块类型包括 `title/subtitle/heading/paragraph/list/table/callout/page_break`。主题为 `official/business/general`，默认 `official`。默认公文为 A4、上下 25.4 mm、左右 31.8 mm，正文仿宋 16 pt、固定 28 pt 行距、首行 2 字、两端对齐；这是一套预设，不是 GB/T 合规认证。
 
 页面可通过 pt 字段指定宽高和四边距，须保留可打印区域。支持有界横向、纵向及矩形单元格合并，只恢复可证实的显式网格。正文默认自然分页，标题与后文尽量同页；明确新页时只选一种分页机制。WPS 生成器不支持 DOCX 的分节配置，不用分页符冒充分节。
 
@@ -289,3 +289,7 @@ Pylint 模块缺失，未安装、未执行，不能宣称 Pylint Error 为零�
 ## 高频入口渐进加载
 
 普通 content 读取、完整结果常见续读与标题/正文/基础表格创建保持入口自包含；高级投影、对象及修订解释按需读取 `references/content-reading.md`，不递归加载专项链接。保留默认全文与 partial/覆盖、保存缓存、安全、归档和失败清理契约。此次不改变运行时实现；字符减少不等于真实 Token 节省，DeepAgents 加载轨迹和任务正确性须独立验收。
+
+## 中文双引号与东亚字体绑定
+
+RTF 复合字体模式下将中文引号 `“”‘’` 包裹至对应东亚字体组（`\loch\af<font>\hich\af<font>\dbch\f<font>`），避免退回西文字体显示；声明式创建含中文内容的文档时，可见正文、标题、列表、表格、提示框与页眉页脚中的成对英文双引号 `"` 会自动规范化为中文双引号 `“”`（跳过纯非 CJK 文档、JSON 键值、XML/CLI 属性、英寸标记、转义 `\"`、空 `""` 与未闭合引号，不自动转换单引号 `'`），重排编辑保持原有引号不改写。实际客户端视觉渲染仍待 WPS Office / Microsoft Word 实机验收。

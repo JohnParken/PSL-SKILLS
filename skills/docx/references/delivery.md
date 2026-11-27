@@ -1,7 +1,5 @@
 # 当轮交付物与统一归档
 
-路径占位符说明：`<skill-root>` 是本 DOCX Skill 根目录的文档占位符，不是 Shell 变量。取得宿主本次实际读取主入口 `SKILL.md` 的真实 `file_path`；若为相对路径，先按本次读取时宿主已确认的基准目录解析为绝对路径，再去掉末尾文件名，所得目录才是根目录，不能使用参考文档所在目录。读取资源或执行命令前，将 `<skill-root>` 整体替换为该真实目录，保留资源后缀，将完整路径作为一个参数正确引用；嵌入 execute 字符串时按其语法转义。无法确认主入口真实路径时停止依赖操作并报告，禁止猜测路径。示例的工作目录为宿主默认任务目录 `./`，任务输入和受控临时文件沿用该目录内相对路径规则；交付输出只传裸文件名，由脚本固定写入任务根目录 `./`，不写入 Skill 安装目录。
-
 最终回复先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检` 中的归档展示边界：完整或精简机器回执均不整段转贴；`archive_output` 和 `files[].archive_output` 不能作为下载地址。正文、链接文字与链接目标均不得带出归档路径、目录或任务 ID；异常仅概括实际影响，主文件链接只使用宿主确认的真实主文件引用。
 
 路径定位与任务目录边界统一遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`；占位符必须用宿主本次已确认的真实目录替换，禁止猜测路径。
@@ -16,13 +14,13 @@
 
 ## 目录
 
-- 维护与复用模块边界（`<skill-root>/references/delivery.md#维护与复用模块边界`）
-- 范围与时机（`<skill-root>/references/delivery.md#范围与时机`）
-- 用户展示与机器元信息（`<skill-root>/references/delivery.md#用户展示与机器元信息`）
-- 公开交付 API（`<skill-root>/references/delivery.md#公开交付-api`）
-- 归档目录使用边界（`<skill-root>/references/delivery.md#归档目录使用边界`）
-- 自检与命令（`<skill-root>/references/delivery.md#自检与命令`）
-- 路径、保护和状态（`<skill-root>/references/delivery.md#路径保护和状态`）
+- 维护与复用模块边界
+- 范围与时机
+- 用户展示与机器元信息
+- 公开交付 API
+- 归档目录使用边界
+- 自检与命令
+- 路径、保护和状态
 
 ## 范围与时机
 
@@ -131,11 +129,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 不传通配符或目录，只传任务根目录的裸文件名。助手负责核实清单属于本轮产物，脚本不会根据修改时间猜测。重复或大小写折叠后同名的交付清单整体拒绝，避免归档互相覆盖。单独调用或使用低层 API 时，调用方须列全 `--protect-input`；编辑 CLI 自动传入源文档及操作/替换图片等输入。
 
-
 ## 路径、保护和状态
 
 每次调用从 `ROUTER_CONFIG_VARIABLES` 外层参数列表提取唯一 `name="commonParam"` 项的 `value`，将其解析为内层参数列表，再提取唯一 `name="questionId"` 项的 `value`；兼容原直接字典外层配置，规则见 配置约定（`<skill-root>/references/generation-runtime.md#输出目录与文件名`）。有效配置归档到 `./output/{questionId}/原文件名`；配置缺失或无效则返回 failed并给出固定原因码。保护输入和其他本轮交付物，拒绝符号链接、硬链接别名冲突、目录输出、父目录或绝对输出路径。公共交付清单仅接收任务根目录裸文件名，不接收归档子目录中的文件作为本轮主文件。历史回执的 `already_archived` 仍可解释，但不能据此开放目录参数或证明执行过本轮复制/摘要核验。
-
 
 标准创建 runner 成功须核对 status=verified，编辑须核对 status=edited；业务、归档及清理分别核对。统一归档 CLI 失败退出 1、部分退出 3，仍保留已验收主文件，不重跑生成。
 
@@ -153,7 +149,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - `<skill-root>/scripts/controlled_cleanup.py`：独立提供 `TaskFiles`、`plan_cleanup`、`seal_cleanup`、`cleanup_task`，不依赖生成器或归档执行器；详见清理契约（`<skill-root>/references/task-cleanup.md#可复用核心与兼容入口`）。`<skill-root>/scripts/run_docx_task.py` 与 `<skill-root>/scripts/docx_task_state.py` 仍负责 DOCX 验收、worker、重试事务和锁，不属于通用文件清理模块。
 
 以上模块均随本技能完整分发，仅依赖标准库；公共artifact-lifecycle与XLSX使用受追踪副本，不依赖仓库公共目录。迁移时须带齐模块及其同级依赖，保留本轮所有权、输入保护、任务目录和失败语义，不能仅复制函数后移除检查。归档成功的用户提示按本页“用户展示与机器元信息”映射；内部路径和警告保留于机器结果。模块拆分不提升原有并发写者隔离保证，也不把单文件原子替换变成整批事务。
-
 
 归档增强：复制后以 SHA-256 核对主文件及副本，匹配后 files 项返回 archive_verified=true；不匹配报告失败并保留文件供排查。跨文件系统、权限不足及空间不足分别返回 archive_cross_device、archive_permission_denied、archive_storage_full。完整回执保留实际相对 archive_output；精简回执仅在归档 success 时使用，partial/failed 保留完整原因和文件明细。实际目录仍以默认任务工作目录 `./`为基准加 output/{questionId}，不得切换到输入或 Skill 目录执行，也不根据对话猜测其他目录。
 

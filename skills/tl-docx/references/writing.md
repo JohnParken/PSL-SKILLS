@@ -10,7 +10,7 @@
 
 简单新建的最短完整 JSON 和执行命令见主入口 `<skill-root>/references/create-basic.md`，仅需标题、正文和规则表格时不用预读本参考。本页用于入口示例之外的参数、编辑与恢复。以下 `blocks`、Profile 和页面设置属于 `create`；已有文档只走下方 `edit` 的明确 `operations`，不可把创建格式当编辑格式，也不可用重建替代未支持的保真编辑。
 
-详细 Profile、角色样式和毫米页面参数见 `<skill-root>/references/typography.md`。顶层必需 `blocks`；可选 `theme`（`official`、`business`、`academic`）、`page`（`orientation`、`margins_cm`）、`metadata`、`header`、`footer`。页边距键为 `top`、`bottom`、`left`、`right`，单位 cm。公文正文默认仿宋和 Times New Roman 16 pt、固定行距 28 pt、首行 2 字。正文自然分页，明确需要时才加分页块或分节块。
+详细 Profile、角色样式和毫米页面参数见 `<skill-root>/references/typography.md`。顶层必需 `blocks`；可选 `theme`（`official`、`business`、`academic`）、`page`（`orientation`、`margins_cm`）、`metadata`、`header`、`footer`。页边距键为 `top`、`bottom`、`left`、`right`，单位 cm。公文正文默认仿宋和 Times New Roman 16 pt、固定行距 28 pt、首行 2 字、两端对齐。正文自然分页，明确需要时才加分页块或分节块。
 
 | 块类型 | 参数 |
 | --- | --- |
@@ -49,8 +49,8 @@
 
 调用方需要在强制中断后能直接定位清单时，可预先提供唯一的 `--task-id`（32 位小写十六进制）。该任务的原清单名为 `.tl-docx-<标识>.cleanup.json`。常规调用可省略此参数，由运行时分配，收尾未完成时以 `task_manifest` 回传。正常清理后删除清单。
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_docx.py" resume .tl-docx-0123456789abcdef0123456789abcdef.cleanup.json
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" resume .tl-docx-0123456789abcdef0123456789abcdef.cleanup.json")
 ```
 
 保持原任务目录。`resume` 只接受原任务的清单，核对目录、清单和暂存文件身份、发布证据、内容摘要及已提交的归档状态。主文件存在且证据吻合时只收尾，归档状态缺失时返回 `unknown`。未发布时只清理归属明确的暂存。文件或清单被替换、锁正占用、记录不完整或状态不明时返回 `recovery_pending`，保留证据，禁止扫描认领或重新生成。恢复成功返回 `status=recovered`，用 `task_status` 区分 `completed` 和 `failed_cleaned`。需要重试生成时，从原输入另开新任务。现有 docx Skill 的清单继续由其原入口处理。公共归档运行时若报告未知残留，需按其实际诊断核对。

@@ -28,7 +28,7 @@ class OfficialDefaultsTests(unittest.TestCase):
         raw = build_document_from_spec(spec).render()
         self.assertEqual(raw, build_document_from_spec(dict(spec, theme='official')).render())
         for control in (r'\paperw11906\paperh16838', r'\margl1803\margr1803', r'\margt1440\margb1440',
-                        r'\pard\ql', r'\sl-560\slmult0', r'\fi640\cufi200', r'\hich\af5\dbch\af2\loch\f5\fs32'):
+                        r'\pard\qj', r'\sl-560\slmult0', r'\fi640\cufi200', r'\hich\af5\dbch\af2\loch\f5\fs32'):
             self.assertIn(control, raw)
         self.assertNotIn(r'\footer', raw)
         self.assertNotIn(r'\header', raw)
@@ -153,6 +153,122 @@ class OfficialDefaultsTests(unittest.TestCase):
                 self.assertEqual(receipt['partial'], bool(extra))
                 self.assertEqual(read_bytes((Path(directory) / name).read_bytes(), reading_mode='standard')['paragraphs'][-1]['text'], TEXT)
             self.assertEqual({path.name for path in Path(directory).iterdir()}, {'default.wps', 'custom.rtf'})
+
+    def test_east_asia_curly_quotes_bound_to_east_asia_font_in_official_rtf(self):
+        spec = {
+            'blocks': [
+                {'type': 'title', 'text': '关于\u201c试点\u201d的通知'},
+                {'type': 'heading', 'level': 1, 'text': '一、\u2018总体\u2019要求'},
+                {'type': 'heading', 'level': 2, 'text': '（一）\u201c重点\u201d任务'},
+                {'type': 'paragraph', 'text': '推动\u201c协同\u201d发展。'},
+                {'type': 'table', 'rows': [['\u201c指标\u201d'], ['\u201c达标\u201d']]},
+            ],
+        }
+        doc = build_document_from_spec(spec)
+        raw = doc.render()
+        self.assertIn(r'{\loch\af9\hich\af9\dbch\f9 \u8220?}', doc.elements[0].to_rtf())
+        self.assertIn(r'{\loch\af1\hich\af1\dbch\f1 \u8216?}', doc.elements[1].to_rtf())
+        self.assertIn(r'{\loch\af3\hich\af3\dbch\f3 \u8220?}', doc.elements[2].to_rtf())
+        self.assertIn(r'{\loch\af2\hich\af2\dbch\f2 \u8220?}', doc.elements[3].to_rtf())
+        self.assertIn(r'{\loch\af2\hich\af2\dbch\f2 \u8221?}', doc.elements[4].to_rtf())
+        parsed = read_bytes(raw.encode('ascii'), reading_mode='standard')
+        self.assertEqual(parsed['status'], 'ok')
+        self.assertEqual(parsed['issues'], [])
+        self.assertEqual(parsed['paragraphs'][0]['text'], '关于\u201c试点\u201d的通知')
+        self.assertEqual(parsed['paragraphs'][3]['text'], '推动\u201c协同\u201d发展。')
+        self.assertEqual(parsed['tables'][0]['rows'][0][0]['text'], '\u201c指标\u201d')
+        with_hf = build_document_from_spec({
+            'header': '页眉\u201c甲\u201d', 'footer': '页脚\u201c乙\u201d',
+            'blocks': [{'type': 'paragraph', 'text': '正文'}],
+        }).render()
+        self.assertEqual(with_hf.count(r'{\loch\af2\hich\af2\dbch\f2 \u8220?}'), 2)
+
+    def test_chinese_double_quotes_normalized_in_create_and_preserved_in_edit(self):
+        from run_wps_edit import execute_edit_task
+        spec = {
+            'header': '内部"通报"',
+            'footer': '第"一"版',
+            'blocks': [
+                {'type': 'title', 'text': '关于"深化改革"的汇报'},
+                {'type': 'heading', 'level': 1, 'text': '一、"核心"举措'},
+                {'type': 'paragraph', 'text': '坚持"务实"原则，避免"形式主义"。'},
+                {'type': 'paragraph', 'runs': [{'text': '围绕"'}, {'text': '目标', 'bold': True}, {'text': '"推进。'}]},
+                {'type': 'list', 'ordered': True, 'items': ['强化"责任"落实']},
+                {'type': 'table', 'rows': [['"项目"', '备注'], ['任务', '已"闭环"']]},
+                {'type': 'callout', 'text': '提示：核对"关键"数值'},
+                {'type': 'paragraph', 'text': '规格15.6"、13" 和 15"保持'},
+                {'type': 'paragraph', 'text': '{"a": "b"} w:val="both" --flag="x" \\"转义\\" "" 未闭合" \'单引号\''},
+            ],
+        }
+        before = json.loads(json.dumps(spec))
+        with tempfile.TemporaryDirectory(prefix='wps-quotes-cli-') as directory:
+            out_path = Path(directory) / 'report.wps'
+            res = subprocess.run(
+                [sys.executable, '-I', '-S', '-B', str(SCRIPT), 'create', 'report.wps', '--compact-receipt'],
+                input=json.dumps(spec), text=True, capture_output=True, cwd=directory, check=False,
+            )
+            self.assertEqual(spec, before)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            parsed = read_bytes(out_path.read_bytes(), reading_mode='standard')
+            self.assertIn('关于\u201c深化改革\u201d的汇报', parsed['text'])
+            self.assertIn('一、\u201c核心\u201d举措', parsed['text'])
+            self.assertIn('坚持\u201c务实\u201d原则，避免\u201c形式主义\u201d。', parsed['text'])
+            self.assertIn('围绕\u201c目标\u201d推进。', parsed['text'])
+            self.assertIn('1. 强化\u201c责任\u201d落实', parsed['text'])
+            self.assertIn('提示：核对\u201c关键\u201d数值', parsed['text'])
+            self.assertIn('规格15.6"、13" 和 15"保持', parsed['text'])
+            self.assertIn('{"a": "b"} w:val="both" --flag="x" \\"转义\\" "" 未闭合" \'单引号\'', parsed['text'])
+            self.assertEqual(parsed['tables'][0]['rows'][0][0]['text'], '\u201c项目\u201d')
+            self.assertEqual(parsed['tables'][0]['rows'][1][1]['text'], '已\u201c闭环\u201d')
+
+            en_raw = build_document_from_spec({
+                'header': 'English "Header"',
+                'blocks': [{'type': 'paragraph', 'text': 'Keep "ASCII" quotes.'}],
+            }).render()
+            self.assertEqual(read_bytes(en_raw.encode('ascii'), reading_mode='standard')['paragraphs'][0]['text'],
+                             'Keep "ASCII" quotes.')
+
+            src_doc = build_document_from_spec(
+                {'blocks': [{'type': 'paragraph', 'text': '原文"双引号"保持。'}]},
+                normalize_quotes=False,
+            )
+            src_file = Path(directory) / 'source.wps'
+            src_file.write_text(src_doc.render(), encoding='ascii')
+            edited_file = Path(directory) / 'edited.wps'
+            edit_receipt = task_api(
+                execute_edit_task, src_file, edited_file,
+                [{'operation': 'replace_text', 'find': '原文', 'replace': '修订'}],
+            )
+            self.assertEqual(edit_receipt['status'], 'success')
+            edited_parsed = read_bytes(edited_file.read_bytes(), reading_mode='standard')
+            self.assertEqual(edited_parsed['paragraphs'][0]['text'], '修订"双引号"保持。')
+
+    def test_default_body_alignment_is_justify_and_overridable(self):
+        for options in ({}, {'theme': 'official'}, {'theme': 'business'}, {'theme': 'general'}):
+            with self.subTest(options=options):
+                doc = build_document_from_spec({
+                    **options,
+                    'header': '页眉',
+                    'footer': '页脚',
+                    'blocks': [
+                        {'type': 'title', 'text': '主标题'},
+                        {'type': 'heading', 'level': 1, 'text': '一级标题'},
+                        {'type': 'paragraph', 'text': '正文段落'},
+                        {'type': 'table', 'rows': [['表头'], ['内容']]},
+                    ],
+                })
+                raw = doc.render()
+                self.assertIn(r'\pard\qc', doc.elements[0].to_rtf())
+                self.assertIn(r'\pard\ql', doc.elements[1].to_rtf())
+                self.assertIn(r'\pard\qj', doc.elements[2].to_rtf())
+                if options.get('theme', 'official') == 'official':
+                    self.assertIn(r'{\header \pard\ql', raw)
+                    self.assertIn(r'{\footer \pard\ql', raw)
+                self.assertIn(r'\pard\intbl\ql', doc.elements[3].rows[1].to_rtf())
+        overridden = build_document_from_spec({
+            'blocks': [{'type': 'paragraph', 'text': '左对齐正文', 'align': 'left'}],
+        })
+        self.assertIn(r'\pard\ql', overridden.elements[0].to_rtf())
 
 
 if __name__ == '__main__':

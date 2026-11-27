@@ -194,6 +194,98 @@ class TypographyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(json.loads(result.stdout)['structure_valid'])
 
+    def test_default_body_alignment_is_justify_across_themes_and_profiles(self):
+        cases = (
+            {}, {'theme': 'official'}, {'theme': 'business'}, {'theme': 'academic'},
+            {'profile': 'official-basic'}, {'profile': 'business-report'},
+            {'profile': 'academic'}, {'profile': 'presentation-material'},
+        )
+        for options in cases:
+            with self.subTest(options=options):
+                spec = dict(options, blocks=[
+                    {'type': 'paragraph', 'text': '正文'},
+                    {'type': 'table', 'header': True, 'rows': [['表头'], ['内容']]},
+                ])
+                _, roots = self._make(spec)
+                styles = {node.get(W + 'styleId'): node for node in roots['word/styles.xml'].findall(W + 'style')}
+                self.assertEqual(styles['BodyText'].find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'both')
+                self.assertEqual(styles['TableBody'].find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'left')
+                self.assertEqual(styles['TableHeader'].find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'center')
+        _, roots = self._make({'styles': {'body': {'align': 'left'}},
+                               'blocks': [{'type': 'paragraph', 'text': '覆盖'}]})
+        body = next(x for x in roots['word/styles.xml'].findall(W + 'style') if x.get(W + 'styleId') == 'BodyText')
+        self.assertEqual(body.find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'left')
+        _, local_roots = self._make({'blocks': [{'type': 'paragraph', 'text': '局部', 'align': 'left'}]})
+        paragraph = local_roots['word/document.xml'].find('.//' + W + 'body/' + W + 'p')
+        self.assertEqual(paragraph.find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'left')
+
+    def test_east_asia_font_hint_on_defaults_styles_and_runs(self):
+        spec = {
+            'blocks': [
+                {'type': 'title', 'text': '标题'},
+                {'type': 'paragraph', 'runs': [{'text': '正文', 'font_east_asia': '宋体'}]},
+                {'type': 'table', 'header': True, 'rows': [['表头'], ['内容']]},
+            ],
+        }
+        _, roots = self._make(spec)
+        styles = roots['word/styles.xml']
+        default_fonts = styles.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr/{W}rFonts")
+        self.assertEqual(default_fonts.get(W + 'hint'), 'eastAsia')
+        for style_id in ('Normal', 'BodyText', 'TableBody', 'TableHeader',
+                         'Title', 'Subtitle', 'Heading1', 'Heading2', 'Heading3', 'Heading4'):
+            node = next(item for item in styles.findall(W + 'style') if item.get(W + 'styleId') == style_id)
+            self.assertEqual(node.find(f"{W}rPr/{W}rFonts").get(W + 'hint'), 'eastAsia', style_id)
+        run_fonts = roots['word/document.xml'].findall('.//' + W + 'body/' + W + 'p')[1].find(f"{W}r/{W}rPr/{W}rFonts")
+        self.assertEqual(run_fonts.get(W + 'hint'), 'eastAsia')
+
+    def test_chinese_double_quotes_normalized_and_exceptions_preserved(self):
+        spec = {
+            'header': '页眉"示例"',
+            'footer': '页脚"标注"',
+            'blocks': [
+                {'type': 'title', 'text': '关于"标准"的通知'},
+                {'type': 'heading', 'level': 1, 'text': '一、"核心"指标', 'bookmark': 'CoreSec'},
+                {'type': 'paragraph', 'text': '坚持"稳中求进"总基调。'},
+                {'type': 'paragraph', 'runs': [
+                    {'text': '围绕"'},
+                    {'text': '创新', 'bold': True},
+                    {'text': '"推进。'},
+                ]},
+                {'type': 'list', 'ordered': False, 'items': ['做好"服务"保障']},
+                {'type': 'table', 'caption': '表1 "重点"任务', 'header': True,
+                 'rows': [['"名称"', '状态'], ['事项', '"完成"']]},
+                {'type': 'reference', 'bookmark': 'CoreSec', 'prefix': '参见"核心"第', 'suffix': '节（"说明"）'},
+                {'type': 'paragraph', 'text': '尺寸15.6"、13" 和 15"不变'},
+                {'type': 'paragraph', 'text': '配置{"a": "b"}、w:val="both"、--flag="x"、\\"转义\\"、""、未闭合"与\'单引号\''},
+            ],
+        }
+        before = deepcopy(spec)
+        file, _ = self._make(spec)
+        self.assertEqual(spec, before)
+        text = read_docx(file)
+        self.assertIn('关于\u201c标准\u201d的通知', text)
+        self.assertIn('一、\u201c核心\u201d指标', text)
+        self.assertIn('坚持\u201c稳中求进\u201d总基调。', text)
+        self.assertIn('围绕\u201c创新\u201d推进。', text)
+        self.assertIn('做好\u201c服务\u201d保障', text)
+        self.assertIn('表1 \u201c重点\u201d任务', text)
+        self.assertIn('\u201c名称\u201d\t状态', text)
+        self.assertIn('事项\t\u201c完成\u201d', text)
+        self.assertIn('参见\u201c核心\u201d第', text)
+        self.assertIn('节（\u201c说明\u201d）', text)
+        self.assertIn('尺寸15.6"、13" 和 15"不变', text)
+        self.assertIn('配置{"a": "b"}、w:val="both"、--flag="x"、\\"转义\\"、""、未闭合"与\'单引号\'', text)
+        related = read_docx(file, include_related=True)
+        self.assertIn('页眉\u201c示例\u201d', related)
+        self.assertIn('页脚\u201c标注\u201d', related)
+        english_file = self.root / 'english.docx'
+        create_fixture(create_docx.create_document, {
+            'header': 'English "Header"',
+            'blocks': [{'type': 'paragraph', 'text': 'Keep "ASCII" quotes.'}],
+        }, english_file, verify=True)
+        self.assertEqual(read_docx(english_file), 'Keep "ASCII" quotes.')
+        self.assertIn('English "Header"', read_docx(english_file, include_related=True))
+
 
 if __name__ == '__main__':
     unittest.main()

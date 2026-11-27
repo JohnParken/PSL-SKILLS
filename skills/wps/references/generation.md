@@ -6,12 +6,12 @@
 
 ## 目录
 
-- 主题与默认值：`<skill-root>/references/generation.md#主题系统与公文规范`
-- 支持的块：`<skill-root>/references/generation.md#支持的-block-类型`
-- 产物验收：`<skill-root>/references/generation.md#产物验证与交付收尾`
-- RTF边界：`<skill-root>/references/generation.md#rtf结构与可验证排版范围`
-- 标题与表格：`<skill-root>/references/generation.md#标题制表位和表格增量`
-- 表格合并：`<skill-root>/references/generation.md#表格合并和边框`
+- 主题与默认值
+- 支持的块
+- 产物验收
+- RTF边界
+- 标题与表格
+- 表格合并
 
 ## 核心命令与调用范式
 
@@ -25,7 +25,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 | 主题 | 页面边距与排版规则 | 适用场景 |
 |---|---|---|
-| `official`（默认） | 参照项目 DOCX 公文预设：A4，上下25.4mm、左右31.8mm；正文仿宋16pt，西文Times New Roman，左对齐、首行2字、固定28pt、零段前段后；默认不生成页码。 | 通知、工作汇报、通报、纪要 |
+| `official`（默认） | 参照项目 DOCX 公文预设：A4，上下25.4mm、左右31.8mm；正文仿宋16pt，西文Times New Roman，两端对齐、首行2字、固定28pt、零段前段后；默认不生成页码。 | 通知、工作汇报、通报、纪要 |
 | `business` | 严肃商业报告规范：边距 25.4mm（1英寸）；标题微软雅黑/黑体加粗，正文 11 磅，1.25 倍行距。 | 企业商业方案、项目分析、运营总结 |
 | `general` | 通用文档：边距 20mm；标题黑体/楷体，正文小四号宋体，1.2 倍行距。 | 日常备忘、说明文档、个人笔记 |
 
@@ -42,7 +42,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 页码使用 WPS 既有字段 `page_numbering`，显式 true/false 优先；business/general 仍默认开启。公文页眉页脚与启用后的页码采用仿宋／Times New Roman、16pt、左对齐、1.15倍行距。PAGE 域中的1仅为占位结果，实际页码由阅读器更新。读取器不提取页眉页脚和执行域，因此这些文档仍可能返回partial，不能抹去诊断。
 
-字体只写入名称，不检测安装、不嵌入字体。默认复合字体分别声明东亚与西文字体；显式 `runs[].font` 继续作为整段run的单一字体，字号等覆盖保留。映射支持方正小标宋简体；其他未知显式字体保留既有宋体回退，但回执新增 `unsupported_font_substituted` 并标记partial。缺少字体时实际替代仍由阅读器决定。
+字体只写入名称，不检测安装、不嵌入字体。默认复合字体分别声明东亚与西文字体，中文引号 `“”‘’` 绑定到东亚字体；显式 `runs[].font` 继续作为整段run的单一字体，字号等覆盖保留。映射支持方正小标宋简体；其他未知显式字体保留既有宋体回退，但回执新增 `unsupported_font_substituted` 并标记partial。缺少字体时实际替代仍由阅读器决定。创建含中文内容的文档时，可见正文、标题、列表、表格、提示框与页眉页脚中的成对英文双引号 `"` 会自动规范化为中文双引号 `“”`（自动跳过纯非 CJK 文档、JSON 键值、XML/CLI 属性、英寸数字标记、转义 `\"`、空 `""` 与未闭合引号，不自动转换单引号 `'`；重排编辑保留原引号）。
 
 默认不按章节、篇幅或空段猜测新页。用户未要求时，不添加 `page_break`、`page_break_before:true`；标题用 `keep_with_next`，正文由阅读器自然分页。用户明确要求时可在标题或段落设置 `page_break_before:true`，或用独立 `page_break`，同一位置只选一种；不静默删除显式分页。不支持 DOCX 分节和自动目录。
 

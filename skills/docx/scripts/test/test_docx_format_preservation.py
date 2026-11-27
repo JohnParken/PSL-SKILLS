@@ -130,6 +130,7 @@ class FormatPreservationTests(unittest.TestCase):
         defaults = styles.find(tag("docDefaults"))
         run_defaults = defaults.find(f"{tag('rPrDefault')}/{tag('rPr')}")
         default_fonts = run_defaults.find(tag("rFonts"))
+        default_fonts.attrib.clear()
         set_attributes(default_fonts, {
             "ascii": "Defaults Latin",
             "hAnsi": "Defaults Latin",

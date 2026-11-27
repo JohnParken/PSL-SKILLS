@@ -4,16 +4,16 @@
 
 ## 目录
 
-- 能力与证据矩阵 (`<skill-root>/references/format.md#能力与证据矩阵`)
-- FIB与正文规则 (`<skill-root>/references/format.md#fib与正文规则`)
-- 兼容策略和来源 (`<skill-root>/references/format.md#兼容策略和来源`)
-- 预算与输出 (`<skill-root>/references/format.md#预算与输出`)
-- 附加文字与引用 (`<skill-root>/references/format.md#附加文字与引用`)
-- OOXML结构化表格 (`<skill-root>/references/format.md#ooxml结构化表格`)
-- 隐藏文字与修订策略 (`<skill-root>/references/format.md#隐藏文字与修订策略`)
-- 更广OPC容器子集 (`<skill-root>/references/format.md#更广opc容器子集`)
-- 统一读取可信度 (`<skill-root>/references/format.md#统一读取可信度`)
-- CFB兼容头与容器检查 (`<skill-root>/references/format.md#cfb兼容头与容器检查`)
+- 能力与证据矩阵
+- FIB与正文规则
+- 兼容策略和来源
+- 预算与输出
+- 附加文字与引用
+- OOXML结构化表格
+- 隐藏文字与修订策略
+- 更广OPC容器子集
+- 统一读取可信度
+- CFB兼容头与容器检查
 
 ## 能力与证据矩阵
 

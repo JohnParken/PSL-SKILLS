@@ -25,6 +25,200 @@ NUMBERS = {
 }
 FONTS = {'font_east_asia', 'font_latin'}
 PAGE_MM = {'width_mm', 'height_mm', 'margin_mm', 'margin_top_mm', 'margin_bottom_mm', 'margin_left_mm', 'margin_right_mm'}
+_CJK_TEXT_RE = re.compile(r'[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]')
+_JSON_KV_RE = re.compile(r'[{,]\s*"[^"\n]*"\s*:')
+_INCH_FOLLOWERS = frozenset(' \t,，。；;：:、)）]】×xX*')
+
+
+def normalize_chinese_double_quotes(segments: list[str]) -> list[str]:
+    """Convert paired ASCII double quotes to Chinese curly quotes across contiguous text segments."""
+    full = ''.join(segments)
+    if '"' not in full or _JSON_KV_RE.search(full):
+        return list(segments)
+    pairs = []
+    open_idx = None
+    for index, char in enumerate(full):
+        if char != '"':
+            continue
+        if index > 0 and full[index - 1] == '\\':
+            return list(segments)
+        if open_idx is None:
+            if index > 0 and full[index - 1] == '=':
+                return list(segments)
+            if (index > 0 and full[index - 1].isascii() and full[index - 1].isdigit()
+                    and (index + 1 == len(full) or full[index + 1] in _INCH_FOLLOWERS)):
+                continue
+            open_idx = index
+        else:
+            if index == open_idx + 1:
+                return list(segments)
+            pairs.append((open_idx, index))
+            open_idx = None
+    if open_idx is not None or not pairs:
+        return list(segments)
+    chars = list(full)
+    for start, end in pairs:
+        chars[start] = '\u201c'
+        chars[end] = '\u201d'
+    converted = ''.join(chars)
+    result = []
+    offset = 0
+    for segment in segments:
+        finish = offset + len(segment)
+        result.append(converted[offset:finish])
+        offset = finish
+    return result
+
+
+def normalize_chinese_double_quotes_text(text: str) -> str:
+    """Convert paired ASCII double quotes to Chinese curly quotes in a single string."""
+    return normalize_chinese_double_quotes([text])[0]
+
+
+def _normalize_runs_quotes(runs) -> None:
+    if not isinstance(runs, list):
+        return
+    group = []
+
+    def flush():
+        if not group:
+            return
+        converted = normalize_chinese_double_quotes([runs[idx]['text'] for idx in group])
+        for idx, text in zip(group, converted):
+            runs[idx]['text'] = text
+        group.clear()
+
+    for index, item in enumerate(runs):
+        if isinstance(item, dict) and isinstance(item.get('text'), str) and 'field' not in item and not item.get('tab'):
+            group.append(index)
+        else:
+            flush()
+    flush()
+
+
+def _rich_has_cjk(value) -> bool:
+    if isinstance(value, str):
+        return bool(_CJK_TEXT_RE.search(value))
+    if isinstance(value, list):
+        return any(
+            isinstance(item, dict) and isinstance(item.get('text'), str)
+            and 'field' not in item and not item.get('tab') and _CJK_TEXT_RE.search(item['text'])
+            for item in value
+        )
+    return False
+
+
+def _normalize_rich_quotes(value):
+    if isinstance(value, str):
+        return normalize_chinese_double_quotes_text(value)
+    if isinstance(value, list):
+        _normalize_runs_quotes(value)
+    return value
+
+
+def _spec_has_cjk(spec: dict) -> bool:
+    for key in ('header', 'footer'):
+        if _rich_has_cjk(spec.get(key)):
+            return True
+    for key in ('headers', 'footers'):
+        variants = spec.get(key)
+        if isinstance(variants, dict) and any(_rich_has_cjk(value) for value in variants.values()):
+            return True
+    blocks = spec.get('blocks')
+    if not isinstance(blocks, list):
+        return False
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        kind = block.get('type')
+        if kind in {'title', 'subtitle', 'heading', 'paragraph'}:
+            if _rich_has_cjk(block.get('text')) or _rich_has_cjk(block.get('runs')):
+                return True
+        elif kind == 'list' and isinstance(block.get('items'), list):
+            if any(isinstance(item, str) and _CJK_TEXT_RE.search(item) for item in block['items']):
+                return True
+        elif kind == 'table':
+            if isinstance(block.get('caption'), str) and _CJK_TEXT_RE.search(block['caption']):
+                return True
+            if isinstance(block.get('rows'), list):
+                for row in block['rows']:
+                    if not isinstance(row, list):
+                        continue
+                    for cell in row:
+                        if isinstance(cell, str) and _CJK_TEXT_RE.search(cell):
+                            return True
+                        if isinstance(cell, dict) and _rich_has_cjk(cell.get('text')):
+                            return True
+        elif kind == 'toc' and isinstance(block.get('title'), str) and _CJK_TEXT_RE.search(block['title']):
+            return True
+        elif kind == 'reference':
+            if any(isinstance(block.get(field), str) and _CJK_TEXT_RE.search(block[field]) for field in ('prefix', 'suffix')):
+                return True
+        elif kind == 'section_break':
+            if any(_rich_has_cjk(block.get(key)) for key in ('header', 'footer')):
+                return True
+            for key in ('headers', 'footers'):
+                variants = block.get(key)
+                if isinstance(variants, dict) and any(_rich_has_cjk(value) for value in variants.values()):
+                    return True
+    return False
+
+
+def _normalize_spec_quotes(spec: dict) -> None:
+    if not _spec_has_cjk(spec):
+        return
+    for key in ('header', 'footer'):
+        if key in spec:
+            spec[key] = _normalize_rich_quotes(spec[key])
+    for key in ('headers', 'footers'):
+        variants = spec.get(key)
+        if isinstance(variants, dict):
+            for variant in list(variants):
+                variants[variant] = _normalize_rich_quotes(variants[variant])
+    blocks = spec.get('blocks')
+    if not isinstance(blocks, list):
+        return
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        kind = block.get('type')
+        if kind in {'title', 'subtitle', 'heading', 'paragraph'}:
+            if isinstance(block.get('text'), str):
+                block['text'] = normalize_chinese_double_quotes_text(block['text'])
+            elif isinstance(block.get('runs'), list):
+                _normalize_runs_quotes(block['runs'])
+        elif kind == 'list' and isinstance(block.get('items'), list):
+            block['items'] = [
+                normalize_chinese_double_quotes_text(item) if isinstance(item, str) else item
+                for item in block['items']
+            ]
+        elif kind == 'table':
+            if isinstance(block.get('caption'), str):
+                block['caption'] = normalize_chinese_double_quotes_text(block['caption'])
+            if isinstance(block.get('rows'), list):
+                for row in block['rows']:
+                    if not isinstance(row, list):
+                        continue
+                    for idx, cell in enumerate(row):
+                        if isinstance(cell, str):
+                            row[idx] = normalize_chinese_double_quotes_text(cell)
+                        elif isinstance(cell, dict) and 'text' in cell:
+                            cell['text'] = _normalize_rich_quotes(cell['text'])
+        elif kind == 'toc' and isinstance(block.get('title'), str):
+            block['title'] = normalize_chinese_double_quotes_text(block['title'])
+        elif kind == 'reference':
+            for field in ('prefix', 'suffix'):
+                if isinstance(block.get(field), str):
+                    block[field] = normalize_chinese_double_quotes_text(block[field])
+        elif kind == 'section_break':
+            for key in ('header', 'footer'):
+                if key in block:
+                    block[key] = _normalize_rich_quotes(block[key])
+            for key in ('headers', 'footers'):
+                variants = block.get(key)
+                if isinstance(variants, dict):
+                    for variant in list(variants):
+                        variants[variant] = _normalize_rich_quotes(variants[variant])
 
 
 def number(value, name, low, high):
@@ -213,6 +407,7 @@ def normalize_spec(spec):
         result['table_format'] = dict(preset['table_format'], **given)
     if isinstance(result.get('blocks'), list):
         result['blocks'] = _normalize_blocks(result['blocks'])
+    _normalize_spec_quotes(result)
     return result
 
 

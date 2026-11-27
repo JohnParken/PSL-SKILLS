@@ -4,12 +4,12 @@
 
 ## 目录
 
-- 入口与失败行为 (`<skill-root>/references/reading-assessment.md#入口与失败行为`)
-- 结果字段与范围评估 (`<skill-root>/references/reading-assessment.md#结果字段与范围评估`)
-- 最大化读取模式 (`<skill-root>/references/reading-assessment.md#最大化读取模式`)
-- MS-DOC 段落 CP 来源（可选） (`<skill-root>/references/reading-assessment.md#ms-doc-段落-cp-来源可选`)
-- MS-DOC 段落 CHPX/PAPX 原始证据关联 (`<skill-root>/references/reading-assessment.md#ms-doc-段落-chpxpapx-原始证据关联`)
-- 可运行的契约示例 (`<skill-root>/references/reading-assessment.md#可运行的契约示例`)
+- 入口与失败行为
+- 结果字段与范围评估
+- 最大化读取模式
+- MS-DOC 段落 CP 来源（可选）
+- MS-DOC 段落 CHPX/PAPX 原始证据关联
+- 可运行的契约示例
 
 ## 入口与失败行为
 

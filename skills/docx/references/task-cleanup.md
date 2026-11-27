@@ -1,20 +1,18 @@
 # 任务清单清理工具
 
-路径占位符说明：`<skill-root>` 是本 DOCX Skill 根目录的文档占位符，不是 Shell 变量。取得宿主本次实际读取主入口 `SKILL.md` 的真实 `file_path`；若为相对路径，先按本次读取时宿主已确认的基准目录解析为绝对路径，再去掉末尾文件名，所得目录才是根目录，不能使用参考文档所在目录。读取资源或执行命令前，将 `<skill-root>` 整体替换为该真实目录，保留资源后缀，将完整路径作为一个参数正确引用；嵌入 execute 字符串时按其语法转义。无法确认主入口真实路径时停止依赖操作并报告，禁止猜测路径。示例的工作目录为宿主默认任务目录 `./`，任务输入和受控临时文件沿用该目录内相对路径规则；交付输出只传裸文件名，由脚本固定写入任务根目录 `./`，不写入 Skill 安装目录。
-
 路径定位与任务目录边界统一遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`；占位符必须用宿主本次已确认的真实目录替换，禁止猜测路径。
 
 先完成主入口自检（`<skill-root>/SKILL.md#执行环境约束与首步自检`）。本工具只处理本次任务明确登记的辅助文件，不生成、归档或验收 DOCX 内容；原生成/编辑 API 保持兼容，不自动删除它们收到的 JSON、图片或其他输入。标准新建入口自动管理它创建的辅助文件；未使用该入口的自定义/编辑任务仍由助手显式登记并收尾，不能只完成生成就声称已清理。
 
 ## 目录
 
-- 可复用核心与兼容入口（`<skill-root>/references/task-cleanup.md#可复用核心与兼容入口`）
+- 可复用核心与兼容入口
 
-- 自动新建任务入口（`<skill-root>/references/task-cleanup.md#自动新建任务入口`）
-- 时机与保护（`<skill-root>/references/task-cleanup.md#时机与保护`）
-- 三阶段命令（`<skill-root>/references/task-cleanup.md#三阶段命令`）
-- 结果和残留（`<skill-root>/references/task-cleanup.md#结果和残留`）
-- 环境与中断边界（`<skill-root>/references/task-cleanup.md#环境与中断边界`）
+- 自动新建任务入口
+- 时机与保护
+- 三阶段命令
+- 结果和残留
+- 环境与中断边界
 
 ## 自动新建任务入口
 
@@ -59,7 +57,6 @@ API为 `create_task(spec, output, protected_inputs=(), workspace=None)`、`retry
 | 手动cleanup_task | 调用方记录实际归档结果后可明确seal/clean | clean核对后删除清单 |
 
 `cleanup_complete`仅表示本清单登记项的处理结果，返回`cleanup_scope=registered_entries_only`时也不代表整个任务目录无残留。自动入口的简化异常结果可能没有scope字段，仍按登记项解释。内部原子暂存文件由创建它的函数在正常返回或可捕获异常时收尾；强杀残留不在普通清单自动清理保证内，不扫描或事后伪造登记。
-
 
 成功任务的顺序为：最终文档验收完成 → 所有最终交付物的归档步骤返回结果 → seal → clean → 核对清理结果和最终文件。归档 success、partial、failed 或 not_required 均可进入收尾；failed 仍须按用户展示规则（`<skill-root>/references/delivery.md#用户展示与机器元信息`）使用归档失败话术，详细归档警告仅留内部执行记录，不展示归档路径，不为清理重跑生成。`--verified` 是调用方对已完成内容验收的声明，不是工具替代验收或证明归档发生。
 

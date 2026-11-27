@@ -1,9 +1,7 @@
 # 批量填充模板
 
-```sh
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_docx.py" replace 模板.docx 已填充.docx --require-no-placeholders <<'JSON'
-{"parts":["word/document.xml","word/header1.xml"],"replacements":[{"old":"{{ 公司 }}","new":"星河科技","count":2},{"old":"{{ 标题 }}","new":"月报"}]}
-JSON
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" replace 模板.docx 已填充.docx --require-no-placeholders <<'JSON'\n{\"parts\":[\"word/document.xml\",\"word/header1.xml\"],\"replacements\":[{\"old\":\"{{ 公司 }}\",\"new\":\"星河科技\",\"count\":2},{\"old\":\"{{ 标题 }}\",\"new\":\"月报\"}]}\nJSON\n")
 ```
 
 输入 DOCX/DOTX，输出保留扩展名。每条 `old`、`new` 为单行 XML 文本，`count` 缺省为 1。所有规则基于原文字同时匹配，结果检查 `rule_counts` 和 `changed_parts`。`parts` 或 `--parts` 二选一，用实际存在的正文、页眉或页脚包成员，默认只处理正文。`require_no_placeholders: true` 或 `--require-no-placeholders` 检查选定部件是否仍有双花括号标记，包括跨 run 的标记。

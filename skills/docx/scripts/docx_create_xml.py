@@ -29,6 +29,7 @@ def _append_character_properties(parent: ET.Element, formatting: dict) -> None:
             font_attrs[_q(W, key)] = formatting["font_latin"]
     if "font_east_asia" in formatting:
         font_attrs[_q(W, "eastAsia")] = formatting["font_east_asia"]
+        font_attrs[_q(W, "hint")] = "eastAsia"
     if font_attrs:
         ET.SubElement(parent, _q(W, "rFonts"), font_attrs)
     for key, tag in (("bold", "b"), ("italic", "i")):

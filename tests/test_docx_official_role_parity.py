@@ -78,6 +78,8 @@ class OfficialRoleParityTests(unittest.TestCase):
                                     str(ROOT / 'skills' / skill / 'scripts')], input=json.dumps(spec),
                                    text=True, cwd=work, check=True, capture_output=True)
                 expected, actual = (snapshot(Path(work) / name) for name in ('docx.docx', 'tl-docx.docx'))
+                if 'styles' not in options:
+                    self.assertEqual(expected[0]['BodyText'][0][('jc', 'val')], 'both')
                 for role in ROLES:
                     self.assertEqual(expected[0][role], actual[0][role], role)
                 self.assertEqual(expected[1:], actual[1:])

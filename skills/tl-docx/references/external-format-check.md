@@ -2,10 +2,8 @@
 
 此入口只读原件与外部候选，不启动外部软件，不生成、覆盖、归档或交付候选。先按主入口运行读取自检，无需写入探针。仅支持 DOCX；签名包、越界路径、链接及不安全包按既有门禁拒绝。
 
-```sh
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_docx.py" verify-format 原件.docx 外部候选.docx <<'JSON'
-{"operations":[{"type":"format_run","paragraph_index":0,"expected_text":"待核对文字","run_index":0,"expected_run_text":"待核对文字","format":{"bold":true}}]}
-JSON
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" verify-format 原件.docx 外部候选.docx <<'JSON'\n{\"operations\":[{\"type\":\"format_run\",\"paragraph_index\":0,\"expected_text\":\"待核对文字\",\"run_index\":0,\"expected_run_text\":\"待核对文字\",\"format\":{\"bold\":true}}]}\nJSON\n")
 ```
 
 JSON沿用编辑协议，但仅允许一个 `format_run`、`format_cell_run` 或 `format_story_run`，不得传文字替换或其他操作。表格、页眉页脚的定位和安全范围见 `<skill-root>/references/writing.md`。普通正文也限目标段落为普通文本，不接受字段、修订或复杂锚点。所有索引与段/run预期文字必须匹配，格式值按公开属性类型和范围独立检查，不调用格式setter构造“预期”。
