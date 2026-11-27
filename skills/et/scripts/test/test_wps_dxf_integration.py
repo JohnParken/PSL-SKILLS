@@ -74,7 +74,11 @@ class DxfIntegrationTests(unittest.TestCase):
                 result = json.loads(process.stdout)
                 if script == 'read_wps.py':
                     self.assertFalse(result['has_more'])
-                    cells = {item['cell']: item['data'] for item in result['items'] if item['kind'] == 'cell'}
+                    cells = {}
+                    for item in result['items']:
+                        if item['kind'] == 'row':
+                            for col, val in item['cells'].items():
+                                cells[f'{col}{item["row"]}'] = {'value': val['v'] if isinstance(val, dict) else val}
                 else:
                     cells = result['sheets'][0]['cells']
                 self.assertEqual(cells['A1']['value'], '部门')

@@ -54,7 +54,8 @@ class UnknownDrawingTests(unittest.TestCase):
             self.assertEqual(process.returncode, 3)
             page = json.loads(process.stdout)
             self.assertFalse(page['has_more'])
-            self.assertEqual(next(item['data']['value'] for item in page['items'] if item['kind'] == 'cell' and item['cell'] == 'A2'), '42')
+            row2 = next(item for item in page['items'] if item['kind'] == 'row' and item['row'] == 2)
+            self.assertEqual(row2['cells']['A']['v'], '42')
         with patch('wps_biff8.MAX_METADATA_BYTES', 10):
             result = read_bytes(data)
             self.assertEqual(result['status'], 'partial')

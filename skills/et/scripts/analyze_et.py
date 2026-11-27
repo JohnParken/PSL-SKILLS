@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from et_content import summarize_source_context
 from et_table_analysis import analyze
 from et_table_data import need, MAX_QUERY_BYTES
 from et_table_preview import preview
@@ -47,6 +48,8 @@ def _continuation_arguments(args, budget):
         values.extend(['--header-rows', args.header_rows])
     if args.query is not None:
         values.append('--query=' + args.query)
+    if args.source_diagnostics != 'compact':
+        values.extend(['--source-diagnostics', args.source_diagnostics])
     return values
 
 
@@ -61,9 +64,12 @@ def main(argv=None):
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--max-output-bytes', type=int)
     parser.add_argument('--cursor')
+    parser.add_argument('--source-diagnostics', choices=('compact', 'full'), default='compact',
+                        help='Compact aggregates source issues/assessment; full retains all raw source events')
     args = parser.parse_args(argv)
     if args.check:
-        if any((args.input, args.sheet, args.cell_range, args.header_rows, args.query, args.preview, args.max_output_bytes is not None, args.cursor is not None)):
+        if any((args.input, args.sheet, args.cell_range, args.header_rows, args.query, args.preview,
+                args.max_output_bytes is not None, args.cursor is not None, args.source_diagnostics != 'compact')):
             parser.error('--check does not accept input or table options')
         return check_environment()
     if sys.version_info < (3, 9):
@@ -84,10 +90,13 @@ def main(argv=None):
             from wps_read_view import encoded as encode_page
             budget = 12000 if args.max_output_bytes is None else args.max_output_bytes
             result = page(source, data, query, is_preview=args.preview, max_bytes=budget, cursor=args.cursor,
-                          continuation_args=_continuation_arguments(args, budget))
+                          continuation_args=_continuation_arguments(args, budget),
+                          source_diagnostics=args.source_diagnostics)
             encoded = encode_page(result)
         else:
             result = preview(source, query) if args.preview else analyze(source, query)
+            if args.source_diagnostics == 'compact' and 'source' in result:
+                result['source'] = summarize_source_context(result['source'])
             result['source_sha256'] = hashlib.sha256(data).hexdigest()
             encoded = encode_result(result)
     except (ParseError, OSError) as error:

@@ -167,6 +167,103 @@ class ContentProfileTests(unittest.TestCase):
             rejected = invoke('--profile', 'full', '--page-size', '1', '--cursor', first['next_cursor'])
             self.assertEqual(rejected['status'], 'output_view_error')
 
+    def test_value_read_summary_distinguishes_metadata_partial_from_real_gaps(self):
+        import struct
+        from test_wps_biff8 import cell as biff_cell
+
+        # 1a. BIFF8 with passive metadata and extra CFB stream, no formulas -> metadata_only_partial=True
+        no_formula_sheet = (rec(0x00FD, biff_cell(0, 0) + struct.pack('<I', 0))
+                            + rec(0x0203, biff_cell(0, 1) + struct.pack('<d', 12.5)))
+        raw_meta = synthetic_cfb({
+            'Workbook': workbook(sheet_records=[no_formula_sheet], extra_global=rec(0x0040, b'\x00\x00')),
+            'SummaryInformation': b'abc',
+        })
+        meta_content = read_bytes(raw_meta, profile='content')
+        self.assertEqual(meta_content['status'], 'partial')
+        self.assertEqual(meta_content['content_scope']['formula_cache_freshness'], 'no_formula_cells')
+        self.assertEqual(meta_content['value_read_summary'], {
+            'cell_values_complete': True,
+            'metadata_only_partial': True,
+            'formula_cells': 0,
+            'missing_formula_caches': 0,
+            'error_formula_caches': 0,
+            'chart_gaps': 0,
+            'non_worksheet_sheets': 0,
+        })
+
+        # 1b. BIFF8 default fixture has 5 cached formulas (1 error cache) + passive metadata
+        biff_with_formulas = read_bytes(synthetic_cfb({
+            'Workbook': workbook(extra_global=rec(0x0040, b'\x00\x00')),
+            'SummaryInformation': b'abc',
+        }), profile='content')
+        self.assertEqual(biff_with_formulas['content_scope']['formula_cache_freshness'], 'unverified')
+        self.assertEqual(biff_with_formulas['value_read_summary'], {
+            'cell_values_complete': True,
+            'metadata_only_partial': True,
+            'formula_cells': 5,
+            'missing_formula_caches': 0,
+            'error_formula_caches': 1,
+            'chart_gaps': 0,
+            'non_worksheet_sheets': 0,
+        })
+
+        # 2. OOXML with formula cells (cached, missing, error) -> freshness='unverified' and exact counts
+        raw_formulas = package(cells='<c r="A1"><v>10</v></c>'
+                                     '<c r="B1"><f>A1*2</f><v>20</v></c>'
+                                     '<c r="C1"><f>A1+1</f></c>'
+                                     '<c r="D1" t="e"><f>1/0</f><v>#DIV/0!</v></c>')
+        formula_content = read_bytes(raw_formulas, profile='content')
+        self.assertEqual(formula_content['content_scope']['formula_cache_freshness'], 'unverified')
+        self.assertEqual(formula_content['value_read_summary'], {
+            'cell_values_complete': False,
+            'metadata_only_partial': False,
+            'formula_cells': 3,
+            'missing_formula_caches': 1,
+            'error_formula_caches': 1,
+            'chart_gaps': 0,
+            'non_worksheet_sheets': 0,
+        })
+
+        # 3a. BIFF8 unknown record -> omissions_affect_cell_values=True -> not metadata_only_partial
+        raw_unknown = synthetic_cfb({'Workbook': workbook(extra_global=rec(0x7777, b'opaque'))})
+        unknown_content = read_bytes(raw_unknown, profile='content')
+        self.assertEqual(unknown_content['status'], 'partial')
+        self.assertFalse(unknown_content['value_read_summary']['cell_values_complete'])
+        self.assertFalse(unknown_content['value_read_summary']['metadata_only_partial'])
+
+        # 3b. BIFF8 embedded chart -> chart_gaps > 0 -> not metadata_only_partial
+        from test_wps_embedded_charts import chart_workbook
+        chart_biff = read_bytes(synthetic_cfb({'Workbook': chart_workbook()}), profile='content')
+        self.assertEqual(chart_biff['value_read_summary']['chart_gaps'], 1)
+        self.assertFalse(chart_biff['value_read_summary']['metadata_only_partial'])
+
+        # 3c. Broken OOXML chart and chart_cache_missing -> not metadata_only_partial
+        from test_et_visible_content import CHART, chart_package
+        broken_chart = read_bytes(chart_package('<bad'), profile='content')
+        self.assertEqual(broken_chart['value_read_summary']['chart_gaps'], 1)
+        self.assertFalse(broken_chart['value_read_summary']['metadata_only_partial'])
+        missing_chart_cache = read_bytes(
+            chart_package(CHART.replace('<c:numCache>', '<c:removed>').replace('</c:numCache>', '</c:removed>')),
+            profile='content')
+        self.assertFalse(missing_chart_cache['value_read_summary']['metadata_only_partial'])
+
+        # 4. Clean OOXML and CSV (status='ok') -> cell_values_complete=True, metadata_only_partial=False
+        from test_wps_ooxml_sheet import T
+        clean_ooxml = read_bytes(
+            package('<c r="A1"><v>42</v></c>',
+                    overrides={'xl/sharedStrings.xml': f'<sst xmlns="{T}" count="1" uniqueCount="1"><si><t>部门名称</t></si></sst>'}),
+            profile='content')
+        self.assertEqual(clean_ooxml['status'], 'ok')
+        self.assertTrue(clean_ooxml['value_read_summary']['cell_values_complete'])
+        self.assertFalse(clean_ooxml['value_read_summary']['metadata_only_partial'])
+        self.assertEqual(clean_ooxml['content_scope']['formula_cache_freshness'], 'no_formula_cells')
+
+        clean_csv = read_bytes(b'id,amount\n001,10\n002,20\n', profile='content')
+        self.assertEqual(clean_csv['status'], 'ok')
+        self.assertTrue(clean_csv['value_read_summary']['cell_values_complete'])
+        self.assertFalse(clean_csv['value_read_summary']['metadata_only_partial'])
+        self.assertEqual(clean_csv['content_scope']['formula_cache_freshness'], 'no_formula_cells')
+
 
 if __name__ == '__main__':
     unittest.main()

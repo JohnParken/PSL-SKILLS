@@ -1,5 +1,7 @@
 # 工作表超链接元数据（OOXML 与 BIFF8）
 
+维护资源说明：文中 `docs/maintenance/et/` 与 `skills/et/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
 OOXML 仅支持没有关系ID的 location-only hyperlink，保存单元格 ref、原 location/display/tooltip 及部件来源。不解析 sheet 或 definedName、不跟随或执行目标、不改变单元格显示文字。标记 partial 与 target_resolved=false；字符串不是已验证链接。
 
 ref必须是一个合法单元格；重复单元格或集合、未知属性保留为有界证据并附 issue，不中止整表。每表最多4096条，各属性32767字符并计入已有输出文字预算。带关系ID的外部超链接只记录 `target_resolved=false`、`followed=false` 与有界原始目标文本 `target_raw`，从不联网或跟随；其他工作表关系同样只列名、记 issue，不读取其部件。

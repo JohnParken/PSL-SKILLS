@@ -4,22 +4,22 @@
 
 ## 目录
 
-- 入口与范围（`<skill-root>/references/table-analysis.md#入口与范围`）
-- 查询示例（`<skill-root>/references/table-analysis.md#查询示例`）
-- 表头区域预览（`<skill-root>/references/table-analysis.md#表头区域预览`）
-- 类型与缓存（`<skill-root>/references/table-analysis.md#类型与缓存`）
-- 表头与合并（`<skill-root>/references/table-analysis.md#表头与合并`）
-- 操作及统计顺序（`<skill-root>/references/table-analysis.md#操作及统计顺序`）
-- 统计质量报告（`<skill-root>/references/table-analysis.md#统计质量报告`）
-- 输出与限制（`<skill-root>/references/table-analysis.md#输出与限制`）
-- 可选字节预算与续读（`<skill-root>/references/table-analysis.md#可选字节预算与续读`）
-- 验证依据（`<skill-root>/references/table-analysis.md#验证依据`）
+- 入口与范围
+- 查询示例
+- 表头区域预览
+- 类型与缓存
+- 表头与合并
+- 操作及统计顺序
+- 统计质量报告
+- 输出与限制
+- 可选字节预算与续读
+- 验证依据
 
 ## 入口与范围
 
 基础区域统计直接读 `<skill-root>/references/basic-statistics.md`；本页用于复杂查询与组合操作，保留它们所需的完整共同契约。
 
-先遵守主入口的任务目录、输入边界及执行环境约束（`<skill-root>/SKILL.md#执行环境约束与首步自检`）。输入及可选查询 JSON 使用任务目录下相对路径；仅依赖 Python 3.9+ 标准库，不安装包、不联网、不调用办公软件。确认输入可读；仅读 stdout 不创建探针或归档清单。
+先遵守主入口的任务目录、输入边界及执行环境约束（`<skill-root>/SKILL.md#执行环境约束与首步自检`）。输入及可选查询 JSON 使用任务目录下相对路径；仅依赖 Python 3.9+ 标准库，不安装包、不联网、不调用办公软件。确认输入可读；仅读 stdout 不创建探针或归档清单。同任务中 `et_cli.py run --check` 已通过且环境未变时无需重复自检。`analyze_et.py` CLI 默认 `--source-diagnostics compact`（聚合源诊断并保留完整 `status`/`partial`/覆盖标志，需原始偏移加 `--source-diagnostics full`）。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" --check")

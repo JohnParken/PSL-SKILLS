@@ -21,22 +21,22 @@ only; no macro/formula execution, network requests, Office tools or dependency i
 
 ## Contents
 
-- Evidence and input (`<skill-root>/references/biff8-readonly.md#evidence-and-input`)
-- Pure-table Unicode compatibility (`<skill-root>/references/biff8-readonly.md#pure-table-unicode-compatibility`)
-- TableStyle source evidence (`<skill-root>/references/biff8-readonly.md#tablestyle-source-evidence`)
-- Default tolerant policy (`<skill-root>/references/biff8-readonly.md#default-tolerant-policy`)
-- Observed legacy compatibility (historical) (`<skill-root>/references/biff8-readonly.md#observed-legacy-compatibility`)
-- Real-template compatibility additions (`<skill-root>/references/biff8-readonly.md#real-template-compatibility-additions`)
-- DXF selected property interpretation (`<skill-root>/references/biff8-readonly.md#dxf-selected-property-interpretation`)
-- Supported records and retained values (`<skill-root>/references/biff8-readonly.md#supported-records-and-retained-values`)
-- Inline text and passive metadata (`<skill-root>/references/biff8-readonly.md#inline-text-and-passive-metadata`)
-- Dates and formula caches (`<skill-root>/references/biff8-readonly.md#dates-and-formula-caches`)
-- Headers and output (`<skill-root>/references/biff8-readonly.md#headers-and-output`)
-- Tolerant rejection rules and validation limits (`<skill-root>/references/biff8-readonly.md#tolerant-rejection-rules-and-validation-limits`)
-- Migration and continuation validation (`<skill-root>/references/biff8-readonly.md#migration-and-continuation-validation-2026-10-25`)
-- Rich SST and formula-group subsets (`<skill-root>/references/biff8-readonly.md#rich-sst-and-formula-group-subsets`)
-- Additive number and saved visibility interpretation (`<skill-root>/references/biff8-readonly.md#additive-number-and-saved-visibility-interpretation`)
-- ET parser capacity and failure locations (`<skill-root>/references/biff8-readonly.md#et-parser-capacity-and-failure-locations`)
+- Evidence and input
+- Pure-table Unicode compatibility
+- TableStyle source evidence
+- Default tolerant policy
+- Observed legacy compatibility (historical)
+- Real-template compatibility additions
+- DXF selected property interpretation
+- Supported records and retained values
+- Inline text and passive metadata
+- Dates and formula caches
+- Headers and output
+- Tolerant rejection rules and validation limits
+- Migration and continuation validation
+- Rich SST and formula-group subsets
+- Additive number and saved visibility interpretation
+- ET parser capacity and failure locations
 
 ## Evidence and input
 
@@ -336,7 +336,7 @@ within A1:F20. Select the actual sheet/range for the task; error cells cannot fo
 header paths, and formula headers require the explicit cache policy described below.
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/wps_biff8.py\" input.xls --sheet Data --range A1:F20 --header-rows 1:3")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/wps_biff8.py\" ./input.xls --sheet Data --range A1:F20 --header-rows 1:3")
 ```
 
 Explicit header reconstruction reuses the explicit merge-only header rules in `<skill-root>/scripts/wps_biff8_headers.py`,

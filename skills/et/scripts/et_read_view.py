@@ -1,6 +1,24 @@
 """ET overview fallback composed over the shared, unchanged paginated runtime."""
+from copy import deepcopy
+from et_content import cell_bounds
 from wps_access import ParseError
-from wps_read_view import project as shared_project
+from wps_read_view import encoded, project as shared_project
+
+
+def _attach_summary_bounds(view, summary_meta, view_options):
+    if not summary_meta or not isinstance(view.get('sheets'), list):
+        return view
+    max_chars = view_options.get('max_chars', 12000)
+    max_bytes = view_options.get('max_bytes')
+    enriched = deepcopy(view)
+    for sheet_info in enriched['sheets']:
+        extra = summary_meta.get(sheet_info.get('name'))
+        if extra:
+            sheet_info.update(extra)
+    text = encoded(enriched) + '\n'
+    if len(text) <= max_chars and (max_bytes is None or len(text.encode('utf-8')) <= max_bytes):
+        return enriched
+    return view
 
 
 def project(result, data, options, **view_options):
@@ -13,14 +31,21 @@ def project(result, data, options, **view_options):
             'source_schema_version': result.get('source_schema_version'),
             'omitted': 'layout_parser_structure_binary_and_full_diagnostics; charts_require_content_page_or_all_content',
             'saved_values_unchanged': True, 'retrieve_full': '--profile full'}]
+    summary_meta = {}
     if view_options.get('summary') and result.get('schema_version') == 'et_content_v1':
         # Shared summary reads only len(cells); a range carries the exact count
         # without allocating or inventing individual compressed blank cells.
         result = dict(result)
+        for item in result.get('sheets', []):
+            extra = {'non_blank_cells': len(item['cells'])}
+            nb_range = cell_bounds(item['cells'])
+            if nb_range is not None:
+                extra['non_blank_range'] = nb_range
+            summary_meta[item['name']] = extra
         result['sheets'] = [{**item, 'cells': range(len(item['cells']) + item.get('stored_blank_cells', {}).get('count', 0))}
                             for item in result.get('sheets', [])]
     try:
-        return shared_project(result, data, options, **view_options)
+        return _attach_summary_bounds(shared_project(result, data, options, **view_options), summary_meta, view_options)
     except ParseError as exc:
         if (not view_options.get('summary') or exc.status != 'output_view_error'
                 or not str(exc).startswith('Summary/diagnostics exceed output budget')):
@@ -53,4 +78,4 @@ def project(result, data, options, **view_options):
     source['issues'] = [{'code': 'summary_diagnostics_projected', 'diagnostic_summary': overview}]
     view = shared_project(source, data, options, **view_options)
     view['diagnostic_summary'] = view.pop('issues')[0]['diagnostic_summary']
-    return view
+    return _attach_summary_bounds(view, summary_meta, view_options)

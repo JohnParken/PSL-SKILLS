@@ -69,7 +69,9 @@ class ReadChainTests(unittest.TestCase):
                 arguments.extend(['--cursor', cursor])
             process, result = run_cli(self.task, 'et_cli.py', *arguments)
             self.assertIn(process.returncode, (0, 3))
-            values.extend(item['data']['value'] for item in result['items'] if item['kind'] == 'cell')
+            for item in result['items']:
+                if item['kind'] == 'row':
+                    values.extend(cell['v'] if isinstance(cell, dict) else cell for cell in item['cells'].values())
             if not result['has_more']:
                 break
             cursor = result['next_cursor']
@@ -117,7 +119,9 @@ class ReadChainTests(unittest.TestCase):
                 self.assertLessEqual(len(process.stdout), 32768)
                 self.assertEqual(result['continuation_entrypoint'], script)
                 if script == 'read_et.py':
-                    observed.extend(int(item['data']['value']) for item in result['items'] if item['kind'] == 'cell')
+                    for item in result['items']:
+                        if item['kind'] == 'row':
+                            observed.extend(int(cell['v'] if isinstance(cell, dict) else cell) for cell in item['cells'].values())
                 else:
                     observed.extend(row['source_row'] for row in result['rows'])
                     if '--preview' not in initial:
@@ -149,6 +153,12 @@ class ReadChainTests(unittest.TestCase):
         for process, result in calls:
             self.assertEqual(process.returncode, 1)
             self.assertEqual(result['status'], 'output_view_error')
+
+    def test_source_diagnostics_cursors_cannot_be_mixed(self):
+        _, compact = run_cli(self.task, 'analyze_et.py', 'source.et', '--sheet', 'Data', '--range', 'A1:A20', '--query', 'query.json', '--preview', '--max-output-bytes', '32768')
+        process, rejected = run_cli(self.task, 'analyze_et.py', 'source.et', '--sheet', 'Data', '--range', 'A1:A20', '--query', 'query.json', '--preview', '--source-diagnostics', 'full', '--max-output-bytes', '32768', '--cursor', compact['next_cursor'])
+        self.assertEqual(process.returncode, 1)
+        self.assertEqual(rejected['status'], 'output_view_error')
 
 
 class PublicReadChainTests(unittest.TestCase):
@@ -241,10 +251,16 @@ class PublicReadChainTests(unittest.TestCase):
         self.assertEqual(process.returncode, 3)
         self.assertNotIn(b'SHOULD_NOT_RUN', process.stdout)
         self.assertEqual(json.loads(process.stdout)['status'], 'partial')
-        process, rejected = run_cli(PUBLIC, 'analyze_et.py', 'Balance_Sheet.ett', '--sheet', sheet, '--range', 'A1:C10', '--preview', '--max-output-bytes', '12000')
+        # Compact source diagnostics fit comfortably inside 12000B budget.
+        process, compact = run_cli(PUBLIC, 'analyze_et.py', 'Balance_Sheet.ett', '--sheet', sheet, '--range', 'A1:C10', '--preview', '--max-output-bytes', '12000')
+        self.assertEqual(process.returncode, 3)
+        self.assertEqual(compact['source']['diagnostics_profile'], 'summary')
+        self.assertTrue(compact['rows'])
+        # Full raw source diagnostics still explicitly fail when budget is 12000B.
+        process, rejected = run_cli(PUBLIC, 'analyze_et.py', 'Balance_Sheet.ett', '--sheet', sheet, '--range', 'A1:C10', '--preview', '--source-diagnostics', 'full', '--max-output-bytes', '12000')
         self.assertEqual(process.returncode, 1)
         self.assertEqual(rejected['status'], 'output_view_error')
-        process, result = run_cli(PUBLIC, 'analyze_et.py', 'Balance_Sheet.ett', '--sheet', sheet, '--range', 'A1:C10', '--preview', '--max-output-bytes', '32768')
+        process, result = run_cli(PUBLIC, 'analyze_et.py', 'Balance_Sheet.ett', '--sheet', sheet, '--range', 'A1:C10', '--preview', '--source-diagnostics', 'full', '--max-output-bytes', '32768')
         self.assertEqual(process.returncode, 3)
         self.assertTrue(result['rows'])
 

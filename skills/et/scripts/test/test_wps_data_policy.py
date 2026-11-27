@@ -186,7 +186,8 @@ class DataPolicyTests(unittest.TestCase):
                 self.assertIn('compatibility_option_ignored', issue_codes(strict))
                 if name == 'read_wps.py':
                     self.assertFalse(strict['has_more'])
-                    self.assertEqual(next(item['data']['value'] for item in strict['items'] if item['kind'] == 'cell' and item['cell'] == 'A1'), '部门')
+                    row1 = next(item for item in strict['items'] if item['kind'] == 'row' and item['row'] == 1)
+                    self.assertEqual(row1['cells']['A'], '部门')
                 else:
                     self.assertEqual(strict['sheets'][0]['cells']['A1']['value'], '部门')
             self.assertEqual(path.read_bytes(), data)

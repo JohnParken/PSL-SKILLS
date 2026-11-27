@@ -4,10 +4,10 @@
 
 ## 目录
 
-- 入口与失败行为 (`<skill-root>/references/reading-assessment.md#入口与失败行为`)
-- 结果字段与范围评估 (`<skill-root>/references/reading-assessment.md#结果字段与范围评估`)
-- 消费电子表格 JSON (`<skill-root>/references/reading-assessment.md#消费电子表格-json`)
-- 可运行的契约示例 (`<skill-root>/references/reading-assessment.md#可运行的契约示例`)
+- 入口与失败行为
+- 结果字段与范围评估
+- 消费电子表格 JSON
+- 可运行的契约示例
 
 ## 入口与失败行为
 
@@ -25,7 +25,7 @@ CLI 默认完整输出阶段还有两个例外：电子表格请求 text 时返�
 
 ## 结果字段与范围评估
 
-电子表格的 `schema_version` 分别为 `biff8_readonly_v1`、`ooxml_spreadsheet_readonly_v1`，字段见 BIFF 输出 (`<skill-root>/references/biff8-readonly.md#headers-and-output`) 和 OOXML 保存值 (`<skill-root>/references/ooxml-spreadsheet.md`)。结果 `status` 为 ok/partial，不提供 strict/legacy 分支；旧参数只产生 `compatibility_option_ignored` 等 issue 并保持 partial。新增 `issues_truncated`、`cell_value_coverage`、`omissions_affect_cell_values` 及 `reading_assessment.cell_values` 区分元数据缺口与公式缓存缺失。BIFF8 另有 `sheet_coverage`/每表 `read_status` 表示声明表是否读出，以及 `output_text_budget` 区分值文字与展示文字预算；OOXML 另有 `text_budget`、单元格 `text_truncated`/`text_encoding` 和 `shared_string_encoding`，保留文字超限或保存文本解码时按这些状态判断覆盖与原始值。partial 且值覆盖完整、omissions=false 时可继续普通分析，只需说明元数据/格式缺口。 已知结构化元数据（合并、公式组、条件格式/验证、HLink、Note 等）损坏只应产生 `partial` 与原始证据，不应单独把 `cell_value_coverage` 降为不确定；未知记录、值承载记录跳过、未读声明表或文字截断才影响值覆盖。
+电子表格的 `schema_version` 分别为 `biff8_readonly_v1`、`ooxml_spreadsheet_readonly_v1`，字段见 BIFF 输出 (`<skill-root>/references/biff8-readonly.md#headers-and-output`) 和 OOXML 保存值 (`<skill-root>/references/ooxml-spreadsheet.md`)。结果 `status` 为 ok/partial，不提供 strict/legacy 分支；旧参数只产生 `compatibility_option_ignored` 等 issue 并保持 partial。新增 `issues_truncated`、`cell_value_coverage`、`omissions_affect_cell_values` 及 `reading_assessment.cell_values` 区分元数据缺口与公式缓存缺失。BIFF8 另有 `sheet_coverage`/每表 `read_status` 表示声明表是否读出，以及 `output_text_budget` 区分值文字与展示文字预算；OOXML 另有 `text_budget`、单元格 `text_truncated`/`text_encoding` 和 `shared_string_encoding`，保留文字超限或保存文本解码时按这些状态判断覆盖与原始值。`partial` 且值覆盖完整、`omissions_affect_cell_values=false` 且无真实内容/图表缺口时，可继续普通读取与分析，无需向最终用户转贴内部元数据或 BIFF8 子集术语；仅在存在真实缺口、涉及公式缓存或用户询问诊断细节时明确说明。 已知结构化元数据（合并、公式组、条件格式/验证、HLink、Note 等）损坏只应产生 `partial` 与原始证据，不应单独把 `cell_value_coverage` 降为不确定；未知记录、值承载记录跳过、未读声明表或文字截断才影响值覆盖。
 
 `reading_assessment.schema_version` 为 `wps_reading_assessment_v1`，它是附加摘要，不替换单元格或原始 `issues`、`diagnostics`：
 

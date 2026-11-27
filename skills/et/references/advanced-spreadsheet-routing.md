@@ -1,6 +1,6 @@
 # ET高级兼容、命名区域与审计
 
-按需单篇加载提示：本页仅作为专项路由目录；处理具体格式兼容、编号或命名问题时，只加载命中的那一篇子参考（如 `biff8-defined-names.md`、`et-noncell-compatibility.md`、`embedded-charts.md` 或 `et-ett-readonly.md`），不要把同组其他格式参考一并预先展开。
+按需单篇加载提示：本页仅作为专项路由目录；处理具体格式兼容、编号或命名问题时，只加载命中的那一篇子参考（如 `<skill-root>/references/biff8-defined-names.md`、`<skill-root>/references/et-noncell-compatibility.md`、`<skill-root>/references/embedded-charts.md` 或 `<skill-root>/references/et-ett-readonly.md`），不要把同组其他格式参考一并预先展开。
 
 维护资源说明：文中 `docs/maintenance/et/` 与 `skills/et/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；运行任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
 

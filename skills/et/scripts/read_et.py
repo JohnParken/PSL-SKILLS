@@ -274,9 +274,19 @@ def _continuation_arguments(args):
     from et_content_page import DEFAULT_PAGE_SIZE, DEFAULT_OUTPUT_BUDGET
     values = ['--content-page', '--page-size', str(DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size),
               '--max-output-chars', str(DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars),
-              '--max-output-bytes', str(args.max_output_bytes), '--profile', 'content', '--compatibility', args.compatibility]
+              '--max-output-bytes', str(args.max_output_bytes), '--profile', 'content']
+    if args.compatibility != 'data':
+        values.extend(['--compatibility', args.compatibility])
     if args.sheet is not None:
         values.append('--sheet=' + args.sheet)
+    if args.cell_range is not None:
+        values.extend(['--range', args.cell_range])
+    if args.visible_only:
+        values.append('--visible-only')
+    if args.search is not None:
+        values.append('--search=' + args.search)
+    if args.cell_items:
+        values.append('--cell-items')
     if args.chart_policy is not None:
         values.extend(['--chart-policy', args.chart_policy])
     if args.salvage_unknown_metadata:
@@ -302,6 +312,10 @@ def main():
     parser.add_argument('--include-related', action='store_true')
     parser.add_argument('--summary', action='store_true')
     parser.add_argument('--sheet')
+    parser.add_argument('--range', dest='cell_range', help='A1 cell or rectangle for content page; requires --sheet')
+    parser.add_argument('--visible-only', action='store_true', help='Omit saved hidden sheets, rows, and columns in content page')
+    parser.add_argument('--search', help='Case-insensitive substring filter for content page (1..200 chars)')
+    parser.add_argument('--cell-items', action='store_true', help='Emit one record per cell instead of compact row records')
     parser.add_argument('--page-size', type=int)
     parser.add_argument('--cursor')
     parser.add_argument('--max-output-chars', type=int)
@@ -315,11 +329,12 @@ def main():
                         help='Treat --output as a final user deliverable and archive it; requires Python >=3.10')
     args = parser.parse_args()
 
+    content_only_flags = any((args.cell_range is not None, args.visible_only, args.search is not None, args.cell_items))
     if args.check:
         if any((args.summary, args.sheet is not None, args.page_size is not None,
                 args.cursor is not None, args.max_output_chars is not None, args.max_output_bytes is not None,
                 args.max_json_bytes is not None, args.compact, args.output is not None, args.delivery, args.profile is not None,
-                args.content_page, args.all_content)):
+                args.content_page, args.all_content, content_only_flags)):
             parser.error('--check does not accept read/output options')
         return check_environment()
 
@@ -334,11 +349,17 @@ def main():
 
     view_requested = any((args.summary, args.sheet is not None, args.page_size is not None,
                          args.cursor is not None, args.max_output_chars is not None, args.max_output_bytes is not None))
-    if args.all_content and (view_requested or args.content_page or args.profile == 'full' or args.output):
+    if args.all_content and (view_requested or args.content_page or content_only_flags or args.profile == 'full' or args.output):
         parser.error('--all-content cannot be combined with views, full profile or file output')
-    if args.content_page and (args.summary or args.profile == 'full' or args.output):
-        parser.error('--content-page cannot be combined with summary, full profile or file output')
-    content_page = args.content_page or (not view_requested and not args.all_content and not args.output and args.profile != 'full')
+    if (args.content_page or content_only_flags) and (args.summary or args.profile == 'full' or args.output):
+        parser.error('--content-page and its filters cannot be combined with summary, full profile or file output')
+    if args.cell_range is not None and args.sheet is None:
+        parser.error('--range requires --sheet')
+    if args.search is not None and not (1 <= len(args.search) <= 200):
+        parser.error('--search must be 1..200 characters')
+    content_page = args.content_page or content_only_flags or (
+        not view_requested and not args.all_content and not args.output and args.profile != 'full'
+    )
     if content_page and (args.compact or args.max_json_bytes is not None):
         parser.error('Content pages use --max-output-chars/--max-output-bytes with --content-page; use --all-content for complete JSON options')
     if view_requested and (args.format != 'json' or args.include_related):
@@ -362,10 +383,14 @@ def main():
             data = read_input(args.input)
             result = read_bytes(data, source=str(args.input), **options)
             if content_page:
-                result = project_content_page(result, data, options, sheet=args.sheet,
-                                              page_size=DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size, cursor=args.cursor,
-                                              max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
-                                              max_bytes=args.max_output_bytes, continuation_args=_continuation_arguments(args))
+                result = project_content_page(
+                    result, data, options, sheet=args.sheet, cell_range=args.cell_range,
+                    page_size=DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size, cursor=args.cursor,
+                    max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
+                    max_bytes=args.max_output_bytes, visible_only=args.visible_only, search=args.search,
+                    cell_layout='cells' if args.cell_items else 'rows',
+                    continuation_args=_continuation_arguments(args),
+                )
             else:
                 result = project(result, data, options, summary=args.summary, sheet=args.sheet,
                                  page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,

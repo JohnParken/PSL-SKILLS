@@ -162,7 +162,8 @@ class EmbeddedChartTests(unittest.TestCase):
             result = json.loads(process.stdout)
             self.assertEqual(result['status'], 'partial')
             self.assertFalse(result['has_more'])
-            self.assertEqual(next(item['data']['value'] for item in result['items'] if item['kind'] == 'cell' and item['cell'] == 'A2'), '42')
+            row2 = next(item for item in result['items'] if item['kind'] == 'row' and item['row'] == 2)
+            self.assertEqual(row2['cells']['A']['v'], '42')
             self.assertEqual(path.read_bytes(), data)
 
 

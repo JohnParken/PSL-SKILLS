@@ -12,7 +12,8 @@ class EntryRoutes(unittest.TestCase):
         for marker in ('run --check', 'run ./input.et', '--summary', '不先测试写入',
                        'next_arguments', '逐元素', 'next_cursor=null', 'et_content_page_v1',
                        'omissions_affect_cell_values=false', 'cache_status', '不重算',
-                       '停止依赖操作', '未存储/未读', 'read_file'):
+                       '停止依赖操作', '未存储/未读', 'read_file',
+                       'value_read_summary', 'metadata_only_partial', 'no_formula_cells'):
             self.assertIn(marker, common)
 
     def test_specialist_routes_and_delivery_are_explicit(self):

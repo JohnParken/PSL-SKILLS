@@ -1,14 +1,12 @@
 # ET 表头与矩形预览
 
-先完成主入口的任务目录、路径与读取边界核对；使用已确认 Python 3.9+、-I -S -B，仅标准库、离线、不调用办公软件。输入使用默认任务目录内相对路径，确认可读，不改原件。首次分析执行以下自检，要求退出0且 environment-ok；OOXML 另需 ooxml-sheet=available，自检失败停止依赖操作：
+先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 读取与环境边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.9+、`-I -S -B`，仅标准库、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复跑自检；否则先执行以下命令确认退出 0 且 `environment-ok`（OOXML 另需 `ooxml-sheet=available`）：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" --check")
 ```
 
-默认容错解析；旧 `--compatibility` / `--salvage-unknown-metadata` 仅为 no-op。非值元数据与可恢复结构降级为 partial 并附 issue，未知容器、加密、记录帧无法继续、ZIP/XML 安全和资源耗尽仍拒绝。仅读 stdout 无需写探针/清单；确需保存查询/输出时先核对写权限，并按主入口的生命周期规则保护输入及收尾。只读取本页即可处理此分支，不预读复杂 query。
-
-锚点不是 read_file 的选段参数；按真实工具 schema 取得完整必要说明。保留 stdout/stderr/真实退出码，宿主截断 JSON 不等于脚本有界分页。/large_tool_results/ 仅用宿主 read_file，缺失或失败就停止依赖，不用 Shell/Python 绕过。真实资源读取路径不自动证明 execute 可见，只用宿主确认的映射。
+默认容错解析；`analyze_et.py` CLI 默认 `--source-diagnostics compact`（将 `source.issues` 按代码和次数聚合，保留 `status`/`partial`/`cell_value_coverage`/`omissions_affect_cell_values` 与 `reading_assessment` 核心结论，省略逐条二进制偏移明细以大幅节省上下文；需完整原始偏移时传 `--source-diagnostics full`）。旧 `--compatibility` / `--salvage-unknown-metadata` 仅为 no-op。仅读 stdout 无需写探针/清单；保留 stdout/stderr/真实退出码，只读本页即可处理此分支，不预读复杂 query。
 
 ## 预览与覆盖
 

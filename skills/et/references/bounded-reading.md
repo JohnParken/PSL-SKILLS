@@ -13,28 +13,31 @@
 
 ## 默认有界内容页
 
-裸 `et_cli.py run ./input.et` 或 `read_et.py ./input.et` 默认返回 `et_content_page_v1`（projection_revision=1）：100条内容记录，32768字符与32768 UTF-8字节双预算，均含JSON末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析schema。它不是原工作簿schema，也不等于客户端渲染结果。隐藏表/行的保存值仍包含，源格式未支持的对象仍明确报告。
+裸 `et_cli.py run ./input.et` 或 `read_et.py ./input.et` 默认返回 `et_content_page_v1`（`projection_revision=2`）：最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
 
-`sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式blank数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩blank数量。概况不含全部值，选择某表也不抹去其他表的存在。`scope.sheet` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
+`sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式 blank 数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩 blank 数量；当存在非空单元时附带 `non_blank_range` 便于确定区域。首屏还包含 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），用于区分纯元数据/格式差异与真实内容或公式缓存缺口；无公式单元格时 `content_scope.formula_cache_freshness="no_formula_cells"`。续页（`start > 0`）省略 `content_scope`、`output_projection`、`value_read_summary`、`continuation` 及 `sheets[]` 中零计数键以节省上下文。`scope` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
 
-记录按工作表原序，各表先 `worksheet` 信息，再图表、合并/批注/链接、blank区间及行列排序的单元格。`items[].kind` 为 `worksheet`、`chart_fragment`、`merge`、`comment`、`hyperlink`、`blank_range` 或 `cell`，都保留 sheet 归属。worksheet 的 `content_counts` 给出对象数量，`stored_blank_count` 保留blank总数。blank_range.data是保存显式空白区间，不能推断区间外缺失坐标为空白；cell保留坐标、保存值、类型和缓存状态。
+记录按工作表原序，各表先 `worksheet` 信息，再图表、合并/批注/链接、blank 区间及按行列排序聚合的单元内容：
+- **默认紧凑行模式（`kind: "row"`，宽行按 64 列切片带 `col_span`）**：`cells` 为 `{列字母: 格编码}`。无额外字段的纯文本直接存字符串（严格保留 `"001"` 前导零），纯布尔直接存 `true/false`；数值、公式、错误或带解释的格存紧凑字典 `{"t","v","f","cache","recalc","ni"}`，同页重复的 `format_code` 抽至页级 `format_codes`（以 `fc` 引用），固定免责/默认项抽至页级 `numeric_interpretation_defaults`。`merges` 与 `blank_ranges` 按每批至多 64 条聚合且去除内部二进制偏移。可用 `--cell-items` 改回逐格 `kind: "cell"`（原 `merge` / `blank_range` / `cell` 结构）。
+- **过滤选项**：`--range A1:H20`（须配 `--sheet`）限定坐标相交记录；`--visible-only` 跳过保存的隐藏工作表和隐藏行列。批注和超链接须在选区中至少覆盖一个可见单元格，并附 `omitted_hidden`；`--search "关键词"` 按大小写不敏感子串返回匹配行（及图表/批注/链接），跳过空白和无匹配表。
 
-图表按 `sheet + chart_index` 归属，`path` 为图表内容对象内的语义路径（字符串键/整数列表位置），不是XML路径；将各片段的 `data` 放回对应路径可重组内容投影。空数组/对象显式保留，点的原始 `index` 和原字符串值不变，不填补稀疏点、不重算、不跟随外链。单个图表可跨页，不能只见标题或部分系列即称读完。页面只表示内容投影的交付进度，图表提取限制见 `<skill-root>/references/embedded-charts.md`。
+图表按 `sheet + chart_index` 归属，`path` 为图表内容对象内的语义路径（字符串键/整数列表位置），不是 XML 路径；将各片段的 `data` 放回对应路径可重组内容投影。空数组/对象显式保留，点的原始 `index` 和原字符串值不变，不填补稀疏点、不重算、不跟随外链。单个图表可跨页，不能只见标题或部分系列即称读完。页面只表示内容投影的交付进度，图表提取限制见 `<skill-root>/references/embedded-charts.md`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run ./input.et")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run ./input.et --sheet \"Data\" --range A1:H20 --visible-only")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run ./input.et --search \"关键词\"")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run ./input.et --content-page --cursor \"完整next_cursor\"")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run ./input.et --content-page --sheet \"Data\" --page-size 100 --max-output-chars 65536 --max-output-bytes 65536")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run ./input.et --all-content")
 ```
 
-CLI页内 `continuation_entrypoint=read_et.py` 和 `next_arguments` 数组给出完整续读参数，末页数组为null；参数含content-page/profile/sheet/page-size/双预算和cursor，不含输入路径、不拼Shell命令，字段本身计入预算。逐参数安全传给已定位的read_et.py及同一input；使用et_cli.py时保留run前缀。若漏开关/高预算，按原完整数组补齐即可续读；scope或数组已丢失则重取必要结果，不猜参数。三个结果族（内容页、旧单元格视图、预览/分析）的游标不能混用，preview与analysis模式也不可互换。宿主截断JSON先恢复完整页，partial3有可靠数据可继续，不能用&&/check=True无条件截断链路。
+CLI 页内 `continuation_entrypoint=read_et.py` 和 `next_arguments` 数组给出完整续读参数，末页数组为 null；参数含 content-page/profile/sheet/range/visible-only/search/cell-items/page-size/双预算和 cursor，不含输入路径、不拼 Shell 命令，字段本身计入预算。逐参数安全传给已定位的 read_et.py 及同一 input；使用 et_cli.py 时保留 run 前缀。若漏开关/高预算，按原完整数组补齐即可续读；scope 或数组已丢失则重取必要结果，不猜参数。三个结果族（内容页、旧单元格视图、预览/分析）的游标不能混用，preview 与 analysis 模式也不可互换。宿主截断 JSON 先恢复完整页，partial3 有可靠数据可继续，不能用 &&/check=True 无条件截断链路。
 
-手动续读显式带 `--content-page`，保持输入、sheet、page-size、解析参数不变，允许调整预算；page-size为1..10000，字符512..2097152，字节512..67108864。游标绑定输入SHA256、选择条件和独立投影版本，旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且next_cursor=null，才取完所选内容记录；has_more/truncated不改变源partial，末页不消除源遗漏或未选表。
+手动续读显式带 `--content-page`，保持输入、sheet、range、过滤、布局、page-size、解析参数不变，允许调整预算；page-size 为 1..10000，字符 512..2097152，字节 512..67108864。游标绑定输入 SHA256、选择条件和独立投影版本（projection_revision=2），旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 next_cursor=null，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
 
-固定的全部工作表概况和全部源诊断也受同一预算约束，不能保证任意输入都能成功返回首屏。单记录或共同概况/诊断放不下时明确 `output_view_error`，不裁字段、不返回不前进的空续页。提高字符与字节预算，或改用 `--output <裸文件名>` 完整文件；不能把失败当空表。完整读取仍受独立JSON/输入/解析预算约束。源ok/partial分别退出0/3，视图失败退出1，参数错误退出2；宿主截断仍另行核对。
+固定的全部工作表概况和全部源诊断也受同一预算约束，不能保证任意输入都能成功返回首屏。单记录或共同概况/诊断放不下时明确 `output_view_error`，不裁字段、不返回不前进的空续页。提高字符与字节预算，或改用 `--output <裸文件名>` 完整文件；不能把失败当空表。完整读取仍受独立 JSON/输入/解析预算约束。源 ok/partial 分别退出 0/3，视图失败退出 1，参数错误退出 2；宿主截断仍另行核对。
 
-**兼容分流：** `--all-content` 恢复完整 `et_content_v1` stdout；`--output` 依旧写完整content（或显式full）。`--profile full`、Python `read/read_bytes` 和公开read/metadata协议不变。为保护旧接口，没有 `--content-page` 的旧 `--summary/--sheet/--page-size/--cursor/--max-output-*` 仍选择下节 `wps_read_view_v1`。完整JSON预算/compact不能隐式取消默认页，应配合 `--all-content`、full或output；新内容页不可同时summary/full/output。
+**兼容分流：** `--all-content` 恢复完整 `et_content_v1` stdout；`--output` 依旧写完整 content（或显式 full）。`--profile full`、Python `read/read_bytes` 和公开 read/metadata 协议不变。为保护旧接口，仅传 `--summary/--sheet/--page-size/--cursor/--max-output-*` 且不带 `--content-page`、`--range`、`--visible-only`、`--search` 或 `--cell-items` 时仍选择下节 `wps_read_view_v1`；其中 `--summary` 会附带各表 `non_blank_cells` 与 `non_blank_range`（预算允许时）。完整 JSON 预算/compact 不能隐式取消默认页，应配合 `--all-content`、full 或 output；新内容页不可同时 summary/full/output。
 
 **资源口径：** `parse_mode=full_parse_then_output_page`，先完整解析再分页；每次续读重扫输入，无跨调用缓存，不宣称恒定内存、解析加速或毫秒概况。首屏字节减少不等于总体token节省，小文件包装可能比原内容更大。全量统计直接用区域分析器，不遍历所有页。
 

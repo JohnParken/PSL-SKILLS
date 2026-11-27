@@ -9,10 +9,10 @@ before using this reference; internal resources and task data have different pat
 
 ## Contents
 
-- Policy (`<skill-root>/references/embedded-charts.md#explicit-policy`)
-- Chart retention (`<skill-root>/references/embedded-charts.md#what-is-retained-and-checked`)
-- Limits and evidence (`<skill-root>/references/embedded-charts.md#limits-and-evidence`)
-- Note fragments (`<skill-root>/references/embedded-charts.md#fragmented-note-drawings-data-only`)
+- Policy
+- Chart retention
+- Limits and evidence
+- Note fragments
 
 Run the skill self-check first. Confirm the task-relative input is readable.
 This route reads only and needs no write probe unless saving stdout to a report.

@@ -2,14 +2,14 @@
 
 ## 目录
 
-- 能力与证据矩阵 (`<skill-root>/references/format.md#能力与证据矩阵`)
-- 兼容策略和来源 (`<skill-root>/references/format.md#兼容策略和来源`)
-- 预算与输出 (`<skill-root>/references/format.md#预算与输出`)
-- 数字解释与保存可见性 (`<skill-root>/references/format.md#数字解释与保存可见性`)
-- 更广OPC容器子集 (`<skill-root>/references/format.md#更广opc容器子集`)
-- 统一读取可信度 (`<skill-root>/references/format.md#统一读取可信度`)
-- 会计与条件数字格式 (`<skill-root>/references/format.md#会计与条件数字格式`)
-- CFB兼容头与容器检查 (`<skill-root>/references/format.md#cfb兼容头与容器检查`)
+- 能力与证据矩阵
+- 兼容策略和来源
+- 预算与输出
+- 数字解释与保存可见性
+- 更广OPC容器子集
+- 统一读取可信度
+- 会计与条件数字格式
+- CFB兼容头与容器检查
 
 ## 能力与证据矩阵
 

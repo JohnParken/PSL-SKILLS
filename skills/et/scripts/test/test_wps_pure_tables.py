@@ -182,13 +182,13 @@ class PureTableTests(unittest.TestCase):
             self.assertEqual(result.returncode, 3, result.stderr)
             page = json.loads(result.stdout)
             self.assertFalse(page['has_more'])
-            self.assertEqual(next(item['data']['value'] for item in page['items'] if item['kind'] == 'cell' and item['cell'] == 'A1'), '中文')
+            self.assertEqual(next(item for item in page['items'] if item['kind'] == 'row' and item['row'] == 1)['cells']['A'], '中文')
             result = subprocess.run(command + ['--compatibility', 'strict'], capture_output=True, text=True, encoding='utf8')
             self.assertEqual(result.returncode, 3)
             strict = json.loads(result.stdout)
             self.assertEqual(strict['status'], 'partial')
             self.assertFalse(strict['has_more'])
-            self.assertEqual(next(item['data']['value'] for item in strict['items'] if item['kind'] == 'cell' and item['cell'] == 'A1'), '中文')
+            self.assertEqual(next(item for item in strict['items'] if item['kind'] == 'row' and item['row'] == 1)['cells']['A'], '中文')
             self.assertEqual(path.read_bytes(), data)
 
 

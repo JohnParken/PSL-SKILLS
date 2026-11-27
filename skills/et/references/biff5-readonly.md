@@ -13,8 +13,10 @@
 
 ## 证据与限制
 
+维护资源说明：文中 `docs/maintenance/et/` 与 `skills/et/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
 规范依据为 Microsoft Excel 97–2007 Binary Specification 的旧 BOF，以及 OpenOffice Excel File Format 文档的字节字符串、CodePage、Label、String、Formula、XF、BoundSheet 与网格规则。运行时不联网。
 
-源码维护证据以仓库根目录为基准：`skills/et/scripts/test/test_wps_biff5.py` 是明确合成测试；`skills/et/scripts/test/verify_biff5_public.py --online` 是显式联网的维护探针，下载两个哈希固定的公开 OpenOffice 测试文件到内存，非运行包入口。没有仓库时不执行或猜维护路径。
+源码维护证据以仓库根目录为基准：`skills/et/scripts/test/test_wps_biff5.py` 是明确合成测试；`skills/et/scripts/test/verify_biff5_public.py --online` 是显式联网的维护探针，下载两个哈希固定的公开 OpenOffice 测试文件到内存，非运行包入口。
 
 真实公开 Excel95 样本读取 195 格（含空白），CodePage 1252；同主题 XLSX 年代与布局不同，不能逐坐标当作整表 oracle。已人工确认段落位置后对 25 个指定保存值做独立标准库 XML 对照，包含数值、布尔、错误与公式缓存，全部一致；全坐标 101 项仍有 37 差异，明确不宣称整表相同。此证据不等于全部 BIFF5/7、所有编码、真实 WPS ET 或客户端版式验收。详细来源/hash/命令在仓库维护文档 `docs/maintenance/et/biff5-sst-20261115.md`。

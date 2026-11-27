@@ -1,6 +1,8 @@
 """Content-first model output; diagnostic/raw contracts remain in --profile full."""
 import re
 
+A1_REF_RE = re.compile(r'([A-Z]{1,3})([1-9][0-9]{0,6})')
+
 ROOT_KEYS = ('status', 'partial', 'format', 'date_system', 'cell_value_coverage',
              'omissions_affect_cell_values', 'sheet_coverage', 'cell_count',
              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'issues_truncated',
@@ -78,21 +80,121 @@ def _annotations(entries):
 
 
 
+def _col_index(letters):
+    column = 0
+    for char in letters:
+        column = column * 26 + ord(char) - 64
+    return column
+
+
+def _col_name(column):
+    text = ''
+    while column:
+        column, digit = divmod(column - 1, 26)
+        text = chr(65 + digit) + text
+    return text
+
+
+def _compact_int_ranges(numbers):
+    """Compress sorted unique positive integers into 1-based 'start:end' strings."""
+    if not numbers:
+        return []
+    ordered = sorted(set(numbers))
+    ranges = []
+    start = prev = ordered[0]
+    for num in ordered[1:]:
+        if num == prev + 1:
+            prev = num
+        else:
+            ranges.append(str(start) if start == prev else f'{start}:{prev}')
+            start = prev = num
+    ranges.append(str(start) if start == prev else f'{start}:{prev}')
+    return ranges
+
+
+def _compact_col_ranges(intervals):
+    """Merge 1-based inclusive column intervals into compact 'A:C' strings."""
+    if not intervals:
+        return []
+    merged = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [_col_name(s) if s == e else f'{_col_name(s)}:{_col_name(e)}' for s, e in merged]
+
+
+def cell_bounds(cells):
+    """Return A1 bounding rectangle for standard A1 keys in cells, or None if empty."""
+    min_r = min_c = max_r = max_c = None
+    for ref in cells:
+        match = A1_REF_RE.fullmatch(ref)
+        if not match:
+            continue
+        row, col = int(match[2]), _col_index(match[1])
+        if min_r is None:
+            min_r = max_r = row
+            min_c = max_c = col
+        else:
+            if row < min_r:
+                min_r = row
+            if row > max_r:
+                max_r = row
+            if col < min_c:
+                min_c = col
+            if col > max_c:
+                max_c = col
+    if min_r is None:
+        return None
+    start = f'{_col_name(min_c)}{min_r}'
+    end = f'{_col_name(max_c)}{max_r}'
+    return start if start == end else f'{start}:{end}'
+
+
+def summarize_source_context(source):
+    """Aggregate source issues and reading_assessment without dropping coverage flags."""
+    if not isinstance(source, dict):
+        return source
+    summary = _pick(source, ('status', 'partial', 'schema_version', 'cell_value_coverage',
+                             'omissions_affect_cell_values', 'date_system', 'producer_verified'))
+    summary['issues'] = _issues({'issues': source.get('issues', [])})
+    diagnostics = source.get('diagnostics')
+    if isinstance(diagnostics, list) and diagnostics:
+        seen = []
+        for entry in diagnostics:
+            text = str(entry)[:240]
+            if text not in seen:
+                seen.append(text)
+            if len(seen) >= 5:
+                break
+        summary['diagnostics_count'] = len(diagnostics)
+        summary['diagnostics_sample'] = seen
+    assessment = source.get('reading_assessment')
+    if isinstance(assessment, dict):
+        compact_ra = _pick(assessment, ('schema_version', 'outcome', 'completeness', 'scope',
+                                        'full_format_verified', 'cell_values', 'events_truncated'))
+        events = assessment.get('events')
+        if isinstance(events, list):
+            compact_ra['events_count'] = len(events)
+        summary['reading_assessment'] = compact_ra
+    summary['diagnostics_profile'] = 'summary'
+    summary['retrieve_full_diagnostics'] = '--source-diagnostics full'
+    return summary
+
+
 def _blank_ranges(cells):
     """Losslessly compress explicit blank coordinates, never infer absent cells."""
     rows = {}
     blank_refs = set()
     for ref, cell in cells.items():
-        match = re.fullmatch(r'([A-Z]{1,3})([1-9][0-9]{0,6})', ref)
+        match = A1_REF_RE.fullmatch(ref)
         if (not match or cell.get('type') != 'blank' or cell.get('value') is not None
                 or any(key in cell for key in ('formula', 'text_truncated', 'error', 'error_code'))
                 or cell.get('cache_status') not in (None, 'not_applicable')
                 or cell.get('coordinate_verified') is False or cell.get('coordinates_verified') is False):
             continue
-        column = 0
-        for char in match[1]:
-            column = column * 26 + ord(char) - 64
-        rows.setdefault(int(match[2]), []).append(column)
+        rows.setdefault(int(match[2]), []).append(_col_index(match[1]))
         blank_refs.add(ref)
     rectangles = []
     active = {}
@@ -114,17 +216,117 @@ def _blank_ranges(cells):
                 rectangles.append(rectangle)
             next_active[first, last] = rectangle
         active = next_active
-    def address(row, column):
-        text = ''
-        while column:
-            column, digit = divmod(column - 1, 26)
-            text = chr(65 + digit) + text
-        return text + str(row)
     ranges = []
     for first_row, last_row, first_col, last_col in rectangles:
-        start, end = address(first_row, first_col), address(last_row, last_col)
+        start = f'{_col_name(first_col)}{first_row}'
+        end = f'{_col_name(last_col)}{last_row}'
         ranges.append(start if start == end else start + ':' + end)
     return blank_refs, ranges
+
+
+def _hidden_visibility(sheet):
+    """Extract compact 1-based hidden row and column ranges from saved visibility."""
+    visibility = sheet.get('visibility')
+    if not isinstance(visibility, dict):
+        return [], []
+    hidden_rows = [
+        entry['row_zero_based'] + 1
+        for entry in visibility.get('rows', [])
+        if isinstance(entry, dict) and entry.get('hidden_saved') is True
+        and type(entry.get('row_zero_based')) is int and entry['row_zero_based'] >= 0
+    ]
+    col_intervals = []
+    for entry in visibility.get('columns', []):
+        if not isinstance(entry, dict) or entry.get('hidden_saved') is not True:
+            continue
+        first = entry.get('first_zero_based')
+        last = entry.get('actual_last_zero_based') if 'actual_last_zero_based' in entry else entry.get('last_zero_based')
+        if type(first) is int and type(last) is int and 0 <= first <= last:
+            col_intervals.append((first + 1, min(last, 16383) + 1))
+    return _compact_int_ranges(hidden_rows), _compact_col_ranges(col_intervals)
+
+
+def _value_read_summary(result, projected_sheets, opaque_charts):
+    """Summarize stored-value completeness, formula caches and content gaps."""
+    raw_sheets = result.get('sheets', [])
+    formula_cells = 0
+    missing_formula_caches = 0
+    error_formula_caches = 0
+    for sheet in raw_sheets:
+        if not isinstance(sheet, dict):
+            continue
+        cells = sheet.get('cells', {})
+        if not isinstance(cells, dict):
+            continue
+        for cell in cells.values():
+            if not isinstance(cell, dict):
+                continue
+            cache_status = cell.get('cache_status')
+            if 'formula' not in cell and cache_status in (None, 'not_applicable'):
+                continue
+            formula_cells += 1
+            if cache_status in ('missing', 'pending_string'):
+                missing_formula_caches += 1
+            elif (cache_status == 'error_unverified'
+                  or (isinstance(cache_status, str) and cache_status.startswith('unknown_'))
+                  or cell.get('type') == 'error'):
+                error_formula_caches += 1
+    sheet_incomplete = any(
+        isinstance(sheet, dict) and (
+            sheet.get('read_status') in ('partial', 'not_read')
+            or sheet.get('coordinates_verified') is False
+        )
+        for sheet in raw_sheets
+    )
+    non_worksheet_sheets = sum(
+        1 for sheet in raw_sheets
+        if isinstance(sheet, dict) and (
+            sheet.get('read_status') == 'not_applicable'
+            or sheet.get('substream_type') not in (None, 'worksheet')
+        )
+    )
+    ooxml_chart_gaps = sum(
+        1 for sheet in projected_sheets
+        if isinstance(sheet, dict)
+        for chart in sheet.get('charts', [])
+        if isinstance(chart, dict) and chart.get('status') == 'not_read'
+    )
+    chart_gap_count = len(opaque_charts) + ooxml_chart_gaps
+    chart_issue_gaps = any(
+        isinstance(item, dict) and isinstance(item.get('code'), str)
+        and item['code'].startswith('chart_') and item['code'] != 'chart_policy_option_ignored'
+        for item in result.get('issues', [])
+    )
+    text_truncated = any(
+        bool(result.get(key, {}).get('limited'))
+        for key in ('text_budget', 'output_text_budget')
+        if isinstance(result.get(key), dict)
+    )
+    cell_values_complete = (
+        result.get('cell_value_coverage') in ('complete_within_declared_sheets', 'text_table_subset')
+        and result.get('omissions_affect_cell_values') is False
+        and result.get('coordinates_verified') is not False
+        and not sheet_incomplete
+        and not text_truncated
+        and missing_formula_caches == 0
+    )
+    metadata_only_partial = (
+        result.get('status') == 'partial'
+        and cell_values_complete
+        and chart_gap_count == 0
+        and not chart_issue_gaps
+        and non_worksheet_sheets == 0
+        and result.get('issues_truncated') is not True
+    )
+    return {
+        'cell_values_complete': cell_values_complete,
+        'metadata_only_partial': metadata_only_partial,
+        'formula_cells': formula_cells,
+        'missing_formula_caches': missing_formula_caches,
+        'error_formula_caches': error_formula_caches,
+        'chart_gaps': chart_gap_count,
+        'non_worksheet_sheets': non_worksheet_sheets,
+    }
 
 
 def project_content(result):
@@ -145,15 +347,23 @@ def project_content(result):
         for key in ('comments', 'hyperlinks'):
             if sheet.get(key):
                 selected[key] = _annotations(sheet[key])
+        hidden_rows, hidden_cols = _hidden_visibility(sheet)
+        if hidden_rows:
+            selected['hidden_rows'] = hidden_rows
+        if hidden_cols:
+            selected['hidden_cols'] = hidden_cols
         output['sheets'].append(selected)
+    opaque_charts = result.get('embedded_charts', [])
+    summary = _value_read_summary(result, output['sheets'], opaque_charts)
+    output['value_read_summary'] = summary
     output['content_scope'] = {
         'cells': 'saved_cells_including_hidden_sheets_and_rows; explicit_blanks_in_stored_blank_cells_ranges',
         'charts': 'referenced_worksheet_OOXML_chart_titles_series_and_saved_caches',
-        'not_rendered': True, 'formula_cache_freshness': 'unverified',
+        'not_rendered': True,
+        'formula_cache_freshness': 'unverified' if summary['formula_cells'] > 0 else 'no_formula_cells',
         'not_extracted': ['image_text', 'drawing_text', 'BIFF_chart_semantics',
                           'standalone_chart_sheets', 'chart_layout_and_extensions'],
     }
-    opaque_charts = result.get('embedded_charts', [])
     if opaque_charts:
         output['chart_gaps'] = [{'status': 'not_extracted', 'count': len(opaque_charts),
                                  'reason': 'BIFF chart semantics are not decoded; not absent'}]

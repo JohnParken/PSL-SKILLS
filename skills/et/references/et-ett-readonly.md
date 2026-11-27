@@ -24,12 +24,12 @@ Python 3.9+, standard library only; no Office launch, network calls or installat
 
 ## Contents
 
-- Evidence and provenance (`<skill-root>/references/et-ett-readonly.md#evidence-and-provenance`)
-- CLI and support levels (`<skill-root>/references/et-ett-readonly.md#cli-and-support-levels`)
-- CFB header compatibility (tolerant policy) (`<skill-root>/references/et-ett-readonly.md#cfb-header-compatibility-tolerant-historical-policy-removed`)
-- Container subset and safety (`<skill-root>/references/et-ett-readonly.md#container-subset-and-safety`)
-- Tolerant CFB padding and header handling (`<skill-root>/references/et-ett-readonly.md#tolerant-cfb-padding-and-header-handling`)
-- Tests and remaining work (`<skill-root>/references/et-ett-readonly.md#tests-and-remaining-work`)
+- Evidence and provenance
+- CLI and support levels
+- CFB header compatibility (tolerant policy)
+- Container subset and safety
+- Tolerant CFB padding and header handling
+- Tests and remaining work
 
 ## Evidence and provenance
 
@@ -60,8 +60,8 @@ Renamed XLS/XLSX or simulated containers are never counted as real ET/ETT accept
 ## CLI and support levels
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_et.py\" input.et --profile full")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/wps_cfb.py\" input.et")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_et.py\" ./input.et --profile full")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/wps_cfb.py\" ./input.et")
 ```
 
 Content, not extension, selects the container probe. Non-CFB data is rejected by wps_cfb;

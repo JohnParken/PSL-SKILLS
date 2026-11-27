@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-12。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261120.2315.3746`（默认有界内容页，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261127.1421.4702`（默认紧凑行聚合有界内容页 `projection_revision=2`，首屏附 `value_read_summary` 并按表内是否含公式区分 `formula_cache_freshness`，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -402,3 +402,7 @@ BIFF 内容路径在解析时免生成一般 opaque payload_hex，Font 暂保留
 默认内容页和分析/预览字节分页CLI新增continuation_entrypoint与next_arguments数组，在当前预算内返回完整续读参数，不含输入路径、不拼Shell，末页null。范围明确直接调用，不强制先概况后预览；确需选表/定表头时三步都读取同一原文件并核对source_sha256，不将投影传给分析。表头是物理行号/范围，不是数量。partial3可靠结果继续保留，宿主截断先恢复完整页；无持久化状态，不猜游标。
 
 本轮独立于上轮首屏性能测量，真实公开CLI链路与未验边界见 [连续执行记录](../maintenance/et/read-chain-20261116.md)。
+
+## 2026-11-27 提示与内容投影诊断降噪
+
+在保持底层解析契约（`status=partial`/退出 3、`issues`、`cell_value_coverage`、`omissions_affect_cell_values`、`cache_status`、`--profile full` 与公开协议）不变的前提下，在 `et_content.py` 新增 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），由 `et_content_page.py` 在首屏返回、续页省略；无公式单元格时将 `content_scope.formula_cache_freshness` 标为 `no_formula_cells`。同步调整 `SKILL.md` 与参考说明，避免值完整读出时向用户模板式回显内部解析术语，仅在存在真实影响结论的缺口或涉及公式缓存时按需提示。

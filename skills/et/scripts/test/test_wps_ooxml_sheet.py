@@ -355,8 +355,8 @@ class SheetTests(unittest.TestCase):
             self.assertIn(process.returncode, (0, 3), process.stderr)
             output = json.loads(process.stdout)
             self.assertFalse(output['has_more'])
-            self.assertEqual(next(item['data']['value'] for item in output['items'] if item['kind'] == 'cell' and item['cell'] == 'A1'),
-                             '0.1234567890123456789')
+            row1 = next(item for item in output['items'] if item['kind'] == 'row' and item['row'] == 1)
+            self.assertEqual(row1['cells']['A']['v'], '0.1234567890123456789')
 
     def test_template_main_type_is_accepted_as_spreadsheet(self):
         from wps_ooxml_sheet import package_kind
