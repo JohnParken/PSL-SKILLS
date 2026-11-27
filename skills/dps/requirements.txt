@@ -1,0 +1,2 @@
+# Python >=3.10, standard library only. No third-party packages.
+# Expat >=2.6.0, zlib, directory-relative open/stat, and O_NOFOLLOW are required.

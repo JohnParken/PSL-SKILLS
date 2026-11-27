@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "files": [
+    "SKILL.md",
+    "references/bounded-reading.md",
+    "references/format-and-gaps.md",
+    "references/runtime-sources.json",
+    "requirements.txt",
+    "scripts/dps_access.py",
+    "scripts/dps_binary.py",
+    "scripts/dps_binary_content.py",
+    "scripts/dps_cfb.py",
+    "scripts/dps_charts.py",
+    "scripts/dps_cli.py",
+    "scripts/dps_ooxml.py",
+    "scripts/dps_package_guards.py",
+    "scripts/dps_page.py",
+    "scripts/dps_paragraphs.py",
+    "scripts/dps_records.py",
+    "scripts/dps_xml_charts.py",
+    "scripts/dps_xml_content.py",
+    "scripts/read_dps.py"
+  ],
+  "exclude_prefixes": ["scripts/test/"],
+  "exclude_files": {}
+}

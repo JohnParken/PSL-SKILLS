@@ -1,0 +1,25 @@
+{
+  "provider": "PSL-SKILLS/wps",
+  "provider_version": "20261122.1022.1078",
+  "base": "Repository-relative maintenance provenance; runtime has no dependency on this checkout.",
+  "sources": {
+    "skills/wps/scripts/wps_cfb.py": {
+      "sha256": "eec064574e8b53ae0aab3aa087f91286bedddbfeedf1f729caacc73ef343f84c",
+      "target": "scripts/dps_cfb.py",
+      "scope": "Strict in-memory allocation, mini/regular stream and directory validation, up to 32 MiB total or per stream. Only a v3 outer presentation may use the legacy presentation header CLSID seen in the WPS Linux factory template. Embedded storage requires a zero CLSID. Removes Excel/Word-specific recovery, filesystem and CLI operations.",
+      "license": "Upstream file retains SPDX-License-Identifier: MIT."
+    },
+    "skills/wps/scripts/wps_ooxml.py": {
+      "sha256": "67bea18ee37046a0f895d8ef46aacaf389ad66d12d4b00edac40c0754136b319",
+      "target": "scripts/dps_package_guards.py",
+      "scope": "Only generic ZIP preflight, member checking, shared XML allocation limits and internal OPC URI resolution. DPS supplies its own PresentationML semantics.",
+      "license": "Repository-maintained source with no separate license header; upstream attributes earlier archive/XML helpers to the local docx runtime."
+    },
+    "skills/wps/scripts/wps_ooxml_objects.py": {
+      "sha256": "3faf925caf68ab0bb425d051b0c9d9c01cb1f9d01550f3dc40b779d6982e620f",
+      "target": "scripts/dps_package_guards.py",
+      "scope": "ChoiceElement and CompatibilityTreeBuilder retain in-scope namespace bindings for MC Choice.",
+      "license": "Repository-maintained source with no separate license header."
+    }
+  }
+}
