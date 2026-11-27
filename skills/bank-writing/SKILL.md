@@ -56,7 +56,7 @@ description: 用于银行材料分析与写作，支持月报与经营分析、�
 
 | 任务 | 参考 |
 |---|---|
-| 月报分析、比较、创建/续写、结论与增长点 | `<skill-root>/references/monthly-report.md`；普通月报不再叠加综合写作或经营分析 |
+| 月报分析、比较、创建/续写、结论与增长点 | `<skill-root>/references/monthly-report.md` |
 | 非月报经营复盘、贡献与质量；业务专题 | `<skill-root>/references/business-analysis.md` 对应章节 |
 | 总结、述职、综合汇报与年度规划 | `<skill-root>/references/comprehensive-writing.md` |
 | 通知、请示、报告、函、纪要 | `<skill-root>/references/official-documents.md` |
