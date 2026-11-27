@@ -5,11 +5,11 @@ before using this reference; internal resources and task data have different pat
 
 ## 目录
 
-- 输出验收与结果状态（本节）
-- Task intermediate files（`<skill-root>/references/validate.md#task-intermediate-files`）
-- Legacy utilities（`<skill-root>/references/validate.md#legacy-utilities`）
-- Development verification（`<skill-root>/references/validate.md#development-verification`）
-- Real business workbook verification (`<skill-root>/references/validate.md#real-business-workbook-verification`)
+- 输出验收与结果状态
+- Task intermediate files
+- Legacy utilities
+- Development verification
+- Real business workbook verification
 
 Keep these findings separate:
 
@@ -85,7 +85,9 @@ and runtime contract. Do not invoke it or treat the main self-check as validatin
 
 ## Development verification
 
-Maintenance tests and historical results are kept in repository `docs/maintenance/xlsx/validation.md` and `skills/xlsx/scripts/test/`; these are not runtime package dependencies. Run them from the confirmed repository root.
+维护资源说明：文中 `docs/maintenance/xlsx/` 与 `skills/xlsx/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
+Maintenance tests and historical results are kept in `docs/maintenance/xlsx/validation.md` and `skills/xlsx/scripts/test/`. Run them from the confirmed repository root.
 
 ## Real business workbook verification
 

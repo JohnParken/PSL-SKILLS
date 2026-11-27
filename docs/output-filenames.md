@@ -23,6 +23,7 @@
 | table-workflow | apply的XLSX与audit JSON均限制裸文件名；调用前确认XLSX输出能力契约 |
 | artifact-lifecycle | 最终文件清单、选择交付名及归档入口校验裸文件名；内部归档和原清单恢复仍沿用安全机制 |
 | et | 只读stdout，无新增写文件API；另存或跨Skill交接只给根目录裸文件名 |
+| dps | 只从任务顶层读取演示文件并向 stdout 返回有界 JSON，交付形式为内容页与续读游标 |
 | bank-writing | 纯文本，无文件写入脚本；授权DOCX交接只指定文件名 |
 | skill-development-standards | 检查器stdout；统一业务输出规则说明，不改维护目标目录或检查器路径参数 |
 

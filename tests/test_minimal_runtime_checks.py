@@ -8,7 +8,7 @@ import unittest
 from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
-READERS = ("docx", "tl-docx", "xlsx", "et", "ofd", "pptx", "tl-pptx", "wps", "table-workflow")
+READERS = ("dps", "docx", "tl-docx", "xlsx", "tl-xlsx", "et", "ofd", "pptx", "tl-pptx", "wps", "table-workflow")
 AUDIT = r"""
 import os, runpy, sys
 script, *args = sys.argv[1:]
@@ -71,6 +71,7 @@ class MinimalRuntimeChecks(unittest.TestCase):
             self.skipTest("Reading gates require Python >=3.10 and Expat >=2.6")
         commands = [
             ("docx", "read_docx.py", ["--check"], "read-check-ok"),
+            ("dps", "dps_cli.py", ["--check"], "environment-ok"),
             ("et", "et_cli.py", ["run", "--check"], "environment-ok"),
             ("wps", "read_wps.py", ["--check"], "environment-ok"),
             ("ofd", "read_ofd.py", ["--check"], "environment-ok"),

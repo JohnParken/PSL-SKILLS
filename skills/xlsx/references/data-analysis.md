@@ -7,9 +7,9 @@ before using this reference; internal resources and task data have different pat
 
 ## Contents
 
-- Profile a sheet or region (`<skill-root>/references/data-analysis.md#profile-a-sheet-or-region`)
-- Filter and summarize (`<skill-root>/references/data-analysis.md#filter-and-summarize`)
-- Reliable amount summaries (`<skill-root>/references/data-analysis.md#reliable-amount-summaries`)
+- Profile a sheet or region
+- Filter and summarize
+- Reliable amount summaries
 
 Resolve `<skill-root>` from the actual SKILL.md path before running commands. Run the
 entrypoint self-check (`<skill-root>/SKILL.md#执行环境约束与首步自检`) first, require exit 0 and

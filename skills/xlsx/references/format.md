@@ -5,19 +5,19 @@ before using this reference; internal resources and task data have different pat
 
 ## Contents
 
-- 1. Scope of This Reference (`<skill-root>/references/format.md#1-scope-of-this-reference`)
-- 2. Financial Format Semantic System (`<skill-root>/references/format.md#2-financial-format-semantic-system`)
-- 3. styles.xml Background (Legacy Reference) (`<skill-root>/references/format.md#3-stylesxml-background-legacy-reference`)
-- 4. Pre-defined Style Index Complete Reference Table (13 Slots) (`<skill-root>/references/format.md#4-pre-defined-style-index-complete-reference-table-13-slots`)
-- 5. Assumption Separation Principle (`<skill-root>/references/format.md#5-assumption-separation-principle`)
-- 6. Maintained Formatting Workflow (`<skill-root>/references/format.md#6-maintained-formatting-workflow`)
-- 7. Formatting Completeness Checklist (`<skill-root>/references/format.md#7-formatting-completeness-checklist`)
-- 8. Maintained Workflow Constraints (`<skill-root>/references/format.md#8-maintained-workflow-constraints`)
-- 9. Common Formatting Pitfalls (`<skill-root>/references/format.md#9-common-formatting-pitfalls`)
-- 10. Financial Model Structure Conventions (`<skill-root>/references/format.md#10-financial-model-structure-conventions`)
-- 11. Assumption Categories (`<skill-root>/references/format.md#11-assumption-categories`)
-- 12. Audit Trail Best Practices (`<skill-root>/references/format.md#12-audit-trail-best-practices`)
-- 13. Pre-Delivery Checklist (Common Financial Model Checklist) (`<skill-root>/references/format.md#13-pre-delivery-checklist-common-financial-model-checklist`)
+- 1. Scope of This Reference
+- 2. Financial Format Semantic System
+- 3. styles.xml Background (Legacy Reference)
+- 4. Pre-defined Style Index Complete Reference Table (13 Slots)
+- 5. Assumption Separation Principle
+- 6. Maintained Formatting Workflow
+- 7. Formatting Completeness Checklist
+- 8. Maintained Workflow Constraints
+- 9. Common Formatting Pitfalls
+- 10. Financial Model Structure Conventions
+- 11. Assumption Categories
+- 12. Audit Trail Best Practices
+- 13. Pre-Delivery Checklist (Common Financial Model Checklist)
 
 > Financial conventions and format-file background. Section 6 describes the maintained
 > workflow; XML examples elsewhere are explanatory only. For existing workbooks, use only style indices that

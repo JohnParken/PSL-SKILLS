@@ -7,12 +7,13 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / 'skills'
-BUSINESS = ('artifact-lifecycle', 'docx', 'et', 'ofd', 'pptx', 'table-workflow', 'wps', 'xlsx')
+BUSINESS = ('artifact-lifecycle', 'docx', 'dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps', 'xlsx')
+EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx')
 
 
 class ExecuteExampleTests(unittest.TestCase):
     def test_runtime_command_fences_use_execute(self):
-        for name in BUSINESS:
+        for name in EXECUTE_FENCE_SKILLS:
             for path in (SKILLS / name).rglob('*.md'):
                 text = path.read_text(encoding='utf-8')
                 self.assertNotRegex(text, r'(?m)^\s*```(?:console|sh|bash|shell)\s*$', str(path))
@@ -29,7 +30,7 @@ class ExecuteExampleTests(unittest.TestCase):
     def test_production_python_uses_own_deployment_slot(self):
         """Check shell payloads and inline examples; maintenance commands use the local Python."""
         slot = '"<skill-root>/scripts/.venv/bin/python"'
-        for name in (*BUSINESS, 'tl-docx', 'tl-pptx'):
+        for name in (*BUSINESS, 'tl-docx', 'tl-pptx', 'tl-xlsx'):
             directory = SKILLS / name
             flags = ' -I -B' if name.startswith('tl-') else ' -I -S -B'
             seen = 0
@@ -60,12 +61,12 @@ class ExecuteExampleTests(unittest.TestCase):
         self.assertNotRegex(pptx, r'execute\(command=.*create - report\.pptx"\)')
 
     def test_execution_instructions_preserve_paths_and_result_checks(self):
-        for name in BUSINESS:
+        for name in EXECUTE_FENCE_SKILLS:
             text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
             self.assertIn('execute(command=', text, name)
             self.assertIn('<skill-root>', text, name)
             self.assertIn('退出', text, name)
-        for name in ('docx', 'et', 'wps', 'xlsx'):
+        for name in ('docx', 'et', 'tl-docx', 'wps', 'xlsx'):
             text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
             self.assertIn('顶层', text, name)
 

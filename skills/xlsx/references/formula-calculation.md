@@ -6,9 +6,9 @@
 
 ## Contents
 
-- Formula subset (`<skill-root>/references/formula-calculation.md#formula-subset`)
-- Conditional and product aggregation (`<skill-root>/references/formula-calculation.md#conditional-and-product-aggregation`)
-- Recalculate before analysis (`<skill-root>/references/formula-calculation.md#recalculate-before-analysis`)
+- Formula subset
+- Conditional and product aggregation
+- Recalculate before analysis
 
 ## Formula subset
 

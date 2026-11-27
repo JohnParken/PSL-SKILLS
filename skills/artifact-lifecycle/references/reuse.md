@@ -1,6 +1,8 @@
 # 复用、来源与验证
 
-源码测试位于仓库 `skills/artifact-lifecycle/scripts/test/`，运行包不包含测试。测试只用于维护，生产不得调用。
+维护资源说明：文中 `docs/maintenance/artifact-lifecycle/`、`skills/artifact-lifecycle/scripts/test/` 与 `tests/test_artifact_lifecycle_parity.py` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
+源码测试位于仓库 `skills/artifact-lifecycle/scripts/test/`，测试只用于维护，生产不得调用。
 
 ## 接口与部署
 

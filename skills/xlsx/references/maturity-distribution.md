@@ -12,11 +12,11 @@ data files. Python 3.9+, standard library only; no private data scan or installa
 
 ## Contents
 
-- Fictional CLI (`<skill-root>/references/maturity-distribution.md#fictional-cli`)
-- Input and status rules (`<skill-root>/references/maturity-distribution.md#input-and-status-rules`)
-- Date partitions and cumulative windows (`<skill-root>/references/maturity-distribution.md#date-partitions-and-cumulative-windows`)
-- Output and tested integration (`<skill-root>/references/maturity-distribution.md#output-and-tested-integration`)
-- Limits and remaining requirements (`<skill-root>/references/maturity-distribution.md#limits-and-remaining-requirements`)
+- Fictional CLI
+- Input and status rules
+- Date partitions and cumulative windows
+- Output and tested integration
+- Limits and remaining requirements
 
 ## Fictional CLI
 

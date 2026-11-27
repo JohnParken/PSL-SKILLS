@@ -4,7 +4,7 @@
 
 运行检查按任务区分：仅读只做指定最小自检，输入可读即读；实际写入才检查写入能力，纯指导不执行环境检查。不主动倾倒挂载/系统信息，不以根目录只读推断任务目录不可用，安全检查保留。详见[说明](minimal-runtime-checks.md)。
 
-本文档集逐一说明仓库中的 13 个 Skill：功能范围、实际模块、执行流程、输入输出、依赖、失败与部分结果边界。架构图描述当前实现与任务交接，不表示存在统一的自动路由服务。
+本文档集逐一说明仓库中的 15 个 Skill：功能范围、实际模块、执行流程、输入输出、依赖、失败与部分结果边界。架构图描述当前实现与任务交接，不表示存在统一的自动路由服务。
 
 当前输出契约：业务交付只接收裸文件名，固定写任务根目录 `./`，不接受 `./文件名` 或任何输出目录。输入、内部归档和受控临时工作区不变；详见各技能当前入口与 [输出契约和迁移](output-filenames.md)。裸文件名迁移曾发布至 `9fcf9fc`；旧日期验收记录不代表当前测试。
 
@@ -33,18 +33,20 @@
 
 | Skill | 基线版本 | 文档内容与核心边界 |
 | --- | --- | --- |
-| [document-navigation](skills/document-navigation.md) | 20261120.2054.3020 | 上传文档优先导航：在 `./` 用 `ls -la` 查看本轮候选，再按格式优先加载专业技能（有 `tl-` 版本即选用 `tl-`）。 |
-| [bank-writing](skills/bank-writing.md) | 20261122.1022.1078 | 银行材料写作、月报与跨期经营分析；讲话、客户投诉及公关，邮件短结构与可选合成示例；仅交付文本，表格计算按需交接，DOCX 交接至 `tl-docx`。 |
-| [docx](skills/docx.md) | 20261120.2019.5451 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
-| [tl-docx](skills/tl-docx.md) | 20261122.1022.1078 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，`--full` 获取完整记录；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
-| [xlsx](skills/xlsx.md) | 20261120.2315.3746 | 电子表格读取、创建、受控编辑、公式子集及分析；不直接读取 ET/ETT。 |
-| [wps](skills/wps.md) | 20261122.1022.1078 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
-| [et](skills/et.md) | 20261120.2315.3746 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值；CLI 默认有界内容页（含支持的 OOXML 图表保存值，可续读），原 schema 用 --profile full；有限数字格式与富文本解释、BIFF8 批注与超链接只读元数据、表头预览与统计；不重算公式、不写回办公文件。 |
-| [ofd](skills/ofd.md) | 20261120.2315.3746 | OFD 1.0/1.1/1.2 默认按页读取标题、文字与页码，明确要求时读取结构；支持模板/页面文字筛选及长段游标续读；创建、生成和编辑服务暂不提供。 |
-| [pptx](skills/pptx.md) | 20261119.0634.2207 | 受限 SVG 创建（已由 `tl-pptx` 替代）；默认文字/备注、结构化表格和图表保存值，内容/数学缺口诊断；整页或显式页内续读，按需加载参考；不任意编辑。 |
-| [tl-pptx](skills/tl-pptx.md) | 20261122.1112.4749 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`、批量文本测量/SVG 预检、SVG 新建/完整 builder/导入重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
-| [table-workflow](skills/table-workflow.md) | 20261120.2054.3020 | 多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报；显式依赖 XLSX，ET 来源另依赖 ET。 |
-| [artifact-lifecycle](skills/artifact-lifecycle.md) | 20261120.2054.3020 | 显式临时清单、已验收产物归档、封存与受控清理；不生成或验收业务内容。 |
+| [document-navigation](skills/document-navigation.md) | 20261126.1731.2071 | 上传文档优先导航：在 `./` 用 `ls -la` 查看本轮候选，再按格式优先加载专业技能（有 `tl-` 版本即选用 `tl-`）。 |
+| [bank-writing](skills/bank-writing.md) | 20261126.2039.4793 | 银行材料写作与错别字核稿，党建表述按原文、主体和时点审校。覆盖月报与跨期经营分析、讲话、客户投诉、公关及邮件。默认交付文本，表格计算按需交接，DOCX 交接至 `tl-docx`。 |
+| [docx](skills/docx.md) | 20261127.1159.5166 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
+| [tl-docx](skills/tl-docx.md) | 20261127.1159.5166 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，`--full` 获取完整记录；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
+| [xlsx](skills/xlsx.md) | 20261127.1159.5166 | 电子表格读取、创建、受控编辑、公式子集及分析（已由 `tl-xlsx` 替代）；不直接读取 ET/ETT。 |
+| [tl-xlsx](skills/tl-xlsx.md) | 20261127.1159.5166 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
+| [wps](skills/wps.md) | 20261127.1353.5615 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
+| [et](skills/et.md) | 20261127.1421.4702 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
+| [ofd](skills/ofd.md) | 20261127.1159.5166 | OFD 1.0/1.1/1.2 默认按页读取标题、文字与页码，明确要求时读取结构；支持模板/页面文字筛选及长段游标续读；创建、生成和编辑服务暂不提供。 |
+| [dps](skills/dps.md) | 20261127.1159.5166 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
+| [pptx](skills/pptx.md) | 20261127.1159.5166 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 取消上限，`--allow-office-compat` 有限 Office 兼容），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
+| [tl-pptx](skills/tl-pptx.md) | 20261127.1159.5166 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`、批量文本测量/SVG 预检、SVG 新建/完整 builder/导入重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
+| [table-workflow](skills/table-workflow.md) | 20261127.1159.5166 | 多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报；显式依赖 `tl-xlsx`（或 `xlsx`），ET 来源另依赖 `et`。 |
+| [artifact-lifecycle](skills/artifact-lifecycle.md) | 20261127.1159.5166 | 显式临时清单、已验收产物归档、封存与受控清理；不生成或验收业务内容。 |
 | [skill-development-standards](skills/skill-development-standards.md) | 20261120.2315.3746 | Skill 维护规范与静态检查器；结构检查不能替代真实业务、视觉或宿主验收。 |
 
 分层回归：兼容 Python 运行 `tools/run_all_tests.py`；完整验收用 `--include-tl --include-runtime --tl-python` 指向已装锁定依赖的维护解释器，并按 TL-PPTX 独立验收预置 `TL_PPTX_TEST_VENV`。标准库套件仍使用 `-I -S -B`，TL 源码与依赖型验收驱动使用 `-I -B`；独立包测试仍按各自生产条件启动子进程。未经选择或缺依赖的套件须核对 `not_run`。
@@ -60,9 +62,11 @@ flowchart TB
     H --> D["docx：DOCX 创建、读取与受控编辑"]
     H --> TD["tl-docx：使用 python-docx 的独立 Word 入口"]
     H --> W["wps：文字读取、RTF 重排、DOCX 转 RTF/MS-DOC"]
-    H --> X["xlsx：读写、公式子集与分析"]
+    H --> X["xlsx：读写、公式子集与分析（已由 tl-xlsx 替代）"]
+    H --> TX["tl-xlsx：openpyxl + pandas 可见内容分页与表格读写分析"]
     H --> E["et：ET/ETT 只读与统计"]
     H --> O["ofd：结构与存储文字读取"]
+    H --> DP["dps：WPS 演示与旧版 PPT/POT 只读"]
     H --> P["pptx：受限 SVG 创建与整包验证、有界读页"]
     H --> TP["tl-pptx：原生生成、往返与条件能力"]
     H --> T["table-workflow：有界发现、批量公开 CLI 与模板填报"]
@@ -78,6 +82,7 @@ flowchart TB
     TD --> R
     TP --> R
     X --> R
+    TX --> R
     W --> R
     S["skill-development-standards：维护规范与静态检查"] -.->|"仓库维护时约束上述 Skill"| H
 ```

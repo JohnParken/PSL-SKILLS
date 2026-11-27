@@ -7,10 +7,10 @@ before using this reference; internal resources and task data have different pat
 
 ## Contents
 
-- Fictional example and inputs (`<skill-root>/references/deposit-analysis.md#fictional-example-and-inputs`)
-- Change decomposition and targets (`<skill-root>/references/deposit-analysis.md#change-decomposition-and-targets`)
-- Structure and concentration (`<skill-root>/references/deposit-analysis.md#structure-and-concentration`)
-- Output and limits (`<skill-root>/references/deposit-analysis.md#output-and-limits`)
+- Fictional example and inputs
+- Change decomposition and targets
+- Structure and concentration
+- Output and limits
 
 Run the entrypoint self-check (`<skill-root>/SKILL.md#执行环境约束与首步自检`), requiring exit 0 and
 status ready. Confirm task input readability and output write/read/cleanup probe. Resolve

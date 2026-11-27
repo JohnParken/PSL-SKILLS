@@ -12,6 +12,8 @@
 
 文件交付通常使用 XLSX runner；拥有已验证 Workbook 的编排器可在内存 patch/calculate、拒绝 incomplete/failed 后 save 到任务根目录的独占新文件（只传裸文件名，不带 `./` 或目录），回读验收成功后调用 `<skill-root>/scripts/xlsx_delivery.py` 的 finish_delivery(result,output,protected_inputs)。它只归档最终文件，保留 delivery 的原状态及机器话术；不负责调用方辅助文件的清理。没有辅助文件不重复登记；如有辅助文件，必须先接公共生命周期。归档失败不重算，任何 temporary_residuals 都不能声称清理成功。
 
-接口可用性仍须实查；旧安装缺这些函数应报告依赖版本不满足，不把独立分发误解为内置 ET 或无需 XLSX。跨 Skill 集成测试位于仓库 `tests/test_table_workflow*.py`，以宿主确认的仓库根目录为基准，不随单个 Skill 分发，也不拼接到 `<skill-root>`。
+维护资源说明：文中 `tests/test_table_workflow*.py` 以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
+接口可用性仍须实查；旧安装缺这些函数应报告依赖版本不满足，不把独立分发误解为内置 ET 或无需 XLSX。跨 Skill 集成测试位于 `tests/test_table_workflow*.py`。
 
 维表补列可调用 `<skill-root>/scripts/xlsx_lookup.py` 的 `lookup_regions(left,right,config)`，输入为上述包含显式 header_schema 的受检区域 tuple，返回 `(enriched_table,report)`。config 必须恰含 left_keys/right_keys/columns/relationship/max_rows；columns 项为 column/as；关系仅 one_to_one 或 many_to_one，max_rows 为1..10000。拒绝空关联键、组件混合类型、左右类型不一致、重复维表键、未匹配事实行和超过200000单元格的补列结果。追加列ID为 lookup:别名，路径为单级别名；不覆盖原列。报告保留行对、未用维表行数量、原事实单元格和每个数值列总额守恒。调用方保留两个来源各自的完整性、公式及选择诊断，按职责提供业务分组与来源链；不能将补列结果宣称为任意多表连接或完整 ET 数据。该接口不解析模型 JSON，也不修改原始 tuple。

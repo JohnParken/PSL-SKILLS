@@ -5,15 +5,15 @@ before using this reference; internal resources and task data have different pat
 
 ## Contents
 
-- Package Structure (`<skill-root>/references/ooxml-cheatsheet.md#package-structure`)
-- Cell Reference Format (`<skill-root>/references/ooxml-cheatsheet.md#cell-reference-format`)
-- Cell XML Reference (`<skill-root>/references/ooxml-cheatsheet.md#cell-xml-reference`)
-- styles.xml Reference (`<skill-root>/references/ooxml-cheatsheet.md#stylesxml-reference`)
-- sharedStrings.xml Reference (`<skill-root>/references/ooxml-cheatsheet.md#sharedstringsxml-reference`)
-- workbook.xml / .rels Sync (`<skill-root>/references/ooxml-cheatsheet.md#workbookxml--rels-sync`)
-- Column / Row Dimensions (`<skill-root>/references/ooxml-cheatsheet.md#column--row-dimensions`)
-- Freeze Panes (`<skill-root>/references/ooxml-cheatsheet.md#freeze-panes`)
-- Common Excel Error Types (`<skill-root>/references/ooxml-cheatsheet.md#common-excel-error-types`)
+- Package Structure
+- Cell Reference Format
+- Cell XML Reference
+- styles.xml Reference
+- sharedStrings.xml Reference
+- workbook.xml / .rels Sync
+- Column / Row Dimensions
+- Freeze Panes
+- Common Excel Error Types
 
 Background reference for package structure and cell encoding during implementation or
 diagnosis. For user workbook changes, follow Edit existing cells (`<skill-root>/references/edit.md`); this reference does not

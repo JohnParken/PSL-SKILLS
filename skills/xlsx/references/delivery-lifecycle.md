@@ -12,14 +12,14 @@
 
 ## 目录
 
-- 自动归档覆盖 (`<skill-root>/references/delivery-lifecycle.md#自动归档覆盖`)
-- 归档用户话术 (`<skill-root>/references/delivery-lifecycle.md#归档用户话术`)
-- 受控配置与标准任务 (`<skill-root>/references/delivery-lifecycle.md#受控配置与标准任务`)
-- 状态和恢复 (`<skill-root>/references/delivery-lifecycle.md#状态和恢复`)
-- 单独归档与授权更新 (`<skill-root>/references/delivery-lifecycle.md#单独归档与安全重试`)
-- 自定义中间文件 (`<skill-root>/references/delivery-lifecycle.md#自定义中间文件`)
-- 独立包与平台 (`<skill-root>/references/delivery-lifecycle.md#独立包与平台`)
-- 子进程证据与保留材料 (`<skill-root>/references/delivery-lifecycle.md#子进程证据与保留材料`)
+- 自动归档覆盖
+- 归档用户话术
+- 受控配置与标准任务
+- 状态和恢复
+- 单独归档与授权更新
+- 自定义中间文件
+- 独立包与平台
+- 子进程证据与保留材料
 
 ## 自动归档覆盖
 

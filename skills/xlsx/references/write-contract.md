@@ -4,10 +4,10 @@
 
 ## 目录
 
-- 选择（`<skill-root>/references/write-contract.md#按任务选择`）
-- 命令（`<skill-root>/references/write-contract.md#commands`）
-- 规格（`<skill-root>/references/write-contract.md#input-json`）
-- 结果（`<skill-root>/references/write-contract.md#results-and-exit-codes`）
+- 选择
+- 命令
+- 规格
+- 结果
 
 ## 按任务选择
 

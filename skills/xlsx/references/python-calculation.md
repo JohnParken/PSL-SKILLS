@@ -15,11 +15,11 @@ skill directory. Python 3.9+; no pip packages, external applications or network 
 
 ## Contents
 
-- Commands (`<skill-root>/references/python-calculation.md#commands`)
-- Input JSON (`<skill-root>/references/python-calculation.md#input-json`)
-- Formula subset (`<skill-root>/references/python-calculation.md#formula-subset`)
-- Results and exit codes (`<skill-root>/references/python-calculation.md#results-and-exit-codes`)
-- Known business computations without Excel formulas (`<skill-root>/references/python-calculation.md#known-business-computations-without-excel-formulas`)
+- Commands
+- Input JSON
+- Formula subset
+- Results and exit codes
+- Known business computations without Excel formulas
 
 ## Commands
 

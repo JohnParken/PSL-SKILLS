@@ -27,8 +27,8 @@ import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ('artifact-lifecycle', 'bank-writing', 'document-navigation', 'docx', 'et', 'ofd', 'pptx',
-         'skill-development-standards', 'table-workflow', 'tl-docx', 'wps', 'xlsx')
+NAMES = ('artifact-lifecycle', 'bank-writing', 'document-navigation', 'docx', 'dps', 'et', 'ofd', 'pptx',
+         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-xlsx', 'wps', 'xlsx')
 
 
 # A Python audit guard makes accidental repository reads and sibling-package
@@ -440,7 +440,11 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertIn('uninterpreted_metadata', full)
         self.assertEqual({i['code'] for i in result['issues']}, {i['code'] for i in full['issues']})
         self.assertEqual(sum(i['count'] for i in result['issues']), sum(i.get('count', 1) for i in full['issues']))
-        cell_result = next(item['data'] for item in result['items'] if item['kind'] == 'cell' and item['cell'] == 'A2')
+        row_item = next(item for item in result['items'] if item['kind'] == 'row' and item['row'] == 2)
+        self.assertEqual((row_item['cells']['A']['t'], row_item['cells']['A']['v']), ('number', '42'))
+        self.assertEqual(row_item['cells']['A']['ni']['status'], 'unknown')
+        cell_mode = json.loads(self.invoke('et', 'et_cli.py', 'run', path.name, '--cell-items', expected=3).stdout)
+        cell_result = next(item['data'] for item in cell_mode['items'] if item['kind'] == 'cell' and item['cell'] == 'A2')
         self.assertEqual(cell_result['value'], full['sheets'][0]['cells']['A2']['value'])
         self.assertEqual((cell_result['type'], cell_result['value']), ('number', '42'))
         self.assertEqual(result['cell_value_coverage'], 'complete_within_declared_sheets')
@@ -523,7 +527,11 @@ class SkillRuntimePackages(unittest.TestCase):
         payload['slides'] = payload['slides'][1:3]
         payload['slides'][0]['notes'] = '长备注中文🙂"\\' * 160
         self.invoke('pptx', 'pptx.py', 'create', '-', 'structured.pptx', payload=payload)
-        full = json.loads(self.invoke('pptx', 'pptx.py', 'inspect', 'structured.pptx').stdout)
+        default_compact = json.loads(self.invoke('pptx', 'pptx.py', 'inspect', 'structured.pptx').stdout)
+        self.assertEqual(default_compact['coverage']['view'], 'compact')
+        self.assertEqual(default_compact['slides'][0]['charts'][0]['categories'], ['Q1', 'Q2', 'Q3', 'Q4'])
+        self.assertEqual(default_compact['slides'][1]['tables'][0]['rows'][0], ['能力', '输出', '边界'])
+        full = json.loads(self.invoke('pptx', 'pptx.py', 'inspect', 'structured.pptx', '--view', 'standard').stdout)
         chart = full['slides'][0]['charts'][0]
         self.assertEqual(chart['data_policy'], 'saved_xml_only_not_recalculated')
         series = chart['series'][0]
@@ -537,7 +545,7 @@ class SkillRuntimePackages(unittest.TestCase):
         cursor = None
         pages = 0
         while True:
-            args = ['inspect', 'structured.pptx', '--within-slide', '--max-output-bytes', '2400']
+            args = ['inspect', 'structured.pptx', '--view', 'standard', '--within-slide', '--max-output-bytes', '2400']
             if cursor:
                 args.extend(['--cursor', cursor])
             response = self.invoke('pptx', 'pptx.py', *args)
@@ -599,6 +607,24 @@ class SkillRuntimePackages(unittest.TestCase):
             for relative in re.findall(r'<skill-root>/([A-Za-z_][A-Za-z0-9_./-]*)', path.read_text(encoding='utf-8')):
                 self.assertTrue((skill / relative.rstrip('.')).exists(), f'{path.name}: missing {relative}')
 
+    def test_dps_isolated_content_and_current_edit(self):
+        fixture_path = ROOT / 'skills/dps/scripts/test/dps_fixtures.py'
+        spec = importlib.util.spec_from_file_location('dps_package_fixtures', fixture_path)
+        fixture = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture)
+        (self.work / 'history.dps').write_bytes(fixture.compound(fixture.presentation_streams()))
+        (self.work / 'template.dpt').write_bytes(fixture.packed(fixture.xml_parts('表内“查询”')))
+        before = fingerprints(self.work)
+        self.assertEqual(self.invoke('dps', 'dps_cli.py', '--check').stdout.strip(), 'environment-ok')
+        binary = json.loads(self.invoke('dps', 'dps_cli.py', 'history.dps').stdout)
+        self.assertEqual([row['title'] for row in binary['slides']], ['首先显示', '保留的中文标题'])
+        gone = json.loads(self.invoke('dps', 'dps_cli.py', 'history.dps', '--search', '已删除').stdout)
+        self.assertEqual(gone['slides'], [])
+        xml = json.loads(self.invoke('dps', 'dps_cli.py', 'template.dpt', '--slides', '1').stdout)
+        self.assertEqual(xml['slides'], [{'slide_number': 1, 'title': '表内“查询”'}])
+        self.assertEqual(fingerprints(self.work), before)
+        self.assertFalse((self.installs['dps'] / 'scripts/test').exists())
+
     def test_document_navigation_single_file_repeated_read(self):
         """The complete guidance package is readable without a runtime or peers."""
         skill = self.installs['document-navigation']
@@ -608,6 +634,40 @@ class SkillRuntimePackages(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(digest(entry.read_bytes()), self.before['document-navigation']['SKILL.md'])
         self.assertEqual(fingerprints(self.work), initial_work)
+
+    def test_tl_xlsx_reads_creates_and_edits_from_isolated_install(self):
+        entry = 'xlsx_cli.py'
+        without_dependency = self.invoke('tl-xlsx', entry, 'run', 'check', expected=1)
+        self.assertEqual('failed', json.loads(without_dependency.stdout)['status'])
+        available = subprocess.run([sys.executable, '-I', '-B', '-c', 'import openpyxl, pandas'],
+                                   env=self.env, capture_output=True, check=False, timeout=20)
+        if available.returncode:
+            self.skipTest('openpyxl/pandas not available to the selected interpreter with site enabled')
+
+        def call(*args, **kwargs):
+            response = self.invoke('tl-xlsx', entry, *args, site_packages=True, **kwargs)
+            return json.loads(response.stdout)
+
+        checked = call('run', 'check')
+        self.assertEqual(checked['status'], 'ready')
+        self.assertEqual(checked['task_write_check'], 'not_run')
+        self.assertEqual(call('run', 'check', '--write')['task_write_check'], 'passed')
+        spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Code'}, 'B1': {'value': 'Amt'},
+                                                      'A2': {'value': '001'}, 'B2': {'value': 12}}}]}
+        (self.work / 'tl_spec.json').write_text(json.dumps(spec), encoding='utf-8')
+        created = call('run', 'create', 'tl_spec.json', 'tl_out.xlsx')
+        self.assertEqual(created['status'], 'calculated_subset')
+        self.assertTrue(created['output_written'])
+        paged = call('run', 'read', 'tl_out.xlsx', '--page-size', '2')
+        self.assertEqual(paged['schema_version'], 'tl_xlsx_content_page_v1')
+        self.assertTrue(paged['has_more'])
+        next_args = paged['next_arguments']
+        page2 = call('run', 'read', 'tl_out.xlsx', *next_args[1:])
+        self.assertEqual(page2['schema_version'], 'tl_xlsx_content_page_v1')
+        summary = call('run', 'read', 'tl_out.xlsx', '--summary')
+        self.assertEqual(summary['coverage'], 'overview_only_no_cell_values')
+        prof = call('run', 'pandas-profile', 'tl_out.xlsx')
+        self.assertEqual(prof['schema_version'], 'tl_xlsx_pandas_profile_v1')
 
     def test_tl_docx_reads_creates_and_edits_from_isolated_install(self):
         entry = 'tl_docx.py'

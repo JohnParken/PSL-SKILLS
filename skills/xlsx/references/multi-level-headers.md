@@ -13,9 +13,9 @@ The commands read workbook contents and emit JSON; they do not write or alter th
 
 ## Contents
 
-- Declare the header rows (`<skill-root>/references/multi-level-headers.md#declare-the-header-rows`)
-- Select columns in data operations (`<skill-root>/references/multi-level-headers.md#select-columns-in-data-operations`)
-- Safety boundaries (`<skill-root>/references/multi-level-headers.md#safety-boundaries`)
+- Declare the header rows
+- Select columns in data operations
+- Safety boundaries
 
 ## Declare the header rows
 

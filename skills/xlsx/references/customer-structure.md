@@ -12,11 +12,11 @@ Python 3.9+, standard library only; no private file discovery, installation or u
 
 ## Contents
 
-- Fictional input and CLI (`<skill-root>/references/customer-structure.md#fictional-input-and-cli`)
-- Identity, institution ownership and scope (`<skill-root>/references/customer-structure.md#identity-institution-ownership-and-scope`)
-- Formulas and interpretation (`<skill-root>/references/customer-structure.md#formulas-and-interpretation`)
-- Outputs, privacy and limits (`<skill-root>/references/customer-structure.md#outputs-privacy-and-limits`)
-- Next-stage maturity data (`<skill-root>/references/customer-structure.md#next-stage-maturity-data`)
+- Fictional input and CLI
+- Identity, institution ownership and scope
+- Formulas and interpretation
+- Outputs, privacy and limits
+- Next-stage maturity data
 
 ## Fictional input and CLI
 
