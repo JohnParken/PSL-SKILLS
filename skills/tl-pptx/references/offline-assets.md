@@ -32,16 +32,16 @@ ZIP 内使用合规内容寻址成员，manifest 将 canonical ID、原始路径
 
 先按主入口完成只读/写入自检。将已提供包置于任务根目录，下面的 assets.zip 是任务裸文件名，其内容仍须匹配固定清单哈希：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" asset-query "assets.zip" --query "home" --limit 50 --offset 0
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" asset-query \"assets.zip\" --query \"home\" --limit 50 --offset 0")
 ```
 
 返回 catalog.matches、total_matches、next_offset 和 truncated；limit 为 1–100、query 最多 500 字符，按返回的 next_offset 续读，不把一页当完整结果。只读查询不创建文件或触发归档。
 
 将真实查询结果中的 canonical ID 填入任务 `selection.json`，形如 `{"requests":[{"pack":"assets.zip","ids":["从查询结果复制的ID"]}]}`，不要把示意 ID 当作实际资源：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" asset-select "所选素材.zip" "selection.json"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" asset-select \"所选素材.zip\" \"selection.json\"")
 ```
 
 每次 1–10 个互异包、最多 500 个精确 ID，未知或冲突整批失败。核对选中 ID、template_roots、权利与署名回执，再按任务读取必要文件；不全量倾倒图库。build 需要图片或图标时，明确取出获准的资源到任务裸文件并声明 resources 映射，不能直接把 ZIP 名称当图片路径。模板应用和预览另验独立发行完整性及模板质量。

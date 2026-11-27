@@ -52,8 +52,8 @@ JSON 字符串中的 `\\` 表示 LaTeX 的单个反斜杠；不要再次按 Shel
 
 三页按显式参数顺序输出：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" convert "原生对象示例.pptx" "chart.svg" "table.svg" "formula.svg"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"原生对象示例.pptx\" \"chart.svg\" \"table.svg\" \"formula.svg\"")
 ```
 
 用户文本嵌入 JSON/XML 时用正规序列化，正确处理引号、反斜杠及 `&`/`<`，不能把材料拼成 Shell 命令。原生 JSON 还有独立限制：最多 2 MiB 编码字节、20,000 节点、深度 40、字符串合计 1 Mi 字符，拒绝非有限数值和 `source_package`。其他安全和整体预算继续适用，不能通过拆分元数据规避。

@@ -16,9 +16,9 @@
 
 先完成 `<skill-root>/SKILL.md` 自检。以下命令均在宿主已确认的任务工作目录执行并保持不变，所有任务文件为顶层裸文件名。公开入口 `<skill-root>/scripts/tl_pptx.py`，API `1.0`。输出必须不存在，禁止覆盖；输入不得为链接。解释器由部署方提供，不自动创建/安装或回退。
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" check
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" check --write
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" check")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" check --write")
 ```
 
 `optional_capabilities` 只报告当前依赖与功能边界，不验证 Office 许可证或字体可读性，不安装其他组件。全部写产物命令还会进行写入自检。受保护操作验证独立发行完整性及各自部署条件，不直接调用内部脚本绕过。
@@ -37,8 +37,8 @@
 
 按最终页序列出互异 SVG；每页相同零原点 viewBox。convert 仅接受文档内 `#id` 或内嵌 PNG/JPEG/SVG 资源，不自动访问外部 URL、本地图片、data-icon 或外置 native payload。build 的显式资源映射例外见下方。原生对象示例见 `<skill-root>/references/native-objects.md`。图片不会自动变为可编辑图表。
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" convert "简版.pptx" "page_01.svg"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"简版.pptx\" \"page_01.svg\"")
 ```
 
 完整 builder 的 `build.json` 最小例子：
@@ -50,8 +50,8 @@
 }
 ```
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" build "汇报.pptx" "build.json"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" build \"汇报.pptx\" \"build.json\"")
 ```
 
 `slides` 每项为 `svg` 与可选字符串 `notes`。notes 是普通演讲者备注，不是旁白音轨。`audio`、`transition_sound`、旁白时间及动画声音配置不再支持，输入须明确失败，不能静默忽略。`layouts` 为明确列出的布局定义 SVG 名单，不根据外观自动升级 Master/Layout。`options` 接受受控 builder 参数，例如 transition、auto_advance、animation、animation_duration、animation_trigger、animation_config、doc_metadata、image_quality、text_flow、primary_language。结构/动画仍须满足上游契约；未知键、类型错误和 filesystem-valued 参数拒绝，不能传 cache_dir、resource_root、危险兼容开关或任意 source_package。
@@ -64,8 +64,8 @@
 
 ## inspect 只读提取与分页
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" inspect "原稿.pptx" --slides 1-5 --notes include --max-output-bytes 65536
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" inspect \"原稿.pptx\" --slides 1-5 --notes include --max-output-bytes 65536")
 ```
 
 `inspect` 只向 stdout 输出 JSON，不写探针、文件或归档，不受 SVG 转换的 50 页限制。按演示文稿声明顺序编号（从 1 开始），失效或重复的页引用拒绝读取，即使指定范围不含坏页。支持 `--summary`、`--slides 1-3,5`、`--notes include|omit`。预算计完整 UTF-8 stdout 及末尾换行，默认 65,536 字节，可选 512..67,108,864；预算太小明确报错，不截断。结构、媒体关系与图片不等于客户端显示，图片不做 OCR。
@@ -76,9 +76,9 @@
 
 ## analyze、import 与 rebuild
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" analyze "分析.json" "原稿.pptx"
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" import "工作区.zip" "原稿.pptx"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" analyze \"分析.json\" \"原稿.pptx\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" import \"工作区.zip\" \"原稿.pptx\"")
 ```
 
 `analyze` 当前 `content` 含原生分析器支持的逐页文本、表格、图表和 SmartArt，同时报告来源哈希、页数、画布、主题、备注和诊断。按实际字段回传有用内容，不倾倒无用结构；保留未支持/遗漏/编辑能力限制。图表缓存不冒称实时值，图片不自动OCR，解析支持不等于任意对象完整覆盖。`import` 产生带完整文件清单/哈希及原始 PPTX 的工作区 ZIP，回执 `validation.authoring_files` 给出真实可编辑 SVG 名称。读取工作区时使用宿主支持且有界的 ZIP/文件读取能力；不得执行包内内容，不自行修改身份 manifest 或信任其中外部路径。
@@ -89,8 +89,8 @@
 {"workspace": "工作区.zip", "edits": {}}
 ```
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" rebuild "重建.pptx" "rebuild.json"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" rebuild \"重建.pptx\" \"rebuild.json\"")
 ```
 
 修改某页时，从工作区读取对应 authoring SVG 的副本到任务根目录新文件，例如 `edited_01.svg`；只改授权内容。将 `edits` 写为 `{"实际authoring名称.svg":"edited_01.svg"}`，键必须来自真实导入回执/工作区，不能照抄猜测。保留已有身份/原生引用属性，不新增未经登记的外部引用。
@@ -109,9 +109,9 @@
 
 显式文字轮廓入口：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" text-outline "轮廓.svg" "轮廓.json"
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" convert "轮廓.pptx" "轮廓.svg"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" text-outline \"轮廓.svg\" \"轮廓.json\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"轮廓.pptx\" \"轮廓.svg\"")
 ```
 
 `轮廓.json` 示例（字体必须由用户提供并授权，示例名称不是随包字体）：
@@ -124,8 +124,8 @@
 
 `boolean OUTPUT.svg INPUT.svg MANIFEST.json` 保留原命令格式，仅支持 SVG 根元素直接子级、轴对齐、无圆角、无描边、不透明实心 `#RRGGBB` 矩形，不支持通用任意曲线布尔或文字布尔。
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" boolean "布尔结果.svg" "矩形.svg" "布尔.json"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" boolean \"布尔结果.svg\" \"矩形.svg\" \"布尔.json\"")
 ```
 
 `布尔.json` 示例：
@@ -140,10 +140,10 @@
 
 在无无头浏览器的离线环境中，导出前可用 `text-measure` 估算文本宽度、自动换行与边界框（支持单条参数或 `--manifest` 批量最多 500 项），并用 `svg-check` 检查单页或批量多页（1–50 页）SVG 的结构、字体栈、属性兼容性与跨页 `viewBox` 一致性（均不修改用户输入文件）：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" text-measure "需要换行的长段说明文字" --size 20 --max-width 480 --family "Microsoft YaHei" --x 80 --y 200
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" text-measure --manifest "measure.json"
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" svg-check "page_01.svg" "page_02.svg" --quick
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" text-measure \"需要换行的长段说明文字\" --size 20 --max-width 480 --family \"Microsoft YaHei\" --x 80 --y 200")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" text-measure --manifest \"measure.json\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" svg-check \"page_01.svg\" \"page_02.svg\" --quick")
 ```
 
 `measure.json` 可选 `defaults` 与必填 `items`（1–500 项对象，支持 `id`、`text`、`size`、`max_width`、`family`、`weight`、`letter_spacing`、`include_headroom`、`x`、`y`、`dy`、`anchor`）；`--size` 范围 1–512，`--x` 与 `--y` 须成对提供。`svg-check` 在独占私有目录中检查全部输入，返回 `validation.passed`、`cross_page_viewbox_consistent`、`cross_page_errors` 与逐页 `pages` 报告。
@@ -156,19 +156,19 @@
 
 ## 模板公开诊断入口
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" template-import "模板素材.zip" "参考.pptx"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" template-import \"模板素材.zip\" \"参考.pptx\"")
 ```
 
 template-import 提取参考事实、结构和 layered/flat authoring，不自动发明 Brand/Style/Layout/Deck 规范，不是模板已经完成。其库 API 已有合成测试，仍按实际回执验证具体输入与公开入口部署。
 
 下面四个命令须通过独立发行版完整性和各自的模板质量检验：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" template-create "品牌模板.zip" "已编写模板.zip" --kind brand --template-id demo-brand
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" template-register "注册模板.zip" "已编写模板.zip" --kind layout --template-id demo-layout
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" template-apply "应用后项目.zip" "项目.zip" "品牌模板.zip" "布局模板.zip"
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/tl_pptx.py" template-preview "模板预览.pptx" "模板素材.zip"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" template-create \"品牌模板.zip\" \"已编写模板.zip\" --kind brand --template-id demo-brand")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" template-register \"注册模板.zip\" \"已编写模板.zip\" --kind layout --template-id demo-layout")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" template-apply \"应用后项目.zip\" \"项目.zip\" \"品牌模板.zip\" \"布局模板.zip\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" template-preview \"模板预览.pptx\" \"模板素材.zip\"")
 ```
 
 create/register 的输入是已明确编写、符合工作区契约的 ZIP，不是任意参考文件；`--kind` 为 brand/style/layout/deck，`--template-id` 为合法单段标识。create 共用注册校验/发布路径，不替代模型编写模板规范。注册只产生独立输出包及其记录，不修改用户已安装模板库。apply 明确接收一个项目 ZIP 和1–4个互异模板 ZIP，作用于私有副本；不是扫描模板库。preview 依赖独立发行完整性与模板质量验证，不能仅凭命令存在称可生成。
@@ -183,8 +183,8 @@ create/register 的输入是已明确编写、符合工作区契约的 ZIP，不
 
 已验收主文件仅重试归档：
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/archive_delivery.py" "汇报.pptx"
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" \"汇报.pptx\"")
 ```
 
 归档 CLI 退出 0/3/1/2 分别为成功或明确无需、部分、失败、参数错误，与业务退出 3 分开解释。失败只按原登记清单清理自己的临时项；强杀、身份变化和未知历史项保留并报告，不能扫描认领。
