@@ -112,6 +112,8 @@ class XmlSafetyTests(unittest.TestCase):
         for data in invalid:
             with self.subTest(length=len(data)), self.assertRaises(ValidationError):
                 safe_xml(data)
+        with self.assertRaisesRegex(ValidationError, r"line 1, column "):
+            safe_xml(b"<root><bad/></oops>")
         self.assertEqual(safe_xml(b"\xef\xbb\xbf<root>valid UTF-8</root>").text, "valid UTF-8")
 
 
@@ -129,7 +131,7 @@ class PresentationValidationTests(unittest.TestCase):
         for padding in (1, 46, 1024):
             self.parts[name] = png_rgba() + bytes(padding)
             data = zipped(self.parts)
-            with self.assertRaises(ValidationError):
+            with self.assertRaisesRegex(ValidationError, r"ppt/media/sample\.png.*--allow-png-zero-padding"):
                 inspect_presentation(data)
             result = inspect_presentation(data, allow_png_zero_padding=True)
             self.assertEqual(result['structural_validation'], 'partial')
@@ -296,7 +298,7 @@ class PresentationValidationTests(unittest.TestCase):
         media = dict(self.parts)
         media["ppt/media/vector.svg"] = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
         add_default(media, "svg", "image/svg+xml")
-        with self.assertRaises(ValidationError):
+        with self.assertRaisesRegex(ValidationError, r"ppt/media/vector\.svg.*image/svg\+xml"):
             validate_presentation(zipped(media))
 
     def test_theme_and_master_relationships_require_correct_roots(self) -> None:

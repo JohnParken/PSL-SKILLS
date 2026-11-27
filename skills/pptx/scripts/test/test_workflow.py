@@ -500,6 +500,67 @@ class WorkflowTests(unittest.TestCase):
                 violations.extend(f"{path.name}:{name}" for name in modules if name not in sys.stdlib_module_names and name not in roots)
         self.assertEqual(violations, [])
 
+    def test_create_dry_run_validates_in_memory_without_writing_or_archiving(self) -> None:
+        self.environment["ROUTER_CONFIG_VARIABLES"] = json.dumps(
+            {"commonParam": [{"name": "questionId", "value": "dry-run-pptx"}]}
+        )
+        process, result = self.invoke("create", "-", "preview.pptx", "--dry-run", payload=config())
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertTrue(result["dry_run"])
+        self.assertFalse(result["written"])
+        self.assertEqual(result["output"], "preview.pptx")
+        self.assertEqual(result["structural_validation"], "passed")
+        self.assertEqual(result["slide_count"], 1)
+        self.assertTrue(result["sha256"])
+        self.assertEqual(list(self.root.iterdir()), [])
+        (self.root / "taken.pptx").write_bytes(b"existing")
+        self.assertEqual(self.assert_failure("create", "-", "taken.pptx", "--dry-run", payload=config())["error"]["code"], "output_exists")
+        self.assertEqual(self.assert_failure("create", "-", "./bad.pptx", "--dry-run", payload=config())["error"]["code"], "task_boundary")
+
+    def test_multislide_validation_reports_all_slide_errors_with_locations(self) -> None:
+        deck = {
+            "schema": "psl.pptx.v1",
+            "slides": [
+                {"svg": f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720"><text x="10" y="30">A & B</text></svg>'},
+                {"svg": f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720"><text x="10" y="30" style="white-space:pre">OK</text></svg>'},
+                {"svg": f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720"><text x="10" y="30">OK</text></svg>', "notes": "bad\x0bnote"},
+                {"svg": SIMPLE_SVG},
+            ],
+        }
+        failure = self.assert_failure("create", "-", "multi-bad.pptx", payload=deck)
+        message = failure["error"]["message"]
+        self.assertEqual(failure["error"]["code"], "invalid_input")
+        for fragment in ("Slide 1:", "line 1", "column", "Slide 2:", "white-space", "Slide 3 notes", "U+000B"):
+            self.assertIn(fragment, message)
+        self.assertNotIn("Slide 4", message)
+        limit_deck = {
+            "schema": "psl.pptx.v1",
+            "slides": [
+                {"svg": f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720"><text x="10" y="30" style="white-space:pre">OK</text></svg>'},
+                {"svg_path": "../escape.svg"},
+            ],
+        }
+        limit_failure = self.assert_failure("create", "-", "limit.pptx", payload=limit_deck)
+        self.assertEqual(limit_failure["error"]["code"], "task_boundary")
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_read_doc_special_chars_via_escaped_json_roundtrip(self) -> None:
+        import re
+        clean = lambda text: re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", text)
+        raw_items = ["研发 & 增长 <Q1> \"核心\" '指标'\x0b补充", "利润率 > 12% & 同比 +3%\x0c附注"]
+        slides = []
+        for item in raw_items:
+            safe = escape(clean(item))
+            svg = f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720"><text x="80" y="100" font-size="30">{safe}</text></svg>'
+            slides.append({"svg": svg, "notes": clean(item)})
+        process, created = self.invoke("create", "-", "escaped.pptx", payload={"schema": "psl.pptx.v1", "title": clean("汇总 & <汇报>"), "slides": slides})
+        self.assertEqual(process.returncode, 0, created)
+        process, inspected = self.invoke("inspect", "escaped.pptx")
+        self.assertEqual(process.returncode, 0, inspected)
+        self.assertEqual(inspected["slide_count"], 2)
+        self.assertEqual(inspected["slides"][0]["text"], ["研发 & 增长 <Q1> \"核心\" '指标' 补充"])
+        self.assertEqual(inspected["slides"][1]["notes"], ["利润率 > 12% & 同比 +3% 附注"])
+
 
 if __name__ == "__main__":
     unittest.main()

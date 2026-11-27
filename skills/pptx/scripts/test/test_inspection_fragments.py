@@ -158,7 +158,23 @@ class FragmentCliTests(unittest.TestCase):
         members["ppt/media/填充.png"] = image_png() + bytes(46)
         (self.root / "deck.pptx").write_bytes(zipped(members))
         _, full = self.invoke("inspect", "deck.pptx", "--allow-png-zero-padding")
-        self.assert_failure("inspect", "deck.pptx", "--within-slide")
+        # CLI --within-slide inherits DEFAULT_MAX_OUTPUT_BYTES when --max-output-bytes is omitted.
+        default_pages, default_cursor = [], None
+        for _ in range(10):
+            default_args = ["inspect", "deck.pptx", "--within-slide", "--allow-png-zero-padding"]
+            if default_cursor is not None:
+                default_args += ["--cursor", default_cursor]
+            default_proc, default_frag = self.invoke(*default_args)
+            self.assertEqual(default_proc.returncode, 3, default_frag)
+            self.assertLessEqual(len(default_proc.stdout.encode("utf-8")), 32768)
+            default_pages.append(default_frag)
+            default_cursor = default_frag["pagination"]["next_cursor"]
+            if default_cursor is None:
+                break
+        self.assertIsNone(default_cursor)
+        self.assertEqual(assemble(default_pages), full["slides"])
+        conflict = self.assert_failure("inspect", "deck.pptx", "--within-slide", "--full", "--allow-png-zero-padding")
+        self.assertEqual(conflict["error"]["code"], "invalid_arguments")
         pages, cursor = [], None
         for _ in range(30):
             args = ["inspect", "deck.pptx", "--within-slide", "--max-output-bytes", "3000", "--allow-png-zero-padding"]

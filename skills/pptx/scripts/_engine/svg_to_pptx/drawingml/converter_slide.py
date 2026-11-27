@@ -446,6 +446,7 @@ def convert_svg_to_slide_shapes(
         if verbose:
             print(f'  Expanded {expanded_local} local <use href="#..."/> instance(s)')
 
+    expanded_normalizations = []
     if dangerous_nonconforming_export:
         expanded_normalizations = normalize_single_child_group_filters(root)
         if expanded_normalizations:
@@ -457,29 +458,30 @@ def convert_svg_to_slide_shapes(
                     'group filter(s)'
                 )
 
-    _require_inline_formula_markers(root, svg_path)
-    _require_project_hyperlinks(
-        root,
-        svg_path,
-        slide_count=slide_count,
-    )
-
-    # Recheck compiler-injected icon/use wrappers and cloned definition trees.
-    _require_project_nested_svg_crops(root, svg_path)
     _require_project_images(root, svg_path, resource_root)
-    _require_project_clip_paths(root, svg_path)
-    _require_project_text_properties(root, svg_path)
-    _require_project_stroke_styles(root, svg_path)
-    _require_project_opacities(root, svg_path)
-    _require_project_paints(root, svg_path)
-    _require_project_masks(root, svg_path)
-    _require_project_definitions(root, svg_path)
-    _require_project_paint_references(root, svg_path)
-    _require_project_gradients(root, svg_path)
-    _require_project_effect_status(root, svg_path)
-    _require_project_filters(root, svg_path)
-    _require_project_image_aspect_ratios(root, svg_path)
-    _require_project_transforms(root, svg_path)
+    if expanded or injected_geometry_count or expanded_local or expanded_normalizations or geometry_count:
+        _require_inline_formula_markers(root, svg_path)
+        _require_project_hyperlinks(
+            root,
+            svg_path,
+            slide_count=slide_count,
+        )
+
+        # Recheck compiler-injected icon/use wrappers and cloned definition trees.
+        _require_project_nested_svg_crops(root, svg_path)
+        _require_project_clip_paths(root, svg_path)
+        _require_project_text_properties(root, svg_path)
+        _require_project_stroke_styles(root, svg_path)
+        _require_project_opacities(root, svg_path)
+        _require_project_paints(root, svg_path)
+        _require_project_masks(root, svg_path)
+        _require_project_definitions(root, svg_path)
+        _require_project_paint_references(root, svg_path)
+        _require_project_gradients(root, svg_path)
+        _require_project_effect_status(root, svg_path)
+        _require_project_filters(root, svg_path)
+        _require_project_image_aspect_ratios(root, svg_path)
+        _require_project_transforms(root, svg_path)
 
     try:
         materialize_project_text_metrics(root)

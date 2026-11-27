@@ -162,6 +162,7 @@
     "scripts/pptx_core/inspection_fragments.py",
     "scripts/pptx_core/package.py",
     "scripts/pptx_core/runtime.py",
+    "scripts/pptx_core/slide_composer.py",
     "scripts/pptx_core/svg_limits.py",
     "scripts/pptx_core/validation.py",
     "scripts/router_config.py"

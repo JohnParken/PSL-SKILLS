@@ -39,9 +39,11 @@ SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 CHART_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 CHARTEX_NS = "http://schemas.microsoft.com/office/drawing/2014/chartex"
 A14_NS = "http://schemas.microsoft.com/office/drawing/2010/main"
+DGM_NS = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
 INSPECT_MCE_NAMESPACES = frozenset({P_NS, A_NS, A14_NS, MATH_NS, CHART_NS, CHARTEX_NS})
 REL_BASE = R_NS + "/"
 TYPE_BASE = "application/vnd.openxmlformats-officedocument."
+DIAGRAM_DATA_TYPE = TYPE_BASE + "drawingml.diagramData+xml"
 PRESENTATION_TYPE = TYPE_BASE + "presentationml.presentation.main+xml"
 WORKBOOK_TYPE = TYPE_BASE + "spreadsheetml.sheet.main+xml"
 XLSX_TYPE = TYPE_BASE + "spreadsheetml.sheet"
@@ -51,6 +53,17 @@ ID_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
 ENCODING_RE = re.compile(r"\bencoding\s*=\s*(['\"])(.*?)\1", re.IGNORECASE)
 XML_REFERENCE_ATTRIBUTES = frozenset("{" + R_NS + "}" + name for name in ("id", "embed", "link"))
 IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpg"}
+OFFICE_PASSIVE_MEDIA_TYPES = frozenset({
+    "image/svg+xml", "image/gif", "image/webp", "image/bmp", "image/tiff",
+    "image/x-emf", "image/x-wmf", "image/emf", "image/wmf", "application/x-emf", "application/x-wmf",
+})
+OFFICE_EMBEDDED_FONT_TYPES = frozenset({
+    "application/x-fontdata", "application/vnd.openxmlformats-officedocument.obfuscatedFont",
+    "application/x-font-ttf", "font/ttf", "font/otf", "application/font-sfnt", "application/vnd.ms-fontobject",
+})
+OFFICE_PASSIVE_ACTIONS = frozenset({
+    "ppaction://hlinksldjump", "ppaction://hlinkshowjump", "ppaction://hlinkpres",
+})
 UNSUPPORTED_RELATIONSHIPS = frozenset({"vbaProject", "oleObject", "control", "activeXControl", "activeXControlBinary"})
 KNOWN_RELATIONSHIP_TARGETS = {
     REL_BASE + "slide": ("{" + P_NS + "}sld", TYPE_BASE + "presentationml.slide+xml"),
@@ -124,7 +137,11 @@ def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Elem
                 _namespace_tokens(requires, scope, label, "mc:Choice Requires")
                 if all(scope[prefix] in INSPECT_MCE_NAMESPACES for prefix in requires.split()):
                     choices.add(item)
-    except (ET.ParseError, UnicodeError, LookupError) as error:
+    except ET.ParseError as error:
+        line, column = getattr(error, "position", (None, None))
+        location = f" (line {line}, column {column})" if line is not None else ""
+        raise ValidationError(f"{label}: malformed XML{location}") from error
+    except (UnicodeError, LookupError) as error:
         raise ValidationError(f"{label}: malformed XML") from error
     if root is None or scopes:
         raise ValidationError(f"{label}: XML has no complete root")
@@ -197,6 +214,7 @@ class _Package:
     xml: dict[str, ET.Element] = field(default_factory=dict)
     relationships: dict[str, dict[str, _Relationship]] = field(default_factory=dict)
     understood_choices: set[ET.Element] = field(default_factory=set)
+    skipped_media: set[str] = field(default_factory=set)
 
 
 def _member_name(name: str, *, directory: bool = False) -> str:
@@ -334,7 +352,8 @@ def _external_link(target: str, kind: str, label: str) -> None:
         raise ValidationError(f"{label}: mail hyperlink has no address")
 
 
-def _load_relationships(package: _Package) -> None:
+def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
+                        diagnostics: list | None = None) -> None:
     for name, root in package.xml.items():
         if not name.endswith(".rels"):
             continue
@@ -361,6 +380,12 @@ def _load_relationships(package: _Package) -> None:
             if not target or any(ord(character) < 32 or ord(character) == 127 for character in target):
                 raise ValidationError(f"{package.label}: invalid relationship target")
             if mode == "External":
+                if (allow_office_compat and kind == REL_BASE + "hyperlink"
+                        and target.split("?", 1)[0].casefold() in OFFICE_PASSIVE_ACTIONS):
+                    if diagnostics is not None:
+                        diagnostics.append({"code": "office_action_link_skipped", "owner": owner, "target": target})
+                    entries[identifier] = _Relationship(kind, target, True)
+                    continue
                 _external_link(target, kind, package.label)
                 entries[identifier] = _Relationship(kind, target, True)
                 continue
@@ -381,11 +406,16 @@ def _load_relationships(package: _Package) -> None:
                 if target_root is None or target_root.tag != expected_root or package.types[resolved] != expected_type:
                     raise ValidationError(f"{package.label}: relationship target root or content type mismatch")
             if kind == REL_BASE + "image" and package.types[resolved] not in IMAGE_FORMATS:
-                raise ValidationError(f"{package.label}: image relationship does not target supported image data")
+                if not (allow_office_compat and resolved in package.skipped_media):
+                    raise ValidationError(f"{package.label}: image relationship does not target supported image data")
+            if kind == REL_BASE + "hyperlink":
+                if allow_office_compat and resolved.startswith("ppt/slides/") and resolved.endswith(".xml"):
+                    if diagnostics is not None:
+                        diagnostics.append({"code": "office_action_link_skipped", "owner": owner, "target": resolved})
+                else:
+                    raise ValidationError(f"{package.label}: internal hyperlinks must use slide relationships")
             if kind == REL_BASE + "package" and package.types[resolved] != XLSX_TYPE:
                 raise ValidationError(f"{package.label}: only XLSX packages may be embedded")
-            if kind == REL_BASE + "hyperlink":
-                raise ValidationError(f"{package.label}: internal hyperlinks must use slide relationships")
             entries[identifier] = _Relationship(kind, resolved, False)
     for name, root in package.xml.items():
         if name.endswith(".rels"):
@@ -397,8 +427,30 @@ def _load_relationships(package: _Package) -> None:
                     raise ValidationError(f"{package.label}: XML references an unresolved relationship")
 
 
+def _png_trailing_zero_padding(payload: bytes) -> int | None:
+    """Return bounded trailing zero-byte count after a valid PNG IEND, or None."""
+    offset = 8
+    while offset + 12 <= len(payload):
+        size = int.from_bytes(payload[offset:offset + 4], 'big')
+        end = offset + 12 + size
+        if end > len(payload):
+            return None
+        if payload[offset + 4:offset + 8] == b'IEND':
+            tail = payload[end:]
+            if not tail or len(tail) > 1024 or any(tail):
+                return None
+            try:
+                inspect_image(payload[:end], 'png')
+            except ImageValidationError:
+                return None
+            return len(tail)
+        offset = end
+    return None
+
+
 def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = False,
-                  allow_png_zero_padding: bool = False, diagnostics: list | None = None) -> _Package:
+                  allow_png_zero_padding: bool = False, allow_office_compat: bool = False,
+                  diagnostics: list | None = None) -> _Package:
     package = _Package(label, _read_zip(data, label, budget))
     _load_content_types(package)
     for name, content_type in package.types.items():
@@ -412,41 +464,43 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
             try:
                 inspect_image(payload, IMAGE_FORMATS[content_type])
             except ImageValidationError as error:
-                # Non-standard IEND padding is accepted only in explicit inspection mode.
-                # Find IEND through bounded chunk framing, then fully validate the prefix.
-                if not allow_png_zero_padding or IMAGE_FORMATS[content_type] != 'png':
-                    raise ValidationError(f"{label}: invalid PNG/JPEG image") from error
-                offset = 8
-                while offset + 12 <= len(payload):
-                    size = int.from_bytes(payload[offset:offset + 4], 'big')
-                    end = offset + 12 + size
-                    if end > len(payload):
-                        break
-                    if payload[offset + 4:offset + 8] == b'IEND':
-                        tail = payload[end:]
-                        if not tail or len(tail) > 1024 or any(tail):
-                            break
-                        try:
-                            inspect_image(payload[:end], 'png')
-                        except ImageValidationError:
-                            break
-                        if diagnostics is not None:
-                            diagnostics.append({'code': 'png_trailing_zero_padding', 'part': name,
-                                                'bytes': len(tail)})
-                        break
-                    offset = end
+                tail_bytes = _png_trailing_zero_padding(payload) if IMAGE_FORMATS[content_type] == 'png' else None
+                if (allow_png_zero_padding or allow_office_compat) and tail_bytes is not None:
+                    if diagnostics is not None:
+                        diagnostics.append({'code': 'png_trailing_zero_padding', 'part': name, 'bytes': tail_bytes})
+                elif tail_bytes is not None:
+                    raise ValidationError(
+                        f"{label}: invalid PNG/JPEG image in {name} "
+                        f"(PNG has {tail_bytes} trailing zero bytes after IEND; inspect may opt in with --allow-png-zero-padding)"
+                    ) from error
                 else:
-                    end = 0
-                if not (offset + 12 <= len(payload) and payload[offset + 4:offset + 8] == b'IEND'
-                        and diagnostics and diagnostics[-1].get('part') == name):
-                    raise ValidationError(f"{label}: invalid PNG/JPEG image") from error
+                    raise ValidationError(f"{label}: invalid PNG/JPEG image in {name} ({error})") from error
+        elif content_type in OFFICE_PASSIVE_MEDIA_TYPES:
+            if allow_office_compat:
+                package.skipped_media.add(name)
+                if diagnostics is not None:
+                    diagnostics.append({"code": "unsupported_media_skipped", "part": name, "content_type": content_type})
+            else:
+                raise ValidationError(
+                    f"{label}: only PNG and JPEG media are supported ({name}: {content_type}; "
+                    "inspect may opt in with --allow-office-compat)"
+                )
         elif content_type.startswith("image/"):
-            raise ValidationError(f"{label}: only PNG and JPEG media are supported")
+            raise ValidationError(f"{label}: only PNG and JPEG media are supported ({name}: {content_type})")
+        elif content_type in OFFICE_EMBEDDED_FONT_TYPES and name.startswith("ppt/fonts/"):
+            if allow_office_compat:
+                if diagnostics is not None:
+                    diagnostics.append({"code": "embedded_font_skipped", "part": name, "content_type": content_type})
+            else:
+                raise ValidationError(
+                    f"{label}: unsupported binary package content ({name}: {content_type}; "
+                    "inspect may opt in with --allow-office-compat)"
+                )
         elif content_type.endswith("+xml") or content_type in ("application/xml", "text/xml"):
             package.xml[name] = safe_xml(payload, f"{label} part {name}", understood_choices=package.understood_choices)
         else:
-            raise ValidationError(f"{label}: unsupported binary package content")
-    _load_relationships(package)
+            raise ValidationError(f"{label}: unsupported binary package content ({name}: {content_type})")
+    _load_relationships(package, allow_office_compat=allow_office_compat, diagnostics=diagnostics)
     return package
 
 
@@ -558,6 +612,146 @@ def _paragraph_text(root: ET.Element, understood_choices: set[ET.Element], *, ke
     return paragraphs, math_paragraphs
 
 
+def _non_table_paragraph_text(root: ET.Element, understood_choices: set[ET.Element]) -> list[str]:
+    """Extract non-empty paragraph text from slide shapes while skipping native tables."""
+    def walk(node: ET.Element) -> Iterator[ET.Element]:
+        if node.tag == "{" + A_NS + "}tbl":
+            return
+        if node.tag == "{" + MC_NS + "}AlternateContent":
+            branch = _alternate_content_branch(node, understood_choices, "PPTX")
+            if branch is None:
+                raise ValidationError("PPTX: AlternateContent has no supported Choice or Fallback for inspection")
+            for child in branch:
+                yield from walk(child)
+            return
+        yield node
+        for child in node:
+            yield from walk(child)
+
+    paragraphs = []
+    for element in walk(root):
+        if element.tag != "{" + A_NS + "}p":
+            continue
+        pieces = []
+        for item in _semantic_elements(element, understood_choices):
+            if item.tag in ("{" + A_NS + "}t", "{" + MATH_NS + "}t"):
+                pieces.append(item.text or "")
+            elif item.tag == "{" + A_NS + "}br":
+                pieces.append("\n")
+        text = "".join(pieces)
+        if text:
+            paragraphs.append(text)
+    return paragraphs
+
+
+def _slide_title(root: ET.Element, understood_choices: set[ET.Element]) -> str | None:
+    """Return normalized text of the first non-empty title/ctrTitle placeholder, if any."""
+    for shape in _semantic_elements(root, understood_choices):
+        if shape.tag != "{" + P_NS + "}sp":
+            continue
+        nonvisual = _semantic_child(shape, "{" + P_NS + "}nvSpPr", understood_choices)
+        properties = _semantic_child(nonvisual, "{" + P_NS + "}nvPr", understood_choices) if nonvisual is not None else None
+        placeholder = _semantic_child(properties, "{" + P_NS + "}ph", understood_choices) if properties is not None else None
+        if placeholder is None or placeholder.get("type") not in ("title", "ctrTitle"):
+            continue
+        paragraphs, _ = _paragraph_text(shape, understood_choices, keep_empty=False)
+        title = re.sub(r"\s+", " ", " ".join(paragraphs)).strip()
+        if title:
+            return title
+    return None
+
+
+def _image_descriptions(root: ET.Element, understood_choices: set[ET.Element]) -> list[dict]:
+    items = []
+    for element in _semantic_elements(root, understood_choices):
+        if element.tag != "{" + P_NS + "}pic":
+            continue
+        nv = _semantic_child(element, "{" + P_NS + "}nvPicPr", understood_choices)
+        cnv = _semantic_child(nv, "{" + P_NS + "}cNvPr", understood_choices) if nv is not None else None
+        if cnv is None:
+            continue
+        entry = {}
+        for attr, key in (("title", "title"), ("descr", "description")):
+            val = (cnv.get(attr) or "").strip()
+            if val:
+                entry[key] = val[:1000]
+        if entry:
+            items.append(entry)
+            if len(items) >= 50:
+                break
+    return items
+
+
+def _slide_links(root: ET.Element, understood_choices: set[ET.Element], rels: dict[str, _Relationship]) -> list[dict]:
+    items = []
+    seen = set()
+    for element in _semantic_elements(root, understood_choices):
+        if element.tag not in ("{" + A_NS + "}hlinkClick", "{" + A_NS + "}hlinkHover"):
+            continue
+        rel = rels.get(element.get("{" + R_NS + "}id", ""))
+        if rel is None or not rel.external or rel.kind != REL_BASE + "hyperlink":
+            continue
+        if not rel.target.startswith(("http://", "https://", "mailto:")):
+            continue
+        tooltip = (element.get("tooltip") or "").strip()[:256]
+        sig = (rel.target, tooltip)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        item = {"url": rel.target}
+        if tooltip:
+            item["tooltip"] = tooltip
+        items.append(item)
+        if len(items) >= 100:
+            break
+    return items
+
+
+def _smartart_rel_ids(root: ET.Element, understood_choices: set[ET.Element]) -> Iterator[ET.Element]:
+    for child in root:
+        if child.tag == "{" + DGM_NS + "}relIds":
+            yield child
+        elif child.tag == "{" + MC_NS + "}AlternateContent":
+            branch = _alternate_content_branch(child, understood_choices, "PPTX")
+            if branch is None:
+                raise ValidationError("PPTX: AlternateContent has no supported Choice or Fallback for inspection")
+            yield from _smartart_rel_ids(branch, understood_choices)
+
+
+def _smartart_extract(package: _Package, slide_root: ET.Element, owner: str,
+                      understood_choices: set[ET.Element]) -> tuple[list[dict], list[dict]]:
+    relationships = package.relationships.get(owner, {})
+    items, diags, total_chars = [], [], 0
+    for graphic_data in _semantic_elements(slide_root, understood_choices):
+        if graphic_data.tag != "{" + A_NS + "}graphicData" or graphic_data.get("uri") != DGM_NS:
+            continue
+        for rel_ids in _smartart_rel_ids(graphic_data, understood_choices):
+            identifier = rel_ids.get("{" + R_NS + "}dm", "")
+            relation = relationships.get(identifier)
+            if (not identifier or relation is None or relation.external
+                    or relation.kind != REL_BASE + "diagramData"):
+                raise ValidationError("PPTX: SmartArt has a missing or invalid diagram data relationship")
+            target = relation.target
+            dgm_root = package.xml.get(target)
+            if (dgm_root is None or package.types.get(target) != DIAGRAM_DATA_TYPE
+                    or dgm_root.tag != "{" + DGM_NS + "}dataModel"):
+                raise ValidationError("PPTX: SmartArt diagram data target has an invalid type")
+            texts: list[str] = []
+            for point in dgm_root.iter("{" + DGM_NS + "}pt"):
+                extracted, _ = _paragraph_text(point, understood_choices, keep_empty=False)
+                if not extracted:
+                    direct = [(t.text or "").strip() for t in point.iter("{" + DGM_NS + "}t") if (t.text or "").strip()]
+                    extracted = direct
+                for line in extracted:
+                    if len(texts) >= 500 or total_chars + len(line) > 200000:
+                        break
+                    texts.append(line)
+                    total_chars += len(line)
+            items.append({"part": target, "texts": texts})
+            diags.append({"code": "smartart_structure_flattened", "scope": "slide", "part": target, "texts": len(texts)})
+    return items, diags
+
+
 def _semantic_child(root: ET.Element, tag: str, understood_choices: set[ET.Element]) -> ET.Element | None:
     """Find a direct semantic child, transparently traversing MCE wrappers."""
     for child in root:
@@ -632,11 +826,12 @@ def _master_roster(package: _Package, main_name: str) -> tuple[set[str], set[str
     return master_targets, note_targets
 
 
-def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, include_content: bool = True) -> dict:
+def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_compat: bool = False,
+             include_content: bool = True, hints_out: list[dict] | None = None) -> dict:
     budget = _Budget()
     diagnostics: list = []
     package = _load_package(data, "PPTX", budget, allow_png_zero_padding=allow_png_zero_padding,
-                            diagnostics=diagnostics)
+                            allow_office_compat=allow_office_compat, diagnostics=diagnostics)
     for name, content_type in package.types.items():
         if content_type == XLSX_TYPE:
             _validate_embedded_workbook(package.parts[name], f"Embedded workbook {name}", budget)
@@ -707,8 +902,20 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, include_conte
             "notes": notes,
             "objects": counts,
         }
+        if root.get("show") in ("0", "false"):
+            slide["hidden"] = True
         if content_reader is not None:
+            img_desc = _image_descriptions(root, package.understood_choices)
+            if img_desc:
+                slide["image_descriptions"] = img_desc
+            links = _slide_links(root, package.understood_choices, package.relationships.get(relation.target, {}))
+            if links:
+                slide["links"] = links
+            smartart, smartart_diags = _smartart_extract(package, root, relation.target, package.understood_choices)
+            if smartart:
+                slide["smartart"] = smartart
             content, content_diagnostics = content_reader.extract(root, relation.target, 'slide')
+            content_diagnostics.extend(smartart_diags)
             for field, records in content.items():
                 if records:
                     slide[field] = records
@@ -732,6 +939,11 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, include_conte
                 "diagnostics": ["math_text_flattened"],
             }
         inspected_slides.append(slide)
+        if hints_out is not None:
+            hints_out.append({
+                "title": _slide_title(root, package.understood_choices),
+                "non_table_text": _non_table_paragraph_text(root, package.understood_choices),
+            })
     title = ""
     core = _find_relationship(package, "", CORE_REL, required=False)
     if core is not None:
@@ -766,6 +978,8 @@ def validate_presentation(data: bytes) -> dict:
     return result
 
 
-def inspect_presentation(data: bytes, *, allow_png_zero_padding: bool = False) -> dict:
+def inspect_presentation(data: bytes, *, allow_png_zero_padding: bool = False,
+                         allow_office_compat: bool = False, hints_out: list[dict] | None = None) -> dict:
     """Return slide order, native object counts, text, notes and document title."""
-    return _inspect(data, allow_png_zero_padding=allow_png_zero_padding)
+    return _inspect(data, allow_png_zero_padding=allow_png_zero_padding,
+                    allow_office_compat=allow_office_compat, hints_out=hints_out)

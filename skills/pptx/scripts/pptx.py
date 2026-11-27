@@ -14,6 +14,7 @@ from pathlib import Path
 SCRIPTS_ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPTS_ROOT), str(SCRIPTS_ROOT / "_engine")]
 
+from pptx_core.inspection import DEFAULT_MAX_OUTPUT_BYTES, MAX_MAX_OUTPUT_BYTES, MIN_MAX_OUTPUT_BYTES
 from pptx_core.runtime import RESULT_SCHEMA, TaskError, check, create, environment, read_presentation
 
 
@@ -32,19 +33,45 @@ def parser() -> argparse.ArgumentParser:
     create_parser = commands.add_parser("create", help="Create a new editable PPTX from a JSON deck")
     create_parser.add_argument("config", help="Task-relative JSON filename, or - for stdin")
     create_parser.add_argument("output", help="New bare .pptx filename in the task root; never overwritten")
+    create_parser.add_argument("--dry-run", action="store_true",
+                               help="Validate config, SVGs, conversion and OOXML in memory without writing or archiving")
+    create_parser.add_argument("--readback", action="store_true",
+                               help="Inspect the published .pptx from disk, verify SHA-256, and attach a compact readback summary")
     for command in ("inspect", "validate"):
         command_parser = commands.add_parser(command, help=f"{command.title()} a supported PPTX package")
         command_parser.add_argument("input", help="Task-relative .pptx filename")
         if command == "inspect":
-            command_parser.add_argument("--summary", action="store_true", help="Return object and paragraph counts instead of text")
+            command_parser.add_argument("--summary", action="store_true",
+                                        help="Return deck architecture overview (heading preview, object/paragraph counts, diagnostics) without full text")
             command_parser.add_argument("--slides", help="Ascending 1-based ranges, for example 1-3,5")
             command_parser.add_argument("--notes", choices=("include", "omit"), default="include")
-            command_parser.add_argument("--max-output-bytes", type=int, help="Whole JSON UTF-8 budget including newline (512..67108864)")
+            command_parser.add_argument(
+                "--max-output-bytes", type=int,
+                help=f"Whole JSON UTF-8 budget including newline ({MIN_MAX_OUTPUT_BYTES}..{MAX_MAX_OUTPUT_BYTES}; default {DEFAULT_MAX_OUTPUT_BYTES} unless --full)",
+            )
             command_parser.add_argument("--cursor", help="Opaque continuation; repeat all original options")
-            command_parser.add_argument("--within-slide", action="store_true",
-                                        help="Opt in to lossless JSON-text fragments within a slide; requires max-output-bytes")
+            command_parser.add_argument(
+                "--within-slide", action="store_true",
+                help=f"Opt in to lossless JSON-text fragments within a slide (uses --max-output-bytes or default {DEFAULT_MAX_OUTPUT_BYTES})",
+            )
+            command_parser.add_argument(
+                "--full", action="store_true",
+                help="Return unbounded full output without default pagination cap; incompatible with --max-output-bytes, --cursor, --within-slide",
+            )
+            command_parser.add_argument(
+                "--view", choices=("compact", "standard"), default="compact",
+                help="Output projection: compact (default) deduplicates table text and trims verbose table/chart metadata; standard keeps full machine schema",
+            )
+            command_parser.add_argument(
+                "--search",
+                help="Case-insensitive substring filter across slide text, tables, charts and included notes (1..500 chars)",
+            )
             command_parser.add_argument("--allow-png-zero-padding", action="store_true",
                                         help="Inspect with bounded non-standard PNG zero padding; report partial")
+            command_parser.add_argument(
+                "--allow-office-compat", action="store_true",
+                help="Inspect Office packages with passive non-PNG/JPEG media, embedded fonts or slide-jump actions as partial (exit 3)",
+            )
     return result
 
 
@@ -58,14 +85,29 @@ def main(argv: list[str] | None = None) -> int:
         if command == "check":
             value = check(write_probe=args.write_probe)
         elif command == "create":
-            value = create(args.config, args.output)
+            value = create(args.config, args.output, dry_run=args.dry_run, readback=args.readback)
         else:
             options = None
-            if command == "inspect" and (args.summary or args.slides is not None or args.notes != "include"
-                                         or args.max_output_bytes is not None or args.cursor is not None or args.within_slide):
-                options = {key: getattr(args, key) for key in ("summary", "slides", "notes", "max_output_bytes", "cursor", "within_slide")}
+            if command == "inspect":
+                if args.full and (args.max_output_bytes is not None or args.cursor is not None or args.within_slide):
+                    raise TaskError("--full cannot be combined with --max-output-bytes, --cursor or --within-slide", "invalid_arguments")
+                effective_budget = (
+                    None if args.full
+                    else (args.max_output_bytes if args.max_output_bytes is not None else DEFAULT_MAX_OUTPUT_BYTES)
+                )
+                options = {
+                    "summary": args.summary,
+                    "slides": args.slides,
+                    "notes": args.notes,
+                    "max_output_bytes": effective_budget,
+                    "cursor": args.cursor,
+                    "within_slide": args.within_slide,
+                    "view": args.view,
+                    "search": args.search,
+                }
             value = read_presentation(args.input, inspect=command == "inspect",
                                       allow_png_zero_padding=getattr(args, 'allow_png_zero_padding', False),
+                                      allow_office_compat=getattr(args, 'allow_office_compat', False),
                                       inspection_options=options)
         print(json.dumps({"schema": RESULT_SCHEMA, "ok": True, "command": command, **value}, ensure_ascii=False, allow_nan=False))
         return 3 if value.get('structural_validation') == 'partial' else 0
@@ -84,8 +126,12 @@ def main(argv: list[str] | None = None) -> int:
             message = str(error)
         # Avoid exposing machine-specific installation paths from lower layers.
         message = message.replace(str(SCRIPTS_ROOT.parent), "<skill-root>")
-        budget = getattr(args, "max_output_bytes", None)
-        bounded_error = isinstance(budget, int) and 512 <= budget <= 67108864
+        raw_budget = getattr(args, "max_output_bytes", None)
+        if command == "inspect" and raw_budget is None and not getattr(args, "full", False):
+            budget = DEFAULT_MAX_OUTPUT_BYTES
+        else:
+            budget = raw_budget
+        bounded_error = isinstance(budget, int) and MIN_MAX_OUTPUT_BYTES <= budget <= MAX_MAX_OUTPUT_BYTES
         if not bounded_error:
             message = message[:4000]
         failure = {"schema": RESULT_SCHEMA, "ok": False, "command": command, "error": {"code": code, "message": message}}

@@ -21,6 +21,7 @@ from xml.etree import ElementTree as ET
 
 from .images import MAX_IMAGE_BYTES, inspect_image
 from .package import ConvertedSlide, build_presentation
+from .slide_composer import SUPPORTED_THEMES, compose_layout_slide
 from .svg_limits import check_expansion_budget
 from .validation import inspect_presentation, safe_xml, validate_presentation
 
@@ -64,7 +65,7 @@ NATIVE_ATTRIBUTES = frozenset({
 DATA_IMAGE_RE = re.compile(r"data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)\Z", re.IGNORECASE)
 LOCAL_URL_RE = re.compile(r"url\(\s*['\"]?#[A-Za-z_][A-Za-z0-9_.:-]*['\"]?\s*\)", re.IGNORECASE)
 URL_START_RE = re.compile(r"url\s*\(", re.IGNORECASE)
-JSON_FIELDS = frozenset({"schema", "title", "width", "height", "text_flow", "native_objects", "slides"})
+JSON_FIELDS = frozenset({"schema", "title", "theme", "width", "height", "text_flow", "native_objects", "sanitize_control_chars", "slides"})
 SLIDE_FIELDS = frozenset({"svg", "svg_path", "notes"})
 
 
@@ -94,6 +95,9 @@ class Deck:
     text_flow: str
     native_objects: bool
     slides: tuple[PreparedSlide, ...]
+    sanitize_control_chars: bool = False
+    sanitized_control_chars: int = 0
+    layout_warnings: tuple[dict, ...] = ()
 
 
 def task_directory() -> Path:
@@ -214,13 +218,35 @@ def _unknown_fields(value: dict, allowed: frozenset[str], label: str) -> None:
         raise TaskError(f"{label} contains unsupported fields: {', '.join(sorted(set(value) - allowed))}")
 
 
+def _is_xml_char(point: int) -> bool:
+    return point in (9, 10, 13) or 32 <= point <= 0xD7FF or 0xE000 <= point <= 0xFFFD or 0x10000 <= point <= 0x10FFFF
+
+
 def _text(value: object, label: str, maximum: int) -> str:
     if not isinstance(value, str) or len(value) > maximum:
         raise TaskError(f"{label} must be a string of at most {maximum} characters")
-    if any(not (ord(char) in (9, 10, 13) or 32 <= ord(char) <= 0xD7FF or 0xE000 <= ord(char) <= 0xFFFD
-                or 0x10000 <= ord(char) <= 0x10FFFF) for char in value):
-        raise TaskError(f"{label} contains a character forbidden in XML 1.0")
+    for index, char in enumerate(value):
+        point = ord(char)
+        if not _is_xml_char(point):
+            raise TaskError(f"{label} contains a character forbidden in XML 1.0 (U+{point:04X} at offset {index})")
     return value
+
+
+def _make_text_validator(sanitize: bool, counter: list[int]):
+    if not sanitize:
+        return _text
+
+    def _sanitized_text(value: object, label: str, maximum: int) -> str:
+        if not isinstance(value, str) or len(value) > maximum:
+            raise TaskError(f"{label} must be a string of at most {maximum} characters")
+        cleaned = [char if _is_xml_char(ord(char)) else " " for char in value]
+        replaced = sum(1 for orig, ch in zip(value, cleaned) if orig != ch)
+        if replaced:
+            counter[0] += replaced
+            return "".join(cleaned)
+        return value
+
+    return _sanitized_text
 
 
 def _dimension(value: object, label: str) -> float:
@@ -343,10 +369,15 @@ def prepare_svg(data: bytes, *, width: float, height: float, native_objects: boo
 
     viewbox = parse_project_svg_root(root, context="SVG input")
     if viewbox.pixel_dimensions != (width, height):
-        raise TaskError("Every SVG viewBox must be 0 0 width height matching the deck canvas")
-    check_expansion_budget(root, max_bytes=max_expanded_bytes)
+        got_w, got_h = viewbox.pixel_dimensions
+        raise TaskError(
+            f"Every SVG viewBox must be 0 0 width height matching the deck canvas "
+            f"(expected 0 0 {width:g} {height:g}, got 0 0 {got_w:g} {got_h:g})"
+        )
+    _initial_nodes, initial_expansion_cost = check_expansion_budget(root, max_bytes=max_expanded_bytes)
     expanded_bytes = len(data)
     native_cost = 0
+    image_mutated = False
     seen_ids = set()
     parent_map = {child: parent for parent in root.iter() for child in parent}
     paint_tags = {f"{{{SVG_NS}}}{name}" for name in ("linearGradient", "radialGradient", "stop")}
@@ -369,7 +400,7 @@ def prepare_svg(data: bytes, *, width: float, height: float, native_objects: boo
         identifier = element.get("id")
         if identifier:
             if identifier in seen_ids:
-                raise TaskError("SVG element IDs must be unique within a slide")
+                raise TaskError(f"SVG element IDs must be unique within a slide (duplicate id: {identifier[:64]})")
             seen_ids.add(identifier)
         if "class" in element.attrib:
             raise TaskError("CSS classes are unsupported; author inline SVG presentation attributes")
@@ -394,7 +425,7 @@ def prepare_svg(data: bytes, *, width: float, height: float, native_objects: boo
             raise TaskError("Native JSON payload attributes require a native replacement marker")
         for attribute, value in list(element.attrib.items()):
             if attribute.startswith("{") and attribute not in {f"{{{XLINK_NS}}}href", f"{{{XML_NS}}}space", f"{{{XML_NS}}}lang"}:
-                raise TaskError("Unsupported namespaced SVG attribute")
+                raise TaskError(f"Unsupported namespaced SVG attribute: {attribute[:128]}")
             if attribute.lower().startswith("on") or attribute in {"data-icon", "xml:base"}:
                 raise TaskError("Scripts, external icon stores and XML base overrides are unsupported")
             if attribute.startswith("data-") and attribute not in NATIVE_ATTRIBUTES:
@@ -410,10 +441,12 @@ def prepare_svg(data: bytes, *, width: float, height: float, native_objects: boo
                     if not declaration.strip():
                         continue
                     property_name, separator, property_value = declaration.partition(":")
-                    if not separator or property_name.strip() not in PRESENTATION_ATTRIBUTES or not property_value.strip():
-                        raise TaskError("Inline CSS contains an unsupported or malformed presentation property")
+                    prop = property_name.strip()
+                    if not separator or prop not in PRESENTATION_ATTRIBUTES or not property_value.strip():
+                        offending = prop or declaration.strip()
+                        raise TaskError(f"Inline CSS contains an unsupported or malformed presentation property: {offending[:64]}")
                     if "!important" in property_value.lower():
-                        raise TaskError("CSS priority declarations are unsupported")
+                        raise TaskError(f"CSS priority declarations are unsupported (property: {prop[:64]})")
             if attribute in {"fill", "stroke", "clip-path", "style", "marker-start", "marker-mid", "marker-end"} and URL_START_RE.search(value):
                 remainder = LOCAL_URL_RE.sub("", value)
                 if URL_START_RE.search(remainder):
@@ -442,6 +475,7 @@ def prepare_svg(data: bytes, *, width: float, height: float, native_objects: boo
             uri = _image_uri(href, max_uri_bytes=max_expanded_bytes - expanded_bytes + len(href.encode("utf-8")))
             expanded_bytes += max(0, len(uri) - len(href.encode("utf-8")))
             element.set("href", uri)
+            image_mutated = True
         elif href is not None:
             if tag in {"use", "linearGradient", "radialGradient"}:
                 if not re.fullmatch(r"#[A-Za-z_][A-Za-z0-9_.:-]*", href):
@@ -452,7 +486,15 @@ def prepare_svg(data: bytes, *, width: float, height: float, native_objects: boo
                 raise TaskError("An href is not supported on this SVG element")
     ET.register_namespace("", SVG_NS)
     ET.register_namespace("xlink", XLINK_NS)
-    _nodes, expansion_cost = check_expansion_budget(root, max_bytes=max_expanded_bytes - native_cost)
+    remaining_budget = max_expanded_bytes - native_cost
+    if remaining_budget < 1:
+        raise TaskError("Native objects exceed the remaining deck expansion budget", "resource_limit")
+    if image_mutated:
+        _nodes, expansion_cost = check_expansion_budget(root, max_bytes=remaining_budget)
+    else:
+        if initial_expansion_cost > remaining_budget:
+            raise TaskError("Expanded SVG exceeds the remaining deck byte budget", "resource_limit")
+        expansion_cost = initial_expansion_cost
     result = ET.tostring(root, encoding="unicode")
     cost = max(len(result.encode("utf-8")), expansion_cost) + native_cost
     if cost > max_expanded_bytes:
@@ -473,7 +515,15 @@ def load_deck(config: str) -> Deck:
     _unknown_fields(payload, JSON_FIELDS, "Deck configuration")
     if payload.get("schema") != INPUT_SCHEMA:
         raise TaskError(f"Deck schema must equal {INPUT_SCHEMA}")
-    title = _text(payload.get("title", "Presentation"), "Title", 512)
+    sanitize_control_chars = payload.get("sanitize_control_chars", False)
+    if not isinstance(sanitize_control_chars, bool):
+        raise TaskError("sanitize_control_chars must be a boolean")
+    sanitized_counter = [0]
+    text_check = _make_text_validator(sanitize_control_chars, sanitized_counter)
+    title = text_check(payload.get("title", "Presentation"), "Title", 512)
+    theme = payload.get("theme", "business_blue")
+    if not isinstance(theme, str) or theme not in SUPPORTED_THEMES:
+        raise TaskError(f"theme must be one of: {', '.join(sorted(SUPPORTED_THEMES))}")
     width = _dimension(payload.get("width", 1280), "width")
     height = _dimension(payload.get("height", 720), "height")
     text_flow = payload.get("text_flow", "preserve")
@@ -487,26 +537,58 @@ def load_deck(config: str) -> Deck:
         raise TaskError("A deck must contain 1 to 200 slides")
     prepared = []
     expanded_bytes = 0
+    errors: list[str] = []
+    layout_warnings: list[dict] = []
     for index, slide in enumerate(slides, 1):
-        if not isinstance(slide, dict):
-            raise TaskError(f"Slide {index} must be a JSON object")
-        _unknown_fields(slide, SLIDE_FIELDS, f"Slide {index}")
-        if ("svg" in slide) == ("svg_path" in slide):
-            raise TaskError(f"Slide {index} requires exactly one of svg and svg_path")
-        notes = _text(slide.get("notes", ""), f"Slide {index} notes", 200000)
-        if "svg_path" in slide:
-            svg_bytes = read_limited(task_path(slide["svg_path"]), MAX_SVG_BYTES)
-        else:
-            svg_bytes = _text(slide["svg"], f"Slide {index} SVG", MAX_SVG_BYTES).encode("utf-8")
-        svg, expansion_cost = prepare_svg(
-            svg_bytes, width=width, height=height, native_objects=native_objects,
-            max_expanded_bytes=MAX_EXPANDED_SVG_BYTES - expanded_bytes,
-        )
-        expanded_bytes += expansion_cost
-        if expanded_bytes > MAX_EXPANDED_SVG_BYTES:
-            raise TaskError("Expanded SVG inputs exceed 128 MiB", "resource_limit")
-        prepared.append(PreparedSlide(svg, notes))
-    return Deck(title, width, height, text_flow, native_objects, tuple(prepared))
+        try:
+            if not isinstance(slide, dict):
+                raise TaskError(f"Slide {index} must be a JSON object")
+            mode_count = sum(key in slide for key in ("svg", "svg_path", "layout"))
+            if mode_count != 1:
+                raise TaskError(f"Slide {index} requires exactly one of svg, svg_path and layout")
+            notes = text_check(slide.get("notes", ""), f"Slide {index} notes", 200000)
+            if "layout" in slide:
+                svg_bytes = compose_layout_slide(
+                    slide, width=width, height=height, theme=theme, slide_index=index,
+                    slide_count=len(slides), native_objects=native_objects, text_validator=text_check,
+                    warnings_out=layout_warnings,
+                ).encode("utf-8")
+            else:
+                _unknown_fields(slide, SLIDE_FIELDS, f"Slide {index}")
+                if "svg_path" in slide:
+                    svg_bytes = read_limited(task_path(slide["svg_path"]), MAX_SVG_BYTES)
+                else:
+                    svg_bytes = text_check(slide["svg"], f"Slide {index} SVG", MAX_SVG_BYTES).encode("utf-8")
+            svg, expansion_cost = prepare_svg(
+                svg_bytes, width=width, height=height, native_objects=native_objects,
+                max_expanded_bytes=MAX_EXPANDED_SVG_BYTES - expanded_bytes,
+            )
+            expanded_bytes += expansion_cost
+            if expanded_bytes > MAX_EXPANDED_SVG_BYTES:
+                raise TaskError("Expanded SVG inputs exceed 128 MiB", "resource_limit")
+            prepared.append(PreparedSlide(svg, notes))
+        except (TaskError, ValueError) as error:
+            detail = str(error)
+            if not detail.startswith(f"Slide {index}"):
+                detail = f"Slide {index}: {detail}"
+            code = error.code if isinstance(error, TaskError) else "invalid_input"
+            if code in ("task_boundary", "input_missing", "resource_limit"):
+                message = "; ".join([*errors, detail]) if errors else detail
+                raise TaskError(message, code) from error
+            if len(slides) == 1:
+                raise TaskError(detail, code) from error
+            errors.append(detail)
+            if len(errors) >= 10:
+                raise TaskError("10+ slide validation errors (stopped early): " + "; ".join(errors), "invalid_input") from error
+    if errors:
+        if len(errors) == 1:
+            raise TaskError(errors[0], "invalid_input")
+        raise TaskError(f"{len(errors)} slide validation errors: " + "; ".join(errors), "invalid_input")
+    return Deck(
+        title, width, height, text_flow, native_objects, tuple(prepared),
+        sanitize_control_chars=sanitize_control_chars, sanitized_control_chars=sanitized_counter[0],
+        layout_warnings=tuple(layout_warnings),
+    )
 
 
 def render_deck(deck: Deck) -> bytes:
@@ -516,16 +598,40 @@ def render_deck(deck: Deck) -> bytes:
     root = task_directory()
     slides = []
     package_parts = PackagePartRegistry()
+    errors: list[str] = []
+    error_codes: list[str] = []
     # Preserve diagnostics without contaminating the machine-readable stdout.
     with contextlib.redirect_stdout(sys.stderr):
         for index, source in enumerate(deck.slides, 1):
-            converted = convert_svg_to_slide_shapes(
-                root / f"slide-{index}.svg", resource_root=root, svg_text=source.svg,
-                slide_num=index, slide_count=len(deck.slides), image_optimize=False,
-                native_objects=deck.native_objects, text_flow=deck.text_flow,
-                package_parts=package_parts,
-            )
-            slides.append(ConvertedSlide.from_conversion(converted, notes=source.notes))
+            try:
+                converted = convert_svg_to_slide_shapes(
+                    root / f"slide-{index}.svg", resource_root=root, svg_text=source.svg,
+                    slide_num=index, slide_count=len(deck.slides), image_optimize=False,
+                    native_objects=deck.native_objects, text_flow=deck.text_flow,
+                    package_parts=package_parts,
+                )
+                slides.append(ConvertedSlide.from_conversion(converted, notes=source.notes))
+            except (ValueError, RuntimeError, TypeError, KeyError, IndexError) as error:
+                detail = str(error)
+                if not detail.startswith(f"Slide {index}"):
+                    detail = f"Slide {index}: {detail}"
+                code = error.code if isinstance(error, TaskError) else "conversion_or_validation_failed"
+                if code in ("task_boundary", "input_missing", "resource_limit"):
+                    message = "; ".join([*errors, detail]) if errors else detail
+                    raise TaskError(message, code) from error
+                if len(deck.slides) == 1:
+                    raise TaskError(detail, code) from error
+                errors.append(detail)
+                error_codes.append(code)
+                if len(errors) >= 10:
+                    raise TaskError(
+                        "10+ slide conversion errors (stopped early): " + "; ".join(errors),
+                        "conversion_or_validation_failed",
+                    ) from error
+    if errors:
+        if len(errors) == 1:
+            raise TaskError(errors[0], error_codes[0])
+        raise TaskError(f"{len(errors)} slide conversion errors: " + "; ".join(errors), "conversion_or_validation_failed")
     return build_presentation(slides, width=deck.width, height=deck.height, title=deck.title)
 
 
@@ -560,7 +666,34 @@ def publish_exclusive(path: Path, data: bytes) -> tuple[int, int]:
     return owned_identity
 
 
-def create(config: str, output: str) -> dict:
+def _compact_readback(inspected: dict, expected_sha256: str) -> dict:
+    if inspected.get("sha256") != expected_sha256:
+        raise TaskError("Published file SHA-256 mismatch on readback", "write_failed")
+    slides = []
+    for slide in inspected["slides"]:
+        entry = {
+            "number": slide["number"], "objects": slide["objects"],
+            "text_paragraphs": len(slide["text"]), "notes_paragraphs": len(slide["notes"]),
+        }
+        if slide["text"]:
+            entry["first_text"] = slide["text"][0][:120]
+        for key in ("text_assessment", "content_assessment"):
+            if key in slide:
+                entry[key] = slide[key]
+        slides.append(entry)
+    payload = {
+        "verified": True, "sha256_match": True, "sha256": inspected["sha256"],
+        "slide_count": inspected["slide_count"], "title": inspected["title"],
+        "structural_validation": inspected["structural_validation"], "slides": slides,
+    }
+    if "diagnostics" in inspected:
+        payload["diagnostics"] = inspected["diagnostics"]
+    return payload
+
+
+def create(config: str, output: str, *, dry_run: bool = False, readback: bool = False) -> dict:
+    if dry_run and readback:
+        raise TaskError("--dry-run and --readback cannot be combined", "invalid_arguments")
     # Check the original string before Path can normalize away './'.
     if (not isinstance(output, str) or not output or output in (".", "..")
             or any(character in output for character in ("/", "\\", ":", "\x00"))):
@@ -572,25 +705,64 @@ def create(config: str, output: str) -> dict:
         raise TaskError("Output already exists; choose a new filename", "output_exists")
     deck = load_deck(config)
     data = render_deck(deck)
-    summary = validate_presentation(data)
+    inspected_in_memory = inspect_presentation(data) if readback else None
+    if inspected_in_memory is not None:
+        summary = {k: v for k, v in inspected_in_memory.items() if k not in ("title", "slides")}
+    else:
+        summary = validate_presentation(data)
+    output_name = destination.relative_to(task_directory()).as_posix()
+    digest = hashlib.sha256(data).hexdigest()
+    if dry_run:
+        dry_result = {
+            "output": output_name, "dry_run": True, "written": False,
+            "bytes": len(data), "sha256": digest, **summary,
+        }
+        if deck.sanitize_control_chars:
+            dry_result["sanitized_control_chars"] = deck.sanitized_control_chars
+        if deck.layout_warnings:
+            dry_result["layout_warnings"] = list(deck.layout_warnings)
+        return dry_result
     publish_exclusive(destination, data)
     from archive_delivery import archive_delivery
-    delivery = archive_delivery([destination.relative_to(task_directory()).as_posix()], [] if config == "-" else [config])
-    return {
-        "output": destination.relative_to(task_directory()).as_posix(), "bytes": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(), **summary,
+    delivery = archive_delivery([output_name], [] if config == "-" else [config])
+    result = {
+        "output": output_name, "bytes": len(data), "sha256": digest, **summary,
         **delivery, "temporary_files": len(delivery.get("temporary_residuals", [])),
     }
+    if deck.sanitize_control_chars:
+        result["sanitized_control_chars"] = deck.sanitized_control_chars
+    if deck.layout_warnings:
+        result["layout_warnings"] = list(deck.layout_warnings)
+    if readback:
+        assert inspected_in_memory is not None
+        disk_data = read_limited(task_path(output_name), MAX_PPTX_BYTES)
+        disk_digest = hashlib.sha256(disk_data).hexdigest()
+        if disk_digest != digest or disk_data != data:
+            raise TaskError("Published file SHA-256 mismatch on readback", "write_failed")
+        result["readback"] = _compact_readback(
+            {"input": output_name, "sha256": disk_digest, **inspected_in_memory},
+            digest,
+        )
+    return result
 
 
 def read_presentation(value: str, *, inspect: bool = False, allow_png_zero_padding: bool = False,
-                      inspection_options: dict | None = None) -> dict:
+                      allow_office_compat: bool = False, inspection_options: dict | None = None) -> dict:
     data = read_limited(task_path(value), MAX_PPTX_BYTES)
-    result = inspect_presentation(data, allow_png_zero_padding=allow_png_zero_padding) if inspect else validate_presentation(data)
+    slide_hints = [] if (inspect and inspection_options is not None) else None
+    result = (
+        inspect_presentation(
+            data, allow_png_zero_padding=allow_png_zero_padding,
+            allow_office_compat=allow_office_compat, hints_out=slide_hints,
+        )
+        if inspect else validate_presentation(data)
+    )
     result = {"input": value, "sha256": hashlib.sha256(data).hexdigest(), **result}
     if inspection_options is not None:
         from .inspection import bounded_result
-        result = bounded_result(result, data, allow_png_zero_padding=allow_png_zero_padding, **inspection_options)
+        result = bounded_result(result, data, allow_png_zero_padding=allow_png_zero_padding,
+                                allow_office_compat=allow_office_compat,
+                                slide_hints=slide_hints, **inspection_options)
     return result
 
 

@@ -1,11 +1,10 @@
 # PPTX 结构化内容读取
 
-路径占位符说明：`<skill-root>` 是占位符；从本次主入口 `SKILL.md` 的真实 `file_path` 定位，相对路径先按宿主确认的读取基准解析，再去掉文件名。使用前整体替换为真实目录，将完整路径作为一个参数正确引用；无法定位时停止。该根目录不是当前参考文件目录。
 所有示例在默认任务工作目录 `./`执行，输入为安全任务相对路径；先完成主入口自检。此文解释默认 inspect 内容，不需要额外的表格/图表开关。
 
 ## 默认内容与兼容字段
 
-默认 `inspect` 在原 `title`、`slides[].number/text/notes/objects` 外，按实际存在内容返回 `tables`、`charts`、`notes_tables`、`notes_charts`。空集合不添加空字段。表格单元格文字仍存在于旧 text/notes 段落中，不重复计数或拼入正文。对象列表和段落数组不是统一视觉阅读顺序，不能从它们推断坐标或页面显示。
+`inspect` 默认启用 `--view compact`（去重表格内 `text`、表格压缩为二维 `rows` 加非默认 `merges`、上提同值密集分类，同时保留 `hidden`、`image_descriptions`、`links`、`smartart` 与全部缺口/数学诊断；需要完整底层字段时加 `--view standard` 返回原 `tables`/`charts`/`notes_tables`/`notes_charts`，详见 `<skill-root>/references/bounded-reading.md`）。空集合不添加空字段；SmartArt 结构会丢失，提取文本时附加 `smartart_structure_flattened`。对象列表和段落数组不是统一视觉阅读顺序，不能从它们推断坐标或页面显示。
 
 `order` 为该正文或备注范围内原生表格/图表的共同出现序号，1 起算，不是全稿唯一 ID。`source.part` 是所属包部件，图表另有 `source.chart_part`；这些是内容出处，不是可下载的文件路径。不倾倒原始 XML、关系图或内部布局诊断给用户。
 

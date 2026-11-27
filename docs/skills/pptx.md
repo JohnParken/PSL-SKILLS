@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期：2026-11-17；本轮基于 `f9dfab7` 加工作区变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261119.0634.2207`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，创建时读取 [创建参考](../../skills/pptx/references/creation.md) 与 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期：2026-11-26；本轮基于 `f9dfab7` 加工作区变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261127.1159.5166`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 用户上传文件和待查交付物只在任务目录顶层发现；配置明确引用的 SVG 和图片可使用安全的任务相对路径。执行器可直接访问主入口真实路径时无需臆造路径映射；文件名含空格或中文须作为完整参数引用。
 
@@ -36,11 +36,11 @@ flowchart TD
     K --> L["新 PPTX 与 JSON 回执"]
     M["已有受支持 PPTX"] --> B
     C --> N["validation.py：inspect 或 validate"]
-    N -->|"inspect"| O["全包校验、表格与图表保存值提取；按需投影"]
-    O --> P["整页或显式页内分片；源与选项绑定游标；不渲染"]
+    N -->|"inspect"| O["全包校验、表格与图表保存值提取；默认 32 KiB 投影或 --summary 总览"]
+    O --> P["默认整页 32 KiB 分页或页内分片（--full 解除上限）；源与选项绑定游标；不渲染"]
 ```
 
-`runtime.render_deck()` 为整稿共享 `PackagePartRegistry`，按页调用 `convert_svg_to_slide_shapes()`，再将转换结果交给 `build_presentation()`。转换中的诊断重定向到 stderr，避免污染 JSON stdout。随包的 pptx_core、_engine 与静态度量资源组成自包含运行时，不依赖相邻 Skill 或上游源码仓库；最终归档使用本包受追踪归档运行时，不依赖外部技能。SVG 以字符串在内存传递，创建、读取和转换不落业务中间文件；没有旧稿编辑入口。归档暂存先在进程内登记名称，再独占创建于任务根目录；写入探针也在根目录，归档目录不建立临时文件。清理前核对身份，变化或失败时保留并报告；强杀后内存登记丢失，核对与删除之间不具备原子绑定，不能保证抵抗任务目录中的恶意并发修改。外部工具的临时文件不受本包控制。
+`runtime.render_deck()` 为整稿共享 `PackagePartRegistry`，按页调用 `convert_svg_to_slide_shapes()`（无 `<use>`/内联几何改动时跳过重复 SVG 预检，多页转换非阻断失败最多聚合 10 条 `Slide N:`），再将转换结果交给 `build_presentation()`。创建开启 `--readback` 时写前 `inspect_presentation()` 一次完成结构校验与摘要提取，落盘后读回磁盘字节校验一致并直接产出回读摘要。转换中的诊断重定向到 stderr，避免污染 JSON stdout。随包的 pptx_core、_engine 与静态度量资源组成自包含运行时，不依赖相邻 Skill 或上游源码仓库；最终归档使用本包受追踪归档运行时，不依赖外部技能。SVG 以字符串在内存传递，创建、读取和转换不落业务中间文件；没有旧稿编辑入口。归档暂存先在进程内登记名称，再独占创建于任务根目录；写入探针也在根目录，归档目录不建立临时文件。清理前核对身份，变化或失败时保留并报告；强杀后内存登记丢失，核对与删除之间不具备原子绑定，不能保证抵抗任务目录中的恶意并发修改。外部工具的临时文件不受本包控制。
 
 ### 主要模块与入口
 
@@ -48,6 +48,7 @@ flowchart TD
 |---|---|
 | [pptx.py](../../skills/pptx/scripts/pptx.py) | 参数分发、统一结果 schema 和错误 JSON；严格成功退出 0，有限 PNG 容错 partial 退出 3，失败退出 2 |
 | [pptx_core/runtime.py](../../skills/pptx/scripts/pptx_core/runtime.py) | 环境与目录边界、严格 JSON/SVG 校验、资源准备、创建及读取编排、独占发布 |
+| [pptx_core/slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py) | 纯标准库声明式 `layout`/`theme` 排版器（10 种版式含 `image`、主题配色原生表/图、英文按词折行与转义、截断/溢出/表格拥挤 `layout_warnings`，生成受限白名单 SVG） |
 | [pptx_core/svg_limits.py](../../skills/pptx/scripts/pptx_core/svg_limits.py) | 在展开 `use` 等引用前限制节点、深度和成本，拒绝循环/异常引用 |
 | [pptx_core/images.py](../../skills/pptx/scripts/pptx_core/images.py) | 标准库 PNG/JPEG 验证，保留原始图像字节 |
 | [_engine/svg_to_pptx/drawingml/converter.py](../../skills/pptx/scripts/_engine/svg_to_pptx/drawingml/converter.py)、[converter_slide.py](../../skills/pptx/scripts/_engine/svg_to_pptx/drawingml/converter_slide.py) | 前者保留兼容入口，页面转换在后者及其分发、分组和校验模块实现，将受支持 SVG 转为可编辑 DrawingML。 |
@@ -56,7 +57,7 @@ flowchart TD
 | [pptx_core/package.py](../../skills/pptx/scripts/pptx_core/package.py) | 幻灯片、母版、主题、备注、内容类型与关系的内存组包 |
 | [pptx_core/content.py](../../skills/pptx/scripts/pptx_core/content.py) | 原生表格网格/合并、经典图表 XML 保存缓存及内容缺口；全稿共享资源预算 |
 | [pptx_core/inspection_fragments.py](../../skills/pptx/scripts/pptx_core/inspection_fragments.py) | 显式页内 JSON 文本片段、Unicode 码点续读与独立游标 |
-| [pptx_core/inspection.py](../../skills/pptx/scripts/pptx_core/inspection.py) | 全包验证后的返回投影、整页 UTF-8 预算、源/选项绑定续读与 coverage |
+| [pptx_core/inspection.py](../../skills/pptx/scripts/pptx_core/inspection.py) | 全包验证后的返回投影、默认 32 KiB 整页 UTF-8 预算、`--summary` `heading_preview` 预览、源/选项绑定续读与 coverage |
 | [pptx_core/validation.py](../../skills/pptx/scripts/pptx_core/validation.py) | ZIP/XML、媒体、关系、内嵌工作簿和受支持 PPTX 结构校验；MCE 分支选择及内容摘要 |
 
 ### 引擎文件行数与职责拆分
@@ -77,13 +78,13 @@ flowchart TD
     G --> H["结构验证后独占写出新文件并读回"]
     H --> I["inspect 最终文件，核对内容、页数和哈希"]
     I --> J["说明视觉未验收，随包归档并核对状态"]
-    D -->|"读取"| K["inspect 或 validate"]
+    D -->|"读取"| K["inspect --summary（先读总览）或 validate"]
     K --> L{"全包结构与安全检查结果"}
     L -->|"拒绝"| Y["明确失败，不返回假空内容"]
-    L -->|"通过或显式有限 PNG partial"| M["保留结构/内容诊断与退出码；整页或显式页内预算"]
+    L -->|"通过或显式有限 PNG partial"| M["保留结构/内容诊断与退出码；默认 32 KiB 整页分页或 --within-slide 分片（--full 无上限）"]
     M --> O{"inspect 的 pagination.next_cursor 是否非空"}
-    O -->|"是"| P["同路径及相同选项续读，重新验证全包"]
-    P --> K
+    O -->|"是"| P["同路径及相同选项续读（--cursor），重新验证全包"]
+    P --> M
     O -->|"否"| Q["重建并核对所选页面；不是视觉验收"]
 ```
 
@@ -96,9 +97,10 @@ flowchart TD
 ```console
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" check
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" create presentation.json report.pptx
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --summary
+"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --slides 1-3,5 --notes omit --max-output-bytes 12000
+"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --full
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" validate report.pptx
 ```
 
@@ -151,15 +153,15 @@ flowchart TD
 页级 `content_assessment.status=partial` 与结构状态及退出码独立，summary、notes omit、选页/续读仍保留。不能以结构通过或退出 0 掩盖内容缺口，也不以缺少诊断证明所有可见内容均支持。
 
 
-- 默认保留原 text/notes/objects，并新增非空表格/图表内容及缺口；详情见 [内容字段契约](../../skills/pptx/references/reading-content.md)。结构化表格与原段落文字有重叠，不重复计数；保存缓存不等于最新数据。`--summary` 保留标题、包摘要及各页 `number/objects/text_paragraphs/notes_paragraphs`，不返回正文或备注原文，保留 text_assessment/content_assessment。`--notes omit` 删除 notes、notes_tables、notes_charts 字段，不用空数组伪装不存在。
+- 推荐读取流程为“先总览再默认分页”：先执行 `--summary` 保留标题、包摘要及各页 `number`、首段非空正文预览 `heading_preview`（规范化空白并截断至 80 个 Unicode 码点，超长附 `heading_preview_truncated=true`）、`objects`、`text_paragraphs`、`notes_paragraphs` 和 `text_assessment`/`content_assessment`，不返回正文或备注原文；再按需全量分页或用 `--slides` 定向读取。正文默认保留原 text/notes/objects，并新增非空表格/图表内容及缺口；详情见 [内容字段契约](../../skills/pptx/references/reading-content.md)。结构化表格与原段落文字有重叠，不重复计数；保存缓存不等于最新数据。`--notes omit` 删除 notes、notes_tables、notes_charts 字段，不用空数组伪装不存在。
 - `--slides` 使用 1 起算、两端包含、升序无重叠的页号/范围（如 `1-3,5`），拒绝重复、倒序、越界与空选择。选择只控制返回，**所有模式仍验证全包**，包括未选页、关系、媒体、内嵌工作簿及 MCE 分支；不承诺降低解析内存。
-- `--max-output-bytes` 范围 512–67,108,864，计算整个 stdout JSON、外壳、诊断、游标和末尾换行的 UTF-8 字节。未设预算不保证输出大小；默认每次只返回完整幻灯片。显式 `--within-slide` 才使用下述单页无损 JSON 分片。
+- CLI `inspect` 未传 `--full` 时默认使用 `32768` 字节（32 KiB）预算并返回 `coverage`/`pagination`；显式 `--max-output-bytes` 范围 512–67,108,864，计算整个 stdout JSON、外壳、诊断、游标和末尾换行的 UTF-8 字节。`--full` 解除默认上限（与 `--max-output-bytes`、`--cursor`、`--within-slide` 互斥）。默认每次只返回完整幻灯片；`--within-slide` 可继承默认 32 KiB 或配合 `--max-output-bytes` 使用单页无损 JSON 分片。
 - `pagination.start/end` 是所选页列表的零起算半开位置，`total` 是所选页数；`complete` 只表示到达所选结果末尾，不是全演示文稿完整或结构完全通过。保留 `coverage.validation=all_package_parts`、所选页、内容及备注返回范围。
-- 将 `pagination.next_cursor` 原样传给 `--cursor`，重复相同路径、summary、slides、notes、**相同预算**和 PNG 容错选项；每次重新读取并验证全包。源变化、选项变化、损坏游标拒绝。按位置拼接 slides，核对 sha256 一致，不把最后一页当全文。
-- 默认整页模式下单页、标题或完整诊断放不下则 `output_budget_too_small`、退出 2；移除 cursor 后提高预算重新开始，或缩小范围、省略备注、改用 summary。不得省略 partial 诊断来凑预算。
-- 合法预算也限制错误 JSON：过长消息用 `message_truncated` 标记，完整诊断留在 stderr。非法预算或参数尚未解析完成不承诺预算。游标不是访问授权；宿主自身截断不等于合法分页。
+- 将 `pagination.next_cursor` 原样传给 `--cursor`，重复相同路径、summary、slides、notes、**相同预算**（省略时同用默认 32 KiB）和 PNG 容错选项；每次重新读取并验证全包。源变化、选项变化、损坏游标拒绝。按位置拼接 slides，核对 sha256 一致，不把最后一页当全文。
+- 默认整页模式下单页、标题或完整诊断放不下则 `output_budget_too_small`、退出 2，并提示所需字节、`--within-slide` 或 `--full` 等恢复方式；移除 cursor 后提高预算重新开始，或缩小范围、省略备注、改用 summary、启用 `--within-slide` / `--full`。不得省略 partial 诊断来凑预算。
+- 合法或默认预算也限制错误 JSON：过长消息用 `message_truncated` 标记，完整诊断留在 stderr。显式传入非法预算或参数尚未解析完成不承诺预算。游标不是访问授权；宿主自身截断不等于合法分页。
 
-显式 `--within-slide --max-output-bytes 12000` 保留顶层结果 schema，另附 `fragment_schema=psl.pptx.fragments.v1`，不返回 slides 数组。每次 fragments 仅一个片段，path=["slides",所选页零起算索引]、source_slide 为原 1 起算页号，text 为整页 JSON 的 Unicode 码点半开区间 start/end/total。片段可能切开转义，不能独立解析；按相同 path、哈希及连续偏移拼齐后 JSON 解码一次恢复单页。
+显式 `--within-slide`（默认 32 KiB 或 `--max-output-bytes 12000`）保留顶层结果 schema，另附 `fragment_schema=psl.pptx.fragments.v1`，不返回 slides 数组。每次 fragments 仅一个片段，path=["slides",所选页零起算索引]、source_slide 为原 1 起算页号，text 为整页 JSON 的 Unicode 码点半开区间 start/end/total。片段可能切开转义，不能独立解析；按相同 path、哈希及连续偏移拼齐后 JSON 解码一次恢复单页。
 
 页内 pagination 含 mode、selected_index、total_slides、slide_complete、complete、next_cursor，不能套用默认 start/end 字段。每次重复完整包元数据/诊断和当前 slide_assessments，coverage 标明 json_text_fragments；不足以容纳必要诊断与最小推进片段仍失败。独立 v2 游标绑定源、路径、选项、预算和位置，不与整页游标混用；其校验不是访问授权。分页未完成不是结构 partial，也不能凭最后一片宣称全文已读。
 
@@ -202,3 +204,15 @@ flowchart TD
 ## 2026-11-17 本轮验证证据
 
 结构化内容与显式页内续读已实现。本轮 Mac PPTX 源码 148 项通过、适配器 3 项通过、通用打包安全 11 项通过、PPTX 定向独立包 3 项通过；全技能包集成仍有 TL-DOCX 范围外失败及依赖缺失跳过，不称全量通过。Pylint 未安装，目标 Linux、真实业务文件、Office/WPS 与真实宿主链路未验证。详见 [本轮核验记录](../maintenance/pptx/reading-20261117.md)。
+
+## 2026-11-25 读后生成链路稳定性与提速优化
+
+为稳定并加速“先读取文档（如 `wps`/`et`/`pptx`）、再生成新演示文稿”的混合链路，在保持现有安全边界、标准库 `-I -S -B` 隔离与公开子命令集（`check`/`create`/`inspect`/`validate`）不变的前提下，新增以下能力与指引：
+- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。
+- **可选控制符清洗与一步回读/预检**：`sanitize_control_chars: true`（默认关闭）将 JSON 字符串中的 XML 1.0 非法控制符替换为空格并在回执报告 `sanitized_control_chars`；`--readback` 在写出并归档后于同次命令内从磁盘独立回读产物、比对 `sha256` 并返回紧凑 `readback` 摘要，减少单独 `inspect` 轮次；`--dry-run` 完成内存全检与组包但不写盘、不归档（二者互斥）。
+- **多页与底层精准定位**：`load_deck()` 在多页非安全/非资源超限错误时聚合最多 10 条 `Slide N:` 诊断；`render_deck()` 为转换异常补充页码前缀；`_text()` 在严格模式下报告 XML 1.0 非法字符码点与偏移；`safe_xml()` 报告 `line`/`column`；`prepare_svg()` 补充 `viewBox` 期望与实际尺寸、重复 `id`、不支持的命名空间/CSS 属性名；`_load_package()` 对可启用 `--allow-png-zero-padding` 的尾随零 PNG 与不支持媒体给出具体部件与提示。
+- **入口精简与大表直通路径**：精简 `SKILL.md` 冗余表述，补充 `wps`（`--format text`/`--heading-only`/`--section`）与 `et`（`--summary`/表头预览/基础统计）速取指引；为常规汇报和 `wps`/`et` 转演示提供“无需额外读取创建参考”的 `layout` + `--readback` 闭环，并在 `creation.md` 补充标准库大表数据直通管道示例。
+- **2026-11-26 默认 32 KiB 分页与“先总览后分页”读取路径**：CLI `inspect` 默认启用 `32768` 字节整页有界分页（返回 `coverage`/`pagination`），并新增 `--full` 显式全量参数（与 `--max-output-bytes`/`--cursor`/`--within-slide` 互斥，而 `--cursor`/`--within-slide` 可继承默认 32 KiB）；`--summary` 新增每页 `heading_preview`（规范化空白、上限 80 Unicode 码点，超长附加 `heading_preview_truncated=true`），入口及有界读取契约固定为“先 `--summary` 把握全稿架构，再默认分页/`--slides` 提取详情”。
+- **2026-11-26 创建提示词按需分层与注意力优化**：精简 `SKILL.md` 冗余命令示例、复写规则与重复字段清单；解耦 `creation.md` 与 `input-contract.md`（常规 `layout` 零额外参考；多文档管道/配置文件预检只读 `creation.md`，仅手写 SVG/图片/原生对象读 `input-contract.md`）；移除 `creation.md` 维护边界段落并将 `input-contract.md` 中的 PPTX 读取格式上限迁入 `bounded-reading.md`，消除创建与读取间的跨任务提示词污染（字符/字节降幅为可复现代理指标，不等同真实宿主 token 实测）。
+- **2026-11-26 PPTX 读取人体工学与精简视图优化**：新增 `--view compact` 内容精简视图（去重表格内正文段落、二维表格仅在含合并时附 `merges`、上提同值密集图表分类并收敛 `ptCount`/Excel 公式与空字段冗余，保留原始数值精度、`data_policy`、`source` 与所有内容/数学诊断）；新增 `--search <关键词>` 全稿跨正文/表/图/未省略备注检索（命中页写入 `coverage.matched_slides`，`--summary` 附加 `match_source` 与 100 码点 `match_preview`，仍校验全包）；`--summary` 的 `heading_preview` 与 `compact` 的 `title` 优先提取原生 `<p:ph type="title|ctrTitle"/>` 标题占位符，避免装饰形状抢占总览标题。
+- **2026-11-26 全链路读写深度增强**：① CLI `inspect` 默认视图正式切换为 `--view compact`（`--view standard` 保留完整底层契约）；② 补齐隐藏页（`hidden: true`）、图片 `image_descriptions`、外链 `links` 与页面对象引用的 SmartArt 文本提取（附 `smartart_structure_flattened`）；③ 新增只读 `--allow-office-compat`（容错被动 SVG/EMF/WMF/GIF/WebP/BMP/TIFF 媒体、`ppt/fonts/` 嵌入字体与页间跳转 `ppaction://`，退出 3/`partial`，仍严格拒绝宏/ActiveX/OLE/非 XLSX 嵌入/`ppaction://program`/危险外链）；④ [slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py) 新增第 10 种 `image` 图文版式、英文/数字按词折行及溢出截断预警 `layout_warnings`（仅合成测试已验，真实 Office/WPS 样本与 openEuler 目标环境仍未验证）。

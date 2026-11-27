@@ -35,18 +35,118 @@ class BoundedInspectionTests(unittest.TestCase):
     def test_selection_and_summary(self):
         self.deck()
         _, full = self.invoke("inspect", "deck.pptx")
-        self.assertNotIn("coverage", full)
+        self.assertEqual(full["coverage"]["validation"], "all_package_parts")
+        self.assertEqual(full["coverage"]["content"], "selected_slides")
+        self.assertTrue(full["pagination"]["complete"])
+        self.assertIsNone(full["pagination"]["next_cursor"])
+        _, unbounded = self.invoke("inspect", "deck.pptx", "--full")
+        self.assertEqual(full["slides"], unbounded["slides"])
         _, selected = self.invoke("inspect", "deck.pptx", "--slides", "2-3,6", "--notes", "omit")
         self.assertEqual([p["number"] for p in selected["slides"]], [2, 3, 6])
         self.assertTrue(all("notes" not in p for p in selected["slides"]))
         _, summary = self.invoke("inspect", "deck.pptx", "--summary")
         self.assertTrue(all("text" not in p and "notes" not in p for p in summary["slides"]))
+        self.assertTrue(all(p["heading_preview"] == "你好 & Hello" for p in summary["slides"]))
+        self.assertTrue(all("heading_preview_truncated" not in p for p in summary["slides"]))
         self.assertEqual(summary["coverage"]["validation"], "all_package_parts")
+
+        long_head = "标题" + ("架构细节" * 30)
+        self.invoke("create", "-", "summary-edge.pptx", payload={
+            "schema": "psl.pptx.v1",
+            "title": "总览边界",
+            "slides": [
+                {"svg": f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><text x="40" y="80" font-size="24">{long_head}</text></svg>'},
+                {"svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect x="10" y="10" width="100" height="100" fill="#123456"/></svg>'},
+            ],
+        })
+        _, edge_summary = self.invoke("inspect", "summary-edge.pptx", "--summary")
+        first_slide, second_slide = edge_summary["slides"]
+        self.assertEqual(len(first_slide["heading_preview"]), 80)
+        self.assertTrue(first_slide["heading_preview_truncated"])
+        self.assertNotIn("heading_preview", second_slide)
+        self.assertNotIn("heading_preview_truncated", second_slide)
+
+    def test_default_bounded_pagination_overview_and_full_flag(self):
+        slides = []
+        for idx in range(1, 21):
+            slides.append({
+                "layout": "bullets",
+                "title": f"第 {idx} 章 架构专题",
+                "bullets": [f"要点 {idx}-{item}: " + ("指标说明内容" * 18) for item in range(1, 5)],
+                "notes": f"备注 {idx}: " + ("补充解释" * 40),
+            })
+        self.invoke("create", "-", "large.pptx", payload={"schema": "psl.pptx.v1", "title": "大型演示文稿", "slides": slides})
+
+        summary_proc, summary = self.invoke("inspect", "large.pptx", "--summary")
+        self.assertEqual(summary_proc.returncode, 0, summary)
+        self.assertLessEqual(len(summary_proc.stdout.encode("utf-8")), 32768)
+        self.assertTrue(summary["pagination"]["complete"])
+        self.assertEqual(len(summary["slides"]), 20)
+        self.assertEqual([s["heading_preview"] for s in summary["slides"]], [f"第 {idx} 章 架构专题" for idx in range(1, 21)])
+        self.assertTrue(all("text" not in s and "notes" not in s for s in summary["slides"]))
+
+        full_proc, full = self.invoke("inspect", "large.pptx", "--full")
+        self.assertEqual(full_proc.returncode, 0, full)
+        self.assertGreater(len(full_proc.stdout.encode("utf-8")), 32768)
+        self.assertTrue(full["pagination"]["complete"])
+        self.assertIsNone(full["pagination"]["next_cursor"])
+        self.assertEqual(len(full["slides"]), 20)
+
+        collected, cursor, pages = [], None, 0
+        first_cursor = None
+        for _ in range(20):
+            args = ["inspect", "large.pptx"] + (["--cursor", cursor] if cursor else [])
+            proc, page = self.invoke(*args)
+            self.assertEqual(proc.returncode, 0, page)
+            self.assertLessEqual(len(proc.stdout.encode("utf-8")), 32768)
+            pages += 1
+            collected.extend(page["slides"])
+            cursor = page["pagination"]["next_cursor"]
+            first_cursor = first_cursor or cursor
+            if cursor is None:
+                break
+        self.assertIsNone(cursor)
+        self.assertGreater(pages, 1)
+        self.assertEqual(collected, full["slides"])
+
+        for conflict in (["--max-output-bytes", "40000"], ["--cursor", first_cursor], ["--within-slide"]):
+            err = self.assert_failure("inspect", "large.pptx", "--full", *conflict)
+            self.assertEqual(err["error"]["code"], "invalid_arguments")
+
+        huge_note = "超长单页说明\n" * 3500
+        self.invoke("create", "-", "huge-slide.pptx", payload={
+            "schema": "psl.pptx.v1",
+            "title": "超大单页",
+            "slides": [{"layout": "bullets", "title": "超大单页总览", "bullets": ["要点一"], "notes": huge_note}],
+        })
+        oversized = self.assert_failure("inspect", "huge-slide.pptx")
+        self.assertEqual(oversized["error"]["code"], "output_budget_too_small")
+        self.assertIn("--within-slide", oversized["error"]["message"])
+        self.assertIn("--max-output-bytes", oversized["error"]["message"])
+        self.assertIn("--full", oversized["error"]["message"])
+
+        huge_proc, huge_full = self.invoke("inspect", "huge-slide.pptx", "--full")
+        self.assertEqual(huge_proc.returncode, 0, huge_full)
+        self.assertGreater(len(huge_proc.stdout.encode("utf-8")), 32768)
+
+        frag_cursor, frag_chunks = None, []
+        for _ in range(20):
+            args = ["inspect", "huge-slide.pptx", "--within-slide"] + (["--cursor", frag_cursor] if frag_cursor else [])
+            proc, page = self.invoke(*args)
+            self.assertEqual(proc.returncode, 0, page)
+            self.assertLessEqual(len(proc.stdout.encode("utf-8")), 32768)
+            frag_chunks.append(page["fragments"][0]["text"])
+            frag_cursor = page["pagination"]["next_cursor"]
+            if frag_cursor is None:
+                break
+        self.assertIsNone(frag_cursor)
+        self.assertGreater(len(frag_chunks), 1)
+        self.assertEqual([json.loads("".join(frag_chunks))], huge_full["slides"])
 
     def test_pages_reassemble_and_cursor_binding(self):
         self.deck()
         _, full = self.invoke("inspect", "deck.pptx")
-        options = ["--max-output-bytes", "1300"]
+        options = ["--max-output-bytes", "900"]
         collected = []
         cursor = None
         first_cursor = None
@@ -56,7 +156,7 @@ class BoundedInspectionTests(unittest.TestCase):
                 args += ["--cursor", cursor]
             process, result = self.invoke(*args)
             self.assertEqual(process.returncode, 0, result)
-            self.assertLessEqual(len(process.stdout.encode("utf-8")), 1300)
+            self.assertLessEqual(len(process.stdout.encode("utf-8")), 900)
             collected.extend(result["slides"])
             cursor = result["pagination"]["next_cursor"]
             first_cursor = first_cursor or cursor
@@ -68,7 +168,7 @@ class BoundedInspectionTests(unittest.TestCase):
         for extra in (["--notes", "omit"], ["--summary"], ["--allow-png-zero-padding"], ["--slides", "1-5"]):
             result = self.assert_failure("inspect", "deck.pptx", *options, "--cursor", first_cursor, *extra)
             self.assertEqual(result["error"]["code"], "invalid_cursor")
-        self.assert_failure("inspect", "deck.pptx", "--max-output-bytes", "1400", "--cursor", first_cursor)
+        self.assert_failure("inspect", "deck.pptx", "--max-output-bytes", "950", "--cursor", first_cursor)
         self.assert_failure("inspect", "deck.pptx", *options, "--cursor", first_cursor[:-1] + ("0" if first_cursor[-1] != "0" else "1"))
         data = (self.root / "deck.pptx").read_bytes()
         (self.root / "deck.pptx").write_bytes(zipped(parts(data)))

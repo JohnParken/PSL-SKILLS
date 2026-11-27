@@ -40,9 +40,24 @@ def fragment_result(base: dict, chosen: list[dict], source: bytes, binding: byte
         index, start = int(raw_index), int(raw_offset)
         if not 0 <= index < len(chosen) or (index == 0 and start == 0) or not hmac.compare_digest(cursor, token(index, start)):
             raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
-    # Valid PPTX decks have at least one slide, including a nonempty selection.
+    # Empty result only happens on a zero-match --search filter; check budget and cursor cleanly.
     if not chosen:
-        raise TaskError("Within-slide continuation requires a nonempty selection", "invalid_input")
+        if cursor is not None:
+            raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
+        if base.get("coverage", {}).get("search") is None:
+            raise TaskError("Within-slide continuation requires a nonempty selection", "invalid_input")
+        empty = {
+            **base, "fragment_schema": FRAGMENT_SCHEMA, "slide_assessments": {}, "fragments": [],
+            "pagination": {"mode": "within_slide", "selected_index": 0, "total_slides": 0,
+                           "slide_complete": True, "complete": True, "next_cursor": None},
+        }
+        if len(encoded({"schema": RESULT_SCHEMA, "ok": True, "command": "inspect", **empty}).encode("utf-8")) > budget:
+            required = len(encoded({"schema": RESULT_SCHEMA, "ok": True, "command": "inspect", **empty}).encode("utf-8"))
+            raise TaskError(
+                f"Metadata and complete diagnostics need at least {required} bytes; restart using at least this budget.",
+                "output_budget_too_small",
+            )
+        return empty
     slide = chosen[index]
     serialized = json.dumps(slide, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
     total = len(serialized)
