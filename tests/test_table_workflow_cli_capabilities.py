@@ -85,6 +85,53 @@ class CliCapabilityTests(fixtures.WorkflowTests):
             self.assertTrue(result['output_written'])
             self.assertTrue(Path('third.xlsx').is_file())
 
+    def test_tl_provider_requires_its_own_executable_before_check(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(Dependencies, 'run_process') as run:
+            root = Path(temp)
+            (root / 'SKILL.md').write_text('---\nname: tl-xlsx\n---\n', encoding='utf-8')
+            slot = root / 'scripts/.venv/bin/python'
+            slot.parent.mkdir(parents=True)
+            for state in ('missing', 'nonexecutable'):
+                if state == 'nonexecutable':
+                    slot.touch(mode=0o600)
+                with self.subTest(state=state), self.assertRaisesRegex(ValueError, 'tl-xlsx deployment interpreter'):
+                    Dependencies(str(root))
+                run.assert_not_called()
+
+    def test_tl_xlsx_root_end_to_end_cli_interoperability(self):
+        import importlib.util
+        if importlib.util.find_spec('openpyxl') is None or importlib.util.find_spec('pandas') is None:
+            self.skipTest('openpyxl/pandas not installed in current test interpreter')
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        tl_root = Path(temporary.name) / 'tl-xlsx'
+        shutil.copytree(fixtures.REPO / 'skills' / 'tl-xlsx', tl_root,
+                        ignore=shutil.ignore_patterns('.venv', '__pycache__', 'test'))
+        (tl_root / 'scripts' / '.venv').symlink_to(sys.prefix, target_is_directory=True)
+        deps = Dependencies(str(tl_root), str(fixtures.ET_ROOT))
+        self.addCleanup(deps.close)
+        self.assertEqual(deps.client.python_cmd[0], str(tl_root / 'scripts/.venv/bin/python'))
+        caps = json.loads(
+            subprocess.run(
+                [sys.executable, '-I', '-B', str(tl_root / 'scripts' / 'xlsx_cli.py'), 'capabilities'],
+                capture_output=True, text=True, check=True,
+            ).stdout
+        )
+        self.assertEqual(caps['skill'], 'tl-xlsx')
+        self.assertEqual(caps['interface_version'], 2)
+
+        wf = Workflow(deps)
+        names_res = wf.names({'path': 'current.xlsx'})
+        self.assertEqual(names_res['names'], ['Data'])
+        insp = wf.inspect({'files': [{'path': 'current.xlsx'}, {'path': 'target.xlsx'}]})
+        self.assertEqual(insp['status'], 'inspected')
+        _candidate, planned_report = wf.prepare(self.plan)
+        self.assertEqual(planned_report['status'], 'validated')
+        applied = wf.apply(self.plan, 'tl-filled.xlsx', 'tl-audit.json')
+        self.assertEqual(applied['status'], 'validated')
+        self.assertTrue(Path('tl-filled.xlsx').is_file())
+        self.assertTrue(Path('tl-audit.json').is_file())
+
 
 # Tests requiring fixture mutation of ZIP internals remain in the compatibility
 # suite. Every ordinary/public-operation case is replayed here.

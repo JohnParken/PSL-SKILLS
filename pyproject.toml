@@ -22,3 +22,7 @@ tl-pptx = [
     "pymupdf==1.24.2",
     "python-pptx==1.0.2",
 ]
+tl-xlsx = [
+    "openpyxl==3.1.5",
+    "pandas==2.3.3",
+]

@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""CLI parser and command dispatcher for tl-xlsx (stdlib_xlsx.py & xlsx_cli.py run)."""
+import argparse
+import csv
+from decimal import Decimal, InvalidOperation
+import json
+import os
+from pathlib import Path
+import secrets
+import struct
+from xml.etree import ElementTree as ET
+import zipfile
+
+
+def _run_write_probe():
+    name = f'.tl-xlsx-probe-{secrets.token_hex(8)}.tmp'
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
+    fd = os.open(name, flags, 0o600)
+    try:
+        with os.fdopen(fd, 'wb+') as handle:
+            handle.write(b'ok')
+            handle.flush()
+            handle.seek(0)
+            if handle.read() != b'ok':
+                raise ValueError('Write probe readback mismatch')
+    finally:
+        Path(name).unlink(missing_ok=True)
+    return 'passed'
+
+
+def _handle_read(args, parser, core):
+    from tl_content import extract_csv_content, extract_workbook_content
+    from tl_content_page import (
+        DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, OutputViewError,
+        build_continuation_arguments, project_content_page, project_summary,
+    )
+    from xlsx_read_view import read_view, snapshot
+
+    suffix = Path(args.input).suffix.lower()
+    if suffix in ('.wps', '.et', '.ett'):
+        raise core.UnsupportedInputError(core.WPS_UNSUPPORTED_MESSAGE)
+    if suffix not in ('.xlsx', '.xlsm', '.csv', '.tsv'):
+        raise ValueError('Only .xlsx, .xlsm, .csv and .tsv files are supported')
+
+    page_opts = any((
+        args.sheet is not None, args.cell_range is not None,
+        args.page_size is not None, args.cursor is not None,
+        args.max_output_chars is not None, args.max_output_bytes is not None,
+    ))
+    if args.all_content and (args.content_page or args.summary or args.profile == 'full' or args.legacy_view or args.cell_items or page_opts):
+        parser.error('--all-content cannot be combined with paging, summary, full profile or legacy view')
+    if args.content_page and (args.summary or args.profile == 'full' or args.legacy_view):
+        parser.error('--content-page cannot be combined with --summary, --profile full or --legacy-view')
+    if args.profile == 'full' and (args.summary or args.visible_only or args.legacy_view or args.cell_items or page_opts):
+        parser.error('--profile full cannot be combined with view or visibility options')
+    if args.legacy_view and (args.summary or args.visible_only or args.cell_items):
+        parser.error('--legacy-view cannot be combined with --summary, --visible-only or --cell-items')
+    if args.summary and (args.cell_range is not None or args.cursor is not None or args.cell_items):
+        parser.error('--summary cannot be combined with --range, --cursor or --cell-items')
+
+    if args.profile == 'full':
+        if suffix in ('.csv', '.tsv'):
+            return core.read_csv(args.input, args.encoding, '\t' if suffix == '.tsv' else ',')
+        return core.Workbook.load(args.input).inspect()
+
+    if args.legacy_view:
+        if suffix not in ('.xlsx', '.xlsm'):
+            raise ValueError('--legacy-view requires native XLSX/XLSM')
+        data = snapshot(args.input)
+        return read_view(
+            core.Workbook.from_bytes(data, args.input), data,
+            summary=False, sheet=args.sheet, cell_range=args.cell_range,
+            page_size=200 if args.page_size is None else args.page_size,
+            cursor=args.cursor,
+            max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
+        )
+
+    data = snapshot(args.input)
+    if suffix in ('.csv', '.tsv'):
+        if args.visible_only:
+            raise ValueError('--visible-only applies only to native XLSX/XLSM workbooks')
+        delimiter = '\t' if suffix == '.tsv' else ','
+        content = extract_csv_content(
+            args.input, encoding=args.encoding, delimiter=delimiter, data=data
+        )
+        parse_options = {
+            'format': content['format'],
+            'encoding': args.encoding,
+            'delimiter': delimiter,
+        }
+    else:
+        content = extract_workbook_content(data, args.input, visible_only=args.visible_only)
+        parse_options = None
+
+    if args.all_content:
+        return content
+
+    max_chars = DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars
+    max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+    cell_layout = 'cells' if args.cell_items else 'rows'
+    try:
+        if args.summary:
+            return project_summary(content, data, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
+        page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
+        cont_args = build_continuation_arguments(
+            sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
+            max_chars=max_chars, max_bytes=max_bytes, visible_only=args.visible_only,
+            cell_layout=cell_layout,
+            encoding=args.encoding if suffix in ('.csv', '.tsv') else None,
+        )
+        return project_content_page(
+            content, data, sheet=args.sheet, cell_range=args.cell_range,
+            page_size=page_size, cursor=args.cursor,
+            max_chars=max_chars, max_bytes=max_bytes,
+            visible_only=args.visible_only, cell_layout=cell_layout,
+            continuation_args=cont_args,
+            parse_options=parse_options,
+        )
+    except OutputViewError as exc:
+        return {'status': 'failed', 'error_code': 'output_view_error', 'output_written': False, 'message': str(exc)}
+
+
+def build_parser(doc):
+    parser = argparse.ArgumentParser(description=doc)
+    commands = parser.add_subparsers(dest='command', required=True)
+    chk = commands.add_parser('check', help='TL-XLSX runtime, openpyxl/pandas and template self-check')
+    chk.add_argument('--write', action='store_true', help='Verify exclusive write/readback/cleanup in ./')
+
+    read = commands.add_parser('read', help='Bounded visible-content pagination (default) or full inspection')
+    read.add_argument('input')
+    read.add_argument('--encoding', default='utf-8-sig', help='CSV/TSV encoding')
+    read.add_argument('--profile', choices=('content', 'full'), default='content')
+    read.add_argument('--content-page', action='store_true')
+    read.add_argument('--all-content', action='store_true')
+    read.add_argument('--visible-only', action='store_true')
+    read.add_argument('--cell-items', action='store_true', help='Emit one item per cell instead of compact row records')
+    read.add_argument('--legacy-view', action='store_true')
+    read.add_argument('--summary', action='store_true')
+    read.add_argument('--sheet')
+    read.add_argument('--range', dest='cell_range')
+    read.add_argument('--page-size', type=int)
+    read.add_argument('--cursor')
+    read.add_argument('--max-output-chars', type=int)
+    read.add_argument('--max-output-bytes', type=int)
+
+    prev = commands.add_parser('preview', help='2D rectangular header/layout preview')
+    prev.add_argument('input')
+    prev.add_argument('--sheet')
+    prev.add_argument('--range', dest='cell_range')
+    prev.add_argument('--max-rows', type=int, default=10)
+
+    pprof = commands.add_parser('pandas-profile', help='Bounded pandas/openpyxl structure and quality profile')
+    pprof.add_argument('input')
+    pprof.add_argument('--sheet')
+    pprof.add_argument('--encoding', default='utf-8-sig')
+    pprof.add_argument('--preview-rows', type=int, default=5)
+
+    faudit = commands.add_parser('audit-formulas', help='Static read-only audit of formulas, error cells and names')
+    faudit.add_argument('input')
+    faudit.add_argument('--sheet')
+
+    for name in ('create', 'edit', 'calculate'):
+        sub = commands.add_parser(name)
+        if name != 'create':
+            sub.add_argument('input')
+        if name != 'calculate':
+            sub.add_argument('spec', help='JSON sheet/cell specification')
+        sub.add_argument('output')
+        if name == 'create':
+            sub.add_argument('--appearance', help='Readable appearance JSON; new workbooks only')
+            sub.add_argument('--values-only', action='store_true')
+        if name == 'edit':
+            sub.add_argument('--allow-shared-formulas', action='store_true',
+                             help='Allow editing plain cells on sheets that contain untouched shared/array formulas')
+    return parser
+
+
+def run_cli(core):
+    parser = build_parser(core.__doc__)
+    args = parser.parse_args()
+    from xlsx_delivery import finish_delivery, validate_cli_paths
+    try:
+        validate_cli_paths(args)
+        if args.command == 'check':
+            from tl_pandas_tabular import check_tl_dependencies
+            dep_info = check_tl_dependencies()
+            book = core.Workbook.create({'sheets': [{'name': 'Check', 'cells': {
+                'A1': {'value': Decimal('0.1')}, 'A2': {'value': Decimal('0.2')},
+                'B1': {'formula': 'SUMIF(A1:A2,">0")'},
+                'B2': {'formula': 'COUNTIFS(A1:A2,">0")'},
+                'B3': {'formula': 'SUMIFS(A1:A2,A1:A2,">0")'},
+                'C1': {'formula': 'SUMPRODUCT(A1:A2,A1:A2)'},
+                'D1': {'formula': 'ROUND(1.005,2)'}, 'D2': {'formula': 'IF(TRUE,"",0)'},
+            }}]})
+            calc = book.calculate()
+            expected = {'B1': Decimal('0.3'), 'B2': Decimal(2), 'B3': Decimal('0.3'),
+                        'C1': Decimal('0.05'), 'D1': Decimal('1.01'), 'D2': ''}
+            if (calc['calculated_count'] != len(expected) or calc['issues']
+                    or any(book.cells['Check'][ref]['value'] != value for ref, value in expected.items())):
+                raise ValueError('Calculation self-check failed')
+            write_status = _run_write_probe() if args.write else 'not_run'
+            result = {
+                'status': 'ready',
+                'python': dep_info['python'],
+                'expat': dep_info['expat'],
+                'dependencies': dep_info['dependencies'],
+                'minimum_compatible': dep_info['minimum_compatible'],
+                'content_pagination': 'tl_xlsx_content_page_v1',
+                'check_kind': 'environment',
+                'artifact_validation': 'not_run',
+                'task_write_check': write_status,
+            }
+        elif args.command == 'read':
+            result = _handle_read(args, parser, core)
+        elif args.command == 'preview':
+            from tl_xlsx_preview_audit import preview_region
+            result = preview_region(args.input, sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows)
+        elif args.command == 'pandas-profile':
+            from tl_pandas_tabular import profile_table
+            result = profile_table(args.input, sheet=args.sheet, encoding=args.encoding, preview_rows=args.preview_rows)
+        elif args.command == 'audit-formulas':
+            from tl_xlsx_preview_audit import audit_formulas
+            result = audit_formulas(args.input, sheet=args.sheet)
+        else:
+            spec_data = core.read_spec(args.spec) if args.command in ('create', 'edit') else None
+            appearance = core.read_spec(args.appearance, max_bytes=65536) if args.command == 'create' and args.appearance else None
+            book = core.Workbook.create(spec_data, appearance=appearance) if args.command == 'create' else core.Workbook.load(args.input)
+            if args.command == 'edit':
+                book.patch(spec_data, allow_shared_formulas=getattr(args, 'allow_shared_formulas', False))
+            result = book.calculate(values_only=getattr(args, 'values_only', False))
+            if getattr(book, 'appearance_report', None) is not None:
+                result['appearance'] = book.appearance_report
+            if result['status'] != 'failed':
+                book.save(args.output)
+                result['output_written'] = True
+                result['output'] = args.output
+        if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
+            finish_delivery(result, args.output, [getattr(args, field, None) for field in ('input', 'spec', 'appearance')])
+        if args.command == 'read' and result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'):
+            from tl_content_page import encode_compact
+            print(encode_compact(result), flush=True)
+        else:
+            print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
+        status = result.get('status')
+        if status in ('failed', 'errors_found'):
+            return 1
+        if status == 'incomplete':
+            return 2
+        if status == 'partial':
+            return 3
+        return 0
+    except core.UnsupportedInputError as exc:
+        result = {'status': 'unsupported', 'output_written': False, 'message': str(exc)}
+        if args.command == 'check':
+            result.update(check_kind='environment', artifact_validation='not_run')
+        print(json.dumps(result, ensure_ascii=False), flush=True)
+        return 1
+    except (ValueError, csv.Error, LookupError, OSError, struct.error, OverflowError, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:
+        status = 'unsupported' if type(exc).__name__ == 'UnsupportedInputError' else 'failed'
+        result = {'status': status, 'output_written': False, 'message': str(exc)}
+        if args.command == 'check':
+            result.update(check_kind='environment', artifact_validation='not_run')
+        print(json.dumps(result, ensure_ascii=False), flush=True)
+        return 1

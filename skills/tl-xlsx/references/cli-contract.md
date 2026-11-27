@@ -1,0 +1,83 @@
+# TL-XLSX CLI 能力协议契约（v2）
+
+## 目录
+
+- 入口与操作
+- 仅元数据与批量类型值
+- 公开工作簿快照
+- 版本与兼容策略
+- 报文编码
+- 维护验证
+- BIFF5/7 原提取结果兼容
+
+## 入口与操作
+
+先按主入口完成环境自检。标准业务命令与跨技能编排（如 `table-workflow`）共用 `<skill-root>/scripts/xlsx_cli.py`，底层直接复用本技能的解析、分析与公式计算实现，不维护第二套逻辑。生产环境使用本技能预置解释器并保留 `-I -B`（不加 `-S`）：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" capabilities")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./输入.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run edit ./模板.xlsx ./修改.json 结果.xlsx")
+```
+
+`capabilities` 输出普通 JSON（`protocol`、`interface_version`、`skill: "tl-xlsx"`、`operations`、`extraction_schemas` 与资源限制），成功退出 0，不代替 `run check` 环境自检。`run` 原样转发参数至标准主 CLI（`stdlib_xlsx.py`），保留完整 stdout/stderr、原退出码与归档行为。`call` 从 stdin 读取单行协议请求并输出单行响应，`ok=true` 退出 0、`ok=false` 退出 1。`serve` 在单进程内处理多轮请求；单次业务错误返回 `ok=false` 而不中断会话，EOF 退出 0、帧损坏退出 1。调用方不得并发乱序复用同一会话；`patch`/`calculate`/`publish` 抛错后对应句柄立即失效，禁止继续发布可能部分变更的对象。
+
+| operation | parameters | result / 副作用 |
+| --- | --- | --- |
+| open | raw:bytes, source:str | 仅原生 XLSX/XLSM 快照；返回不透明 handle 及公开快照 |
+| open_metadata | raw:bytes, source:str | 完整安全校验但不构造/传输 cells 与 merges 快照，返回 `workbook_metadata_v1` 与可用 handle |
+| extract | raw:bytes | 仅完整原始 ET 类型化提取 JSON，保持 16 MiB/schema/覆盖门禁；拒绝分析结果与分页预览 |
+| create | spec:dict | 复用创建规格；仅内存快照，不自动落盘或归档 |
+| release | handle:int | 释放句柄；结束进程释放全部内存句柄 |
+| region | handle,sheet,range,options? | 类型化区域 tuple `(columns, headers, rows, metadata)`；`formulas` 默认 `reject` |
+| target_headers | handle,sheet,bounds,header_rows | 返回重建表头 schema；拒绝表头/键读取中的公式或错误 |
+| resolve_column | selector,columns,schema | 解析明确列 ID，歧义即拒绝 |
+| address_many | refs:list | 最多 10000 个地址（可为空），按序返回坐标 tuple 列表；任一无效地址整批失败 |
+| address / column_name | ref / number | 单格地址坐标 tuple / 列字母名称 |
+| typed_values | cells:list | 最多 10000 个 cell 字典（可为空），按序复用 `typed_value`，保留重复项、Decimal 与类型 |
+| typed_value | cell | `(kind, value)`，严格区分文本、数值、空白、布尔与 ISO 日期文字 |
+| validate_query | query,columns,schema | 校验筛选/汇总配置 tuple，保持原规则 |
+| select_rows | rows,excluded:list,filters | 一次批量筛选并保留物理行号 |
+| evaluate_many | formula,sheet,bindings:list | 最多 10000 组显式绑定批量求值；保序返回，失败不发布 |
+| matches | row,filters | 显式已校验过滤条件的布尔匹配结果 |
+| index_rows | side:{rows,indices},nulls | 构建键索引、物理行键及空键/重复键诊断 |
+| summarize | table,query | 分组统计与勾稽诊断；仅消费 `region` 及受控选择结果 |
+| lookup | left,right,config | `(补列表, report)`；仅支持 `one_to_one`/`many_to_one`、唯一维表、类型一致与事实守恒 |
+| evaluate | formula,sheet,bindings:{地址:值} | 公式子集的 Decimal/原类型结果；引用必须来自显式绑定 |
+| patch | handle,spec | 内存修改并返回新公开快照，不改动源文件 |
+| calculate | handle | 返回 `calculation` 及更新后 `view`；须核对 `calculated_subset`、`issues` 与 `retained_not_refreshed` |
+| verify | original,candidate,writes:{(sheet,ref):expected} | 独立核验目标值、非目标格/样式/公式及未改 ZIP 成员；通过返回 `true` |
+| publish | handle,output | 任务根目录独占裸文件名写出并回读校验 ZIP 成员 SHA-256，返回 `delivery_required=true` |
+| delivery | output,protected_inputs:list | 对已验收最终文件执行统一归档收尾，返回 `delivery`，不重算或删除调用方文件 |
+
+## 仅元数据与批量类型值
+
+`open_metadata` 与 `open` 接收相同 `raw`/`source` 并执行完整 ZIP/XML 安全校验与会话预算（单文件 64 MiB、会话累计 256 MiB），但不序列化全量 `cells`/`merges`，返回 `schema_version="workbook_metadata_v1"`、`handle`、`sheet_names`、`native`、`source_status`、`source_issues`、`source_coverage` 与 `input_schema`。返回的句柄可直接供 `region`、`target_headers` 等能力消费，用毕须调用 `release`。`typed_values` 仅做批量类型转换，不重算公式、不替消费方豁免缓存检查。
+
+## 公开工作簿快照
+
+`handle` 仅为当前进程内的不透明整数（最多 64 个活跃句柄、最多 200,000 次请求）。公开快照仅暴露 `cells`（按表和地址映射 `value`/`type`/`formula`/`cache_status`）、`merges`、`native` 与源诊断，不暴露内部 ZIP 字节、XML 树或可变私有对象。`publish` 写出后不自动归档：外部工作流须先 `verify`，再 `publish` 核对 SHA-256，最后对完整最终交付清单调用 `delivery`。
+
+## 版本与兼容策略
+
+能力接口版本为 `interface_version=2`，声明 `delivery_filename_only=true`，传输协议标识为 `psl_capabilities_v1`（`<skill-root>/scripts/xlsx_cli_protocol.py` 与关联技能保持字节级一致）。`publish`/`delivery` 的 `output` 仅接收任务根目录裸文件名，拒绝 `./` 或任何路径分隔符。调用方须先调用 `capabilities` 校验协议、接口版本、`skill` 身份（`"tl-xlsx"` 或兼容 `"xlsx"`）及所需 `operations`。
+
+## 报文编码
+
+每行一个完整 UTF-8 JSON 报文（单帧上限 128 MiB，嵌套上限 64 层，拒绝重复键、浮点字面量与 `NaN`/`Infinity`）。无损类型编码：字符串、整数、布尔、`null`、`list` 保持原 JSON 类型；`Decimal` 编码为 `{"$decimal":"0.10"}`；`bytes` 编码为严格 base64 `{"$bytes":"AP8="}`；`tuple` 编码为 `{"$tuple":[...]}`；`dict` 统一编码为 `{"$map":[[键,值],...]}`。例如 `address` 能力的实际单行请求报文为：
+
+```json
+{"$map":[["protocol","psl_capabilities_v1"],["id",1],["operation","address"],["parameters",{"$map":[["ref","A1"]]}]]}
+```
+
+成功响应逻辑结构为 `{"protocol":"psl_capabilities_v1","id":1,"ok":true,"result":...}`；失败响应为 `ok=false` 且附带结构化 `error`。stdout 仅含协议报文，诊断走 stderr。
+
+## 维护验证
+
+维护资源说明：文中 `skills/tl-xlsx/scripts/test/` 以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
+仓库维护时从确认的仓库根目录运行 `skills/tl-xlsx/scripts/test/` 下的单元测试套件，并在无相邻技能的只读复制目录中复验独立运行。
+
+## BIFF5/7 原提取结果兼容
+
+`extract` 除支持 `et_oo_xml_v1` 与 `et_biff8_v1` 外，显式支持 `biff5_readonly_v1`（在 `capabilities` 的 `extraction_schemas` 中声明），按 16384 行 × 256 列网格边界校验。源 `partial` 默认拒绝计算；仅当 `accept_partial` 满足既有白名单覆盖完整性且无值遗漏时才继续并保留 `partial` 审计。分页视图（`tl_xlsx_content_page_v1` / `et_content_page_v1`）不可作为 `extract` 输入。

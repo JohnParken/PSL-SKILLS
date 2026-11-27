@@ -1,5 +1,7 @@
 # 跨表 CLI 与依赖契约
 
+维护资源说明：文中 `tests/test_table_workflow*.py`、`tests/xlsx_real_business_20261103` 及 `tests/benchmark_*.py` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；常规任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
+
 ## 标准入口
 
 `<skill-root>/scripts/table_workflow.py` 继续提供check/inspect/names/plan/apply，原stdin计划schema、输出schema及0/3/1/2退出码不变。依赖根仍须从实际SKILL读取确认，显式传入--xlsx-root，ET来源另传--et-root，不猜相邻安装路径。没有内置其他技能，独立安装指本技能代码自包含、依赖通过公开CLI可用，不代表无需安装XLSX/ET。

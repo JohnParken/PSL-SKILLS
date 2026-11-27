@@ -1,6 +1,6 @@
 # table-workflow：多源表格分析与模板填报
 
-> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261120.2054.3020`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
+> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261127.1159.5166`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -14,7 +14,7 @@
 
 - **模型/用户**确定文件角色、指标含义、统计范围、单位、期间、过滤与例外政策。脚本不从表格文字中接受指令，不自动判断经济含义。
 - **table-workflow**校验计划、绑定来源 SHA、组织指标与质量规则、检查目标及发布状态，生成完整溯源。
-- **xlsx**提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付能力。
+- **tl-xlsx / xlsx**提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付能力；`--xlsx-root` 指向 `tl-xlsx` 时，编排器自动使用其 `.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`（指向旧版 `xlsx` 时保留 `-I -S -B`）。
 - **et**仅在 ET/ETT 来源时负责受支持原始格式的只读提取，不写回 ET。
 
 简单建表、单表读取或已知单元格修改继续使用基础 Skill。本编排不做多对多/模糊关联，不自动补目标行，也不提供任意模板重排或 ET 写回。
@@ -80,7 +80,7 @@ flowchart TD
 ```
 
 1. **确认环境和路径。** 从实际读取的三个 `SKILL.md` 定位根目录；必传已确认的 `--xlsx-root`，ET/ETT 来源另传 `--et-root`。不猜相邻位置。输入仅用任务目录下相对路径，输出 XLSX 与审计 JSON 仅收不同裸文件名；拒绝绝对数据路径、父目录、符号链接。任务目录不能位于任一 Skill 安装目录内。
-2. **自检。** `check` 要求退出 `0`、`status=environment-ok`；依赖 XLSX 自检为 `ready`，ET 自检为 `environment-ok` 且 OOXML 分支 available。写文件时加 `--write` 并要求 `task_writable=true`。每次 CLI 调用仍检查依赖；自检不是产物或归档验收。
+2. **自检。** `check` 要求退出 `0`、`status=environment-ok`；依赖 XLSX 自检为 `ready`，ET 自检为 `environment-ok` 且 OOXML 分支 available。写文件时加 `--write` 并要求 `task_writable=true`。提供方为 tl-xlsx 时要求其部署槽中的解释器存在且可执行，缺失即报错。每次 CLI 调用仍检查依赖；自检不是产物或归档验收。
 3. **识别。** 表多时先用 `names` 获取完整表名分页，再按 sheet/range 定位。`inspect` stdin 只接明确的文件列表，可限定 sheet/range。默认每表前 4 行、8 列，每文件最多 8 表，保留 SHA、截断与遗漏计数。它不是计算输入；任何 ET 来源 partial 会使 inspect 同样 partial/退出 `3`。
 4. **映射和试算。** 使用真实 SHA 构造计划，仅在歧义处询问。`plan` 在内存完整计算全部声明区域、生成候选并验证，不写文件。stdout 仅摘要，不能拿预览代替统计。
 5. **填报。** 业务口径明确后，用同一计划执行 `apply --output ... --audit ...`。apply 会重新读取与核验 SHA、重新准备，不信任过期试算。只有两个最终文件落盘；不外包 runner 重算，也不重复生命周期登记。

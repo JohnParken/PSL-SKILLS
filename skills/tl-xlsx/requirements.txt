@@ -1,0 +1,8 @@
+# Python >=3.10 with bundled Expat >=2.6.0 for XML security gating.
+# Direct runtime dependencies aligned with Anthropic xlsx skill (openpyxl + pandas).
+# Runtime self-check verifies importability and minimum compatible versions
+# (openpyxl>=3.1.0, pandas>=2.0.0) so pinned versions can be adjusted smoothly.
+# Upstream transitive dependencies (et-xmlfile, numpy, python-dateutil, pytz, tzdata)
+# are resolved by the deployment environment.
+openpyxl==3.1.5
+pandas==2.3.3

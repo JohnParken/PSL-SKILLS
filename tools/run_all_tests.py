@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TL_REQUIREMENTS = {
     "skills/tl-docx/scripts/test": ("docx",),
     "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
+    "skills/tl-xlsx/scripts/test": ("openpyxl", "pandas"),
 }
 RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py")
 

@@ -35,8 +35,9 @@ class CapabilityError(ValueError):
 
 
 class Client:
-    def __init__(self, root):
+    def __init__(self, root, python_cmd=None):
         self.script = str(root / 'scripts' / 'xlsx_cli.py')
+        self.python_cmd = list(python_cmd) if python_cmd is not None else [sys.executable, '-I', '-S', '-B']
         self.process = None
         self.cwd = None
         self.identity = 0
@@ -70,7 +71,7 @@ class Client:
             self.cwd = cwd
             self.stderr.clear()
             self.stderr_truncated = False
-            self.process = subprocess.Popen([sys.executable, '-I', '-S', '-B', self.script, 'serve'],
+            self.process = subprocess.Popen([*self.python_cmd, self.script, 'serve'],
                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             process = self.process
             def drain():

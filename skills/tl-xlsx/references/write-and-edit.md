@@ -1,0 +1,57 @@
+# 原生创建、图表生成、受控编辑与公式计算契约
+
+先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`，写文件任务先执行 `xlsx_cli.py run check --write` 确认 `status=ready` 与 `task_write_check=passed`。仅处理原生 XLSX/XLSM；输出参数必须为任务根目录 `./` 下的独占裸文件名。
+
+## 目录
+
+- 创建规格与原生可编辑图表
+- 编辑既有工作簿与共享公式边界
+- 内置公式引擎支持子集与精度
+- 退出码、受控运行器与结果核对
+
+## 创建规格与原生可编辑图表
+
+创建前累计全簿图表引用的坐标数，限 100000 点。每个系列分别计入数据与分类范围，稀疏范围的空位计入预算，写入缓存时只保存有值点及其相对索引。
+
+优先通过 `<skill-root>/scripts/run_xlsx_task.py` 提交 `create` 任务（完整可运行公式规格示例见 `<skill-root>/assets/calculation_example.json`）：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"经营周报.xlsx\"],\"output\":\"经营周报.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"A1\":{\"value\":\"项目\"},\"B1\":{\"value\":\"金额\"},\"C1\":{\"value\":\"占比\"},\"A2\":{\"value\":\"零售\"},\"B2\":{\"value\":120.5,\"number_format\":\"#,##0.00\"},\"C2\":{\"formula\":\"B2/B4\",\"number_format\":\"0.00%\"},\"A3\":{\"value\":\"对公\"},\"B3\":{\"value\":279.5,\"number_format\":\"#,##0.00\"},\"C3\":{\"formula\":\"B3/B4\",\"number_format\":\"0.00%\"},\"A4\":{\"value\":\"合计\"},\"B4\":{\"formula\":\"SUM(B2:B3)\",\"number_format\":\"#,##0.00\"},\"C4\":{\"formula\":\"SUM(C2:C3)\",\"number_format\":\"0.00%\"}},\"charts\":[{\"type\":\"column\",\"title\":\"分条线金额\",\"anchor\":\"E2\",\"data\":\"汇总!B1:B3\",\"categories\":\"汇总!A2:A3\",\"titles_from_data\":true,\"y_title\":\"万元\"}]}]}}}\nJSON\n")
+```
+
+- **单元格字段**：每个单元格必须且只能包含 `value` 或 `formula` 之一；可选 `style`（整数样式槽位）与 `number_format`（1..256 字符格式串，如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）。同时指定 `style` 与 `number_format` 时，克隆对应槽位的字体/填充/边框/对齐并仅替换数字格式 ID，互不冲突。
+- **静态值导出 `--values-only`**：仅 `create` 支持追加 `"--values-only"`，先在内存重算全部公式再将计算值写入无公式静态工作簿；任一公式不受支持即拒绝生成（退出 1），不输出半成品。
+- **原生可编辑图表 `sheets[].charts`**：仅 `create` 支持（每表最多 32 张）。支持字段：
+  - `type`（必填）：`"bar"`（水平条形）、`"column"`（簇状柱形）、`"line"`（折线）、`"pie"`（饼图）、`"area"`（面积）、`"scatter"`（散点）；
+  - `data`（必填）：单表或多列数值数据范围（如 `"B1:B3"` 或 `"汇总!B1:C3"`）；
+  - 可选 `categories`（分类轴或 `scatter` X 轴范围，如 `"汇总!A2:A3"`，`scatter` 时必填）、`titles_from_data`（布尔，默认 `true`）、`anchor`（左上锚点单元格，默认 `"E2"`）、`title`、`x_title`、`y_title`。
+  - 生成器在公式子集计算完成后使用 `openpyxl` 挂载原生 DrawingML 图表，并将当前已计算数值与分类文本同步写入 `<c:numCache>`/`<c:strCache>`，使下游只读解析器与预览工具无需启动 Excel 即可读回图表系列数据。
+
+## 编辑既有工作簿与共享公式边界
+
+编辑既有 `.xlsx`/`.xlsm` 使用 `edit` 子命令（XLSM 必须保留 `.xlsm` 输出后缀）：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"edit\",\"./模板.xlsx\",\"@patch\",\"填报结果.xlsx\"],\"output\":\"填报结果.xlsx\",\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"B2\":{\"value\":150.25,\"number_format\":\"#,##0.00\"}}}]}}}\nJSON\n")
+```
+
+- **最小侵入保护**：`edit` 仅允许修改已存在工作表中的指定单元格，不增删工作表、合并区域、批注、图片或宏部件；未修改的 ZIP 成员原样保留字节。省略 `style` 与 `number_format` 时保留目标格原有样式索引；传入 `number_format` 时基于该格原样式派生新数字格式槽位，不破坏原字体、填充与边框。
+- **全簿公式重算与缓存告警**：修改普通输入格后，引擎自动重算全工作簿受支持公式并设置打开重算标记；既有图表、透视表和外链缓存不会自动刷新，返回 `retained_not_refreshed` 诊断提示。仅重算不改格可使用 `arguments: ["calculate", "./原表.xlsx", "重算结果.xlsx"]`。
+- **共享/数组公式保护与 `--allow-shared-formulas`**：默认拒绝编辑含有共享公式（`t="shared"`）、数组公式（`t="array"`）或特殊公式属性的工作表，避免残留过时缓存。若用户明确只需修改该表上的普通非共享格，可显式追加 `"--allow-shared-formulas"`：直接覆盖共享/数组公式主格或从属范围的请求仍被拒绝；未触碰的共享/数组公式保持原公式文本（清除未验证旧缓存），并在 `issues` 中记录 `code="unsupported"`（`"Shared/array/special formulas are not evaluated"`），结果标记为 `status="incomplete"`（退出 2），向用户如实说明该部分公式需在桌面表格软件中刷新。
+
+## 内置公式引擎支持子集与精度
+
+- **字面量与运算符**：十进制数值、双引号文本（`""` 转义引号）、`TRUE`/`FALSE`；括号、一元 `+/-`、算术 `+ - * /`、比较 `= <> < <= > >=`（文本比较大小写不敏感，禁止文本与数值或布尔跨类型比较，不支持 `&` 拼接、`^` 幂运算与 `%` 后缀）。
+- **引用语法**：A1 单格与矩形区域（支持 `$` 绝对引用、大小写不敏感表名与单引号表名 `'Sales Data'!A1:B10`）；不支持命名区域求值、结构化表引用 `Table1[Col]`、整列引用 `A:A`、三维跨表引用 `Sheet1:Sheet3!A1` 与外部工作簿引用。
+- **函数白名单**：`SUM`、`COUNT`、`AVERAGE`、`MIN`、`MAX`、`IF(cond, true_val, false_val)`（惰性分支求值）、`ROUND(num, digits)`（`ROUND_HALF_UP` 四舍五入）、`SUMIF`、`SUMIFS`、`COUNTIF`、`COUNTIFS`（所有条件区域与求和区域尺寸必须严格一致，最多 127 组条件，支持 `*`/`?` 通配与 `~` 转义，数值条件与文本条件严格区分存储类型）、逗号分隔 `SUMPRODUCT(range1, range2, ...)`（不支持 `A1:A3*B1:B3` 数组乘法写法）。
+- **十进制精度**：`SUM`/`SUMPRODUCT` 与均值分子在 1000 位有效数字内精确累加；标量算术与除法采用 `Decimal` 28 位有效数字、`ROUND_HALF_EVEN`。所有计算结果均标记 `excel_equivalence_verified=false`，不等同 Excel 二进制浮点计算。
+
+## 退出码、受控运行器与结果核对
+
+| 底层 CLI 退出码 | 业务 `status` | 含义与交付处理 |
+|---|---|---|
+| `0` | `calculated_subset` | 全部公式在支持子集内完成计算（含 0 公式静态表），可按业务核对后交付 |
+| `2` | `incomplete` | 存在未支持公式（或保留未重算共享公式），文件已写出但未支持公式无重算缓存；必须向用户说明“部分公式未在本地计算” |
+| `1` | `failed` | 公式错误、循环引用、输入损坏、超限或 `--values-only` 含不支持公式；未生成新输出，严禁称生成成功 |
+
+通过 `run_xlsx_task.py` 执行时，外层回执额外包含 `task_status`（`completed` / `failed_cleaned` / `cleanup_incomplete`）、`child_execution`、`delivery` 与 `cleanup`：主产物写出成功但清理未完成时 runner 退出 `3`，保留主产物并报告清理缺口；重名文件自动改写为 `*_第2版.xlsx`，必须读取回执中的实际 `output` 字段进行回读验收和交付。

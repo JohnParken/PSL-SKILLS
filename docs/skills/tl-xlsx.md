@@ -1,0 +1,32 @@
+# tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
+
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261127.1159.5166`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+
+## 依赖与运行环境
+
+- **直接 Python 依赖**（参考 Anthropic 官方 `xlsx` skill 依赖选型）：`openpyxl==3.1.5`、`pandas==2.3.3`，声明于 [requirements.txt](../../skills/tl-xlsx/requirements.txt) 与 `SKILL.md` 标头；传递依赖（`et-xmlfile`、`numpy`、`python-dateutil`、`pytz`、`tzdata`）由部署环境或 `uv lock` 解析。
+- **版本弹性自检**：运行时自检（`xlsx_cli.py run check`）验证 Python ≥3.10、Expat ≥2.6.0、最低兼容版本 `openpyxl>=3.1.0` 与 `pandas>=2.0.0`、内存读写冒烟及公式子集计算，并回报实际安装版本，便于后续在 `requirements.txt` / `pyproject.toml` 中平滑调整组件版本；写任务可追加 `--write` 验证任务根目录独占写入、读回与清理。
+- **生产命令**：统一使用部署方预置的 `"<skill-root>/scripts/.venv/bin/python" -I -B`（不加 `-S`，保持第三方 site-packages 可见）；缺失、不可执行或依赖不足时停止，不回退全局 Python、不自动安装。
+
+## 架构与核心能力
+
+`tl-xlsx` 完整复刻了原有 `xlsx` 的创建、指定单元格编辑（保留未改 ZIP 部件、样式与 XLSM 宏）、`Decimal` 公式子集计算、CSV/TSV 交换、ET 完整提取 JSON 消费、各类专项分析、`run_xlsx_task.py` 自动归档与清理 runner 以及 v2 能力协议（`xlsx_cli.py`，`skill=tl-xlsx`），移除了旧版已禁用的 legacy 脚本，并将 42 份旧参考合并重构为 7 份去重中文单跳参考文档；核心增强包括：
+
+1. **ET 风格紧凑行分页读取（`tl_xlsx_content_page_v1`，`projection_revision=3`）**
+   - 由 [tl_ooxml_charts.py](../../skills/tl-xlsx/scripts/tl_ooxml_charts.py)、[tl_content.py](../../skills/tl-xlsx/scripts/tl_content.py) 与 [tl_content_page.py](../../skills/tl-xlsx/scripts/tl_content_page.py) 实现；
+   - 进入 `openpyxl` / `pandas` 前，所有 ZIP 包边界与每个 XML/rels 成员均通过 Expat ≥2.6.0 禁 DTD/实体校验。加载前核对全簿合并面积（上限 200000 个坐标），建图前按系列累计引用范围（上限 100000 点）。可见性过滤覆盖隐藏行列中的批注和链接；
+   - 默认 `read` 返回每页最多 100 条记录、32768 字符与 32768 UTF-8 字节双预算的内容页，采用**紧凑无损行分组 `kind: "row"`**（同物理行聚合、宽行按 64 格切片、纯文本保留前导零直接存字符串、纯布尔直接存 `bool`、省略非公式格冗余 `cache_status`；续读页自动省略静态元数据与 0 值计数键；加 `--cell-items` 可切回逐格 `kind: "cell"`）；
+   - 在 `worksheet`、`chart_fragment`（引用链可见 OOXML 图表无损分片）、`merge`、`comment`、`hyperlink`、`blank_range` 之外，新增提取**绘图形状/文本框（`textbox`）**、**Excel 结构化表（`table` / ListObject）**与**命名区域/常量（`defined_name`）**；
+   - 支持 `--sheet`、`--range`、`--visible-only`（显式报告 `omitted_hidden`）、`--summary`、`--all-content`、`--profile full` 及 `--legacy-view`；支持 `.xlsx`、`.xlsm`、`.csv`、`.tsv`。
+2. **二维布局预览、pandas 画像与静态公式审计（`preview` / `pandas-profile` / `audit-formulas`）**
+   - [tl_xlsx_preview_audit.py](../../skills/tl-xlsx/scripts/tl_xlsx_preview_audit.py) 提供二维有界预览 `preview`（`tl_xlsx_table_preview_v1`，`--max-rows` 1..50，最多 64 列，附交叠合并、结构表与公式格摘要）与只读静态公式审计 `audit-formulas`（`tl_xlsx_formula_audit_v1`，检出 `#REF!` 等错误值、断链工作表引用、孤立共享公式及未定义名称告警）；
+   - [tl_pandas_tabular.py](../../skills/tl-xlsx/scripts/tl_pandas_tabular.py) 提供安全校验后的 `pandas-profile`（`tl_xlsx_pandas_profile_v1`）结构与数据质量画像。
+3. **`openpyxl` 增强写入与 `table-workflow` 协同**
+   - [tl_openpyxl_write.py](../../skills/tl-xlsx/scripts/tl_openpyxl_write.py) 为 `create`/`edit` 新增单元格直设 `number_format`（保留原有字体/填充/边框并派生数字格式槽位），为 `create` 新增原生可编辑 `sheets[].charts`（`bar`/`column`/`line`/`pie`/`area`/`scatter` 并同步回填 `numCache`/`strCache`），并为 `edit` 提供受控 `--allow-shared-formulas` 选项（允许编辑含未触碰共享/数组公式的工作表上的普通单元格，同时拒绝覆写共享/数组公式格）；
+   - 通过 [xlsx_cli.py](../../skills/tl-xlsx/scripts/xlsx_cli.py) 与 `table-workflow`（`--xlsx-root` 指向本技能）无缝对接。
+
+## 构建、分发与回归
+
+- 显式运行包白名单：[packaging/runtime-manifests/tl-xlsx.json](../../packaging/runtime-manifests/tl-xlsx.json)（排除 `scripts/test/` 与缓存，保留随包 `_artifact_runtime` 及 [lifecycle-upstream.json](../../skills/tl-xlsx/references/lifecycle-upstream.json) 来源追踪）。
+- 打包命令：`python3 -I -S -B tools/package_skills.py tl-xlsx`
+- 本地回归：`uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tl-xlsx/scripts/test`

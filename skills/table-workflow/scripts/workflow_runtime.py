@@ -261,13 +261,29 @@ class Dependencies(LegacyDependencies):
         # The legacy initializer is intentionally not called.
         self.roots = {}
         self.checks = {}
+        xlsx_python_cmd = [sys.executable, '-I', '-S', '-B']
         for name, value, script, command in [('xlsx', xlsx_root, 'stdlib_xlsx.py', 'check'), ('et', et_root, 'read_et.py', '--check')]:
             if value is None:
                 continue
             root = Path(value)
             require(root.is_absolute() and (root / 'SKILL.md').is_file(), 'Supply the confirmed absolute ' + name + ' Skill root')
-            require(('name: ' + name + '\n') in (root / 'SKILL.md').read_text(encoding='utf-8'), 'Dependency Skill identity mismatch')
-            child = self.run_process(name, [str(root / 'scripts' / script), command])
+            skill_text = (root / 'SKILL.md').read_text(encoding='utf-8')
+            if name == 'xlsx':
+                actual_skill = 'tl-xlsx' if 'name: tl-xlsx\n' in skill_text else 'xlsx' if 'name: xlsx\n' in skill_text else None
+                require(actual_skill is not None, 'Dependency Skill identity mismatch')
+                if actual_skill == 'tl-xlsx':
+                    slot = root / 'scripts' / '.venv' / 'bin' / 'python'
+                    require(slot.is_file() and os.access(slot, os.X_OK),
+                            'tl-xlsx deployment interpreter missing or not executable: scripts/.venv/bin/python')
+                    run_cmd = [str(slot), '-I', '-B']
+                else:
+                    run_cmd = [sys.executable, '-I', '-S', '-B']
+                xlsx_python_cmd = run_cmd
+            else:
+                actual_skill = name
+                require(('name: ' + name + '\n') in skill_text, 'Dependency Skill identity mismatch')
+                run_cmd = [sys.executable, '-I', '-S', '-B']
+            child = self.run_process(name, [str(root / 'scripts' / script), command], python_cmd=run_cmd)
             if name == 'xlsx':
                 try:
                     payload = json.loads(child.stdout)
@@ -281,11 +297,11 @@ class Dependencies(LegacyDependencies):
                          and 'check_kind=environment artifact_validation=not_run' in child.stdout.splitlines())
             require(child.returncode == 0 and ready, name + ' environment check failed or missing success marker')
             entry = 'xlsx_cli.py' if name == 'xlsx' else 'et_cli.py'
-            capability = self.run_process(name, [str(root / 'scripts' / entry), 'capabilities'])
+            capability = self.run_process(name, [str(root / 'scripts' / entry), 'capabilities'], python_cmd=run_cmd)
             advertised = json.loads(capability.stdout)
             from table_workflow_cli_protocol import PROTOCOL
             require(advertised.get('protocol') == PROTOCOL and advertised.get('interface_version') == (2 if name == 'xlsx' else 1)
-                    and advertised.get('skill') == name, 'Incompatible dependency capability interface')
+                    and advertised.get('skill') == actual_skill, 'Incompatible dependency capability interface')
             if name == 'xlsx':
                 require(advertised.get('delivery_filename_only') is True, 'Dependency lacks filename-only delivery capability')
             needed = ({'open', 'create', 'extract', 'region', 'target_headers', 'resolve_column', 'address', 'column_name',
@@ -297,16 +313,17 @@ class Dependencies(LegacyDependencies):
                                  'skill_sha256': hashlib.sha256((root / 'SKILL.md').read_bytes()).hexdigest(),
                                  'interface': advertised}
         from workflow_cli_client import Client, bind_api
-        self.client = Client(self.roots['xlsx'])
+        self.client = Client(self.roots['xlsx'], python_cmd=xlsx_python_cmd)
         bind_api(self)
         # Compatibility-facing ET adapter; bytes still cross only the CLI boundary.
         from types import SimpleNamespace
         self.et = SimpleNamespace(read_bytes=self.read_et, encode_result=lambda value: json.dumps(value, ensure_ascii=False)) if et_root else None
 
     @staticmethod
-    def run_process(name, arguments, payload=None, allowed=(0,)):
+    def run_process(name, arguments, payload=None, allowed=(0,), python_cmd=None):
+        cmd_prefix = list(python_cmd) if python_cmd is not None else [sys.executable, '-I', '-S', '-B']
         try:
-            child = subprocess.run([sys.executable, '-I', '-S', '-B', *arguments], input=payload, capture_output=True, timeout=120)
+            child = subprocess.run([*cmd_prefix, *arguments], input=payload, capture_output=True, timeout=120)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise DependencyCheckError(name + ' process failed', {'dependency': name,
                 'state': 'timed_out' if isinstance(exc, subprocess.TimeoutExpired) else 'not_started',
