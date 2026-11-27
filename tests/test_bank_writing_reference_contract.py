@@ -220,6 +220,73 @@ class BankWritingReferenceContractTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'^【', outline, re.MULTILINE)), 4)
         self.assertIn('### 综合讲话四段结构', speech)
 
+    def test_proofreading_and_party_building_review_contracts(self):
+        """Typo proofreading and party-building rules stay scriptless, bounded, and source-honest."""
+        entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
+        description = re.search(r'^description: (.+)$', entry, re.MULTILINE).group(1)
+        for keyword in ('党建', '错别字', '核稿'):
+            self.assertIn(keyword, description)
+        self.assertIn('<skill-root>/references/writing-review.md', entry)
+        self.assertIn('<skill-root>/references/party-building-review.md', entry)
+        self.assertFalse((ROOT / 'scripts').exists())
+
+        review = reference('typo-review.md')
+        for marker in (
+            '## 基础文字与错别字校对',
+            '逐段顺序扫描',
+            '位置—问题级别—原表述—依据—最小修改',
+            '已核对范围',
+            '银行与公文高频易混词速查',
+            '原文锁定与防误改边界',
+        ):
+            self.assertIn(marker, review)
+
+        party = reference('party-building-review.md')
+        self.assertIn('## 目录', party)
+        self.assertNotIn('〔待核实〕', party)
+        self.assertRegex(party, r'〔待(?:核实|补充|确认)：[^〕]+〕')
+        for marker in (
+            '人民日报',
+            '学习强国',
+            '中央八项规定精神',
+            '中央八项规定',
+            '民主生活会',
+            '组织生活会',
+            '交纳',
+            '书名号与引号严格区分',
+            '五篇大文章',
+            '中国特色金融发展之路',
+            '严禁凭记忆编造',
+            '缴纳税款',
+            '同稿只计一个出处',
+            '不倒改',
+            '未读到可核正文',
+            '待核实：当时版本及引用条款',
+            '不能因搭配相同就把条款套给银行党支部',
+        ):
+            self.assertIn(marker, party)
+        for specialty in (review, party):
+            self.assertNotIn('<skill-root>/references/', specialty)
+            self.assertIn('位置—问题级别—原表述—依据—最小修改', specialty)
+        self.assertNotIn('银行与公文高频易混词速查', reference('writing-review.md'))
+
+    def test_review_routes_keep_two_specialties_independent(self):
+        entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
+        rows = [line for line in entry.splitlines() if line.startswith('|')]
+        for route, expected in {
+            '仅查错别字': ['typo-review.md'],
+            '仅核党建提法': ['party-building-review.md'],
+            '同时查基础文字': ['typo-review.md', 'party-building-review.md'],
+            '综合核稿': ['writing-review.md'],
+            '总结、述职': ['comprehensive-writing.md'],
+        }.items():
+            with self.subTest(route=route):
+                self.assertEqual(len([line for line in rows if line.startswith('| ' + route)]), 1)
+                row = next(line for line in rows if line.startswith('| ' + route))
+                self.assertEqual(re.findall(r'<skill-root>/references/([a-z-]+\.md)', row), expected)
+        self.assertIn('普通起草无需预载审稿参考', entry)
+
+
 
 if __name__ == '__main__':
     unittest.main()
