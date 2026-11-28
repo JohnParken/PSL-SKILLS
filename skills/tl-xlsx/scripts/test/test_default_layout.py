@@ -70,6 +70,30 @@ class DefaultLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(widths[3], 13)
         self.assertGreaterEqual(widths[4], 13)
 
+    def test_interior_empty_cell_gets_bottom_border_and_percentage_gets_right_indent(self):
+        spec = {
+            'sheets': [{
+                'name': 'Summary',
+                'cells': {
+                    'A1': {'value': '项目'}, 'B1': {'value': '占比'}, 'C1': {'value': '状态'},
+                    'A2': {'value': '总计'}, 'C2': {'value': '正常'},
+                    'A3': {'value': '分项'}, 'B3': {'value': 0.8, 'number_format': '0.00%'}, 'C3': {'value': '正常'},
+                },
+            }]
+        }
+        book = Workbook.create(spec)
+        styles = xml(book.parts['xl/styles.xml'])
+        sheet = xml(book.parts[book.sheets['Summary']])
+        row2_cells = {c.get('r'): c for c in sheet.findall(NS + "sheetData/" + NS + "row[@r='2']/" + NS + "c")}
+        self.assertIn('B2', row2_cells)
+        gap_style = styles.find(NS + 'cellXfs')[int(row2_cells['B2'].get('s'))]
+        self.assertNotEqual(gap_style.get('borderId'), '0')
+
+        pct_xf = styles.find(NS + 'cellXfs')[int(book.cells['Summary']['B3']['style'])]
+        pct_align = pct_xf.find(NS + 'alignment')
+        self.assertEqual(pct_align.get('horizontal'), 'right')
+        self.assertEqual(pct_align.get('indent'), '1')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -497,6 +497,11 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(chart['title']['text'], 'Revenue Mix')
             pts = chart['series'][0]['val']['points']
             self.assertEqual([p['value'] for p in pts], ['120.5', '279.5'])
+            with zipfile.ZipFile(Path(tmp) / 'out.xlsx', 'r') as zf:
+                sheet_xml = zf.read('xl/worksheets/sheet1.xml').decode('utf-8')
+                self.assertIn('fitToPage="1"', sheet_xml)
+                self.assertIn('fitToWidth="1"', sheet_xml)
+                self.assertIn('orientation="landscape"', sheet_xml)
 
     def test_formatted_50x10_financial_table_fits_single_page(self):
         from stdlib_xlsx import Workbook

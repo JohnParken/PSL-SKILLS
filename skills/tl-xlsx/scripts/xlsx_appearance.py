@@ -76,7 +76,8 @@ class StyleRegistry:
     def style(self, color, header, config, number_format=None):
         alignment = config.get('header_alignment','center') if header else config.get('body_alignment','general')
         wrap = config.get('wrap_headers',True) if header else config.get('wrap_text',False)
-        key = (color,header,alignment,wrap,config.get('borders',True),number_format)
+        indent = 0 if header else int(config.get('indent', 0) or 0)
+        key = (color,header,alignment,wrap,config.get('borders',True),number_format,indent)
         if key in self.cache:
             return self.cache[key]
         if len(self.styles) >= MAX_STYLE_COUNT:
@@ -97,6 +98,8 @@ class StyleRegistry:
         attrs = {'vertical':'center','wrapText':'1' if wrap else '0'}
         if alignment != 'general':
             attrs['horizontal'] = alignment
+        if indent:
+            attrs['indent'] = str(indent)
         ET.SubElement(node, NS+'alignment', attrs)
         node.set('applyAlignment','1')
         index = self.append_unique(self.styles,node)

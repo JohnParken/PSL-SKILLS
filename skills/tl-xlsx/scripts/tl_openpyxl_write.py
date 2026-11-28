@@ -353,12 +353,36 @@ def attach_charts_to_created_book(book, spec):
             doc.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:r', REL)
         for existing in list(doc.getElementsByTagNameNS(MAIN, 'drawing')):
             existing.parentNode.removeChild(existing)
+        first_drawing = None
         for d_node in drawing_nodes:
             rid = d_node.get('{' + REL + '}id')
             if rid:
                 el = book.element(doc, 'drawing')
                 el.setAttributeNS(REL, 'r:id', rid)
                 doc.documentElement.appendChild(el)
+                if first_drawing is None:
+                    first_drawing = el
+        if first_drawing is not None:
+            sheet_prs = doc.getElementsByTagNameNS(MAIN, 'sheetPr')
+            if sheet_prs:
+                sheet_pr = sheet_prs[0]
+            else:
+                sheet_pr = book.element(doc, 'sheetPr')
+                doc.documentElement.insertBefore(sheet_pr, doc.documentElement.firstChild)
+            setup_prs = sheet_pr.getElementsByTagNameNS(MAIN, 'pageSetUpPr')
+            if setup_prs:
+                setup_prs[0].setAttribute('fitToPage', '1')
+            else:
+                psu = book.element(doc, 'pageSetUpPr')
+                psu.setAttribute('fitToPage', '1')
+                sheet_pr.appendChild(psu)
+            if not doc.getElementsByTagNameNS(MAIN, 'pageSetup'):
+                ps = book.element(doc, 'pageSetup')
+                ps.setAttribute('paperSize', '9')
+                ps.setAttribute('orientation', 'landscape')
+                ps.setAttribute('fitToWidth', '1')
+                ps.setAttribute('fitToHeight', '0')
+                doc.documentElement.insertBefore(ps, first_drawing)
         book.changed.add(part_path)
     book.flush()
 

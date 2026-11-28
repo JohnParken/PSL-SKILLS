@@ -78,8 +78,27 @@ def _estimate_uncached_formula_width(number_format):
     return _display_width(Decimal('1234.56'), number_format)
 
 
+def _col_name(col_index):
+    name = ''
+    value = col_index
+    while value > 0:
+        value, rem = divmod(value - 1, 26)
+        name = chr(65 + rem) + name
+    return name
+
+
+def _is_percentage_format(number_format):
+    if not number_format or number_format == 'General':
+        return False
+    section = number_format.split(';', 1)[0]
+    stripped = re.sub(r'"[^"]*"', '', section)
+    stripped = re.sub(r'\\.', '', stripped)
+    stripped = re.sub(r'\[[^\]]*\]', '', stripped)
+    return '%' in stripped
+
+
 def apply_default_layout(book, spec):
-    """Style populated cells only; never change explicitly supplied cell styles."""
+    """Style populated cells and interior row gaps; never change explicit cell styles."""
     book.flush()
     book.documents.clear()
     styles = xml(book.parts['xl/styles.xml'])
@@ -93,14 +112,17 @@ def apply_default_layout(book, spec):
         first = [item for ref, item in populated if address(ref)[0] == 1]
         header = len(first) >= 2 and all(isinstance(item['value'], str) and item['value'] and item['formula'] is None for item in first)
         widths = {}
+        pct_cols = set()
         for ref, item in populated:
-            col = address(ref)[1]
+            row_num, col = address(ref)
             fmt = cell_fmts.get(ref.upper())
+            if not (header and row_num == 1) and _is_percentage_format(fmt):
+                pct_cols.add(col)
             if item['value'] is not None:
                 widths[col] = max(widths.get(col, 0), _display_width(item['value'], fmt))
             elif item['formula'] is not None:
                 widths[col] = max(widths.get(col, 0), _estimate_uncached_formula_width(fmt))
-        widths = {col: min(40, max(10, width + 3)) for col, width in widths.items()}
+        widths = {col: min(40, max(10, width + 3 + (1 if col in pct_cols else 0))) for col, width in widths.items()}
         tree = xml(book.parts[book.sheets[name]])
         data = tree.find(NS + 'sheetData')
         if widths:
@@ -110,21 +132,51 @@ def apply_default_layout(book, spec):
             tree.insert(list(tree).index(data), cols)
         for row in data:
             height_lines = 1
+            row_pop_cols = []
             for cell in row:
                 ref = cell.get('r')
                 item = cells[ref]
-                if ref in explicit or (item['value'] is None and item['formula'] is None):
+                if item['value'] is None and item['formula'] is None:
                     continue
                 row_number, col = address(ref)
+                row_pop_cols.append(col)
+                if ref in explicit:
+                    continue
                 is_header = header and row_number == 1
                 value = item['value']
                 lines = str(value).split('\n') if isinstance(value, str) and item['formula'] is None else []
                 wrap = bool(lines and (len(lines) > 1 or any(text_width(line) > widths.get(col, 10) - 2 for line in lines)))
                 config = {'wrap_headers': wrap, 'wrap_text': wrap, 'header_alignment': 'center'}
+                if not is_header and _is_percentage_format(cell_fmts.get(ref.upper())):
+                    config['body_alignment'] = 'right'
+                    config['indent'] = 1
                 cell.set('s', str(registry.style(HEADER_COLOR if is_header else ROW_COLORS[0], is_header, config)))
                 if wrap:
                     capacity = max(1, widths.get(col, 10) - 2)
                     height_lines = max(height_lines, sum(max(1, math.ceil(text_width(line) / capacity)) for line in lines))
+            if len(row_pop_cols) >= 2:
+                row_num = int(row.get('r') or 0)
+                min_col, max_col = min(row_pop_cols), max(row_pop_cols)
+                is_hdr_row = header and row_num == 1
+                gap_style = str(registry.style(
+                    HEADER_COLOR if is_hdr_row else ROW_COLORS[0], is_hdr_row,
+                    {'wrap_headers': False, 'wrap_text': False, 'header_alignment': 'center'},
+                ))
+                existing_cols = {address(c.get('r'))[1]: c for c in row if c.get('r')}
+                added = False
+                for col in range(min_col + 1, max_col):
+                    gap_ref = f'{_col_name(col)}{row_num}'
+                    if gap_ref in explicit:
+                        continue
+                    if col in existing_cols:
+                        existing_item = cells.get(gap_ref)
+                        if existing_item is None or (existing_item['value'] is None and existing_item['formula'] is None):
+                            existing_cols[col].set('s', gap_style)
+                    else:
+                        existing_cols[col] = ET.Element(NS + 'c', {'r': gap_ref, 's': gap_style})
+                        added = True
+                if added:
+                    row[:] = [existing_cols[c] for c in sorted(existing_cols)]
             if height_lines > 1:
                 row.set('ht', str(min(120, height_lines * 15 + 4)))
                 row.set('customHeight', '1')
