@@ -140,6 +140,76 @@ class OoxmlTests(unittest.TestCase):
             damaged[pos] ^= 0x80
             self.assertNotEqual(reader.read_bytes(bytes(damaged))['status'], 'ok')
 
+    def test_macro_enabled_wps_reads_content_and_ignores_vba_parts(self):
+        docm_ct = 'application/vnd.ms-word.document.macroEnabled.main+xml'
+        dotm_ct = 'application/vnd.ms-word.template.macroEnabledTemplate.main+xml'
+        for main_ct in (docm_ct, dotm_ct):
+            with self.subTest(main_ct=main_ct):
+                stream = io.BytesIO()
+                files = [
+                    ('[Content_Types].xml', (
+                        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                        '<Override PartName="/word/document.xml" ContentType="' + main_ct + '"/>'
+                        '<Override PartName="/word/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/>'
+                        '</Types>'
+                    )),
+                    ('_rels/.rels', (
+                        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+                        '</Relationships>'
+                    )),
+                    ('word/_rels/document.xml.rels', (
+                        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rId9" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>'
+                        '</Relationships>'
+                    )),
+                    ('word/document.xml', (
+                        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                        '<w:p><w:r><w:t>申报书正文</w:t></w:r></w:p>'
+                        '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>单位</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+                        '</w:body></w:document>'
+                    )),
+                    ('word/vbaProject.bin', b'FAKE_VBA_BINARY_DO_NOT_EXECUTE'),
+                ]
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore', UserWarning)
+                    with zipfile.ZipFile(stream, 'w', zipfile.ZIP_STORED) as archive:
+                        for name, value in files:
+                            archive.writestr(name, value)
+                data = stream.getvalue()
+                self.assertEqual(reader.package_kind(data), 'word')
+                for include_related in (False, True):
+                    result = reader.read_bytes(data, include_related=include_related)
+                    self.assertEqual(result['status'], 'partial')
+                    self.assertTrue(result['partial'])
+                    self.assertEqual(result['text'], '申报书正文\n单位')
+                    self.assertEqual(result['tables'][0]['rows'][0]['cells'][0]['text'], '单位')
+                    macro_issues = [item for item in result['diagnostics']
+                                    if item.get('code') == 'macro_parts_present_unexecuted']
+                    self.assertEqual(len(macro_issues), 1)
+                    self.assertEqual(macro_issues[0]['main_content_type'], main_ct)
+                    self.assertEqual(macro_issues[0]['macro_parts'], ['word/vbaProject.bin'])
+
+                # Corrupt CRC inside vbaProject.bin is still rejected.
+                corrupt = bytearray(data)
+                at = corrupt.index(b'FAKE_VBA_BINARY_DO_NOT_EXECUTE')
+                corrupt[at] ^= 1
+                bad_result = reader.read_bytes(bytes(corrupt))
+                self.assertEqual(bad_result['status'], 'corrupt')
+                self.assertIsNone(bad_result['text'])
+
+        # package_kind also recognizes macroEnabled content types when main part is non-default.
+        custom_stream = io.BytesIO()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            with zipfile.ZipFile(custom_stream, 'w', zipfile.ZIP_STORED) as archive:
+                archive.writestr('[Content_Types].xml', (
+                    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                    '<Override PartName="/custom/doc.xml" ContentType="' + docm_ct + '"/>'
+                    '</Types>'
+                ))
+        self.assertEqual(reader.package_kind(custom_stream.getvalue()), 'word')
+
 
 if __name__ == '__main__':
     unittest.main()

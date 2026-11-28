@@ -363,9 +363,18 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 CONTENT_TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
 RELATIONSHIPS = "http://schemas.openxmlformats.org/package/2006/relationships"
 OFFICE_DOCUMENT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+WPS_MACRO_MAIN_TYPES = {
+    "application/vnd.ms-word.document.macroEnabled.main+xml",
+    "application/vnd.ms-word.template.macroEnabledTemplate.main+xml",
+}
 WPS_MAIN_TYPES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
+    *WPS_MACRO_MAIN_TYPES,
+}
+WPS_VBA_CONTENT_TYPES = {
+    "application/vnd.ms-office.vbaProject",
+    "application/vnd.ms-word.vbaData+xml",
 }
 
 
@@ -434,6 +443,19 @@ def _check_wps_package(package, budget):
         raise ValueError("unsupported WPS ZIP content: ambiguous or unsupported main content type")
     if main_part not in package.namelist():
         raise ValueError("Missing Word main document part: " + main_part)
+    package._wps_main_content_type = declarations[0]
+    macro_parts = {
+        node.get("PartName").lstrip("/")
+        for node in types
+        if node.tag == f"{{{CONTENT_TYPES}}}Override"
+        and node.get("PartName")
+        and node.get("ContentType") in WPS_VBA_CONTENT_TYPES
+    }
+    macro_parts.update(
+        name for name in package.namelist()
+        if name.rsplit("/", 1)[-1].lower() in ("vbaproject.bin", "vbadata.xml")
+    )
+    package._wps_macro_parts = sorted(macro_parts)
     # Check every member's bounded length and CRC, including unparsed binary parts.
     for name in package.namelist():
         read_part(package, name)
@@ -674,6 +696,17 @@ def read_bytes(data, revisions="accepted", include_related=False, hidden_text="i
             check_archive(package)
             part = "[Content_Types].xml / _rels/.rels"
             part = _check_wps_package(package, budget)
+            if (getattr(package, "_wps_main_content_type", None) in WPS_MACRO_MAIN_TYPES
+                    or getattr(package, "_wps_macro_parts", None)):
+                issues.append({
+                    "stream": part,
+                    "offset": None,
+                    "location": part,
+                    "code": "macro_parts_present_unexecuted",
+                    "main_content_type": getattr(package, "_wps_main_content_type", None),
+                    "macro_parts": list(getattr(package, "_wps_macro_parts", ())),
+                    "message": "Macro-enabled Word package read as read-only content; VBA/macro parts were strictly ignored and not executed",
+                })
             document = _word_part(package, part, budget)
             compatibility = []
             if recover_textboxes:
@@ -811,6 +844,6 @@ def package_kind(data: bytes) -> str:
             ct = read_part(package, "[Content_Types].xml")
             if b"spreadsheetml" in ct or b"application/vnd.openxmlformats-officedocument.spreadsheetml" in ct:
                 return "spreadsheet"
-            if b"wordprocessingml" in ct:
+            if b"wordprocessingml" in ct or b"application/vnd.ms-word." in ct:
                 return "word"
         raise ValueError("Unsupported OOXML main content type")
