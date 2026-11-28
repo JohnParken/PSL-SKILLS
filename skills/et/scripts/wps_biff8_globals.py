@@ -457,11 +457,27 @@ class GlobalSubstreamMixin:
                                        sst_compatibility=True)
                 rich = phonetic = None
             for anomaly in strings.last_sst_anomalies:
-                self.issue({**anomaly, **strings.last_string_location,
-                            'sst_index': len(self.strings),
-                            'message': 'Noncanonical SST header recovered with '
-                                       'unchanged text/metadata lengths; no '
-                                       'encoding or value was guessed.'})
+                if anomaly.get('code') == 'sst_invalid_format_runs_ignored':
+                    event = self.grouped_issue(('sst_invalid_format_runs_ignored',), {
+                        'code': 'sst_invalid_format_runs_ignored',
+                        'record_offset': strings.last_string_location['record_offset'],
+                        'payload_offset': strings.last_string_location['payload_offset'],
+                        'sst_index': len(self.strings),
+                        'run_count_raw': anomaly['run_count_raw'],
+                        'detail': anomaly['detail'],
+                        'count': 0,
+                        'cell_value_impact': 'none_within_parsed_cells',
+                        'message': 'Invalid SST rich FormatRun metadata ignored; '
+                                   'plain string text and subsequent SST entries '
+                                   'retained.'})
+                    if event is not None:
+                        event['count'] += 1
+                else:
+                    self.issue({**anomaly, **strings.last_string_location,
+                                'sst_index': len(self.strings),
+                                'message': 'Noncanonical SST header recovered with '
+                                           'unchanged text/metadata lengths; no '
+                                           'encoding or value was guessed.'})
             self.strings.append(value)
             parsed += 1
             if rich is not None:

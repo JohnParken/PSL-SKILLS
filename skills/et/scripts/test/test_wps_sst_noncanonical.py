@@ -97,6 +97,30 @@ class NoncanonicalSstTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parser.string()
 
+    def test_nonincreasing_format_runs_preserve_text_and_subsequent_continues(self):
+        # First string has non-increasing FormatRun indexes [(1, 0), (0, 1)];
+        # second and third strings live across 0x003C Continue records.
+        bad_rich = (struct.pack('<HBH', 2, 8, 2) + b'Ab'
+                    + struct.pack('<HHHH', 1, 0, 0, 1))
+        cont = rec(0x003C, string('second')) + rec(0x003C, string('third'))
+        result = parse_stream(workbook(bad_rich, total=3, unique=3, continues=cont))
+        cells = result['sheets'][0]['cells']
+        self.assertEqual(cells['A1']['value'], 'Ab')
+        self.assertEqual(cells['B1']['value'], 'second')
+        self.assertEqual(cells['C1']['value'], 'third')
+        self.assertEqual(result['shared_string_formatting'], [])
+        self.assertFalse(result['omissions_affect_cell_values'])
+        codes = [item['code'] for item in result['issues']]
+        self.assertIn('sst_invalid_format_runs_ignored', codes)
+        self.assertNotIn('global_record_validation_failed', codes)
+        self.assertNotIn('unexpected_continue_record', codes)
+        self.assertNotIn('sst_index_out_of_range_omitted', codes)
+
+        # Direct ContinuedStrings caller without sst_compatibility=True stays strict.
+        strict_parser = ContinuedStrings([(0, 0x00FC, bad_rich)], 0)
+        with self.assertRaises(ValueError):
+            strict_parser.string(allow_rich=True)
+
     def test_biff5_and_biff7_bof_use_separate_schema(self):
         legacy = rec(0x0809, struct.pack('<4H', 0x0500, 5, 0, 1995)) + rec(10)
         result = parse_stream(legacy)

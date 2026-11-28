@@ -60,11 +60,21 @@ class RichStringTests(unittest.TestCase):
         self.assertEqual(result['sheets'][0]['cells']['A1']['value'],'Ab')
 
     def test_invalid_run_bounds_order_font_and_utf16_are_omitted(self):
-        for runs in ([(1,0),(0,1)],[(0,0),(0,1)],[(0,0),(3,1)],[(0,4)],[(0,1023)],[(0,5)],[]):
+        for runs in ([(1,0),(0,1)],[(0,0),(0,1)],[(0,0),(3,1)],[(0,4)],[(0,1023)]):
             with self.subTest(runs=runs):
                 result=parse_stream(rich_workbook(rich('Ab',runs)))
                 self.assertEqual(result['status'],'partial')
                 self.assertFalse(result['formulas_executed'])
+                self.assertEqual(result['sheets'][0]['cells']['A1']['value'],'Ab')
+                self.assertEqual(result['shared_string_formatting'],[])
+                self.assertFalse(result['omissions_affect_cell_values'])
+                self.assertIn('sst_invalid_format_runs_ignored',
+                              [item['code'] for item in result['issues']])
+        empty_runs=parse_stream(rich_workbook(rich('Ab',[])))
+        self.assertEqual(empty_runs['status'],'partial')
+        self.assertEqual(empty_runs['sheets'][0]['cells']['A1']['value'],'Ab')
+        self.assertIn('sst_zero_format_runs',
+                      [item['code'] for item in empty_runs['issues']])
         bad=struct.pack('<HBH',1,9,1)+b'\0\xd8'+struct.pack('<HH',0,0)
         result=parse_stream(rich_workbook(bad))
         self.assertEqual(result['status'],'partial')

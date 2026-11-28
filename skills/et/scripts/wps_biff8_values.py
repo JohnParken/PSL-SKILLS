@@ -166,15 +166,30 @@ class ContinuedStrings:
                 self.position += take
                 needed -= take
             previous = -1
+            invalid_reason = None
             for at in range(0, len(runs), 4):
                 character, font = struct.unpack_from('<HH', runs, at)
-                require(previous < character <= count, 'Rich FormatRun indexes must increase within string bounds')
-                if character != count:
-                    require(font != 4 and font <= 1022, 'Invalid rich string FontIndex')
+                if not (previous < character <= count):
+                    if not sst_compatibility:
+                        require(False, 'Rich FormatRun indexes must increase within string bounds')
+                    invalid_reason = 'Rich FormatRun indexes must increase within string bounds'
+                    break
+                if character != count and not (font != 4 and font <= 1022):
+                    if not sst_compatibility:
+                        require(False, 'Invalid rich string FontIndex')
+                    invalid_reason = 'Invalid rich string FontIndex'
+                    break
                 previous = character
-            self.last_rich = {'record_offset': record_offset,
-                              'payload_offset': start, 'utf16_units': count,
-                              'run_count': run_count, 'runs_bytes': bytes(runs)}
+            if invalid_reason is not None:
+                self.last_sst_anomalies.append({
+                    'code': 'sst_invalid_format_runs_ignored',
+                    'run_count_raw': run_count,
+                    'detail': invalid_reason,
+                })
+            else:
+                self.last_rich = {'record_offset': record_offset,
+                                  'payload_offset': start, 'utf16_units': count,
+                                  'run_count': run_count, 'runs_bytes': bytes(runs)}
         if flag & 4 and not retain_metadata:
             self._skip_bytes(ext_length)
         elif flag & 4:
