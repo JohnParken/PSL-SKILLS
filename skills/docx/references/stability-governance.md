@@ -17,13 +17,13 @@
 已有 DOCX 的独立检查示例（在任务目录执行）：
 
 ```text
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/audit_package.py" ./实际文件.docx --json
+"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/audit_package.py" 实际文件.docx --json
 ```
 
 或使用已有结构校验入口：
 
 ```text
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/office/validate.py" ./实际文件.docx
+"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/office/validate.py" 实际文件.docx
 ```
 
 标准生成器 `verify=True` 已集成结构验收，不需要生成成功后再次运行上面的命令；审计入口更适合独立检查输入文件或追查兼容性问题。

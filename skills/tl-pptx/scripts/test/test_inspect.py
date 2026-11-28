@@ -279,6 +279,8 @@ class InspectTests(unittest.TestCase):
             self.assertEqual(3, exit_code)
             result = json.loads(out.getvalue())
             self.assertEqual('partial', result['status'])
+            grouped = result['issues_summary']['groups']['unsupported_chart_ex']
+            self.assertEqual(grouped, dict(severity='warning', count=1, samples=[1], omitted_count=0))
             slide = result['slides'][0]
             self.assertEqual(slide['text'], ['Slide 1 body'])
             self.assertEqual(slide['content_assessment']['limitations'], ['unsupported_chart_ex'])

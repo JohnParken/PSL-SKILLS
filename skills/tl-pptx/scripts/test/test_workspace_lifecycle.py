@@ -87,5 +87,8 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(tl_pptx.delivery_notice({"archive_status":"success","files":[]}), "归档未完成")
         result["archive_status"] = "success"
         result["files"][1]["archive_status"] = "already_archived"
-        self.assertEqual(tl_pptx.delivery_notice(result, ["a","b"]), "归档完成")
+        self.assertEqual(tl_pptx.delivery_notice(result, ["a","b"]), "归档未完成")
+        for item in result["files"]:
+            item["archive_verified"] = True
+        self.assertEqual(tl_pptx.delivery_notice(result, ["a","b"]), tl_pptx.ARCHIVE_SUCCESS_NOTICE)
         self.assertEqual(tl_pptx.delivery_notice(result, ["a","b","c"]), "归档未完成")

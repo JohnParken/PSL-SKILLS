@@ -25,6 +25,8 @@ def check_environment():
 
 def read_input(name):
     name = os.fspath(name)
+    if isinstance(name, str) and name.startswith("./"):
+        name = name[2:]
     if (not isinstance(name, str) or not name or any(ch in name for ch in "/\\:\x00")
             or any(ord(ch) < 32 for ch in name) or Path(name).suffix.lower() not in SUFFIXES):
         raise ReadError("invalid_input", "Use a top-level .dps, .dpt, .ppt or .pot filename")

@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261128.2035.4134`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261128.2134.3283`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 ## 目标和当前能力
 
@@ -61,3 +61,7 @@ SVG、manifest和压缩包各有独立累计预算，详见usage；超限/不支
 七项直接依赖为 python-pptx==1.0.2、Pillow==12.2.0、XlsxWriter==3.2.9、typing-extensions==4.14.0、lxml==6.0.4、PyYAML==6.0.2、PyMuPDF==1.24.2。PyMuPDF 标准拆分 wheel 另需 PyMuPDFb==1.24.1；其 AGPL-3.0/商业许可与上游 MIT 分开核对，不隐瞒传递依赖或自动安装额外业务组件。
 
 测试维护：已删除取消的旧 pathops/glyph 引擎模块与用例及旁白注入成功用例；保留当前矩形布尔、PyMuPDF 受限文字轮廓、普通备注、安全拒绝和可选离线素材测试。历史验收数字仅代表其原始快照。
+
+### 本轮 CLI 回执
+
+`convert/build/rebuild` 默认折叠清洁成功的归档和清理明细；排障选择 `--verbose`，不为补回执重跑。SVG 检查和 PPTX inspect 按原预算保留诊断摘要与部分结果状态。

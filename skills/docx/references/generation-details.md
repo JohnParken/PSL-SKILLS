@@ -69,7 +69,7 @@
 字符串单元格继续可用；也可将单个单元格写成如下字段片段，先准备真实存在的 `./photo.png`，再放入规则 `rows` 数组：
 
 ```json
-{"text": "说明文字", "image": {"path": "./photo.png", "width_mm": 20, "height_mm": 15, "alt": "现成图片"}}
+{"text": "说明文字", "image": {"path": "photo.png", "width_mm": 20, "height_mm": 15, "alt": "现成图片"}}
 ```
 
 对象至少含 `text/image` 之一；可仅文字或仅图片，不接受未知字段、任意块或多个图片数组。图片位于同一普通单元格段落的文字之后，使用单个 inline DrawingML，不环绕、不浮动、不转码。

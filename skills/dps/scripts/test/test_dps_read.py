@@ -122,6 +122,9 @@ class PresentationTests(unittest.TestCase):
                 (root / ("deck." + suffix)).write_bytes(data)
             (root/"bad.ppt").write_bytes(b"not a known format")
             (root/"link.dps").symlink_to(root/"deck.dps")
+            (root/'visual.dps').write_bytes(compound(presentation_streams(visual_shapes=64)))
+            (root/'nested').mkdir()
+            (root/'nested'/'deck.dps').write_bytes(data)
             before = sorted(root.iterdir())
 
             def run(*args):
@@ -134,7 +137,17 @@ class PresentationTests(unittest.TestCase):
                 result = run("deck."+suffix, "--slides", "1")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)["slides"][0]["title"], "首先显示")
-            for path in ("link.dps","../deck.dps","bad.ppt"):
+            self.assertEqual(run("./deck.dps").stdout, run("deck.dps").stdout)
+            visual = run("./visual.dps", "--max-output-bytes", "1024")
+            self.assertEqual(visual.returncode, 3)
+            self.assertLessEqual(len(visual.stdout), 1024)
+            grouped = json.loads(visual.stdout)["issues_summary"]["visual_content_unavailable"]
+            self.assertEqual(grouped["count"], 128)
+            self.assertEqual(grouped["omitted_count"], 125)
+            self.assertEqual([item["slide_number"] for item in grouped["samples"]], [1, 1, 1])
+            for path in ("link.dps", "./link.dps", "../deck.dps", "./../deck.dps",
+                         "nested/deck.dps", "./nested/deck.dps", "././deck.dps",
+                         str(root / "deck.dps"), "bad.ppt"):
                 result = run(path)
                 self.assertEqual((result.returncode, json.loads(result.stdout)["status"]), (1, "error"))
             self.assertEqual(run("deck.dps", "--slides", "0").returncode, 2)

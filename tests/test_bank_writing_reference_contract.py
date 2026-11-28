@@ -32,8 +32,8 @@ class BankWritingReferenceContractTests(unittest.TestCase):
 
     def test_generic_periods_and_standalone_analysis_rules(self):
         """Quarterly analysis must not inherit a monthly-only comparison rule."""
-        business = reference('business-analysis.md')
-        self.assertIn('\n## 经营分析\n', business)
+        business = reference('business-review.md') + reference('metric-attribution.md')
+        self.assertIn('经营复盘', business)
         self.assertIn('前一可比期间', business)
         self.assertIn('季度比上季度', business)
         self.assertNotIn('环比明确与上一个月比', business)
@@ -86,7 +86,7 @@ class BankWritingReferenceContractTests(unittest.TestCase):
         self.assertIn('改写后的原稿为交付物', reference('editing-and-integration.md'))
         self.assertIn('根据月报数据重新判断表现', reference('summary-reading.md'))
         self.assertNotIn('已有结论的压缩仍是摘要', reference('summary-reading.md'))
-        self.assertNotIn('只压缩已有结论走摘要', reference('business-analysis.md'))
+        self.assertNotIn('只压缩已有结论走摘要', reference('business-review.md'))
 
     def test_combined_flow_keeps_order_and_target_fact_handoff(self):
         """Summary-to-imitation handoff must not certify or import source facts."""

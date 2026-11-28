@@ -13,7 +13,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 先选择较小的明确矩形，查看原始位置和合并关系后再确定表头；`--preview` 不需要声明表头，不自动寻找标题或合计行：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" ./input.ett --sheet \"数据\" --range A1:G8 --preview")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" input.ett --sheet \"数据\" --range A1:G8 --preview")
 ```
 
 返回 `et_table_preview_v1`，按物理行列列出矩形内保存值、类型、公式存在标记与缓存状态。`value` 保持原精度，blank 与 missing 保持不同。若已有可用的数字显示文本，预览附带 `display_text`。`formula_text` 来自 OOXML 的非空 `<f>` 或受支持的 BIFF8 独立表达式转写。没有可读公式文本的单元格仍展示自身缓存。`merges` 包含整个所选矩形相交的合并范围、锚点、是否被选区裁切及 `anchor_in_page`；锚点不在当前页时不读取或复制其值。预览可说明被裁切的合并，而后续正式表头重建仍拒绝裁切或跨越声明表头边界的合并。

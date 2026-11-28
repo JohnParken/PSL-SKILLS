@@ -54,11 +54,11 @@
 以上参数在输入路径之后使用，例如：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --summary")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --heading-only")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --paragraph-range 1:20 --max-output-chars 4000")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --section '总体情况'")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --compact-json --tables rows --max-output-chars 4000 --start-block 0")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --summary")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --heading-only")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --paragraph-range 1:20 --max-output-chars 4000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --section '总体情况'")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --compact-json --tables rows --max-output-chars 4000 --start-block 0")
 ```
 
 - 章节标题去掉首尾空白后要求**完整精确匹配**正文标题文字。重复标题用 `--section-occurrence 2` 选择第二处。缺失、歧义或越界时报错。标题层级依据显式 `outlineLvl`、样式及有限的 `basedOn` 关系。用标题的存储文本匹配，自动编号另列。
@@ -75,8 +75,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 字符预算和 UTF-8 字节预算分别计算。旧 `--start-block` 数字索引缺少源和选项核对。需要按完整块可靠续读时使用字节预算：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --compact-json --tables rows --max-output-bytes 4000")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --compact-json --tables rows --max-output-bytes 6000 --cursor '上次返回的next_cursor原值'")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --compact-json --tables rows --max-output-bytes 4000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --compact-json --tables rows --max-output-bytes 6000 --cursor '上次返回的next_cursor原值'")
 ```
 
 - `--max-output-bytes` 为 128～2,000,000，计**实际 UTF-8 JSON、全部元数据与末尾换行**。按完整块分页，不截断 Unicode 或诊断；元数据/单块放不下就失败，stdout 为空、完整错误在 stderr，需增大预算或缩小选择范围。预算不限制错误诊断，也不保证宿主不截断回传。
@@ -150,7 +150,7 @@ Python 调用 `read_docx_report(path, max_output_bytes=None)` 获取全量，可
 先用 `"<skill-root>/scripts/read_docx.py" --check` 完成只读运行条件自检；仅写 stdout 不需输出目录写入探针。保存 `-o` 结果时只传裸文件名，先核对任务根目录的写入能力。从默认任务工作目录 `./`执行；将示例 `<skill-root>` 替换为主入口定义的真实目录：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./input.docx --format json --revisions all --include-related -o structure.json")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --format json --revisions all --include-related -o structure.json")
 ```
 
 使用 Python API `read_docx_structure(path, revisions="accepted", include_related=False)` 获取字典。CLI 的 `--format json` 选择此原始结构视图，`--format text` 和 Python 的 `read_docx()` 返回纯文本。
@@ -181,7 +181,7 @@ JSON 顶层契约为 `schema_version: 1`、`format: "docx-structure"`：
 ## 进阶检查范围
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" ./input.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" input.docx")
 ```
 
 同一校验入口执行基础规则和以下显式结构约束；错误报告部件、表格/行/单元格或编号 ID/层级位置：

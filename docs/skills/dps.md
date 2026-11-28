@@ -1,6 +1,6 @@
 # dps · WPS 演示与旧版 PowerPoint 只读提取
 
-Skill 版本 `20261127.1159.5166`。独立安装入口见 [SKILL.md](../../skills/dps/SKILL.md)，分发内容见[运行清单](../../packaging/runtime-manifests/dps.json)。
+Skill 版本 `20261128.2134.3283`。独立安装入口见 [SKILL.md](../../skills/dps/SKILL.md)，分发内容见[运行清单](../../packaging/runtime-manifests/dps.json)。
 
 ## 使用范围
 
@@ -19,3 +19,7 @@ Skill 版本 `20261127.1159.5166`。独立安装入口见 [SKILL.md](../../skill
 部署方预置 Python ≥3.10、Expat ≥2.6.0、zlib 及目录相对、防跟随链接的文件操作。只读自检与实际读取均使用 `-I -S -B`。输入上限 32 MiB，默认 JSON 每次至多 32768 字节。代码只读文件，运行无需 WPS、LibreOffice、网络或相邻 Skill。退出 0 为支持范围内完成，3 为部分结果，1 为拒绝或执行失败，2 为参数错误。
 
 合成增量保存、压缩边界、真实样本、目标环境与独立安装的核对结果见[本版验收](../maintenance/dps/validation.md)。可复验入口为 `tools/run_skill_tests.py skills/dps/scripts/test` 和 `tests/test_skill_runtime_packages.py`。公共基础读取代码按[来源记录](../../skills/dps/references/runtime-sources.json)和[一致性回归](../../tests/test_dps_runtime_sources.py)维护。
+
+### 本轮 CLI 回执
+
+CLI 仅读输入允许裸文件名或单个 `./` 前缀，不跟随链接。视觉缺口按码汇总，保留位置样例、数量与省略数。

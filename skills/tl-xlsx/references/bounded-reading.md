@@ -7,10 +7,10 @@
 默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（`projection_revision=4`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx --sheet=明细 --range A1:H200 --page-size 80")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx --visible-only")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx --cell-items")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --sheet=明细 --range A1:H200 --page-size 80")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --visible-only")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --cell-items")
 ```
 
 - **续读规则**：当 `has_more=true` 时，`next_arguments` 返回纯选项参数列表（不含 `read` 子命令和输入路径），可直接追加在 `xlsx_cli.py run read ./input.xlsx`（或 `<skill-root>/scripts/stdlib_xlsx.py` 的 `read ./input.xlsx`）之后逐元素续读同一输入。游标绑定文件字节 SHA-256、选区（`sheet`/`range`）、`page-size`、`visible-only`、行/格模式与投影修订号；CSV/TSV 还绑定解码方式和分隔符；旧投影游标、源文件变更或切换这些参数时必须从首页重读。`start > 0` 的续读页自动省略静态 `content_scope`、`output_projection` 与 `sheets[]` 中的 0 值计数键以减少重复上下文。
@@ -37,8 +37,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 定位多行复杂表头、合并说明行或快速判断数据质量时，优先用有界 `preview`（仅支持 `.xlsx`/`.xlsm`）或 `pandas-profile`（支持 `.xlsx`/`.xlsm`/`.csv`/`.tsv`），避免拉取多页明细：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run preview ./input.xlsx --sheet 报表 --range A1:L15 --max-rows 15")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run pandas-profile ./input.xlsx --sheet 报表")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run preview input.xlsx --sheet 报表 --range A1:L15 --max-rows 15")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run pandas-profile input.xlsx --sheet 报表")
 ```
 
 - `preview` 返回 `tl_xlsx_table_preview_v1`（`--max-rows` 为 `1..50`，默认 10；最多 64 列）：输出 `window`、`columns`、二维紧凑 `rows`（每行含物理 `row` 与非空 `cells` 映射）、交叠区域内 `merges`、`tables`、`formula_cells`（公式与缓存值）、`frozen_panes` 及 `truncated_rows`/`truncated_columns` 标记。`preview` 仅供识别表头与版式，禁止用于金额求和。
@@ -49,7 +49,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 排查外部工作簿的公式错误缓存、断链工作表引用、孤立共享公式或未定义名称引用时，使用只读 `audit-formulas`：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas ./input.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas input.xlsx")
 ```
 
 - 返回 `tl_xlsx_formula_audit_v1`（可选 `--sheet` 限定单表）：汇总 `sheets_checked`、`total_formulas`、`shared_formula_groups`、`array_formula_cells`、`missing_cache_count`、`error_count`、`warning_count`、`errors_by_type`、最多 500 条 `errors`（`error_value`、`malformed_error_cell`、`broken_sheet_ref`、`orphan_shared_formula`）与 `warnings`（`unknown_name_ref`）。总数和分类覆盖整个选区，`errors_omitted` 与 `warnings_omitted` 分别给出明细省略数。数值公式保存的空缓存计入缺失，字符串公式保存的空串可用。无错误返回 `status="ok"`（退出 0）；检出任意错误返回 `status="errors_found"`（退出 1）。
@@ -60,7 +60,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - **未知容器识别**：后缀可疑或疑似伪装文件时，运行只读识别工具：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_identify.py\" ./candidate.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_identify.py\" candidate.xlsx")
 ```
 
 该工具按魔数与部件结构区分原生 OOXML（`xlsx`/`xlsm`）、WPS/ET 专有 CFB 容器、旧版 XLS 与纯文本，不解码专有二进制内容。识别为 `.et/.ett` 交 `et` 技能，`.wps` 交 `wps` 技能。

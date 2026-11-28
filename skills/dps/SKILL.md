@@ -1,6 +1,6 @@
 ---
 name: dps
-version: "20261127.1159.5166"
+version: "20261128.2134.3283"
 description: 只读查看金山 WPS 演示文稿和模板（.dps、.dpt）及旧版 PowerPoint（.ppt、.pot），按当前页序提取标题、正文、文本框、备注、可辨识的表格和图表保存值，支持按页查阅和全文检索，并指出读取缺口。原生 PPTX 交给 tl-pptx。
 ---
 
@@ -38,3 +38,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - `next_cursor` 非空时，保留文件、页范围、备注和查询选项，在原命令追加或替换 `--cursor`。遇到 `slide_fragment` 或需调整预算时读 `<skill-root>/references/bounded-reading.md`。只有续页读完才能汇总全量结果，分页与内容缺口分别报告。
 
 格式、备注及对象边界见 `<skill-root>/references/format-and-gaps.md`。公共读取基础代码的来源与适用差异见 `<skill-root>/references/runtime-sources.json`。
+
+读取输入接受裸文件名或单个 `./` 前缀；仍拒绝路径穿越和链接。CLI 按所选页汇总 visual_content_unavailable，保留页码样例、计数与 omitted_count。

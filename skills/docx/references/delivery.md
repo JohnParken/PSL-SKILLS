@@ -124,7 +124,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 本轮生成多个已验收交付文件后，显式列出文件和所有需要保护的输入原件/操作文件/图片：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/archive_delivery.py\" 采购管理办法_修订版.docx 采购管理办法_修改说明.txt --protect-input ./采购管理办法.docx --protect-input ./操作.json")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/archive_delivery.py\" 采购管理办法_修订版.docx 采购管理办法_修改说明.txt --protect-input 采购管理办法.docx --protect-input 操作.json")
 ```
 
 不传通配符或目录，只传任务根目录的裸文件名。助手负责核实清单属于本轮产物，脚本不会根据修改时间猜测。重复或大小写折叠后同名的交付清单整体拒绝，避免归档互相覆盖。单独调用或使用低层 API 时，调用方须列全 `--protect-input`；编辑 CLI 自动传入源文档及操作/替换图片等输入。

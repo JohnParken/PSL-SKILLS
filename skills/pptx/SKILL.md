@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261127.1159.5166"
+version: "20261128.2134.3283"
 description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；也可先读总览再默认分页读取现有 PPTX 的文字、备注、结构化表格与图表保存值。适用于受支持格式子集的制作、内容分析与结构检查；不做任意旧稿编辑、页面渲染或精确公式转录。
 ---
 
@@ -63,4 +63,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 1. stdout 为单个 `psl.pptx.result.v1` JSON（通过退出 0，PNG partial 退出 3，失败退出 2）；核对真实退出码与完整回传，工具层 success 不等于业务成功，截断或状态未知时停止依赖。
 2. `inspect` 须核对 `pagination.complete=true` 且 `next_cursor=null`，未完成须带原参数与 `--cursor` 续读；不把 `--summary`（含 80 字 `heading_preview`）、选区或末页当作全文。
 3. 创建核对退出 0、`ok=true`、`structural_validation=passed` 与 `--readback`（`verified=true`、`sha256_match=true` 及逐页摘要，无需再跑 `inspect`）；哈希不符停止交付，如实报告 `visual_validation=not_run` 与客户端未验证范围。
-4. 自动随包归档（失败保留主文件，仅重试归档）。仅当 `archive_status=success` 且非空完整 `files` 全为 `copied/already_archived` 才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”（不宣称云上传已验证）；**归档隐私：** 正文/链接不得暴露归档路径、目录或任务 ID，只交付真实主文件链接。
+4. 自动随包归档（失败保留主文件，仅重试归档）。仅当 `archive_status=success` 且精简回执确认完整归档（详细回执则核对非空完整 `files` 全为 `copied/already_archived` 并已校验） 才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”（不宣称云上传已验证）；**归档隐私：** 正文/链接不得暴露归档路径、目录或任务 ID，只交付真实主文件链接。
+
+create 清洁归档成功默认折叠归档细节，--verbose 保留完整回执；validate 仍为只读。

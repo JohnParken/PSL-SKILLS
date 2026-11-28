@@ -74,7 +74,7 @@
 生成 `--verify` 除原有 CRC、结构、内容和布局意图检查外，新增针对新生成文档的 `w:pPr` 节点顺序/重复属性等**静态错误**检测。检查已有 DOCX 可独立使用只读入口：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/validate_layout.py\" ./报告.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/validate_layout.py\" 报告.docx")
 ```
 
 输出 JSON 包括 `structure_valid`、`issues`、`layout_validation="static_only"`、`visual_validation="not_run"`。默认退出 1 表示结构、静态或文件操作错误；可选 `--strict-pagination` 遇分页警告退出 2。`warning` 提示表格/图片可能越过版心、标题可能孤立，但不是渲染确认。需要保存 JSON 时追加 `-o 布局报告.json`；输入须为任务目录内相对路径，输出只收裸文件名，输出必须是新文件，拒绝同源、硬链接别名、符号链接和已有文件。输出固定为任务根目录，安全保存需要描述符相对操作及同文件系统硬链接能力，缺失则停止；报告保存上限 2 MiB，超限不写文件。该文件需遵循当前任务产物登记、归档和清理规则；只写 stdout 不创建报告或清单。不要为普通生成任务再跑相同的检查。

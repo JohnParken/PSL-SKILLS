@@ -1,6 +1,6 @@
 # bank-writing：银行经营解读、专业写作与文本交接
 
-> 文档核对日期：2026-11-26（UTC）。当前 Skill 源码基线为 `f261e8c` 加工作区核稿增强，Skill 版本：`20261128.2035.4134`。历史验收记录对应各自基线。运行规则见 [SKILL.md](../../skills/bank-writing/SKILL.md)。
+> 文档核对日期：2026-11-26（UTC）。当前 Skill 源码基线为 `f261e8c` 加工作区核稿增强，Skill 版本：`20261128.2134.3283`。历史验收记录对应各自基线。运行规则见 [SKILL.md](../../skills/bank-writing/SKILL.md)。
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 
@@ -62,8 +62,9 @@ flowchart TD
 | 通知、请示、报告、函等正式行文 | [official-documents.md](../../skills/bank-writing/references/official-documents.md) |
 | 领导讲话、交流发言、专题汇报 | [speech-and-report.md](../../skills/bank-writing/references/speech-and-report.md) |
 | 月报分析、跨期/同业比较、创建/续写、结论与增长点 | [monthly-report.md](../../skills/bank-writing/references/monthly-report.md)；月报独立路线，普通任务无需再加载经营分析 |
-| 非月报经营复盘、增长贡献/质量/机会 | [business-analysis.md 的经营分析](../../skills/bank-writing/references/business-analysis.md#经营分析) |
-| 业务专题 | [business-analysis.md](../../skills/bank-writing/references/business-analysis.md) 中对应章节；按需读取 |
+| 非月报经营复盘 | [经营复盘](../../skills/bank-writing/references/business-review.md) |
+| 指标贡献、增长质量与归因 | [指标归因](../../skills/bank-writing/references/metric-attribution.md) |
+| 业务专题 | [专题调研](../../skills/bank-writing/references/business-topic.md) |
 | 客户沟通 | [customer-communication.md](../../skills/bank-writing/references/customer-communication.md)；普通客户邮件先用邮件通用页，确需服务解释、异议/投诉专业内容才叠加 |
 | 跨文种组合 | [combined-writing.md](../../skills/bank-writing/references/combined-writing.md)；只按明确多稿任务使用 |
 | 商务邮件、跨部门或涉外联络 | [email-communication.md](../../skills/bank-writing/references/email-communication.md)；常见场景用该页短表，确需详细示例时追加 [email-scenarios.md](../../skills/bank-writing/references/email-scenarios.md) |

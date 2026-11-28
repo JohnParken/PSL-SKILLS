@@ -25,7 +25,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 编辑既有 `.xlsx`/`.xlsm` 使用 `edit` 子命令（XLSM 必须保留 `.xlsm` 输出后缀）：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"edit\",\"./模板.xlsx\",\"@patch\",\"填报结果.xlsx\"],\"output\":\"填报结果.xlsx\",\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"B2\":{\"value\":150.25,\"number_format\":\"#,##0.00\"}}}]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"edit\",\"模板.xlsx\",\"@patch\",\"填报结果.xlsx\"],\"output\":\"填报结果.xlsx\",\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"B2\":{\"value\":150.25,\"number_format\":\"#,##0.00\"}}}]}}}\nJSON\n")
 ```
 
 - **最小侵入保护**：`edit` 仅允许修改已存在工作表中的指定单元格，不增删工作表、合并区域、批注、图片或宏部件；未修改的 ZIP 成员原样保留字节。省略 `style` 与 `number_format` 时保留目标格原有样式索引；传入 `number_format` 时基于该格原样式派生新数字格式槽位，不破坏原字体、填充与边框。

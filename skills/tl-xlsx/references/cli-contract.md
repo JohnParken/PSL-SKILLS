@@ -6,8 +6,8 @@
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" capabilities")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./输入.xlsx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run edit ./模板.xlsx ./修改.json 结果.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read 输入.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run edit 模板.xlsx 修改.json 结果.xlsx")
 ```
 
 `capabilities` 输出普通 JSON（`protocol`、`interface_version`、`skill: "tl-xlsx"`、`operations`、`extraction_schemas` 与资源限制），成功退出 0，不代替 `run check` 环境自检。`run` 原样转发参数至标准主 CLI（`stdlib_xlsx.py`），保留完整 stdout/stderr、原退出码与归档行为。`call` 从 stdin 读取单行协议请求并输出单行响应，`ok=true` 退出 0、`ok=false` 退出 1。`serve` 在单进程内处理多轮请求；单次业务错误返回 `ok=false` 而不中断会话，EOF 退出 0、帧损坏退出 1。调用方不得并发乱序复用同一会话；`patch`/`calculate`/`publish` 抛错后对应句柄立即失效，禁止继续发布可能部分变更的对象。

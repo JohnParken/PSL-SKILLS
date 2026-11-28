@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261128.2018.4904"
+version: "20261129.0338.1875"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -11,6 +11,8 @@ dependency:
 # TL XLSX — openpyxl + pandas 电子表格读写与分析
 
 ## 执行环境约束与首步自检
+
+用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -36,10 +38,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 常用读取、概况、表头预览与静态公式审计无需预读参考。默认 `read` 返回 `tl_xlsx_content_page_v1`（每页最多 100 条，受 32768 字符/UTF-8 字节预算约束）：按物理行聚合 `kind: "row"`（保留 `"001"` 前导零，省略冗余元数据），并提取可见图表、文本框、结构表与名称。看表头优先 `preview`，看分布优先 `pandas-profile`，多文件用 `batch-summary`，超过 20 万格自动切换 `streaming` 模式；`has_more=true` 时将 `next_arguments` 追加在 `xlsx_cli.py run read ./input.xlsx` 后续读至 `next_cursor=null`。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx --summary")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run preview ./input.xlsx --sheet Sheet1 --range A1:L10 --max-rows 10")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas ./input.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --summary")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run preview input.xlsx --sheet Sheet1 --range A1:L10 --max-rows 10")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas input.xlsx")
 ```
 
 - `read` 正常退出 0，局部缺口返回 `partial` 退出 3；`audit-formulas` 零错误退出 0，检出错误退出 1；参数错误退出 2。不把首屏或预览当全量统计，保存缓存过时不作零。

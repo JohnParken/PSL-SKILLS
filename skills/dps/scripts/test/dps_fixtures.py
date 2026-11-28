@@ -66,7 +66,7 @@ def container(kind, *children, instance=0):
     return rec(kind, b"".join(children), 15, instance)
 
 
-def presentation_streams(real_quirks=False):
+def presentation_streams(real_quirks=False, visual_shapes=0):
     body = bytearray()
 
     def put(item):
@@ -93,8 +93,10 @@ def presentation_streams(real_quirks=False):
             background = container(0xF004, rec(0xF00A, struct.pack("<II", 0x402, 0xC00), version=2, instance=1),
                                    rec(0xF00B, bytes(6), version=3, instance=1))
             extras = [rec(0xF118, bytes(8)), background]
+        visuals = [container(0xF004, rec(0xF00A, struct.pack("<II", 0x500 + index, 0xA00),
+                                         version=2, instance=1)) for index in range(visual_shapes)]
         drawing = container(1036, container(0xF002, rec(0xF008, struct.pack("<II", 2, 0x402), instance=1),
-                                            container(0xF003, patriarch, shape), *extras))
+                                            container(0xF003, patriarch, shape, *visuals), *extras))
         tail = [rec(0x0422, struct.pack("<II", 1, 1))] if real_quirks else []
         return container(1006, rec(1007, bytes(24), version=2), drawing, *tail)
 

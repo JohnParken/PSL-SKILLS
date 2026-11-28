@@ -14,10 +14,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ```python
 # 零依赖纯 Python RTF 后端（受支持内容映射，不承诺原版式保真）
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"./input.docx\" --output \"output.wps\" --backend rtf")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"input.docx\" --output \"output.wps\" --backend rtf")
 
 # 自适应 .wps：优先 LibreOffice；失败可回退 RTF，回执标记 partial 与 fallback
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"./input.docx\" --output \"output.wps\" --backend auto")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"input.docx\" --output \"output.wps\" --backend auto")
 ```
 
 显式要求二进制 DOC 时将输出设为 `output.doc`；`auto` 与 `libreoffice` 均不向该后缀回退 RTF。输出 `.rtf` 的 `auto` 直接使用 RTF 后端。候选先在独占临时目录中转换并经现有读取器核验，再发布；转换或结构失败保留已有目标。来源和候选的 `partial`、遗漏诊断均保留，不能把主文字回读成功当作版式或全格式验收。

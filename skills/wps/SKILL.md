@@ -1,12 +1,14 @@
 ---
 name: wps
-version: "20261128.2040.1500"
+version: "20261129.0338.1875"
 description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
 ---
 
 # WPS 文字读取、RTF 创建与受控重排
 
 ## 执行环境约束与首步自检
+
+用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -37,8 +39,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 替换示例为本轮实际顶层文件，默认 `wps_content_v1` 直接读全文（含正文、表格、可读对象文字、图表保存值与遗漏）：图表仅用保存缓存，不填零、不反算、不打开外链；图片无 OCR。回答前核对 `current_view_available` 与 `partial`；需详细结构用 `--profile full`，需 PNG/布局证据用 `--reading-mode maximum`，仅要概况或范围用 `--reading-mode standard --summary` 或 `--paragraph-range 1:20`。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" ./input.wps")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" ./input.wps --page-size 8000 --max-output-bytes 12000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --page-size 8000 --max-output-bytes 12000")
 ```
 
 结果超过 32 KiB 首屏预算（或显式分页）时无损分片返回 `wps_maximum_page_v1`，原样传 `next_cursor` 为 `--cursor` 续读 `payload_fragment` 并核对完整校验（确需一次输出全文可加 `--all-content`），详细校验规则见 `<skill-root>/references/maximum-pagination.md`；详细字段与修订语义按需读 `<skill-root>/references/content-reading.md`，普通读取不预读。

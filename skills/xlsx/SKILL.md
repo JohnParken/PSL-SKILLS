@@ -1,6 +1,6 @@
 ---
 name: xlsx
-version: "20261127.1159.5166"
+version: "20261129.0338.1875"
 description: 读取 XLSX/XLSM、创建 XLSX 报告、修改指定单元格及导入导出 CSV/TSV，适合区域统计、分组汇总、表间核对与公式子集计算。保留原件并报告缓存和未计算项；不做任意结构编辑或直接处理 XLS/XLSB、ET；多源填入既有模板交给 table-workflow。
 license: MIT
 ---
@@ -8,6 +8,8 @@ license: MIT
 # XLSX — Python Standard Library
 
 ## 执行环境约束与首步自检
+
+用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -47,7 +49,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 本例预期 `status=calculated_subset`、`formula_count=0`、`issues=[]`、`output_written=true`，退出 0；并按末节独立核对归档/清理。它是静态表，不会自动更新。使用回执实际 `output` 回读（示例仅在它仍为 `清单.xlsx` 时成立），核对表名、单元格类型和值与上面的独立预期一致；完整小表读取比逐页遍历更直接：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./清单.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/xlsx_cli.py\" run read 清单.xlsx")
 ```
 
 ## 按需加载与任务路由
@@ -72,7 +74,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 普通 XLSX/XLSM 完整读取只需本入口，不加载写入或分析参考。结果按表名及坐标列出类型、原始值、样式索引、公式、公式属性和缓存状态；Decimal 数字序列化为字符串以保精度，日期保留序列数或 ISO 文本，另有工作簿 `date_system`。读取不计算、不改文件、不渲染显示格式；缓存未验证或缺失不能当零、最新值或已重算结果。
 
-首次普通读取：`execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx")`。大表只选结构时可直接用 `execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/stdlib_xlsx.py\" read ./input.xlsx --summary")`；概况没有单元格值，不能替代数据验收。有界读取的覆盖、truncated、next_cursor 及诊断必须保留；需要局部值或续读时才加载有界参考。全量统计直接用 profile/summarize 的明确区域，不先逐页搬整表；必要全量数据仍读取完整结果，不为省输出丢弃内容。
+首次普通读取：`execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")`。大表只选结构时可直接用 `execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/stdlib_xlsx.py\" read input.xlsx --summary")`；概况没有单元格值，不能替代数据验收。有界读取的覆盖、truncated、next_cursor 及诊断必须保留；需要局部值或续读时才加载有界参考。全量统计直接用 profile/summarize 的明确区域，不先逐页搬整表；必要全量数据仍读取完整结果，不为省输出丢弃内容。
 
 每次执行核对三层：
 1. 调用实际执行及真实退出状态。工具 success 不等于业务成功；宿主可能合并 stdout/stderr 并附状态文字，不假定独立字段或固定分隔符。保留非零退出时的结果和诊断；未知不补成0，未启动/超时/不明先核实，不盲目重跑写操作。

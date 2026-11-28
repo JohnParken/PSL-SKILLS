@@ -415,7 +415,7 @@ def _finalize_ofd_assessment(package, result, ranged, range_document, page_start
     """Build final structure/coverage/text_assessment metadata and close ZIP handle."""
     if text_only:
         for (source, tag), count in package.namespace_issues.items():
-            issue('foreign_namespace', source, tag + ' count=' + str(count))
+            issue('foreign_namespace', source, tag + ' count=' + str(count), count=count)
         result['range'] = dict(document=range_document, page_start=page_start,
                                page_end=page_start if page_end is None else page_end)
         result['parsed_member_count'] = len(package.cache)
@@ -501,22 +501,24 @@ def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
             for n, i in package.members.items()],
     )
     package.account(result)
-    diagnostic_groups = {}
+    counts = {}
 
     def append_to(collection, record):
         package.account(record)
         collection.append(record)
 
-    def issue(code, source, detail=''):
+    def issue(code, source, detail='', *, count=1):
         result['status'] = 'partial'
-        key = (code, source, detail)
-        if text_only and key in diagnostic_groups:
-            diagnostic_groups[key]['count'] = diagnostic_groups[key].get('count', 1) + 1
-            return
         record = dict(code=code, source=source, detail=detail)
-        append_to(result['diagnostics'], record)
-        if text_only:
-            diagnostic_groups[key] = record
+        package.account(record)
+        if not text_only:
+            result['diagnostics'].append(record)
+            return
+        group = counts.setdefault(code, {'count': 0, 'sample_count': 0})
+        group['count'] += count
+        if group['sample_count'] < 2 and len(result['diagnostics']) < 12:
+            result['diagnostics'].append(dict(code=code, source=str(source)[:180], detail=str(detail)[:180]))
+            group['sample_count'] += 1
 
     bodies = _validate_ofd_root_and_format(package, result, version_policy, ranged, range_document, issue)
     page_count = 0
@@ -526,8 +528,10 @@ def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
         page_count = _read_single_doc_body(
             package, body, result, ranged, range_document, page_start, page_end,
             page_count, text_only, append_to, issue)
-    return _finalize_ofd_assessment(
-        package, result, ranged, range_document, page_start, page_end, text_only, issue)
+    _finalize_ofd_assessment(package, result, ranged, range_document, page_start, page_end, text_only, issue)
+    if counts:
+        result['diagnostic_counts'] = counts
+    return result
 
 
 def capabilities():

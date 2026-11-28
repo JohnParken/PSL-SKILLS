@@ -20423,7 +20423,7 @@
     {
       "target": "scripts/tl_inspect.py",
       "origin": "psl_adapter",
-      "sha256": "3564a720bf96c55dc2b4923f1b1088ca505a62c39d59200d2f1bc34ee0fa82e2"
+      "sha256": "90c9fd3d38449a5953b7d9d94606e157a834d5a8d8ad3276e8db662b838168ee"
     },
     {
       "target": "scripts/tl_package_guard.py",
@@ -20454,11 +20454,11 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "c8b191510e68f0883e64f69be1baeab4d9cfc7cec2d7126b18a6963c19315024",
+      "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
       "bytes": 29774,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
-        "sha256": "b1862790ff189114bce4f154cd1d1412955e24c89114de004cb535ae524090fa",
+        "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
         "origin": {
           "kind": "new standalone adapter or security guard"
         }

@@ -102,7 +102,7 @@ CLI entrypoints retain their existing reject/cached options; this new CLI option
 exposed by profile/summarize here. WPS extraction JSON cannot be recalculated.
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/xlsx_analysis.py\" summarize ./input.xlsx --sheet Sales --range A1:C100 --query ./query.json --formulas calculate")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/xlsx_analysis.py\" summarize input.xlsx --sheet Sales --range A1:C100 --query query.json --formulas calculate")
 ```
 
 Read `<skill-root>/references/formula-calculation.md` before using this mode. It does

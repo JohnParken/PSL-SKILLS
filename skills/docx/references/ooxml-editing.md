@@ -28,7 +28,7 @@
 在默认任务目录执行（候选、原件和规格均为任务内相对路径，最终输出仅裸文件名）：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_docx_edit.py\" format-checked ./原文档.docx 字体修订版.docx --candidate ./字体候选.docx < ./operations.json")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_docx_edit.py\" format-checked 原文档.docx 字体修订版.docx --candidate 字体候选.docx < operations.json")
 ```
 
 该模式保护原件和候选，只在差异核验通过后将同一内存候选快照发布为新主文件，再自动归档并清理 runner 自建配置。核验失败不发布最终文件、不归档已有输出；按失败回执收尾，不用 `package.py pack` 或显式归档绕过检查。原件、用户提供候选/规格不作为 runner 可清理项；自行生成的候选/规格继续按创建前登记的本轮清单收尾，不扫描删除。
@@ -36,7 +36,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 只读排查可单独运行以下命令，退出 0 仅证明该时刻指定文件和规格通过检查，不发布或归档；最终交付仍走上面的受控模式，不能检查后另读、替换候选再直接交付：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/format_guard.py\" ./原文档.docx ./字体候选.docx ./operations.json")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/format_guard.py\" 原文档.docx 字体候选.docx operations.json")
 ```
 
 保护范围与拒绝条件：
@@ -64,7 +64,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ```
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/edit_docx.py\" ./采购申请模板.docx ./replacements.json 采购申请.docx --require-no-placeholders")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/edit_docx.py\" 采购申请模板.docx replacements.json 采购申请.docx --require-no-placeholders")
 ```
 
 - 使用输出新文件；禁止输入输出指向同一文件或通过链接指向同一文件。
@@ -132,9 +132,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 压缩文档输入必须显式指定 `-o` 输出新文件；禁止与输入同路径或通过符号链接、硬链接指向输入。目录入口仍就地修改工作副本，且不接受 `-o`；先保留原目录再操作。`<skill-root>/scripts/comment.py` 默认作者为 `Editor`、缩写为 `E`，按需用 `--author` 和 `--initials` 指定真实作者。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/comment.py\" ./采购管理办法.docx \"核对费用上限\" -o annotated.docx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/merge_runs.py\" ./采购管理办法.docx -o merged.docx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" ./采购管理办法_修订版.docx --original ./采购管理办法.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/comment.py\" 采购管理办法.docx \"核对费用上限\" -o annotated.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/merge_runs.py\" 采购管理办法.docx -o merged.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" 采购管理办法_修订版.docx --original 采购管理办法.docx")
 ```
 
 添加批注定义后，先补正文锚点再验收。当前基础检查仅支持有起点、终点和引用的范围批注，不支持无范围的点批注，也不验证完整线程回复语义；不要把生成批注部件声称为已验证阅读器中的显示效果。

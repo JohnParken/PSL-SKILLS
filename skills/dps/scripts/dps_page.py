@@ -119,6 +119,29 @@ def content_page(doc, source_hash, *, slides=None, notes="include", query=None, 
     # Only the decoded input and semantic options bind a cursor; the next page may use a different byte budget.
     binding = hashlib.sha256(line(["dps_content_page_v1", source_hash, numbers, notes, view, query])).digest()
     gaps = len(doc["issues"]) + sum(len(slide.get("issues", [])) for slide in selected)
+    visual_code = "visual_content_unavailable"
+    visual_count = 0
+    visual_samples = []
+    projected = []
+    for slide in selected:
+        if not any(issue["code"] == visual_code for issue in slide.get("issues", ())):
+            projected.append(slide)
+            continue
+        copy = dict(slide)
+        rest = []
+        for issue in slide["issues"]:
+            if issue["code"] != visual_code:
+                rest.append(issue)
+                continue
+            visual_count += 1
+            if len(visual_samples) < 3:
+                visual_samples.append(dict(issue, slide_number=slide["slide_number"]))
+        if rest:
+            copy["issues"] = rest
+        else:
+            del copy["issues"]
+        projected.append(copy)
+    selected = projected
     if view == "summary":
         items = [summary(slide, include_notes=notes == "include") for slide in selected]
     elif view == "search":
@@ -130,6 +153,11 @@ def content_page(doc, source_hash, *, slides=None, notes="include", query=None, 
     base = {"schema_version": "dps_content_page_v1", "format": doc["format"],
             "status": "partial" if gaps else "ok", "slide_count": len(doc["slides"]),
             "selected_slide_count": len(selected), "view": view, "notes": notes, "issue_count": gaps}
+    if visual_count:
+        base["issues_summary"] = {visual_code: {
+            "count": visual_count, "samples": visual_samples,
+            "omitted_count": visual_count - len(visual_samples),
+        }}
     if doc["issues"]:
         base["issues"] = doc["issues"]
 

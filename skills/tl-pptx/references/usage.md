@@ -178,8 +178,8 @@ create/register 的输入是已明确编写、符合工作区契约的 ZIP，不
 - SVG 基础预算见入口。convert 总 SVG/解码资源各 32 MiB；build manifest 2 MiB、深度 40/20,000 节点，快照总量 128 MiB，单资源按类别限制，解码 SVG 资源累计 32 MiB。notes 每页最多 100,000 字符。
 - PPTX/工作区压缩包最多 128 MiB、单成员 32 MiB、累计解压 256 MiB/10,000 成员，XML 累计 300,000 节点/深度 100；嵌套包共享预算。拒绝重复/歧义路径、符号链接、加密及逃逸；超限明确失败，不截断。
 - 受控执行返回单 JSON，宿主须回传 stdout/stderr/真实退出码和截断状态。0 为业务与收尾完成或自检通过；1 为失败；2 为参数错；3 为主业务完成但归档/清理未完整完成。主文件已发布而归档失败不得重新生成。
-- 成功核对 `status=verified`、`publication.published`、`validation`、SHA-256、实际主文件、`archive`、`cleanup`。不同命令的 validation 字段不同；结构通过不是视觉、听觉或服务通过，没有视觉回执时按未运行报告。
-- 仅使用本轮宿主最新 questionId，缺失导致归档失败但保留主文件。仅完整非空清单全 copied/already_archived 才展示“归档完成”。隐藏归档/快照路径及任务 ID，不声称云上传已经验证。
+- 成功核对 `status=verified`、`publication.published`、`validation`、SHA-256、实际主文件、归档与清理状态（精简回执为顶层字段；失败或 `--verbose` 保留原对象）。不同命令的 validation 字段不同；结构通过不是视觉、听觉或服务通过，没有视觉回执时按未运行报告。
+- 仅使用本轮宿主最新 questionId，缺失导致归档失败但保留主文件。仅完整非空清单全 copied/already_archived 才提示去云空间。隐藏归档/快照路径及任务 ID，不声称云上传已经验证。
 
 已验收主文件仅重试归档：
 

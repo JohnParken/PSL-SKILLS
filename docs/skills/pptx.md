@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期：2026-11-26；本轮基于 `f9dfab7` 加工作区变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261127.1159.5166`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期：2026-11-26；本轮基于 `f9dfab7` 加工作区变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261128.2134.3283`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 用户上传文件和待查交付物只在任务目录顶层发现；配置明确引用的 SVG 和图片可使用安全的任务相对路径。执行器可直接访问主入口真实路径时无需臆造路径映射；文件名含空格或中文须作为完整参数引用。
 
@@ -216,3 +216,7 @@ flowchart TD
 - **2026-11-26 创建提示词按需分层与注意力优化**：精简 `SKILL.md` 冗余命令示例、复写规则与重复字段清单；解耦 `creation.md` 与 `input-contract.md`（常规 `layout` 零额外参考；多文档管道/配置文件预检只读 `creation.md`，仅手写 SVG/图片/原生对象读 `input-contract.md`）；移除 `creation.md` 维护边界段落并将 `input-contract.md` 中的 PPTX 读取格式上限迁入 `bounded-reading.md`，消除创建与读取间的跨任务提示词污染（字符/字节降幅为可复现代理指标，不等同真实宿主 token 实测）。
 - **2026-11-26 PPTX 读取人体工学与精简视图优化**：新增 `--view compact` 内容精简视图（去重表格内正文段落、二维表格仅在含合并时附 `merges`、上提同值密集图表分类并收敛 `ptCount`/Excel 公式与空字段冗余，保留原始数值精度、`data_policy`、`source` 与所有内容/数学诊断）；新增 `--search <关键词>` 全稿跨正文/表/图/未省略备注检索（命中页写入 `coverage.matched_slides`，`--summary` 附加 `match_source` 与 100 码点 `match_preview`，仍校验全包）；`--summary` 的 `heading_preview` 与 `compact` 的 `title` 优先提取原生 `<p:ph type="title|ctrTitle"/>` 标题占位符，避免装饰形状抢占总览标题。
 - **2026-11-26 全链路读写深度增强**：① CLI `inspect` 默认视图正式切换为 `--view compact`（`--view standard` 保留完整底层契约）；② 补齐隐藏页（`hidden: true`）、图片 `image_descriptions`、外链 `links` 与页面对象引用的 SmartArt 文本提取（附 `smartart_structure_flattened`）；③ 新增只读 `--allow-office-compat`（容错被动 SVG/EMF/WMF/GIF/WebP/BMP/TIFF 媒体、`ppt/fonts/` 嵌入字体与页间跳转 `ppaction://`，退出 3/`partial`，仍严格拒绝宏/ActiveX/OLE/非 XLSX 嵌入/`ppaction://program`/危险外链）；④ [slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py) 新增第 10 种 `image` 图文版式、英文/数字按词折行及溢出截断预警 `layout_warnings`（仅合成测试已验，真实 Office/WPS 样本与 openEuler 目标环境仍未验证）。
+
+### 本轮 CLI 回执
+
+`create` 清洁归档成功默认折叠逐项细节；用 `--verbose` 保留完整机器回执。校验仍只读。

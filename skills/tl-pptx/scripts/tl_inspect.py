@@ -552,9 +552,21 @@ def inspect_pptx(
 
     chosen: list[dict[str, Any]] = []
     incomplete = False
+    issue_groups = {}
     for num in selected:
         slide = _inspect_slide(entries, slide_parts[num - 1], num, include_notes=(notes == 'include'))
-        incomplete |= bool(slide.get('content_assessment', {}).get('limitations'))
+        limitations = slide.get('content_assessment', {}).get('limitations', ())
+        incomplete |= bool(limitations)
+        codes = list(limitations)
+        if slide.get('text_assessment'):
+            codes.append('math_text_flattening')
+        for code in codes:
+            group = issue_groups.setdefault(code, {'count': 0, 'samples': []})
+            group['count'] += 1
+            if len(group['samples']) < 2:
+                group['samples'].append(num)
+        if slide.get('text_assessment'):
+            slide['text_assessment'].pop('note', None)
         if summary:
             item: dict[str, Any] = {
                 'number': num,
@@ -588,6 +600,20 @@ def inspect_pptx(
             'not_returned_is_missing': False,
         },
     }
+    if issue_groups and max_output_bytes >= 1536:
+        total = sum(group['count'] for group in issue_groups.values())
+        groups = {}
+        sample_budget = 12
+        for code, group in sorted(issue_groups.items())[:8]:
+            samples = group['samples'][:sample_budget]
+            sample_budget -= len(samples)
+            groups[code] = dict(severity='warning', count=group['count'], samples=samples,
+                                omitted_count=group['count'] - len(samples))
+        base['issues_summary'] = dict(count=total, groups=groups,
+                                      omitted_count=total - (12 - sample_budget),
+                                      omitted_group_count=len(issue_groups) - len(groups))
+        if len(_encoded(base).encode('utf-8')) > max_output_bytes // 2:
+            base.pop('issues_summary')
     if within_slide:
         base['coverage']['representation'] = 'json_text_fragments'
 

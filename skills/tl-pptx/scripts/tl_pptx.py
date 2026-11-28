@@ -90,13 +90,17 @@ def environment_check(write=False, require_deployment=True):
     return result
 
 
+ARCHIVE_SUCCESS_NOTICE = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
+
+
 def delivery_notice(result, outputs=None):
     """Only a complete verified batch is complete. Never render internal paths."""
     items = result.get('files') or []
     exact = outputs is None or sorted(item.get('output', '') for item in items) == sorted(outputs)
     if (result.get('archive_status') == 'success' and items and exact
-            and all(item.get('archive_status') in {'copied', 'already_archived'} for item in items)):
-        return '归档完成'
+            and all(item.get('archive_status') in {'copied', 'already_archived'}
+                    and item.get('archive_verified') is True for item in items)):
+        return ARCHIVE_SUCCESS_NOTICE
     return '无需归档' if result.get('archive_status') == 'not_required' else '归档未完成'
 
 
@@ -145,7 +149,7 @@ def convert(inputs, output, notes=None):
             except Exception as exc:  # Archive errors never erase a verified publication receipt.
                 result['archive'] = {'archive_status': 'failed', 'files': [],
                                      'reason_code': 'archive_exception', 'error_type': type(exc).__name__}
-            complete = result['cleanup']['cleanup_complete'] and delivery_notice(result['archive'], [output]) == '归档完成'
+            complete = result['cleanup']['cleanup_complete'] and delivery_notice(result['archive'], [output]) == ARCHIVE_SUCCESS_NOTICE
             return result, 0 if complete else 3
         except Exception as exc:  # Preserve cleanup information for every failed conversion.
             return {'status': 'error', 'error_type': type(exc).__name__,
@@ -188,7 +192,7 @@ def _produce_artifact(output, suffix, protected, producer, journal):
     except Exception as exc:  # Archive errors never erase a verified publication receipt.
         result['archive'] = {'archive_status': 'failed', 'files': [],
                              'reason_code': 'archive_exception', 'error_type': type(exc).__name__}
-    complete = result['cleanup']['cleanup_complete'] and delivery_notice(result['archive'], [output]) == '归档完成'
+    complete = result['cleanup']['cleanup_complete'] and delivery_notice(result['archive'], [output]) == ARCHIVE_SUCCESS_NOTICE
     return result, 0 if complete else 3
 
 
@@ -287,7 +291,52 @@ def _finite_number(value, flag, *, low=None, high=None):
     return float(value)
 
 
-def svg_check_operation(inputs, *, quick=False):
+def summarize_svg_issues(validation):
+    """Retain severity and page locators; group legacy prose into bounded diagnostic codes."""
+    from collections import Counter
+    from collections import defaultdict
+    groups = Counter()
+    sampled = Counter()
+    samples = defaultdict(list)
+
+    def take(severity, message, page=None):
+        code = 'cross_page_viewbox' if page is None else 'svg_' + severity
+        for marker, family in (
+            ('root viewBox is required', 'missing_viewbox'),
+            ('Quick roster declares no deck language', 'missing_deck_language'),
+            ('Invalid native payload reference', 'invalid_native_payload'),
+            ('Failed to read file', 'read_error'),
+        ):
+            if marker in message:
+                code = severity + '_' + family
+                break
+        key = (severity, code)
+        groups[key] += 1
+        if sampled[key] < 2 and sum(sampled.values()) < 12:
+            sampled[key] += 1
+            samples[key].append({'page': page, 'message': str(message)[:180]})
+            return True
+        return False
+
+    for page_number, page in enumerate(validation['pages'], start=1):
+        if len(validation['pages']) > 1:
+            page.pop('info', None)
+        for severity in ('error', 'warning'):
+            field = severity + 's'
+            page[field] = [message[:180] for message in page[field] if take(severity, message, page_number)]
+    for message in validation['cross_page_errors']:
+        take('error', message)
+    validation['issues_summary'] = {
+        'count': sum(groups.values()), 'omitted_count': sum(groups.values()) - sum(sampled.values()),
+        'groups': {code: {'severity': severity, 'count': count, 'samples': samples[(severity, code)],
+                          'omitted_count': count - sampled[(severity, code)]}
+                   for (severity, code), count in groups.items()},
+    }
+    if len(validation['pages']) == 1:
+        validation.update(validation['pages'][0])
+
+
+def svg_check_operation(inputs, *, quick=False, verbose=False):
     """Run bounded read-only SVG quality inspection for 1..50 pages inside one private workspace."""
     from xml.etree import ElementTree as ET
     from svg_quality.checker import SVGQualityChecker
@@ -332,7 +381,9 @@ def svg_check_operation(inputs, *, quick=False):
         'cross_page_errors': cross_errors,
         'pages': pages,
     }
-    if len(pages) == 1:
+    if not verbose:
+        summarize_svg_issues(validation)
+    elif len(pages) == 1:
         validation.update(pages[0])
     return {'status': 'verified', 'api_version': API_VERSION,
             'validation': validation, 'cleanup': receipt(journal)}, 0
@@ -487,6 +538,8 @@ def main(argv=None):
     svg_check = sub.add_parser('svg-check')
     svg_check.add_argument('inputs', nargs='+')
     svg_check.add_argument('--quick', action='store_true')
+    for name in ('convert', 'build', 'rebuild', 'svg-check'):
+        sub.choices[name].add_argument('--verbose', action='store_true')
     inspector = sub.add_parser('inspect')
     inspector.add_argument('input')
     inspector.add_argument('--summary', action='store_true')
@@ -509,6 +562,7 @@ def main(argv=None):
     measure.add_argument('--y', type=float, default=None)
     measure.add_argument('--dy', type=float, default=None)
     measure.add_argument('--anchor', choices=('start', 'middle', 'end'), default='start')
+    args = None
     try:
         args = parser.parse_args(argv)
         if args.command == 'check':
@@ -538,7 +592,7 @@ def main(argv=None):
             code = 3 if result['status'] == 'partial' else 0
         elif args.command == 'svg-check':
             environment_check(write=False)
-            result, code = svg_check_operation(args.inputs, quick=args.quick)
+            result, code = svg_check_operation(args.inputs, quick=args.quick, verbose=args.verbose)
         else:
             environment_check(write=True)
             if args.command == 'text-outline':
@@ -566,7 +620,22 @@ def main(argv=None):
     except Exception as exc:  # Keep unexpected library failures in the structured CLI contract.
         result, code = {'status': 'error', 'error_type': type(exc).__name__,
                         'message': str(exc)[:1000], 'api_version': API_VERSION}, 1
-    print(json.dumps(result, ensure_ascii=False), flush=True)
+    if (code == 0 and getattr(args, 'command', None) in ('convert', 'build', 'rebuild')
+            and not args.verbose and result.get('status') == 'verified'):
+        archive, cleanup = result.pop('archive'), result.pop('cleanup')
+        checks = result['validation']
+        result['validation'] = {key: checks[key] for key in
+                                ('structural_validation', 'visual_validation')
+                                if key in checks and not (key == 'visual_validation' and checks[key] == 'not_run')}
+        result['validation'].setdefault('structural_validation', 'passed')
+        result.pop('source_count', None)
+        result.pop('upstream_diagnostics_present', None)
+        result['publication'].pop('bytes', None)
+        result.update(archive_status=archive['archive_status'],
+                      archive_user_notice=archive['archive_user_notice'],
+                      cleanup_complete=cleanup['cleanup_complete'])
+    print(json.dumps(result, ensure_ascii=False, separators=(',', ':') if getattr(args, 'command', None)
+                     in ('convert', 'build', 'rebuild') else None), flush=True)
     return code
 
 

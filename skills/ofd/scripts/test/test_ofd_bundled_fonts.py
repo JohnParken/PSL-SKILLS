@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class BundledFontTests(unittest.TestCase):
     def setUp(self):
         self.directory = Path(tempfile.gettempdir()) / ('ofd-bundle-test-' + secrets.token_hex(16))
-        self.registered = [self.directory / name for name in ('layout.json', 'result.ofd')]
+        self.registered = [self.directory / name for name in ('layout.json', 'result.ofd', 'compact.ofd')]
         self.directory.mkdir(mode=0o700)
 
     def tearDown(self):
@@ -135,7 +135,7 @@ class BundledFontTests(unittest.TestCase):
 
     def test_cli_uses_offline_bundle_from_real_skill_root(self):
         (self.directory / 'layout.json').write_text(json.dumps(self.example(), ensure_ascii=False), encoding='utf-8')
-        command = [sys.executable, '-I', '-S', '-B', str(ROOT / 'scripts/generate_ofd.py'), 'layout.json', 'result.ofd']
+        command = [sys.executable, '-I', '-S', '-B', str(ROOT / 'scripts/generate_ofd.py'), 'layout.json', 'result.ofd', '--verbose']
         run = subprocess.run(command, cwd=self.directory, capture_output=True, text=True,
                              encoding='utf-8', env={**os.environ, 'PATH': ''}, check=False)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -143,6 +143,15 @@ class BundledFontTests(unittest.TestCase):
         self.assertEqual(result['fonts'][0]['source']['reference'], WRITER.ZHUQUE_REFERENCE)
         self.assertTrue(result['fonts'][0]['source']['prerelease'])
         self.assertEqual(result['structural_validation']['status'], 'passed')
+        compact_command = command[:-2] + ['compact.ofd']
+        compact = subprocess.run(compact_command, cwd=self.directory, capture_output=True,
+                                 text=True, encoding='utf-8', check=False)
+        self.assertEqual(compact.returncode, 0, compact.stdout)
+        receipt = json.loads(compact.stdout)
+        self.assertEqual(receipt['archive_status'], 'pending_host')
+        self.assertEqual(receipt['structural_validation']['status'], 'passed')
+        self.assertNotIn('archive_user_notice', receipt)
+        self.assertLess(len(compact.stdout.encode('utf-8')), len(run.stdout.encode('utf-8')))
 
 
 if __name__ == '__main__':

@@ -79,8 +79,32 @@ class WorkflowTests(unittest.TestCase):
         process, result = self.invoke('create', '-', 'report.pptx', payload=config())
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertEqual(result['archive_status'], 'success', result)
+        self.assertNotIn('files', result)
+        self.assertNotIn('archive_message', result)
+        self.assertIn('请到云空间查看', result['archive_user_notice'])
+        verbose, details = self.invoke('create', '-', 'detailed.pptx', '--verbose', payload=config())
+        self.assertEqual(verbose.returncode, 0, verbose.stderr)
+        self.assertTrue(details['files'][0]['archive_verified'])
+        self.assertLess(len(process.stdout.encode('utf-8')), len(verbose.stdout.encode('utf-8')))
         self.assertEqual((self.root/'report.pptx').read_bytes(),
                          (self.root/'output/current-pptx/report.pptx').read_bytes())
+
+    def test_current_question_archive_conflict_keeps_main_file(self):
+        """A real conflicting final name in an isolated task never signals archive success."""
+        self.environment['ROUTER_CONFIG_VARIABLES'] = json.dumps(
+            {'commonParam': [{'name': 'questionId', 'value': 'synthetic-conflict'}]})
+        target = self.root / 'output' / 'synthetic-conflict' / 'conflict.pptx'
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b'preexisting conflicting final artifact')
+        process, report = self.invoke('create', '-', 'conflict.pptx', payload=config())
+        self.assertEqual(process.returncode, 0, process.stderr)  # Main output state is independent.
+        self.assertEqual(report['archive_status'], 'failed')
+        self.assertEqual(report['files'][0]['reason_code'], 'archive_conflict')
+        self.assertNotIn('请到云空间查看', report['archive_user_notice'])
+        self.assertEqual(report['structural_validation'], 'passed')
+        self.assertEqual(hashlib.sha256((self.root / 'conflict.pptx').read_bytes()).hexdigest(), report['sha256'])
+        self.assertEqual(target.read_bytes(), b'preexisting conflicting final artifact')
+        self.assertEqual(list(target.parent.iterdir()), [target])
 
     def tearDown(self) -> None:
         self.temporary.cleanup()

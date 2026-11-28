@@ -1,6 +1,6 @@
 ---
 name: bank-writing
-version: "20261128.2035.4134"
+version: "20261128.2134.3283"
 description: 用于银行材料分析与纯文本写作，支持月报与经营分析、总结述职、讲话发言、公文邮件、客户沟通与投诉回应、公关、信贷合规、产业调研、活动、PRD、制度SOP及党建材料的起草、改写、摘要、仿写与核稿审校（查错别字、事实口径与党建引语）。不直接生成文件，需 DOCX 交 tl-docx。
 ---
 
@@ -52,12 +52,14 @@ description: 用于银行材料分析与纯文本写作，支持月报与经营�
 
 ## 三、文种与分析专项
 
-按上方判断边界，完整成稿、文种转换或新增专业判断选最匹配一项；确需交叉任务才组合。
+按上方判断边界，完整成稿、文种转换或新增专业判断选最匹配一项；确需交叉任务才组合。组合任务最多加载两份业务分析参考（含月报）：先按主要交付物选主参考，仅为必要缺口追加一份；不递归预读。
 
 | 任务 | 参考 |
 |---|---|
 | 月报分析、比较、创建/续写、结论与增长点 | `<skill-root>/references/monthly-report.md` |
-| 非月报经营复盘、贡献与质量；业务专题 | `<skill-root>/references/business-analysis.md` 对应章节 |
+| 非月报经营复盘、期间对比与行动 | `<skill-root>/references/business-review.md` |
+| 贡献、质量、息差或风险指标归因 | `<skill-root>/references/metric-attribution.md` |
+| 银行业务专题、条线痛点与举措 | `<skill-root>/references/business-topic.md` |
 | 总结、述职、综合汇报与年度规划 | `<skill-root>/references/comprehensive-writing.md` |
 | 通知、请示、报告、函、纪要 | `<skill-root>/references/official-documents.md` |
 | 领导讲话、交流发言、专题汇报 | `<skill-root>/references/speech-and-report.md` |

@@ -590,6 +590,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('spec', nargs='?')
     parser.add_argument('output', nargs='?', help='new bare .ofd filename in the task root')
+    parser.add_argument('--verbose', action='store_true', help='keep full generation and verification details')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--spec-stdin', action='store_true', help='read UTF-8 JSON from stdin; supply only the output filename')
     args = parser.parse_args(argv)
@@ -624,7 +625,13 @@ def main(argv=None):
         report.update(publication)
         report.update(status='generated', output=args.output, cleanup='private candidate removed',
                       archive='not_requested; host must archive validated deliverables through its confirmed lifecycle')
-        print(json.dumps(report, ensure_ascii=False, allow_nan=False))
+        report.update(archive_status='pending_host', cleanup_complete=publication['cleanup_complete'])
+        if not args.verbose and report['cleanup_complete']:
+            report = {key: report[key] for key in (
+                'schema_version', 'status', 'output', 'output_written', 'publication_outcome',
+                'publication_verification', 'archive_status', 'cleanup_complete')}
+            report['structural_validation'] = {'status': 'passed'}
+        print(json.dumps(report, ensure_ascii=False, allow_nan=False, separators=(',', ':')))
         return 0
     except (GenerationError, READER.ReadError, OSError, ValueError, KeyError, TypeError, struct.error) as exc:
         print(json.dumps(dict(schema_version='ofd-generation-result-1', status='failed', stage=stage,

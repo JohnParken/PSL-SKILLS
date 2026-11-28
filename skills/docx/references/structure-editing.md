@@ -10,8 +10,8 @@
 先执行技能入口要求的自检，保留输入文件，从默认任务工作目录 `./`执行；将 `<skill-root>` 替换为主入口定义的真实目录：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/edit_structure.py\" ./采购管理办法.docx ./operations.json 采购管理办法_修订版.docx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" ./采购管理办法_修订版.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/edit_structure.py\" 采购管理办法.docx operations.json 采购管理办法_修订版.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" 采购管理办法_修订版.docx")
 ```
 
 顶层只接受非空 `operations` 列表。各操作按原始 XML 定位，全部验证通过后才应用。`paragraph_index` 从 0 开始，只计算 `w:body` 的直属 `w:p`，不计表格或容器内段落；`run_index` 从 0 开始，计算锚点段落的直属 `w:r`。同时提供完全一致的 `expected_text`，run 格式修改另提供 `expected_run_text`，避免索引漂移时改错内容。
@@ -30,7 +30,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 例如原件的第一个直属段落只有一个普通 run，原文为“现有正文”，仅更改中文字体：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_docx_edit.py\" structure ./原文档.docx 字体修订版.docx <<'JSON'\n{\"operations\":[{\"type\":\"format_run\",\"paragraph_index\":0,\"expected_text\":\"现有正文\",\"run_index\":0,\"expected_run_text\":\"现有正文\",\"format\":{\"font_east_asia\":\"黑体\"}}]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_docx_edit.py\" structure 原文档.docx 字体修订版.docx <<'JSON'\n{\"operations\":[{\"type\":\"format_run\",\"paragraph_index\":0,\"expected_text\":\"现有正文\",\"run_index\":0,\"expected_run_text\":\"现有正文\",\"format\":{\"font_east_asia\":\"黑体\"}}]}\nJSON\n")
 ```
 
 仅改中文字体不附带西文字体、字号、颜色、加粗或段落属性；仅改字号只传 `size_pt`。每个目标 run 单独声明操作，所有索引基于原件；读取视图的 1-based 段落序号不能直接当作编辑器的 0-based 索引。全篇请求先核对覆盖范围，不把支持的正文子集声称为全篇完成。

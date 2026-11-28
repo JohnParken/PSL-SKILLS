@@ -16,7 +16,7 @@
 从默认任务工作目录 `./`执行，将 `<skill-root>` 替换为主入口定义的真实目录：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/edit_tables.py\" ./采购管理办法.docx ./row.json 采购管理办法_修订版.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/edit_tables.py\" 采购管理办法.docx row.json 采购管理办法_修订版.docx")
 ```
 
 每次只接受一个 `operation`。索引从 0 开始，只计算正文 `w:body` 的直属表格；行索引按目标表格的原始直属行计算。
@@ -44,7 +44,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 同格式图片替换
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/replace_image.py\" ./采购管理办法.docx ./new.png ./selection.json 采购管理办法_修订版.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/replace_image.py\" 采购管理办法.docx new.png selection.json 采购管理办法_修订版.docx")
 ```
 
 `selection.json` 必须提供：
@@ -76,8 +76,8 @@ with zipfile.ZipFile("./采购管理办法.docx") as package:
 ## 验收
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" ./采购管理办法_修订版.docx")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" ./采购管理办法_修订版.docx --format json -o 采购管理办法_结构检查.json")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/office/validate.py\" 采购管理办法_修订版.docx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" 采购管理办法_修订版.docx --format json -o 采购管理办法_结构检查.json")
 ```
 
 对照操作检查表格原行/表头顺序及新增文字，核对未修改部件字节。图片替换应仅目标 media 内容变化，所有其他成员逐字节相同。以上不替代 XSD、真实阅读器、图像解码或视觉验收。

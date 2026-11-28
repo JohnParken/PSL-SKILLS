@@ -357,6 +357,28 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
             title = None
         view['title'] = title
         record_fields = ('page',)
+    counts = result.get('diagnostic_counts', {})
+    if counts:
+        total = sum(group['count'] for group in counts.values())
+        groups = sorted(counts.items(), key=lambda pair: (-pair[1]['count'], pair[0]))
+        view['diagnostics'] = [dict(item) for item in view.get('diagnostics', [])]
+        groups = groups[:12]
+        while True:
+            samples = view['diagnostics']
+            view['issues_summary'] = {
+                'count': total, 'omitted_count': total - len(samples),
+                'groups': {code: {'count': group['count'], 'omitted_count': group['count'] -
+                                  sum(item['code'] == code for item in samples)} for code, group in groups},
+                'omitted_group_count': len(counts) - len(groups),
+            }
+            if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) <= max_chars // 2:
+                break
+            if samples:
+                samples.pop()
+            elif groups:
+                groups.pop()
+            else:
+                break
     if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
         raise ReadError('reading metadata or diagnostics exceed output budget')
     return view, record_fields

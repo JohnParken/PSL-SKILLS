@@ -167,9 +167,11 @@ class DefaultContentTests(unittest.TestCase):
         view = json.loads(response.stdout)
         self.assertEqual(view['status'], 'partial')
         self.assertEqual(view['records'][0]['text'], '可靠文字')
-        self.assertEqual(len(view['diagnostics']), 1)
+        self.assertEqual(len(view['diagnostics']), 2)
         self.assertEqual(view['diagnostics'][0]['code'], 'unknown_element')
-        self.assertEqual(view['diagnostics'][0]['count'], 600)
+        self.assertEqual(view['issues_summary']['groups']['unknown_element'],
+                         {'count': 600, 'omitted_count': 598})
+        self.assertLess(len(response.stdout.encode('utf-8')), 1000)
 
     def test_safety_counters_still_enforce_limits_without_event_retention(self):
         self.write(BASE.fixture())

@@ -35,6 +35,7 @@ def parser() -> argparse.ArgumentParser:
     create_parser.add_argument("output", help="New bare .pptx filename in the task root; never overwritten")
     create_parser.add_argument("--dry-run", action="store_true",
                                help="Validate config, SVGs, conversion and OOXML in memory without writing or archiving")
+    create_parser.add_argument("--verbose", action="store_true", help="Keep full write and archive diagnostics")
     create_parser.add_argument("--readback", action="store_true",
                                help="Inspect the published .pptx from disk, verify SHA-256, and attach a compact readback summary")
     for command in ("inspect", "validate"):
@@ -109,11 +110,24 @@ def main(argv: list[str] | None = None) -> int:
                                       allow_png_zero_padding=getattr(args, 'allow_png_zero_padding', False),
                                       allow_office_compat=getattr(args, 'allow_office_compat', False),
                                       inspection_options=options)
-        print(json.dumps({"schema": RESULT_SCHEMA, "ok": True, "command": command, **value}, ensure_ascii=False, allow_nan=False))
+        if (command == "create" and not args.verbose and not args.dry_run
+                and value.get("archive_status") == "success" and not value.get("temporary_files")
+                and not value.get("warnings") and value.get("files")
+                and all(item.get("archive_verified") is True
+                        and item.get("archive_status") in ("copied", "already_archived")
+                        for item in value["files"])
+                and [item.get("output") for item in value["files"]] == [value["output"]]):
+            for field in ("files", "used_fallback", "fallback_reason", "warnings",
+                          "temporary_residuals", "archive_output", "slide_size", "parts",
+                          "archive_contract", "requested_count", "completed_count", "failed_count",
+                          "archive_message", "status", "bytes", "temporary_files"):
+                value.pop(field, None)
+        print(json.dumps({"schema": RESULT_SCHEMA, "ok": True, "command": command, **value}, ensure_ascii=False, allow_nan=False,
+                         separators=(",", ":") if command == "create" else None))
         return 3 if value.get('structural_validation') == 'partial' else 0
     except (ValueError, RuntimeError, OSError, OverflowError, RecursionError, TypeError, KeyError, IndexError) as error:
         if isinstance(error, TaskError):
-            code = error.code
+            code = getattr(error, "code")
             message = str(error)
         elif isinstance(error, FileExistsError):
             code = "output_exists"

@@ -1,12 +1,14 @@
 ---
 name: ofd
-version: "20261127.1159.5166"
+version: "20261129.0338.1875"
 description: 用于读取已有 OFD 1.0、1.1、1.2 文档，默认提取标题、正文文字和页码，支持长文档逐页读取及页内续读，并保留扫描页和内容缺口提示。适合查阅、摘要和文字分析；明确要求时可检查底层结构。只读，不提供创建、编辑、渲染、OCR、验签或格式转换。
 ---
 
 # OFD 文本读取
 
 ## 执行环境约束与首步自检
+
+用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -40,9 +42,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 **普通读取：** 默认第 1 文档第 1 页，输出 `ofd-content-2` 的标题、页码、文字；可显式用 `--document N --page N`。保持默认 all 文字层，按 `scope.document_count`、`scope.page_count` 逐文档逐页，除非用户限定范围。标题只取明确文档属性，不猜测。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" './input.ofd'")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" 'input.ofd'")
 # 同页 done=false：把实际 next_cursor 安全引用到 --cursor，保持原文档、页范围、文字层、格式和预算
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" './input.ofd' --document 1 --page 1 --cursor '返回的实际游标'")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" 'input.ofd' --document 1 --page 1 --cursor '返回的实际游标'")
 ```
 
 每次核对 `source_sha256`、`scope`、`coverage`、状态及诊断；`done=false` 用完整 `next_cursor` 续读同范围，按文档、页码和 `character_offset` 拼接。来源变更或游标不匹配停止，不能混用 content/detail 游标。`done=true` 仅表示选中范围完成，不代表全文；读完全部指定页及游标才报告覆盖，缺页、未完成页与 partial 必须说明。默认预算 12000 字符；调整预算、范围或格式及诊断恢复才读 `<skill-root>/references/output-views.md`，不绕过安全拒绝或静默截断。
@@ -65,3 +67,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - 保留所读页面和模板文字，按存储顺序连接，不猜空格、段落、表格、不按坐标改排或默认去重。模板来源不代表页眉/水印；未经具体出现位置证据确认不删附属文字。需要省略时先加载 output-views 对应规则，保留原读取结果和缺口。
 - 局部坐标、CTM、模板顺序不是最终页面位置或绘制顺序；提取可含不可见/遮挡字，不保证脱敏或可见性。不做 OCR、解密、验签、编辑、转 PDF 或渲染；tables 固定空数组，不能猜造表格语义。发现签名不等于有效、可信或未修改；附件不打开、不执行。
 - 只交付核实文字和来源，概况/预览/截断不是全文。纯文本和只读不新增归档；有文件按交付参考核验业务、归档、清理各状态。回执不可整段转贴，用户可见正文及链接均不得含归档路径/目录/任务 ID，archive_output 不可作下载地址；仅用宿主确认的主文件引用，无引用如实说明，不构造链接。失败、partial、跳过、待交接、未知和清理未完成均说明实际影响，不删诊断或修改退出码掩盖。
+
+默认阅读按诊断码提供 issues_summary 和有界样例；完整结构视图保持详细诊断。生成默认简短回执，--verbose 保留完整验证；pending_host 表示尚未由宿主归档。

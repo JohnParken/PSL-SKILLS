@@ -616,6 +616,7 @@ def main():
     parser.add_argument('--xlsx-root', required=True)
     parser.add_argument('--et-root')
     parser.add_argument('--write', action='store_true', help='Include an exclusive write probe in check')
+    parser.add_argument('--verbose', action='store_true', help='Keep full apply archive and cleanup diagnostics')
     parser.add_argument('--output')
     parser.add_argument('--audit')
     args = parser.parse_args()
@@ -639,7 +640,21 @@ def main():
             else:
                 require(args.output and args.audit, 'apply requires --output and --audit')
                 result = workflow.apply(request, args.output, args.audit)
-        print(encode(bounded_result(result)), flush=True)
+        if (args.command == 'apply' and not args.verbose and not result['delivery_incomplete']
+                and result.get('status') != 'partial'):
+            result['delivery'] = {
+                path: {'archive_status': item['archive_status']}
+                for path, item in result['delivery'].items()
+            }
+            result['archive_user_notice'] = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
+            keep = {'schema_version', 'status', 'verification', 'output', 'audit', 'output_written',
+                    'audit_written', 'final_deliverables', 'delivery', 'delivery_batch_status',
+                    'delivery_incomplete', 'cleanup', 'write_count', 'archive_user_notice', 'warning_count',
+                    'warnings_preview', 'warnings_omitted', 'checks_failed', 'checks_unassessed'}
+            result = {key: value for key, value in result.items() if key in keep}
+        bounded = bounded_result(result)
+        print(json.dumps(bounded, ensure_ascii=False, allow_nan=False, default=str, separators=(',', ':'))
+              if args.command == 'apply' else encode(bounded), flush=True)
         return 3 if result.get('status') == 'partial' or result.get('delivery_incomplete') else 0
     except Exception as exc:
         diagnostics = dict(getattr(exc, 'diagnostics', {}))
