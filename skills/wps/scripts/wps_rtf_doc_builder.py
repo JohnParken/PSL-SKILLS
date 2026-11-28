@@ -9,7 +9,9 @@ from typing import Any, Dict
 
 from wps_rtf_builder import (
     FONT_FANGSONG,
+    FONT_FANGSONG_GB2312,
     FONT_KAITI,
+    FONT_KAITI_GB2312,
     FONT_MAP,
     FONT_SIMHEI,
     FONT_SIMSUN,
@@ -122,16 +124,18 @@ def _create_themed_document(spec: Dict[str, Any]):
     latin_font = FONT_TIMES if theme == "official" else None
     if theme == "official":
         doc = RtfDocument(
-            margin_top_pt=72.0, margin_bottom_pt=72.0, margin_left_pt=90.15, margin_right_pt=90.15,
+            margin_top_pt=72.0, margin_bottom_pt=72.0, margin_left_pt=89.86, margin_right_pt=74.27,
             header_text=spec.get("header_text") if spec.get("header_text") is not None else spec.get("header"),
             footer_text=spec.get("footer_text") if spec.get("footer_text") is not None else spec.get("footer"),
             page_numbering=page_numbering, official_typography=True,
+            header_distance_twips=850, footer_distance_twips=992,
         )
         style = {
             "theme": theme, "latin_font": latin_font,
-            "title_font": FONT_XIAOBIAOSONG, "title_size": 22.0,
-            "h1": (FONT_SIMHEI, 16.0), "h2": (FONT_KAITI, 16.0), "h3": (FONT_FANGSONG, 16.0),
-            "body_font": FONT_FANGSONG, "body_size": 16.0, "body_indent": 2.0,
+            "title_font": FONT_XIAOBIAOSONG, "title_size": 18.0,
+            "subtitle_size": 18.0,
+            "h1": (FONT_SIMHEI, 16.0), "h2": (FONT_KAITI_GB2312, 16.0), "h3": (FONT_FANGSONG_GB2312, 16.0),
+            "body_font": FONT_FANGSONG_GB2312, "body_size": 16.0, "body_indent": 2.0,
             "line_spacing_exact": 28.0, "line_spacing_mult": None,
         }
     elif theme == "business":
@@ -186,6 +190,28 @@ def _apply_heading_options(paragraph: RtfParagraph, block: dict) -> None:
     for option, attribute in _PARAGRAPH_OPTIONS.items():
         if option in block:
             setattr(paragraph, attribute, block[option])
+    if "line_spacing_mult" in block and "line_spacing_exact_pt" not in block:
+        paragraph.line_spacing_exact_pt = None
+
+
+_COLOR_NAMES = {
+    "black": 1, "000000": 1,
+    "red": 2, "ff0000": 2, "c00000": 2,
+    "blue": 3, "0070c0": 3, "0000ff": 3,
+    "purple": 4, "7030a0": 4,
+    "gray": 5, "grey": 5, "808080": 5,
+    "lightgray": 6, "f0f0f0": 6,
+}
+
+
+def _resolve_color_idx(run_spec: dict) -> int:
+    if "color_idx" in run_spec:
+        return int(run_spec["color_idx"])
+    color = run_spec.get("color")
+    if isinstance(color, str):
+        key = color.strip().lstrip("#").lower()
+        return _COLOR_NAMES.get(key, 0)
+    return 0
 
 
 def _resolve_run_font(doc: RtfDocument, name, path: str) -> int:
@@ -244,8 +270,8 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
             )
             if theme == "official":
                 paragraph = RtfParagraph(align="center" if is_hdr else col_alignments[c_idx], first_line_indent_chars=0,
-                                         line_spacing_mult=1.15, widow_control=None)
-                paragraph.add_text(str(val), font=FONT_FANGSONG, size_pt=16, bold=is_hdr, latin_font=latin_font)
+                                         line_spacing_exact_pt=style["line_spacing_exact"], widow_control=None)
+                paragraph.add_text(str(val), font=style["body_font"], size_pt=style["body_size"], bold=is_hdr, latin_font=latin_font)
                 cell.paragraphs.append(paragraph)
             else:
                 cell.add_text(str(val), font=FONT_SIMHEI if is_hdr else FONT_SIMSUN, size_pt=10.5,
@@ -255,15 +281,31 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
     doc.add_table(table)
 
 
+def _needs_title_gap(spec_blocks: list, block_index: int, style: dict) -> bool:
+    """Official only: a level-1 heading directly after title/subtitle gets one empty paragraph."""
+    block = spec_blocks[block_index]
+    return (style["theme"] == "official" and block_index > 0 and block.get("type") == "heading"
+            and block.get("level", 1) == 1 and not block.get("page_break_before")
+            and spec_blocks[block_index - 1].get("type") in ("title", "subtitle"))
+
+
+def _append_title_gap(doc: RtfDocument, style: dict) -> None:
+    p = RtfParagraph(align="left", first_line_indent_chars=0.0, line_spacing_exact_pt=style["line_spacing_exact"],
+                     widow_control=None)
+    p.add_text("", font=style["body_font"], size_pt=style["body_size"], latin_font=style["latin_font"])
+    doc.add_paragraph(p)
+
+
 def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) -> None:
     theme = style["theme"]
     latin_font = style["latin_font"]
     b_type = block.get("type", "paragraph")
     if b_type == "title":
         p = RtfParagraph(
-            align="center", space_before_pt=0.0 if theme == "official" else 14.0, space_after_pt=12.0,
+            align="center", space_before_pt=0.0 if theme == "official" else 14.0,
+            space_after_pt=0.0 if theme == "official" else 12.0,
             first_line_indent_chars=0.0, keep_with_next=True,
-            line_spacing_mult=1.15 if theme == "official" else None, widow_control=None if theme == "official" else True,
+            line_spacing_exact_pt=style["line_spacing_exact"], widow_control=None if theme == "official" else True,
         )
         _apply_heading_options(p, block)
         p.add_text(block.get("text", ""), font=style["title_font"], size_pt=style["title_size"],
@@ -271,20 +313,21 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
         doc.add_paragraph(p)
     elif b_type == "subtitle":
         p = RtfParagraph(
-            align="center", space_before_pt=0.0, space_after_pt=8.0 if theme == "official" else 12.0,
+            align="center", space_before_pt=0.0, space_after_pt=0.0 if theme == "official" else 12.0,
             first_line_indent_chars=0.0, keep_with_next=True,
-            line_spacing_mult=1.15 if theme == "official" else None, widow_control=None if theme == "official" else True,
+            line_spacing_exact_pt=style["line_spacing_exact"], widow_control=None if theme == "official" else True,
         )
         _apply_heading_options(p, block)
         p.add_text(block.get("text", ""), font=FONT_XIAOBIAOSONG if theme == "official" else FONT_KAITI,
-                   size_pt=14.0 if theme == "official" else 16.0, bold=False, latin_font=latin_font)
+                   size_pt=style["subtitle_size"] if theme == "official" else 16.0, bold=False, latin_font=latin_font)
         doc.add_paragraph(p)
     elif b_type == "heading":
         level = int(block.get("level", 1))
         text = block.get("text", "")
         if theme == "official":
-            font, size = {1: style["h1"], 2: style["h2"], 3: style["h3"]}.get(level, (FONT_FANGSONG, 16.0))
-            p = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_mult=1.15, keep_with_next=True, widow_control=None)
+            font, size = {1: style["h1"], 2: style["h2"], 3: style["h3"]}.get(level, (style["body_font"], style["body_size"]))
+            p = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_exact_pt=style["line_spacing_exact"],
+                             keep_with_next=True, widow_control=None)
             p.add_text(text, font=font, size_pt=size, bold=False, latin_font=latin_font)
         else:
             spec_by_level = {1: (10.0, 4.0, style["h1"]), 2: (8.0, 3.0, style["h2"])}
@@ -316,7 +359,7 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
                     font=_resolve_run_font(doc, r.get("font"), f"blocks[{block_index}].runs[{run_index}].font"),
                     size_pt=r.get("size_pt", style["body_size"]),
                     bold=bool(r.get("bold", False)), italic=bool(r.get("italic", False)),
-                    underline=bool(r.get("underline", False)), color_idx=int(r.get("color_idx", 0)),
+                    underline=bool(r.get("underline", False)), color_idx=_resolve_color_idx(r),
                     latin_font=latin_font if not r.get("font") else None,
                 )
         else:
@@ -329,7 +372,8 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
                 align="left", space_before_pt=0.0 if theme == "official" else 1.0, space_after_pt=0.0 if theme == "official" else 2.0,
                 first_line_indent_chars=0.0, left_indent_pt=36.0 if theme == "official" else 18.0,
                 first_line_indent_pt=-18.0 if theme == "official" else None, tabs_pt=[36.0] if theme == "official" else [],
-                line_spacing_mult=1.15 if theme == "official" else 1.2, widow_control=None if theme == "official" else True,
+                line_spacing_exact_pt=style["line_spacing_exact"] if theme == "official" else None,
+                line_spacing_mult=None if theme == "official" else 1.2, widow_control=None if theme == "official" else True,
             )
             prefix = f"{idx}. " if ordered else "• "
             p.add_text(prefix, font=style["body_font"], size_pt=style["body_size"], bold=ordered and theme != "official", latin_font=latin_font)
@@ -338,8 +382,11 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
     elif b_type == "table":
         _append_table_block(doc, block, style)
     elif b_type == "callout":
-        p = RtfParagraph(align="left", space_before_pt=4.0, space_after_pt=4.0, first_line_indent_chars=0.0,
-                         left_indent_pt=14.0, right_indent_pt=14.0, line_spacing_mult=1.2)
+        official = theme == "official"
+        p = RtfParagraph(align="left", space_before_pt=0.0 if official else 4.0, space_after_pt=0.0 if official else 4.0,
+                         first_line_indent_chars=0.0, left_indent_pt=14.0, right_indent_pt=14.0,
+                         line_spacing_exact_pt=style["line_spacing_exact"] if official else None,
+                         line_spacing_mult=None if official else 1.2)
         p.add_text(block.get("text", ""), font=FONT_KAITI, size_pt=11.0, italic=True)
         doc.add_paragraph(p)
     elif b_type == "page_break":
@@ -483,5 +530,7 @@ def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = T
     _apply_page_spec(doc, spec)
     for block_index, block in enumerate(spec.get("blocks", [])):
         _warn_unknown(doc, block, _BLOCK_OPTIONS[block["type"]], f"blocks[{block_index}].")
+        if _needs_title_gap(spec["blocks"], block_index, style):
+            _append_title_gap(doc, style)
         _append_block(doc, block_index, block, style)
     return doc

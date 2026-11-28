@@ -129,16 +129,215 @@ def apply_edit_operations(
     return stats
 
 
+_RTF_ALIGNMENTS = {
+    "ql": "left",
+    "qc": "center",
+    "qr": "right",
+    "qj": "justify",
+}
+
+_SKIP_DESTINATIONS = frozenset({
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "object",
+    "header", "footer", "headerl", "headerr", "headerf", "footerl", "footerr", "footerf",
+    "footnote", "annotation", "themedata", "xmlnstbl", "rsidtbl",
+})
+
+
+def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
+    """Extract top-level page breaks and table border modes from RTF bytes."""
+    if not source_bytes.lstrip().startswith(b"{\\rtf"):
+        return {"page_breaks_after": set(), "table_borders": {}}
+    text = source_bytes.decode("latin1", errors="ignore")
+    n = len(text)
+    i = 0
+    depth = 0
+    skip_depth = None
+    in_table = False
+    in_row = False
+    row_cells: List[set] = []
+    cur_cell_borders: set = set()
+    pending_edge: Optional[str] = None
+    table_rows_borders: List[List[set]] = []
+    block_idx = -1
+    para_has_text = False
+    page_breaks_after: set = set()
+    table_borders: Dict[int, str] = {}
+    table_idx = 0
+
+    def _finish_table():
+        nonlocal in_table, table_idx
+        if table_rows_borders:
+            total_cells = sum(len(r) for r in table_rows_borders)
+            bordered_cells = sum(1 for r in table_rows_borders for c in r if c)
+            if bordered_cells == 0:
+                table_borders[table_idx] = "none"
+            else:
+                # Check if interior edges are unbordered while outer edges exist.
+                rows_n = len(table_rows_borders)
+                is_outer = True
+                for r_i, r_cells in enumerate(table_rows_borders):
+                    cols_n = len(r_cells)
+                    for c_i, edges in enumerate(r_cells):
+                        if r_i > 0 and "t" in edges:
+                            is_outer = False
+                        if r_i < rows_n - 1 and "b" in edges:
+                            is_outer = False
+                        if c_i > 0 and "l" in edges:
+                            is_outer = False
+                        if c_i < cols_n - 1 and "r" in edges:
+                            is_outer = False
+                if is_outer:
+                    table_borders[table_idx] = "outer"
+            table_idx += 1
+            table_rows_borders.clear()
+        in_table = False
+
+    while i < n:
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+            i += 1
+            continue
+        if ch == "}":
+            if skip_depth is not None and depth == skip_depth:
+                skip_depth = None
+            depth -= 1
+            i += 1
+            continue
+        if skip_depth is not None:
+            i += 1
+            continue
+        if ch == "\\":
+            i += 1
+            if i >= n:
+                break
+            nxt = text[i]
+            if not nxt.isalpha():
+                if nxt == "*" and i + 1 < n:
+                    skip_depth = depth
+                elif nxt not in "\r\n":
+                    para_has_text = True
+                i += 1
+                continue
+            j = i
+            while j < n and text[j].isalpha():
+                j += 1
+            word = text[i:j]
+            k = j
+            if k < n and (text[k] == "-" or text[k].isdigit()):
+                k += 1
+                while k < n and text[k].isdigit():
+                    k += 1
+            if k < n and text[k] == " ":
+                k += 1
+            i = k
+            if word in _SKIP_DESTINATIONS:
+                skip_depth = depth
+            elif word == "trowd":
+                if not in_table:
+                    in_table = True
+                    block_idx += 1
+                in_row = True
+                row_cells = []
+                cur_cell_borders = set()
+                pending_edge = None
+            elif word in ("clbrdrt", "clbrdrb", "clbrdrl", "clbrdrr") and in_row:
+                pending_edge = word[-1]
+            elif word.startswith("brdr") and in_row and pending_edge is not None:
+                if word != "brdrnil":
+                    cur_cell_borders.add(pending_edge)
+                pending_edge = None
+            elif word == "cellx" and in_row:
+                row_cells.append(cur_cell_borders)
+                cur_cell_borders = set()
+                pending_edge = None
+            elif word == "row" and in_row:
+                table_rows_borders.append(row_cells)
+                in_row = False
+            elif word == "pard":
+                if in_table and not in_row:
+                    _finish_table()
+                para_has_text = False
+            elif word == "par" and not in_table and not in_row:
+                if para_has_text:
+                    block_idx += 1
+                para_has_text = False
+            elif word == "page":
+                if in_table and not in_row:
+                    _finish_table()
+                if block_idx >= 0:
+                    page_breaks_after.add(block_idx)
+            elif word == "u":
+                para_has_text = True
+            continue
+        if ch not in "\r\n":
+            para_has_text = True
+        i += 1
+    if in_table:
+        _finish_table()
+    return {"page_breaks_after": page_breaks_after, "table_borders": table_borders}
+
+
+def _paragraph_block_from_format(text: str, fmt: Dict[str, Any], outline_level: Any, index: int) -> Dict[str, Any]:
+    """Build a declarative block while preserving parsed RTF paragraph alignment and spacing."""
+    if isinstance(outline_level, int) and 0 <= outline_level <= 8:
+        block: Dict[str, Any] = {"type": "heading", "level": outline_level + 1, "text": text}
+    elif index == 0 and fmt.get("alignment") == "qc" and fmt.get("keepn"):
+        block = {"type": "title", "text": text}
+    elif fmt.get("li") == 280 and fmt.get("ri") == 280 and "fi" not in fmt and fmt.get("alignment") == "ql":
+        return {"type": "callout", "text": text}
+    else:
+        block = {"type": "paragraph", "text": text}
+    if not fmt:
+        return block
+    align = _RTF_ALIGNMENTS.get(fmt.get("alignment"))
+    if align is not None:
+        block["align"] = align
+    for src_key, dst_key in (
+        ("sb", "space_before_pt"),
+        ("sa", "space_after_pt"),
+        ("li", "left_indent_pt"),
+        ("ri", "right_indent_pt"),
+    ):
+        val = fmt.get(src_key)
+        if isinstance(val, (int, float)) and val >= 0:
+            block[dst_key] = val / 20
+    sl = fmt.get("sl")
+    if isinstance(sl, (int, float)):
+        if sl < 0 and fmt.get("slmult", 0) == 0:
+            block["line_spacing_exact_pt"] = abs(sl) / 20
+        elif sl > 0 and fmt.get("slmult") == 1:
+            block["line_spacing_mult"] = round(sl / 240, 4)
+    if block["type"] == "paragraph":
+        fi = fmt.get("fi")
+        if isinstance(fi, (int, float)):
+            if abs(fi) <= 20000:
+                block["first_line_indent_pt"] = fi / 20
+        else:
+            block["indent_chars"] = 0
+    if fmt.get("keepn"):
+        block["keep_with_next"] = True
+    if fmt.get("keep"):
+        block["keep_together"] = True
+    if fmt.get("pagebb"):
+        block["page_break_before"] = True
+    return block
+
+
 def rebuild_spec_from_edited(
     paragraphs: List[str],
     tables: List[List[List[str]]],
     appended_blocks: List[Dict[str, Any]],
     theme: str = "official",
+    para_meta: Optional[List[tuple]] = None,
 ) -> Dict[str, Any]:
     """Rebuild a declarative document spec from edited paragraphs and tables."""
     blocks = []
 
     for idx, p in enumerate(paragraphs):
+        if para_meta and idx < len(para_meta) and (para_meta[idx][0] or para_meta[idx][1] is not None):
+            blocks.append(_paragraph_block_from_format(p, para_meta[idx][0], para_meta[idx][1], idx))
+            continue
         lvl, title = detect_heading(p)
         if lvl is not None:
             blocks.append({"type": "heading", "level": lvl, "text": p})
@@ -188,29 +387,46 @@ def execute_edit_task(
         raise ValueError("Partial input cannot be safely reflow-edited; inspect omissions and prepare an explicit new specification")
     if order_unknown and not allow_lossy_reflow:
         raise ValueError("Input table/paragraph order is unavailable; automatic reconstruction refused")
+    raw_paragraphs = original.get("paragraphs", [])
+    para_meta = [
+        (p.get("format", {}) if isinstance(p, dict) else {}, p.get("outline_level") if isinstance(p, dict) else None)
+        for p in raw_paragraphs
+    ]
     order = [dict(item) for item in original.get("blocks", [])]
     paragraph_tokens = [item for item in order if item["type"] == "paragraph"]
     for operation in operations:
-        if (operation.get("operation") or operation.get("op")) == "delete_paragraph" and paragraph_tokens:
+        if (operation.get("operation") or operation.get("op")) == "delete_paragraph":
             index = int(operation.get("index", 1)) - 1
-            if not 0 <= index < len(paragraph_tokens):
-                raise IndexError("Paragraph index out of range")
-            paragraph_tokens.pop(index)["deleted"] = True
+            if paragraph_tokens:
+                if not 0 <= index < len(paragraph_tokens):
+                    raise IndexError("Paragraph index out of range")
+                paragraph_tokens.pop(index)["deleted"] = True
+            if 0 <= index < len(para_meta):
+                para_meta.pop(index)
     paragraphs, tables = load_wps_to_blocks(input_path, parsed=original)
     stats = apply_edit_operations(paragraphs, tables, operations)
-    spec = rebuild_spec_from_edited(paragraphs, tables, stats["appended_blocks"], theme=theme)
+    spec = rebuild_spec_from_edited(paragraphs, tables, stats["appended_blocks"], theme=theme, para_meta=para_meta)
 
+    fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}}
     if order:
         ordered = []
         paragraph_index = 0
-        for item in order:
+        for order_idx, item in enumerate(order):
             if item.get("deleted"):
                 continue
             if item["type"] == "paragraph":
-                ordered.append({"type": "paragraph", "text": paragraphs[paragraph_index]})
+                if paragraph_index < len(para_meta) and (para_meta[paragraph_index][0] or para_meta[paragraph_index][1] is not None):
+                    ordered.append(_paragraph_block_from_format(
+                        paragraphs[paragraph_index], para_meta[paragraph_index][0],
+                        para_meta[paragraph_index][1], paragraph_index,
+                    ))
+                else:
+                    ordered.append({"type": "paragraph", "text": paragraphs[paragraph_index]})
                 paragraph_index += 1
             else:
                 table_spec = {"type": "table", "rows": tables[item["index"]]}
+                if item["index"] in fidelity["table_borders"]:
+                    table_spec["borders"] = fidelity["table_borders"][item["index"]]
                 source_table = original['tables'][item['index']]
                 if source_table.get('merge_geometry_status') == 'explicit_grid_recovered' and original.get('status') == 'ok':
                     table_spec['merges'] = source_table.get('merges', [])
@@ -218,6 +434,8 @@ def execute_edit_task(
                     bounds = source_table['cell_boundaries_twips']
                     table_spec['col_widths'] = [(right - left) / 20 for left, right in zip([0] + bounds[:-1], bounds)]
                 ordered.append(table_spec)
+            if order_idx in fidelity["page_breaks_after"]:
+                ordered.append({"type": "page_break"})
         spec["blocks"] = ordered + stats["appended_blocks"]
     if allow_lossy_reflow and (original.get("status") == "partial" or order_unknown):
         spec["blocks"].insert(0, {"type": "paragraph", "text": "[部分内容重排副本：仅含可读取内容；原格式及未读取内容不保留，表格相对位置可能未知。]"})

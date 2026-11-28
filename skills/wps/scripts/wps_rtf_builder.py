@@ -15,6 +15,7 @@ FONT_CALIBRI = 6
 FONT_YAHEI = 7
 FONT_FANGSONG_GB2312 = 8
 FONT_XIAOBIAOSONG = 9
+FONT_KAITI_GB2312 = 10
 
 FONT_MAP = {
     "simsun": FONT_SIMSUN,
@@ -27,6 +28,8 @@ FONT_MAP = {
     "仿宋_gb2312": FONT_FANGSONG_GB2312,
     "kaiti": FONT_KAITI,
     "楷体": FONT_KAITI,
+    "kaiti_gb2312": FONT_KAITI_GB2312,
+    "楷体_gb2312": FONT_KAITI_GB2312,
     "arial": FONT_ARIAL,
     "times": FONT_TIMES,
     "times new roman": FONT_TIMES,
@@ -467,6 +470,8 @@ class RtfDocument:
         footer_text: Optional[str] = None,
         page_numbering: bool = False,
         official_typography: bool = False,
+        header_distance_twips: Optional[int] = None,
+        footer_distance_twips: Optional[int] = None,
     ):
         self.margin_top_twips = int(margin_top_pt * 20)
         self.margin_bottom_twips = int(margin_bottom_pt * 20)
@@ -476,6 +481,8 @@ class RtfDocument:
         self.footer_text = footer_text
         self.page_numbering = page_numbering
         self.official_typography = official_typography
+        self.header_distance_twips = header_distance_twips
+        self.footer_distance_twips = footer_distance_twips
         self.page_width_twips = A4_WIDTH_TWIPS
         self.page_height_twips = A4_HEIGHT_TWIPS
         self.spec_warnings = []
@@ -534,6 +541,7 @@ class RtfDocument:
             "{\\f7\\fnil\\fcharset134 Microsoft YaHei;}",
             "{\\f8\\fnil\\fcharset134 FangSong_GB2312;}",
             "{\\f9\\fnil\\fcharset134 " + escape_rtf_text("方正小标宋简体") + ";}",
+            "{\\f10\\fnil\\fcharset134 KaiTi_GB2312;}",
             "}",
             # Color table
             "{\\colortbl ;\\red0\\green0\\blue0;\\red255\\green0\\blue0;\\red0\\green112\\blue192;"
@@ -545,16 +553,20 @@ class RtfDocument:
             f"\\margl{self.margin_left_twips}\\margr{self.margin_right_twips}",
             f"\\margt{self.margin_top_twips}\\margb{self.margin_bottom_twips}",
         ]
+        if self.header_distance_twips is not None:
+            parts.append(f"\\headery{self.header_distance_twips}")
+        if self.footer_distance_twips is not None:
+            parts.append(f"\\footery{self.footer_distance_twips}")
 
         if self.official_typography:
             for kind, text, page_number in (("header", self.header_text, False), ("footer", self.footer_text, self.page_numbering)):
                 if text is None and not page_number:
                     continue
-                paragraph = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_mult=1.15, widow_control=None)
-                paragraph.add_text((text or "") + (" " if text and page_number else ""), font=FONT_FANGSONG, size_pt=16, latin_font=FONT_TIMES)
+                paragraph = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_exact_pt=28.0, widow_control=None)
+                paragraph.add_text((text or "") + (" " if text and page_number else ""), font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES)
                 content = paragraph.to_rtf()[:-4]
                 if page_number:
-                    page_run = RtfRun("", font=FONT_FANGSONG, size_pt=16, latin_font=FONT_TIMES).to_rtf()
+                    page_run = RtfRun("", font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES).to_rtf()
                     content += page_run[:-1] + "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}}"
                 parts.append("{\\" + kind + " " + content + "\\par}")
         elif self.header_text:

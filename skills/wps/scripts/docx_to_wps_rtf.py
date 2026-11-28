@@ -381,6 +381,8 @@ def parse_docx_to_rtf_doc(docx_path: str) -> RtfDocument:
     margin_bottom = 72.0
     margin_left = 72.0
     margin_right = 72.0
+    header_dist = None
+    footer_dist = None
     if sect_pr is not None:
         pg_mar = sect_pr.find("w:pgMar", NS)
         if pg_mar is not None:
@@ -388,6 +390,8 @@ def parse_docx_to_rtf_doc(docx_path: str) -> RtfDocument:
             b = pg_mar.get(f"{{{W_NS}}}bottom")
             l = pg_mar.get(f"{{{W_NS}}}left")
             r = pg_mar.get(f"{{{W_NS}}}right")
+            hd = pg_mar.get(f"{{{W_NS}}}header")
+            ft = pg_mar.get(f"{{{W_NS}}}footer")
             if t and t.isdigit():
                 margin_top = float(t) / 20.0
             if b and b.isdigit():
@@ -396,12 +400,18 @@ def parse_docx_to_rtf_doc(docx_path: str) -> RtfDocument:
                 margin_left = float(l) / 20.0
             if r and r.isdigit():
                 margin_right = float(r) / 20.0
+            if hd and hd.isdigit():
+                header_dist = int(hd)
+            if ft and ft.isdigit():
+                footer_dist = int(ft)
 
     rtf_doc = RtfDocument(
         margin_top_pt=margin_top,
         margin_bottom_pt=margin_bottom,
         margin_left_pt=margin_left,
         margin_right_pt=margin_right,
+        header_distance_twips=header_dist,
+        footer_distance_twips=footer_dist,
     )
     rtf_doc.conversion_issues = resolver.issues + mapping_issues
     if sect_pr is not None:

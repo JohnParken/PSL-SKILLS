@@ -95,6 +95,69 @@ class TestWpsEditOperations(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(out_text.exists())
 
+    def test_reflow_edit_preserves_official_alignments_headings_and_signature(self):
+        src = self.td / "official_src.wps"
+        out = self.td / "official_edited.wps"
+        task_api(create_document, {
+            "theme": "official",
+            "page_numbering": False,
+            "blocks": [
+                {"type": "title", "text": "关于开展试点工作的通知"},
+                {"type": "heading", "level": 1, "text": "一、总体要求"},
+                {"type": "paragraph", "text": "旧机构名称负责推进各项任务。"},
+                {"type": "paragraph", "text": "某某办公室", "align": "right", "indent_chars": 0},
+            ],
+        }, src)
+        res = task_api(execute_edit_task, src, out, [
+            {"operation": "replace_text", "find": "旧机构名称", "replace": "专项工作组"},
+        ])
+        self.assertEqual(res["status"], "success")
+        parsed = read_bytes(out.read_bytes(), reading_mode="standard")
+        paras = parsed["paragraphs"]
+        self.assertEqual([p["text"] for p in paras], [
+            "关于开展试点工作的通知",
+            "一、总体要求",
+            "专项工作组负责推进各项任务。",
+            "某某办公室",
+        ])
+        self.assertEqual(paras[0]["format"].get("alignment"), "qc")
+        self.assertEqual(paras[1]["format"].get("alignment"), "ql")
+        self.assertEqual(paras[1]["outline_level"], 0)
+        self.assertEqual(paras[2]["format"].get("alignment"), "qj")
+        self.assertEqual(paras[2]["format"].get("fi"), 640)
+        self.assertEqual(paras[3]["format"].get("alignment"), "qr")
+        self.assertNotIn("fi", paras[3]["format"])
+        for p in paras:
+            self.assertEqual((p["format"].get("sl"), p["format"].get("slmult")), (-560, 0))
+
+    def test_reflow_edit_preserves_page_break_outer_borders_and_callout(self):
+        src = self.td / "rich_src.wps"
+        out = self.td / "rich_edited.wps"
+        task_api(create_document, {
+            "theme": "official",
+            "page_numbering": False,
+            "blocks": [
+                {"type": "title", "text": "关于测试保真的通知"},
+                {"type": "heading", "level": 1, "text": "一、事项"},
+                {"type": "paragraph", "text": "旧正文内容。"},
+                {"type": "table", "borders": "outer", "rows": [["列A", "列B"], ["值1", "值2"]]},
+                {"type": "callout", "text": "提示：保留批注样式。"},
+                {"type": "page_break"},
+                {"type": "heading", "level": 1, "text": "二、第二页"},
+            ],
+        }, src)
+        res = task_api(execute_edit_task, src, out, [
+            {"operation": "replace_paragraph", "index": 3, "text": "新正文内容。"},
+        ])
+        self.assertEqual(res["status"], "success")
+        raw = out.read_text(encoding="ascii")
+        self.assertIn(r"\page", raw)
+        # Outer borders: interior horizontal border omitted between row 0 and row 1.
+        self.assertIn(r"\clbrdrt\brdrs", raw)
+        self.assertNotIn(r"\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs", raw)
+        # Callout keeps 11pt italic KaiTi (\f3\fs22\i).
+        self.assertIn(r"\f3\fs22\i ", raw)
+
 
 if __name__ == "__main__":
     unittest.main()

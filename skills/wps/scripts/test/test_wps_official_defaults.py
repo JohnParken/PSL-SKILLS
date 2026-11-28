@@ -27,11 +27,13 @@ class OfficialDefaultsTests(unittest.TestCase):
         spec = {'blocks': [{'type': 'paragraph', 'text': TEXT}]}
         raw = build_document_from_spec(spec).render()
         self.assertEqual(raw, build_document_from_spec(dict(spec, theme='official')).render())
-        for control in (r'\paperw11906\paperh16838', r'\margl1803\margr1803', r'\margt1440\margb1440',
-                        r'\pard\qj', r'\sl-560\slmult0', r'\fi640\cufi200', r'\hich\af5\dbch\af2\loch\f5\fs32'):
+        for control in (r'\paperw11906\paperh16838', r'\margl1797\margr1485', r'\margt1440\margb1440',
+                        r'\headery850', r'\footery992',
+                        r'\pard\qj', r'\sl-560\slmult0', r'\fi640\cufi200', r'\hich\af5\dbch\af8\loch\f5\fs32'):
             self.assertIn(control, raw)
-        self.assertNotIn(r'\footer', raw)
-        self.assertNotIn(r'\header', raw)
+        self.assertNotIn(r'{\footer', raw)
+        self.assertNotIn(r'{\header', raw)
+        self.assertNotIn(r'\fldinst PAGE', raw)
         result = read_bytes(raw.encode('ascii'), reading_mode='standard')
         self.assertEqual(result['status'], 'ok')
         self.assertEqual(result['paragraphs'][0]['text'], TEXT)
@@ -45,14 +47,16 @@ class OfficialDefaultsTests(unittest.TestCase):
         self.assertFalse(re.search(r'\\(?:page|pagebb|sect)\b', raw))
         self.assertEqual(raw.count(r'\keepn'), 11)
         self.assertIn(escape_rtf_text('方正小标宋简体'), raw)
-        self.assertIn(r'\dbch\af9\loch\f5\fs44', document.elements[0].to_rtf())
+        self.assertIn(r'\dbch\af9\loch\f5\fs36', document.elements[0].to_rtf())
         self.assertNotIn(r'\b ', document.elements[0].to_rtf())
         self.assertIn(r'\pard\qc', document.elements[0].to_rtf())
-        self.assertIn(r'\dbch\af9\loch\f5\fs28', document.elements[1].to_rtf())
-        for index, font, size, alignment, bold in ((2, 1, 32, 'ql', False), (3, 3, 32, 'ql', False),
-                                                  (4, 2, 32, 'ql', False), (5, 2, 32, 'ql', False)):
+        self.assertIn(r'\dbch\af9\loch\f5\fs36', document.elements[1].to_rtf())
+        # Auto-inserted empty paragraph between subtitle and first level-1 heading.
+        self.assertIn(r'\sl-560\slmult0', document.elements[2].to_rtf())
+        for index, font, size, alignment, bold in ((3, 1, 32, 'ql', False), (4, 10, 32, 'ql', False),
+                                                  (5, 8, 32, 'ql', False), (6, 8, 32, 'ql', False)):
             paragraph = document.elements[index].to_rtf()
-            self.assertIn(f'\\{alignment}\\sl276\\slmult1', paragraph)
+            self.assertIn(f'\\{alignment}\\sl-560\\slmult0', paragraph)
             self.assertIn(f'\\dbch\\af{font}\\loch\\f5\\fs{size}', paragraph)
             self.assertEqual(bool(re.search(r'\\b(?:\s|\\)', paragraph)), bold)
         self.assertEqual(len(read_bytes(raw.encode('ascii'), reading_mode='standard')['paragraphs']), len(blocks))
@@ -62,10 +66,10 @@ class OfficialDefaultsTests(unittest.TestCase):
             spec = {'page_numbering': page_numbers, 'header': '页眉 ABC', 'footer': '页脚',
                     'blocks': [{'type': 'paragraph', 'text': '正文'}]}
             raw = build_document_from_spec(spec).render()
-            self.assertIn(r'{\header \pard\ql\sl276\slmult1', raw)
-            self.assertIn(r'{\footer \pard\ql\sl276\slmult1', raw)
+            self.assertIn(r'{\header \pard\ql\sl-560\slmult0', raw)
+            self.assertIn(r'{\footer \pard\ql\sl-560\slmult0', raw)
             self.assertEqual(r'\fldinst PAGE' in raw, page_numbers)
-            self.assertIn(r'\dbch\af2\loch\f5\fs32', raw)
+            self.assertIn(r'\dbch\af8\loch\f5\fs32', raw)
             parsed = read_bytes(raw.encode('ascii'), reading_mode='standard')
             self.assertEqual(parsed['status'], 'partial')
             self.assertEqual(parsed['paragraphs'][0]['text'], '正文')
@@ -103,11 +107,11 @@ class OfficialDefaultsTests(unittest.TestCase):
             {'type': 'list', 'ordered': True, 'start': 3, 'items': ['事项甲', '事项乙']},
         ]})
         table = document.elements[0].to_rtf()
-        self.assertNotIn(r'\sl-560', table)
+        self.assertIn(r'\sl-560\slmult0', table)
         self.assertNotIn(r'\fi640', table)
         self.assertEqual(table.count('\\trkeep\\'), 2)
         self.assertIn(r'\fs32', table)
-        self.assertIn(r'\sl276\slmult1', table)
+        self.assertNotIn(r'\sl276\slmult1', table)
         self.assertNotIn(r'\clcbpat6', table)
         parsed = read_bytes(document.render().encode('ascii'), reading_mode='standard')
         self.assertEqual([[cell['text'] for cell in row] for row in parsed['tables'][0]['rows']], [['列', '金额'], ['甲', '100']])
@@ -167,10 +171,11 @@ class OfficialDefaultsTests(unittest.TestCase):
         doc = build_document_from_spec(spec)
         raw = doc.render()
         self.assertIn(r'{\loch\af9\hich\af9\dbch\f9 \u8220?}', doc.elements[0].to_rtf())
-        self.assertIn(r'{\loch\af1\hich\af1\dbch\f1 \u8216?}', doc.elements[1].to_rtf())
-        self.assertIn(r'{\loch\af3\hich\af3\dbch\f3 \u8220?}', doc.elements[2].to_rtf())
-        self.assertIn(r'{\loch\af2\hich\af2\dbch\f2 \u8220?}', doc.elements[3].to_rtf())
-        self.assertIn(r'{\loch\af2\hich\af2\dbch\f2 \u8221?}', doc.elements[4].to_rtf())
+        # doc.elements[1] is the auto-inserted empty paragraph between title and heading1.
+        self.assertIn(r'{\loch\af1\hich\af1\dbch\f1 \u8216?}', doc.elements[2].to_rtf())
+        self.assertIn(r'{\loch\af10\hich\af10\dbch\f10 \u8220?}', doc.elements[3].to_rtf())
+        self.assertIn(r'{\loch\af8\hich\af8\dbch\f8 \u8220?}', doc.elements[4].to_rtf())
+        self.assertIn(r'{\loch\af8\hich\af8\dbch\f8 \u8221?}', doc.elements[5].to_rtf())
         parsed = read_bytes(raw.encode('ascii'), reading_mode='standard')
         self.assertEqual(parsed['status'], 'ok')
         self.assertEqual(parsed['issues'], [])
@@ -181,7 +186,7 @@ class OfficialDefaultsTests(unittest.TestCase):
             'header': '页眉\u201c甲\u201d', 'footer': '页脚\u201c乙\u201d',
             'blocks': [{'type': 'paragraph', 'text': '正文'}],
         }).render()
-        self.assertEqual(with_hf.count(r'{\loch\af2\hich\af2\dbch\f2 \u8220?}'), 2)
+        self.assertEqual(with_hf.count(r'{\loch\af8\hich\af8\dbch\f8 \u8220?}'), 2)
 
     def test_chinese_double_quotes_normalized_in_create_and_preserved_in_edit(self):
         from run_wps_edit import execute_edit_task
@@ -258,17 +263,23 @@ class OfficialDefaultsTests(unittest.TestCase):
                     ],
                 })
                 raw = doc.render()
+                is_official = options.get('theme', 'official') == 'official'
+                offset = 1 if is_official else 0
                 self.assertIn(r'\pard\qc', doc.elements[0].to_rtf())
-                self.assertIn(r'\pard\ql', doc.elements[1].to_rtf())
-                self.assertIn(r'\pard\qj', doc.elements[2].to_rtf())
-                if options.get('theme', 'official') == 'official':
+                self.assertIn(r'\pard\ql', doc.elements[1 + offset].to_rtf())
+                self.assertIn(r'\pard\qj', doc.elements[2 + offset].to_rtf())
+                if is_official:
                     self.assertIn(r'{\header \pard\ql', raw)
                     self.assertIn(r'{\footer \pard\ql', raw)
-                self.assertIn(r'\pard\intbl\ql', doc.elements[3].rows[1].to_rtf())
+                self.assertIn(r'\pard\intbl\ql', doc.elements[3 + offset].rows[1].to_rtf())
         overridden = build_document_from_spec({
             'blocks': [{'type': 'paragraph', 'text': '左对齐正文', 'align': 'left'}],
         })
         self.assertIn(r'\pard\ql', overridden.elements[0].to_rtf())
+        colored = build_document_from_spec({
+            'blocks': [{'type': 'paragraph', 'runs': [{'text': '红字', 'color': 'red'}]}],
+        }).render()
+        self.assertIn(r'\cf2 ', colored)
 
 
 if __name__ == '__main__':

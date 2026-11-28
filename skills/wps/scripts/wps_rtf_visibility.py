@@ -25,7 +25,7 @@ caps scaps outl shad emboss imprint nosupersub sub super up dn cf cb chcbpat
 highlight lang langfe langnp langfenp kerning expnd expndtw anim rtlch ltrch
 rtlpar ltrpar af afs ab ai aul adeff ql qr qc qj sl slmult fi li ri sb sa
 outlinelevel keepn keep pagebb widctlpar nowidctlpar tx tb tqr tqc tqdec
-paperw paperh margl margr margt margb tab line emdash endash emspace enspace
+paperw paperh margl margr margt margb headery footery tab line emdash endash emspace enspace
 qmspace bullet lquote rquote ldblquote rdblquote clmgf clmrg clvmgf clvmrg
 trleft cellx trhdr trkeepfollow trkeep trgaph trrh trql trqc trqr
 clbrdrt clbrdrb clbrdrl clbrdrr brdrs brdrdb brdrdot brdrdash brdrnil brdrw
