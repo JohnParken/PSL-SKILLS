@@ -14,7 +14,7 @@
 
 ## 默认交付
 
-普通成功时简洁告知文档已生成并提供宿主实际支持的主文件链接，不逐项复述机器回执、后端或内部格式。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
+普通成功时简洁告知文档已生成并提供宿主实际支持的主文件链接，不逐项复述机器回执、后端或内部格式。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice` 及非空 `warnings`/`issues_summary`，`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`）；需完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
 
 创建、重排编辑和导出CLI在主文件发布后核验通过、内部候选清理完成后，自动调用随包公共归档实现；不用再调用外部artifact-lifecycle。裸读取、inspect、check及底层Python生成/编辑/转换API不归档。简单任务继续用原CLI的stdin或内联JSON，不为收尾创建额外文件。
 

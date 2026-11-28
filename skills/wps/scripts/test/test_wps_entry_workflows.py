@@ -66,17 +66,23 @@ class EntryWorkflowsTests(unittest.TestCase):
             text=True, capture_output=True, timeout=20,
         )
 
-    def create(self, name="通知.wps", spec=None):
-        process = self.cli("run_wps_task.py", "create", name, "--compact-receipt", spec=spec or self.spec)
+    def create(self, name="通知.wps", spec=None, extra_args=()):
+        process = self.cli("run_wps_task.py", "create", name, "--compact-receipt", *extra_args, spec=spec or self.spec)
         self.assertEqual(process.returncode, 0, process.stderr)
-        return json.loads(process.stdout)
+        return json.loads(process.stdout), process.stdout
 
     def test_entry_example_and_reading_modes(self):
         for script, argument in (("read_wps.py", "--check"), ("run_wps_task.py", "check")):
             process = self.cli(script, argument)
             self.assertEqual(process.returncode, 0, process.stderr)
             self.assertIn("environment-ok", process.stdout)
-        receipt = self.create()
+        compact, raw_compact = self.create()
+        self.assertLess(len(raw_compact.strip()), 400)
+        self.assertEqual(compact["status"], "success")
+        self.assertEqual(compact["output"], "通知.wps")
+        self.assertEqual(compact["archive_status"], "failed")
+        self.assertIn("archive_user_notice", compact)
+        receipt, _ = self.create(name="通知_详细.wps", extra_args=("--verbose",))
         self.assertEqual(receipt["publication_outcome"], "published_verified")
         self.assertTrue(receipt["cleanup_complete"])
         self.assertFalse(receipt["partial"])
@@ -98,7 +104,11 @@ class EntryWorkflowsTests(unittest.TestCase):
 
     def test_compact_retains_warning_and_readback_partial(self):
         spec = dict(self.spec, header="已确认的页眉", unsupported_option=True)
-        receipt = self.create(spec=spec)
+        compact, _ = self.create(spec=spec)
+        self.assertTrue(compact["partial"])
+        self.assertTrue(compact["warnings"])
+        self.assertTrue(compact["issues_summary"])
+        receipt, _ = self.create(name="通知_详细2.wps", spec=spec, extra_args=("--verbose",))
         self.assertTrue(receipt["partial"])
         self.assertEqual(receipt["readback_status"], "partial")
         self.assertGreater(receipt["spec_warning_count"], 0)
@@ -119,10 +129,11 @@ class EntryWorkflowsTests(unittest.TestCase):
         self.assertEqual(process.returncode, 2)
         self.assertFalse((self.task / "fake.doc").exists())
 
-    def test_edit_has_no_compact_flag(self):
+    def test_edit_supports_compact_and_verbose_flags(self):
         process = self.cli("run_wps_edit.py", "text", "--help")
         self.assertEqual(process.returncode, 0, process.stderr)
-        self.assertNotIn("--compact-receipt", process.stdout)
+        self.assertIn("--compact-receipt", process.stdout)
+        self.assertIn("--verbose", process.stdout)
 
 
 if __name__ == "__main__":

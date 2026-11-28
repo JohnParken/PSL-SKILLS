@@ -35,14 +35,19 @@ SUPPORTED_FIB_VERSIONS = {
 
 
 def find_soffice(custom_path=None):
-    """Locate the soffice / libreoffice executable across environment, PATH, and standard directories."""
-    if custom_path and os.path.isfile(custom_path) and os.access(custom_path, os.X_OK):
-        return str(Path(custom_path).resolve())
+    """Locate the soffice / libreoffice executable across explicit override, env, PATH, and system locations."""
+    if custom_path:
+        if os.path.isfile(custom_path) and os.access(custom_path, os.X_OK):
+            return str(Path(custom_path).resolve())
+        return None
 
     env_paths = [os.environ.get("SOFFICE_PATH"), os.environ.get("LIBREOFFICE_PATH")]
-    for candidate in env_paths:
-        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return str(Path(candidate).resolve())
+    configured_env = [candidate for candidate in env_paths if candidate]
+    if configured_env:
+        for candidate in configured_env:
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return str(Path(candidate).resolve())
+        return None
 
     which_candidate = shutil.which("soffice") or shutil.which("libreoffice")
     if which_candidate:
@@ -339,6 +344,60 @@ def verify_readback(wps_path, read_wps_script=None):
 
 from wps_task_paths import cli_boundary, validate_argument
 
+MAX_DIAGNOSTIC_SAMPLES = 12
+
+
+def _compact_conversion_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
+    """Group conversion_issues by (code, part, property) and cap representative samples."""
+    if not issues:
+        return [], [], 0
+    upstream_omitted = 0
+    real_issues = []
+    for item in issues:
+        if isinstance(item, dict) and item.get('code') == 'source_format_diagnostics_truncated':
+            upstream_omitted += int(item.get('omitted') or 0)
+        else:
+            real_issues.append(item)
+    groups = {}
+    for item in real_issues:
+        if isinstance(item, dict):
+            path = item.get('path') or ''
+            part = path.strip('/').split('/')[0] if path.strip('/') else None
+            key = (item.get('code'), part, item.get('property'))
+        else:
+            key = (str(item), None, None)
+        groups.setdefault(key, []).append(item)
+    summary = []
+    for (code, part, prop), items in sorted(
+        groups.items(),
+        key=lambda kv: (-len(kv[1]), kv[0][0] or '', kv[0][1] or '', kv[0][2] or ''),
+    ):
+        entry = {'code': code, 'count': len(items)}
+        if part is not None:
+            entry['part'] = part
+        if prop is not None:
+            entry['property'] = prop
+        summary.append(entry)
+    if len(real_issues) <= limit and upstream_omitted == 0:
+        return list(real_issues), summary, 0
+    sampled = []
+    seen = set()
+    for entry in summary:
+        if len(sampled) >= limit:
+            break
+        key = (entry['code'], entry.get('part'), entry.get('property'))
+        first = groups[key][0]
+        sampled.append(first)
+        seen.add(id(first))
+    for item in real_issues:
+        if len(sampled) >= limit:
+            break
+        if id(item) not in seen:
+            sampled.append(item)
+            seen.add(id(item))
+    omitted_count = (len(real_issues) - len(sampled)) + upstream_omitted
+    return sampled, summary, omitted_count
+
 
 @cli_boundary
 def main():
@@ -367,6 +426,7 @@ def main():
     convert_parser.add_argument("--timeout", type=int, default=120, help="Conversion timeout in seconds.")
     convert_parser.add_argument("--verify-read", action="store_true", help="Perform readback content verification.")
     convert_parser.add_argument("--read-wps-script", help="Path to read_wps.py script.")
+    convert_parser.add_argument("--verbose", action="store_true", help="Emit full diagnostics and uncompacted write receipt.")
 
     args = parser.parse_args()
 
@@ -382,7 +442,7 @@ def main():
         sys.exit((3 if res.get("partial") else 0) if res.get("valid") else 1)
 
     if args.command == "convert":
-        from wps_delivery import finish_delivery
+        from wps_delivery import finish_delivery, format_write_receipt
         validate_argument(args.input)
         validate_argument(args.output or Path(args.input).with_suffix(".wps").name, output=True)
         res = convert_docx_to_wps(
@@ -392,6 +452,12 @@ def main():
             custom_soffice=args.soffice,
             timeout=args.timeout,
         )
+        if not args.verbose and res.get("conversion_issues"):
+            sampled, summary, omitted = _compact_conversion_issues(res["conversion_issues"])
+            res["conversion_issues_summary"] = summary
+            if omitted > 0:
+                res["conversion_issues"] = sampled
+                res["omitted_count"] = omitted
         if args.verify_read and res.get("status") in ("success", "partial"):
             res["readback"] = verify_readback(res["output_file"], args.read_wps_script)
             read_status = res["readback"]["status"]
@@ -399,8 +465,13 @@ def main():
                 res.update(status="partial", partial=True)
             elif read_status != "readback-ok":
                 res.update(status="readback-failed", error="Output exists, but requested readback did not succeed")
-        finish_delivery(res, res.get('output_file') or args.output or Path(args.input).with_suffix('.wps').name, [args.input])
-        print(json.dumps(res, ensure_ascii=False, indent=2), flush=True)
+        target_out = res.get('output_file') or args.output or Path(args.input).with_suffix('.wps').name
+        finish_delivery(res, target_out, [args.input])
+        out_payload = format_write_receipt(res, output=target_out, verbose=args.verbose)
+        if out_payload is res:
+            print(json.dumps(out_payload, ensure_ascii=False, indent=2), flush=True)
+        else:
+            print(json.dumps(out_payload, ensure_ascii=False, separators=(",", ":")), flush=True)
         sys.exit(0 if res.get("status") == "success" else 3 if res.get("status") == "partial" else 1)
 
 

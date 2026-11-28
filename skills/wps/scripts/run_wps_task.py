@@ -174,6 +174,7 @@ def main(argv=None) -> int:
     create_parser.add_argument("output", help="bare filename in task cwd; use .wps by default, .rtf when explicitly requested (both contain RTF)")
     create_parser.add_argument("--spec", help="inline JSON specification or file path")
     create_parser.add_argument("--compact-receipt", action="store_true", help="output concise JSON receipt")
+    create_parser.add_argument("--verbose", action="store_true", help="output full JSON receipt and diagnostics")
     create_parser.add_argument("--theme", choices=("official", "business", "general"), help="override theme")
 
     args = parser.parse_args(argv)
@@ -228,7 +229,7 @@ def main(argv=None) -> int:
             return 1
 
         try:
-            from wps_delivery import finish_delivery
+            from wps_delivery import finish_delivery, format_write_receipt
             result = create_document(
                 spec=spec,
                 output_path=output_file,
@@ -237,7 +238,11 @@ def main(argv=None) -> int:
             )
             inputs = [args.spec] if args.spec and Path(args.spec).is_file() else []
             finish_delivery(result, output_file, inputs)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+            out_payload = format_write_receipt(result, output=output_file, verbose=args.verbose)
+            if out_payload is result:
+                print(json.dumps(out_payload, ensure_ascii=False, indent=2))
+            else:
+                print(json.dumps(out_payload, ensure_ascii=False, separators=(",", ":")))
             return 0
         except Exception as exc:
             print(

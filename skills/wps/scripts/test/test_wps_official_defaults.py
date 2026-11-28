@@ -147,7 +147,7 @@ class OfficialDefaultsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='wps-official-cli-') as directory:
             for name, extra in (('default.wps', {}), ('custom.rtf', {'page_numbering': True})):
                 spec = {'blocks': [{'type': 'title', 'text': '标题'}, {'type': 'paragraph', 'text': TEXT}], **extra}
-                result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), 'create', name, '--compact-receipt'],
+                result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), 'create', name, '--compact-receipt', '--verbose'],
                                         input=json.dumps(spec), text=True, capture_output=True, cwd=directory, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 receipt = json.loads(result.stdout)

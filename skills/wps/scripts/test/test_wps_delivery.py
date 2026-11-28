@@ -54,10 +54,14 @@ class DeliveryTests(unittest.TestCase):
                         'output': output, 'configs': {'spec': spec}})
 
     def archived(self, result, name):
-        self.assertEqual(result['delivery']['archive_status'], 'success', result)
-        self.assertTrue(result['delivery']['files'][0]['archive_verified'])
+        if 'delivery' in result:
+            self.assertEqual(result['delivery']['archive_status'], 'success', result)
+            self.assertTrue(result['delivery']['files'][0]['archive_verified'])
+            notice = result['delivery']['archive_user_notice']
+        else:
+            self.assertEqual(result['archive_status'], 'success', result)
+            notice = result['archive_user_notice']
         self.assertEqual((self.root / name).read_bytes(), (self.root / 'output/wps-test' / Path(name).name).read_bytes())
-        notice = result['delivery']['archive_user_notice']
         self.assertIn('云空间', notice)
         self.assertNotIn('wps-test', notice)
         self.assertNotIn('output/', notice)
@@ -269,7 +273,7 @@ class DeliveryTests(unittest.TestCase):
     def test_partial_export_archives_without_erasing_diagnostics(self):
         body = '<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>Partial text</w:t></w:r></w:p>'
         (self.root / 'input.docx').write_bytes(package(body))
-        process = self.cli('export_wps.py', 'convert', 'input.docx', '--backend', 'rtf', '--output', 'partial.wps')
+        process = self.cli('export_wps.py', 'convert', 'input.docx', '--backend', 'rtf', '--output', 'partial.wps', '--verbose')
         self.assertEqual(process.returncode, 3)
         result = json.loads(process.stdout)
         self.archived(result, 'partial.wps')

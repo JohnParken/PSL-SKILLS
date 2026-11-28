@@ -131,7 +131,10 @@ def run_job(spec):
             # Persist the creation fingerprints before the producer starts.
             seal_cleanup(manifest, outcome='retry', retain={path: 'producer_not_confirmed_stopped' for path in paths.values()})
         stage = 'child'
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(Path(__file__).with_name(script)), *arguments],
+        child_arguments = list(arguments)
+        if '--verbose' not in child_arguments:
+            child_arguments.append('--verbose')
+        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(Path(__file__).with_name(script)), *child_arguments],
                                capture_output=True, text=True, encoding='utf-8', timeout=120, check=False)
         code = child.returncode
         try:

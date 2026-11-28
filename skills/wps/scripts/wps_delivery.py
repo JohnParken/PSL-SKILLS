@@ -1,7 +1,99 @@
 """CLI-only final-file archival; never infer ownership of caller input files."""
+from collections import defaultdict
 from pathlib import Path
 import hashlib
 from _wps_artifact_runtime.archive_delivery import archive_delivery, archive_user_message, archive_user_notice
+
+MAX_DIAGNOSTIC_SAMPLES = 12
+
+
+def compact_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
+    """Group issues by (code, part, property) and return (sampled, summary, omitted_count)."""
+    if not issues:
+        return [], [], 0
+    upstream_omitted = 0
+    real_issues = []
+    for item in issues:
+        if isinstance(item, dict) and item.get('code') == 'source_format_diagnostics_truncated':
+            upstream_omitted += int(item.get('omitted') or 0)
+        else:
+            real_issues.append(item)
+    groups = defaultdict(list)
+    for item in real_issues:
+        if isinstance(item, dict):
+            path = item.get('path') or ''
+            part = path.strip('/').split('/')[0] if path.strip('/') else None
+            key = (item.get('code'), part, item.get('property'))
+        else:
+            key = (str(item), None, None)
+        groups[key].append(item)
+    summary = []
+    for (code, part, prop), items in sorted(
+        groups.items(),
+        key=lambda kv: (-len(kv[1]), kv[0][0] or '', kv[0][1] or '', kv[0][2] or ''),
+    ):
+        entry = {'code': code, 'count': len(items)}
+        if part is not None:
+            entry['part'] = part
+        if prop is not None:
+            entry['property'] = prop
+        summary.append(entry)
+    if len(real_issues) <= limit and upstream_omitted == 0:
+        return list(real_issues), summary, 0
+    sampled = []
+    seen = set()
+    for entry in summary:
+        if len(sampled) >= limit:
+            break
+        key = (entry['code'], entry.get('part'), entry.get('property'))
+        first = groups[key][0]
+        sampled.append(first)
+        seen.add(id(first))
+    for item in real_issues:
+        if len(sampled) >= limit:
+            break
+        if id(item) not in seen:
+            sampled.append(item)
+            seen.add(id(item))
+    omitted_count = (len(real_issues) - len(sampled)) + upstream_omitted
+    return sampled, summary, omitted_count
+
+
+def format_write_receipt(result, *, output, verbose=False):
+    """Return a concise write receipt on clean CLI completions unless verbose is requested."""
+    if (
+        verbose
+        or not isinstance(result, dict)
+        or result.get('status') not in ('success', 'partial')
+        or result.get('cleanup_complete') is not True
+        or result.get('publication_outcome') != 'published_verified'
+    ):
+        return result
+    delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
+    target_name = Path(result.get('output') or result.get('target') or result.get('output_file') or output).name
+    receipt = {
+        'status': result['status'],
+        'output': target_name,
+        'archive_status': delivery.get('archive_status', 'unknown'),
+        'archive_user_notice': delivery.get('archive_user_notice', ''),
+    }
+    if result.get('partial'):
+        receipt['partial'] = True
+    if result.get('fallback_used'):
+        receipt['fallback_used'] = True
+    warnings = list(delivery.get('warnings') or []) + list(result.get('spec_warnings') or [])
+    if warnings:
+        receipt['warnings'] = warnings
+    if result.get('conversion_issues_summary'):
+        receipt['issues_summary'] = result['conversion_issues_summary']
+    elif result.get('conversion_issues') or result.get('issues'):
+        _, summary, omitted = compact_issues(result.get('conversion_issues') or result.get('issues'))
+        receipt['issues_summary'] = summary
+        if omitted > 0:
+            receipt['omitted_count'] = omitted
+    if result.get('omitted_count') and 'omitted_count' not in receipt:
+        receipt['omitted_count'] = result['omitted_count']
+    return receipt
 
 
 def finish_delivery(result, output, protected_inputs=()):

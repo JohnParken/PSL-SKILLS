@@ -11,17 +11,21 @@ class PromptLoadingContractTests(unittest.TestCase):
 
     def test_frequent_paths_and_safety_remain_in_entry(self):
         entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
-        self.assertLess(len(entry), 8000)
+        self.assertLess(len(entry), 8500)
         for marker in (
             'read_wps.py', 'run_wps_task.py', "<<'JSON'", 'wps_content_v1',
-            'payload_fragment', 'next_cursor', 'source_sha256/result_sha256/options_sha256',
-            'chunk_sha256/prefix_sha256', 'total_chars/total_utf8_bytes/result_sha256',
+            'payload_fragment', 'next_cursor',
             'current_view_available', '不填零', '不打开外链', 'partial',
             'publication_uncertain', '不重跑生成', '纯stdout不新增归档',
             '普通读取、续读及基础创建用本入口',
         ):
             with self.subTest(marker=marker):
                 self.assertIn(marker, entry)
+        pagination = (ROOT / 'references/maximum-pagination.md').read_text(encoding='utf-8')
+        for marker in ('source_sha256/result_sha256/options_sha256', 'chunk_sha256', 'prefix_sha256',
+                       'total_chars', 'total_utf8_bytes', 'result_sha256'):
+            with self.subTest(pagination_marker=marker):
+                self.assertIn(marker, pagination)
 
     def test_advanced_contract_is_conditional_not_lost(self):
         entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')

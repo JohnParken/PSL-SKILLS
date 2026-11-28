@@ -54,6 +54,43 @@ class TestWpsExport(unittest.TestCase):
         finally:
             os.remove(env_path)
 
+    def test_find_soffice_override_beats_system_and_does_not_fallback(self):
+        with tempfile.NamedTemporaryFile(delete=False) as tf:
+            tf.write(b"#!/bin/sh\necho custom\n")
+            custom_path = tf.name
+        os.chmod(custom_path, 0o755)
+        try:
+            with patch("export_wps.shutil.which", return_value="/usr/bin/soffice"), patch(
+                "export_wps.os.path.isfile",
+                side_effect=lambda p: str(p) in (custom_path, "/usr/lib/libreoffice/program/soffice", "/usr/bin/soffice"),
+            ), patch(
+                "export_wps.os.access",
+                side_effect=lambda p, m: str(p) in (custom_path, "/usr/lib/libreoffice/program/soffice", "/usr/bin/soffice"),
+            ):
+                self.assertEqual(export_wps.find_soffice(custom_path), str(Path(custom_path).resolve()))
+                with patch.dict(os.environ, {"SOFFICE_PATH": custom_path}):
+                    self.assertEqual(export_wps.find_soffice(), str(Path(custom_path).resolve()))
+                self.assertIsNone(export_wps.find_soffice("/nonexistent/custom/soffice"))
+                with patch.dict(os.environ, {"SOFFICE_PATH": "/nonexistent/env/soffice"}):
+                    self.assertIsNone(export_wps.find_soffice())
+        finally:
+            os.remove(custom_path)
+
+    def test_compact_conversion_issues_groups_and_caps_samples(self):
+        issues = [
+            {"code": "source_format_not_mapped", "path": f"/document/p[{i}]", "property": "keepNext"}
+            for i in range(15)
+        ] + [
+            {"code": "nested_table_flattened_in_rtf"},
+            {"code": "source_format_diagnostics_truncated", "total": 20, "omitted": 4},
+        ]
+        sampled, summary, omitted = export_wps._compact_conversion_issues(issues)
+        self.assertEqual(len(sampled), 12)
+        self.assertEqual(omitted, 8)
+        self.assertEqual({item["code"] for item in sampled}, {"source_format_not_mapped", "nested_table_flattened_in_rtf"})
+        self.assertEqual(summary[0], {"code": "source_format_not_mapped", "count": 15, "part": "document", "property": "keepNext"})
+        self.assertEqual(summary[1], {"code": "nested_table_flattened_in_rtf", "count": 1})
+
     @patch('export_wps.find_soffice', return_value=None)
     def test_check_environment(self, _find_soffice):
         res = export_wps.check_environment()

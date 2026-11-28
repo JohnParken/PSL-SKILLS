@@ -238,7 +238,7 @@ class OutputContractTests(unittest.TestCase):
 
     def test_create_cli_wps_name_contains_rtf_and_reads_back(self):
         target = self.root / '工作情况通报.wps'
-        process = self.cli('run_wps_task.py', 'create', target, '--compact-receipt', stdin=json.dumps(SPEC))
+        process = self.cli('run_wps_task.py', 'create', target, '--compact-receipt', '--verbose', stdin=json.dumps(SPEC))
         self.assertEqual(process.returncode, 0, process.stderr)
         receipt = json.loads(process.stdout)
         self.assertEqual(receipt['target'], target.name)
@@ -250,7 +250,7 @@ class OutputContractTests(unittest.TestCase):
         self.assertFalse(target.with_suffix('.rtf').exists())
 
     def test_rtf_export_cli_default_wps_name_and_readback(self):
-        process = self.cli('export_wps.py', 'convert', self.source, '--backend', 'rtf', '--verify-read')
+        process = self.cli('export_wps.py', 'convert', self.source, '--backend', 'rtf', '--verify-read', '--verbose')
         self.assertEqual(process.returncode, 0, process.stderr)
         receipt = json.loads(process.stdout)
         target = self.source.with_suffix('.wps')
@@ -267,8 +267,8 @@ class OutputContractTests(unittest.TestCase):
     def test_explicit_rtf_names_are_kept_by_create_and_export_cli(self):
         created = self.root / 'requested-create.rtf'
         exported = self.root / 'requested-export.rtf'
-        creation = self.cli('run_wps_task.py', 'create', created, '--compact-receipt', stdin=json.dumps(SPEC))
-        conversion = self.cli('export_wps.py', 'convert', self.source, '--backend', 'rtf', '--output', exported, '--verify-read')
+        creation = self.cli('run_wps_task.py', 'create', created, '--compact-receipt', '--verbose', stdin=json.dumps(SPEC))
+        conversion = self.cli('export_wps.py', 'convert', self.source, '--backend', 'rtf', '--output', exported, '--verify-read', '--verbose')
         for process, target in ((creation, created), (conversion, exported)):
             with self.subTest(target=target.name):
                 self.assertEqual(process.returncode, 0, process.stderr)
