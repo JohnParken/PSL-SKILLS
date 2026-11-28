@@ -1,0 +1,86 @@
+"""Recognize narrow read-only Office exceptions without interpreting metadata."""
+
+from __future__ import annotations
+
+import re
+
+from .images import MAX_IMAGE_BYTES, ImageValidationError, inspect_image
+
+
+OFFICE_PASSIVE_MEDIA_TYPES = frozenset({
+    "image/svg+xml", "image/gif", "image/webp", "image/bmp", "image/tiff",
+    "image/x-emf", "image/x-wmf", "image/emf", "image/wmf", "application/x-emf", "application/x-wmf",
+})
+OFFICE_EMBEDDED_FONT_TYPES = frozenset({
+    "application/x-fontdata", "application/vnd.openxmlformats-officedocument.obfuscatedFont",
+    "application/x-font-ttf", "font/ttf", "font/otf", "application/font-sfnt", "application/vnd.ms-fontobject",
+})
+OFFICE_PASSIVE_ACTIONS = frozenset({
+    "ppaction://hlinksldjump", "ppaction://hlinkshowjump", "ppaction://hlinkpres",
+})
+
+PADDING_LIMIT = 1024
+PRINTER = "printer_settings_skipped"
+THUMBNAIL = "thumbnail_jpeg_padding_skipped"
+CUSTOM_XML = "custom_xml_pi_skipped"
+PRINTER_PATH = re.compile(r"ppt/printerSettings/printerSettings[1-9][0-9]*\.bin\Z")
+CUSTOM_XML_PATH = re.compile(r"customXml/item[1-9][0-9]*\.xml\Z")
+PROCESSING_INSTRUCTION = re.compile(r"<\?(?!xml(?:\s|\?>))", re.IGNORECASE)
+PI_RESERVED_PREFIX = "xml"
+
+
+def metadata_role(name: str, content_type: str, *, workbook: bool) -> str | None:
+    """Match actual role candidates by path AND declared content type."""
+    if name == "docProps/thumbnail.jpeg" and content_type == "image/jpeg":
+        return THUMBNAIL
+    if not workbook and PRINTER_PATH.fullmatch(name) and content_type == (
+        "application/vnd.openxmlformats-officedocument.presentationml.printerSettings"
+    ):
+        return PRINTER
+    if not workbook and CUSTOM_XML_PATH.fullmatch(name) and content_type in ("application/xml", "text/xml"):
+        return CUSTOM_XML
+    return None
+
+
+def allowed_metadata_target(role: str, kind: str, owner: str, relationship_base: str) -> bool:
+    """An exceptional metadata part may not be a slide image or body part."""
+    if role == THUMBNAIL:
+        return not owner and kind == "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"
+    if role == PRINTER:
+        return kind == relationship_base + "printerSettings"
+    return kind == relationship_base + "customXml"
+
+
+def jpeg_thumbnail_has_bounded_padding(payload: bytes) -> bool:
+    """Require a valid JPEG prefix and at most 1 KiB of unused trailing data."""
+    if len(payload) > MAX_IMAGE_BYTES:
+        return False
+    marker = payload.rfind(b"\xff\xd9", max(0, len(payload) - PADDING_LIMIT - 2), len(payload) - 1)
+    if marker < 0 or not 1 <= len(payload) - marker - 2 <= PADDING_LIMIT:
+        return False
+    try:
+        inspect_image(payload[:marker + 2], "jpg")
+    except ImageValidationError:
+        return False
+    return True
+
+
+def png_trailing_zero_padding(payload: bytes) -> int | None:
+    """Return bounded trailing zero-byte count after a valid PNG IEND, or None."""
+    offset = 8
+    while offset + 12 <= len(payload):
+        size = int.from_bytes(payload[offset:offset + 4], 'big')
+        end = offset + 12 + size
+        if end > len(payload):
+            return None
+        if payload[offset + 4:offset + 8] == b'IEND':
+            tail = payload[end:]
+            if not tail or len(tail) > PADDING_LIMIT or any(tail):
+                return None
+            try:
+                inspect_image(payload[:end], 'png')
+            except ImageValidationError:
+                return None
+            return len(tail)
+        offset = end
+    return None

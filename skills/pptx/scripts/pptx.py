@@ -71,7 +71,7 @@ def parser() -> argparse.ArgumentParser:
                                         help="Inspect with bounded non-standard PNG zero padding; report partial")
             command_parser.add_argument(
                 "--allow-office-compat", action="store_true",
-                help="Inspect Office packages with passive non-PNG/JPEG media, embedded fonts or slide-jump actions as partial (exit 3)",
+                help="Inspect Office packages with passive media/fonts/actions or narrowly scoped metadata exceptions as partial (exit 3)",
             )
     return result
 

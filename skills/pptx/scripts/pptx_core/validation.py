@@ -12,6 +12,7 @@ import re
 import stat
 import zipfile
 import zlib
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Iterator
 from urllib.parse import unquote, urlsplit
@@ -19,6 +20,11 @@ from xml.etree import ElementTree as ET
 
 from .images import ImageValidationError, inspect_image
 from .content import ContentReader
+from .office_compat import (
+    CUSTOM_XML, OFFICE_EMBEDDED_FONT_TYPES, OFFICE_PASSIVE_ACTIONS, OFFICE_PASSIVE_MEDIA_TYPES,
+    PI_RESERVED_PREFIX, PRINTER, PROCESSING_INSTRUCTION, THUMBNAIL,
+    allowed_metadata_target, jpeg_thumbnail_has_bounded_padding, metadata_role, png_trailing_zero_padding,
+)
 
 
 MAX_ZIP_BYTES = 128 * 1024 * 1024
@@ -53,17 +59,6 @@ ID_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
 ENCODING_RE = re.compile(r"\bencoding\s*=\s*(['\"])(.*?)\1", re.IGNORECASE)
 XML_REFERENCE_ATTRIBUTES = frozenset("{" + R_NS + "}" + name for name in ("id", "embed", "link"))
 IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpg"}
-OFFICE_PASSIVE_MEDIA_TYPES = frozenset({
-    "image/svg+xml", "image/gif", "image/webp", "image/bmp", "image/tiff",
-    "image/x-emf", "image/x-wmf", "image/emf", "image/wmf", "application/x-emf", "application/x-wmf",
-})
-OFFICE_EMBEDDED_FONT_TYPES = frozenset({
-    "application/x-fontdata", "application/vnd.openxmlformats-officedocument.obfuscatedFont",
-    "application/x-font-ttf", "font/ttf", "font/otf", "application/font-sfnt", "application/vnd.ms-fontobject",
-})
-OFFICE_PASSIVE_ACTIONS = frozenset({
-    "ppaction://hlinksldjump", "ppaction://hlinkshowjump", "ppaction://hlinkpres",
-})
 UNSUPPORTED_RELATIONSHIPS = frozenset({"vbaProject", "oleObject", "control", "activeXControl", "activeXControlBinary"})
 KNOWN_RELATIONSHIP_TARGETS = {
     REL_BASE + "slide": ("{" + P_NS + "}sld", TYPE_BASE + "presentationml.slide+xml"),
@@ -84,7 +79,8 @@ class ValidationError(ValueError):
     """Input is corrupt, unsafe to inspect, or outside the supported subset."""
 
 
-def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Element] | None = None) -> ET.Element:
+def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Element] | None = None,
+             ignored_pi: set[str] | None = None) -> ET.Element:
     """Parse bounded UTF-8 XML and check namespace-dependent MCE attributes."""
     if not isinstance(data, bytes) or not data or len(data) > MAX_XML_BYTES:
         raise ValidationError(f"{label}: XML must contain 1–{MAX_XML_BYTES} bytes")
@@ -94,7 +90,7 @@ def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Elem
         raise ValidationError(f"{label}: only UTF-8 XML is supported") from error
     if "\x00" in text or "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
         raise ValidationError(f"{label}: DTD, entity declarations and NUL characters are forbidden")
-    if re.search(r"<\?(?!xml(?:\s|\?>))", text, flags=re.IGNORECASE):
+    if ignored_pi is None and PROCESSING_INSTRUCTION.search(text):
         raise ValidationError(f"{label}: processing instructions and external stylesheets are unsupported")
     declaration = re.match(r"<\?xml\b.*?\?>", text, flags=re.DOTALL)
     if declaration is not None:
@@ -107,8 +103,16 @@ def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Elem
     node_count = 0
     root = None
     try:
-        events = ET.iterparse(io.BytesIO(data), events=("start", "end", "start-ns"))
-        for event, item in events:
+        event_types = ("start", "end", "start-ns") + (("pi",) if ignored_pi is not None else ())
+        for event, item in ET.iterparse(io.BytesIO(data), events=event_types):
+            if event == "pi":
+                node_count += 1
+                if node_count > MAX_XML_NODES:
+                    raise ValidationError(f"{label}: XML exceeds the node limit")
+                if (item.text or "")[:len(PI_RESERVED_PREFIX)].casefold() == PI_RESERVED_PREFIX:
+                    raise ValidationError(f"{label}: XML stylesheets and reserved instructions are unsupported")
+                ignored_pi.add(CUSTOM_XML)  # Keep one marker; never interpret or return PI payloads.
+                continue
             if event == "start-ns":
                 prefix, namespace = item
                 pending_namespaces[prefix] = namespace
@@ -215,6 +219,7 @@ class _Package:
     relationships: dict[str, dict[str, _Relationship]] = field(default_factory=dict)
     understood_choices: set[ET.Element] = field(default_factory=set)
     skipped_media: set[str] = field(default_factory=set)
+    ignored_metadata: dict[str, str] = field(default_factory=dict)
 
 
 def _member_name(name: str, *, directory: bool = False) -> str:
@@ -362,6 +367,8 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
         owner = _relationships_owner(name)
         if owner and owner not in package.parts:
             raise ValidationError(f"{package.label}: relationships owner is missing")
+        if owner in package.ignored_metadata and package.ignored_metadata[owner] != CUSTOM_XML and len(root):
+            raise ValidationError(f"{package.label}: opaque Office metadata cannot own relationships")
         entries: dict[str, _Relationship] = {}
         package.relationships[owner] = entries
         for entry in root:
@@ -399,6 +406,9 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
             _member_name(resolved)
             if resolved not in package.parts or resolved.endswith(".rels") or resolved == "[Content_Types].xml":
                 raise ValidationError(f"{package.label}: relationship target is missing or invalid")
+            role = package.ignored_metadata.get(resolved)
+            if role and not allowed_metadata_target(role, kind, owner, REL_BASE):
+                raise ValidationError(f"{package.label}: ignored Office metadata cannot be used as document content")
             expected = KNOWN_RELATIONSHIP_TARGETS.get(kind)
             if expected is not None:
                 expected_root, expected_type = expected
@@ -427,45 +437,30 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
                     raise ValidationError(f"{package.label}: XML references an unresolved relationship")
 
 
-def _png_trailing_zero_padding(payload: bytes) -> int | None:
-    """Return bounded trailing zero-byte count after a valid PNG IEND, or None."""
-    offset = 8
-    while offset + 12 <= len(payload):
-        size = int.from_bytes(payload[offset:offset + 4], 'big')
-        end = offset + 12 + size
-        if end > len(payload):
-            return None
-        if payload[offset + 4:offset + 8] == b'IEND':
-            tail = payload[end:]
-            if not tail or len(tail) > 1024 or any(tail):
-                return None
-            try:
-                inspect_image(payload[:end], 'png')
-            except ImageValidationError:
-                return None
-            return len(tail)
-        offset = end
-    return None
-
-
 def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = False,
                   allow_png_zero_padding: bool = False, allow_office_compat: bool = False,
-                  diagnostics: list | None = None) -> _Package:
+                  diagnostics: list | None = None, metadata_counts: Counter[tuple[str, str]] | None = None) -> _Package:
     package = _Package(label, _read_zip(data, label, budget))
     _load_content_types(package)
     for name, content_type in package.types.items():
         payload = package.parts[name]
+        role = metadata_role(name, content_type, workbook=workbook)
         if "/embeddings/" in name and (content_type != XLSX_TYPE or not name.casefold().endswith(".xlsx")):
             raise ValidationError(f"{label}: only XLSX chart workbooks may be embedded")
         if content_type == XLSX_TYPE:
             if workbook or not name.casefold().endswith(".xlsx"):
                 raise ValidationError(f"{label}: nested or non-XLSX embedded packages are unsupported")
+        elif role == PRINTER and allow_office_compat:
+            package.ignored_metadata[name] = role
         elif content_type in IMAGE_FORMATS:
             try:
                 inspect_image(payload, IMAGE_FORMATS[content_type])
             except ImageValidationError as error:
-                tail_bytes = _png_trailing_zero_padding(payload) if IMAGE_FORMATS[content_type] == 'png' else None
-                if (allow_png_zero_padding or allow_office_compat) and tail_bytes is not None:
+                if role == THUMBNAIL and allow_office_compat and jpeg_thumbnail_has_bounded_padding(payload):
+                    package.ignored_metadata[name] = role
+                    continue
+                tail_bytes = png_trailing_zero_padding(payload) if IMAGE_FORMATS[content_type] == 'png' else None
+                if (allow_png_zero_padding or (allow_office_compat and not workbook)) and tail_bytes is not None:
                     if diagnostics is not None:
                         diagnostics.append({'code': 'png_trailing_zero_padding', 'part': name, 'bytes': tail_bytes})
                 elif tail_bytes is not None:
@@ -476,7 +471,7 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
                 else:
                     raise ValidationError(f"{label}: invalid PNG/JPEG image in {name} ({error})") from error
         elif content_type in OFFICE_PASSIVE_MEDIA_TYPES:
-            if allow_office_compat:
+            if allow_office_compat and not workbook:
                 package.skipped_media.add(name)
                 if diagnostics is not None:
                     diagnostics.append({"code": "unsupported_media_skipped", "part": name, "content_type": content_type})
@@ -488,7 +483,7 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
         elif content_type.startswith("image/"):
             raise ValidationError(f"{label}: only PNG and JPEG media are supported ({name}: {content_type})")
         elif content_type in OFFICE_EMBEDDED_FONT_TYPES and name.startswith("ppt/fonts/"):
-            if allow_office_compat:
+            if allow_office_compat and not workbook:
                 if diagnostics is not None:
                     diagnostics.append({"code": "embedded_font_skipped", "part": name, "content_type": content_type})
             else:
@@ -497,10 +492,17 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
                     "inspect may opt in with --allow-office-compat)"
                 )
         elif content_type.endswith("+xml") or content_type in ("application/xml", "text/xml"):
-            package.xml[name] = safe_xml(payload, f"{label} part {name}", understood_choices=package.understood_choices)
+            ignored_pi = set() if role == CUSTOM_XML and allow_office_compat else None
+            package.xml[name] = safe_xml(payload, f"{label} part {name}", understood_choices=package.understood_choices,
+                                         ignored_pi=ignored_pi)
+            if ignored_pi:
+                package.ignored_metadata[name] = CUSTOM_XML
         else:
             raise ValidationError(f"{label}: unsupported binary package content ({name}: {content_type})")
-    _load_relationships(package, allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+    _load_relationships(package, allow_office_compat=allow_office_compat and not workbook, diagnostics=diagnostics)
+    if metadata_counts is not None:
+        scope = "embedded_xlsx" if workbook else "presentation"
+        metadata_counts.update((scope, kind) for kind in package.ignored_metadata.values())
     return package
 
 
@@ -535,8 +537,10 @@ def _integer(value: str, minimum: int, maximum: int, label: str) -> int:
     return result
 
 
-def _validate_embedded_workbook(data: bytes, label: str, budget: _Budget) -> None:
-    package = _load_package(data, label, budget, workbook=True)
+def _validate_embedded_workbook(data: bytes, label: str, budget: _Budget, *,
+                                allow_office_compat: bool = False, metadata_counts: Counter[tuple[str, str]] | None = None) -> None:
+    package = _load_package(data, label, budget, workbook=True,
+                            allow_office_compat=allow_office_compat, metadata_counts=metadata_counts)
     main_name = _root_part(package, WORKBOOK_TYPE, "{" + SHEET_NS + "}workbook")
     root = package.xml[main_name]
     sheets = root.findall("{" + SHEET_NS + "}sheets/{" + SHEET_NS + "}sheet")
@@ -830,11 +834,16 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
              include_content: bool = True, hints_out: list[dict] | None = None) -> dict:
     budget = _Budget()
     diagnostics: list = []
+    metadata_counts: Counter[tuple[str, str]] = Counter()
     package = _load_package(data, "PPTX", budget, allow_png_zero_padding=allow_png_zero_padding,
-                            allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+                            allow_office_compat=allow_office_compat, diagnostics=diagnostics,
+                            metadata_counts=metadata_counts)
     for name, content_type in package.types.items():
         if content_type == XLSX_TYPE:
-            _validate_embedded_workbook(package.parts[name], f"Embedded workbook {name}", budget)
+            _validate_embedded_workbook(package.parts[name], f"Embedded workbook {name}", budget,
+                                        allow_office_compat=allow_office_compat, metadata_counts=metadata_counts)
+    diagnostics.extend({"code": code, "scope": scope, "count": count}
+                       for (scope, code), count in sorted(metadata_counts.items()))
     main_name = _root_part(package, PRESENTATION_TYPE, "{" + P_NS + "}presentation")
     presentation = package.xml[main_name]
     master_targets, note_master_targets = _master_roster(package, main_name)
