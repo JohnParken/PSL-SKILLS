@@ -124,7 +124,7 @@ class ShallowEntryTests(unittest.TestCase):
         """A precise edit and a rejected overwrite both leave source bytes intact."""
         self.create_example()
         original = (self.task / '报告.docx').read_bytes()
-        operation = {'type': 'replace_run_text', 'paragraph_index': 2, 'expected_text': '在这里填写正文。',
+        operation = {'type': 'replace_run_text', 'paragraph_index': 3, 'expected_text': '在这里填写正文。',
                      'run_index': 0, 'expected_run_text': '在这里填写正文。', 'text': '这是更新后的正文。'}
         payload = {'operations': [operation]}
         receipt = self.invoke('edit', '报告.docx', '修改后.docx', payload=payload)

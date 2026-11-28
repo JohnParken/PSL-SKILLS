@@ -744,6 +744,8 @@ def _add_image(document, block: dict, theme: str, read_image: Callable[[str], by
         raise ValueError(f"read_image must return bytes for {block['path']!r}")
     paragraph = document.add_paragraph()
     apply_paragraph_defaults(paragraph, theme, "image")
+    # Inline images taller than 28pt are clipped if the paragraph inherits fixed 28pt spacing.
+    paragraph.paragraph_format.line_spacing = 1.0
     run = paragraph.add_run()
     try:
         picture = run.add_picture(

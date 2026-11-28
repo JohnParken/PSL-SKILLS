@@ -90,6 +90,8 @@ def format_run(run, formatting):
             for attribute in attributes:
                 fonts.set(qn('w:' + attribute), value)
                 fonts.attrib.pop(qn('w:' + attribute + 'Theme'), None)
+            if key == 'font_east_asia':
+                fonts.set(qn('w:hint'), 'eastAsia')
 
 
 def plain_run(run):
@@ -504,6 +506,51 @@ def edit_body(document, operation):
         if style is not None:
             style = text(style)
         inserted = paragraph.insert_paragraph_before(text(operation['text'], multiline=True), style)
+        if style is None:
+            anchor_ppr = paragraph._p.find(qn('w:pPr'))  # pylint: disable=protected-access
+            inherit_run_format = True
+            if anchor_ppr is not None:
+                cloned_ppr = deepcopy(anchor_ppr)
+                pstyle_el = cloned_ppr.find(qn('w:pStyle'))
+                pstyle_val = pstyle_el.get(qn('w:val'), '') if pstyle_el is not None else ''
+                is_heading_or_list = (
+                    cloned_ppr.find(qn('w:numPr')) is not None
+                    or cloned_ppr.find(qn('w:outlineLvl')) is not None
+                    or pstyle_val.lower().startswith(('heading', 'list'))
+                    or pstyle_val.lower() in {'title', 'subtitle'}
+                )
+                drop_tags = {qn('w:sectPr'), qn('w:pageBreakBefore'), qn('w:pPrChange'), qn('w:numPr')}
+                if is_heading_or_list:
+                    drop_tags |= {qn('w:outlineLvl'), qn('w:keepNext')}
+                for child in list(cloned_ppr):
+                    if child.tag in drop_tags:
+                        cloned_ppr.remove(child)
+                if is_heading_or_list:
+                    inherit_run_format = False
+                    if pstyle_el is not None:
+                        cloned_ppr.remove(pstyle_el)
+                    if 'Body Text' in document.styles:
+                        body_style = deepcopy(paragraph._p.makeelement(qn('w:pStyle'), {qn('w:val'): 'BodyText'}))  # pylint: disable=protected-access
+                        cloned_ppr.insert(0, body_style)
+                existing_ppr = inserted._p.find(qn('w:pPr'))  # pylint: disable=protected-access
+                if existing_ppr is not None:
+                    inserted._p.remove(existing_ppr)  # pylint: disable=protected-access
+                if len(cloned_ppr):
+                    inserted._p.insert(0, cloned_ppr)  # pylint: disable=protected-access
+            if inherit_run_format:
+                anchor_runs = paragraph._p.findall(qn('w:r'))  # pylint: disable=protected-access
+                anchor_rpr = anchor_runs[0].find(qn('w:rPr')) if anchor_runs else None
+                if anchor_rpr is not None:
+                    cloned_rpr = deepcopy(anchor_rpr)
+                    for child in list(cloned_rpr):
+                        if child.tag == qn('w:rPrChange'):
+                            cloned_rpr.remove(child)
+                    if len(cloned_rpr):
+                        for run_el in inserted._p.findall(qn('w:r')):  # pylint: disable=protected-access
+                            old_rpr = run_el.find(qn('w:rPr'))
+                            if old_rpr is not None:
+                                run_el.remove(old_rpr)
+                            run_el.insert(0, deepcopy(cloned_rpr))
         if position == 'after':
             paragraph._p.addnext(inserted._p)  # pylint: disable=protected-access
         return
@@ -518,7 +565,7 @@ def edit_body(document, operation):
     elif kind == 'replace_run_text':
         fields(operation, run_keys + ('text',))
         plain_run(run)
-        run.text = text(operation['text'], multiline=True)
+        run.text = text(operation['text'])
     else:
         fields(operation, run_keys + ('text', 'author'), ('initials',))
         if not run.text:

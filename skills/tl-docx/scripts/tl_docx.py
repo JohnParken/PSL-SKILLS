@@ -108,8 +108,11 @@ def page(meta, records, budget, cursor, binding, continuation=None):
         # Do not stop at the first non-fitting frame: the terminal frame removes
         # the cursor/continuation and can be smaller despite one more record.
     if best_end is None:
-        raise ContractError('output_budget_exceeded', 'Byte budget cannot hold metadata and the next complete record.',
-                            {'action': 'increase_budget_or_fragment', 'restart_required_for_fragments': True}, retryable=True)
+        raise ContractError(
+            'output_budget_exceeded',
+            'Byte budget cannot hold metadata and the next complete record; '
+            'increase --max-output-bytes or use --summary / --section.',
+            {'action': 'increase_budget_or_fragment', 'restart_required_for_fragments': True}, retryable=True)
     return frame(best_end)
 
 

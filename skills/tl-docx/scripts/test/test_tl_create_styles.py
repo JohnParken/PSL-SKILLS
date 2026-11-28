@@ -161,7 +161,7 @@ class CreationStylesTests(unittest.TestCase):
             with self.subTest(profile=profile):
                 build(profile=profile, blocks=[{'type': 'heading', 'level': 1, 'text': 'A'}])
         paragraph = build(profile='academic', theme='official', blocks=[{'type': 'paragraph', 'text': 'A'}]).paragraphs[0]
-        self.assertEqual(paragraph.style.element.rPr.rFonts.get(qn('w:eastAsia')), '仿宋')
+        self.assertEqual(paragraph.style.element.rPr.rFonts.get(qn('w:eastAsia')), '仿宋_GB2312')
         self.assertEqual(paragraph.style.font.size.pt, 12)
 
     def test_page_dimensions_orientation_and_cm_compatibility(self):
@@ -216,7 +216,8 @@ class CreationStylesTests(unittest.TestCase):
 
     def test_subtitle_spacing_and_no_automatic_page_break(self):
         paragraph = build(blocks=[{'type': 'subtitle', 'text': 'A'}]).paragraphs[0]
-        self.assertEqual(paragraph.style.paragraph_format.space_after.pt, 8)
+        self.assertEqual(paragraph.style.paragraph_format.space_after.pt, 0)
+        self.assertEqual(paragraph.style.font.size.pt, 18)
         self.assertIsNone(paragraph.paragraph_format.page_break_before)
 
     def test_default_body_alignment_is_justify_and_overridable(self):
@@ -262,7 +263,7 @@ class CreationStylesTests(unittest.TestCase):
                            'Table Body', 'Table Header'):
             fonts = document.styles[style_name].element.rPr.find(qn('w:rFonts'))
             self.assertEqual(fonts.get(qn('w:hint')), 'eastAsia', style_name)
-        for run in document.paragraphs[3].runs:
+        for run in document.paragraphs[4].runs:
             self.assertEqual(run._r.rPr.rFonts.get(qn('w:hint')), 'eastAsia')
         doc_defaults = document.styles.element.find(qn('w:docDefaults'))
         lang = doc_defaults.find(f"{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:lang')}")
@@ -297,12 +298,13 @@ class CreationStylesTests(unittest.TestCase):
         reopened = Document(BytesIO(data))
         texts = [p.text for p in reopened.paragraphs]
         self.assertEqual(texts[0], '关于\u201c数字化\u201d转型的通知')
-        self.assertEqual(texts[1], '一、\u201c试点\u201d要求')
-        self.assertEqual(texts[2], '推进\u201c高质量发展\u201d，强化\u201c安全\u201d底线。')
-        self.assertEqual(texts[3], '围绕\u201c重点\u201d任务开展。')
-        self.assertEqual(texts[4], '落实\u201c首问负责\u201d制')
-        self.assertEqual(texts[5], '表1 \u201c试点\u201d清单')
-        self.assertEqual(texts[6], '某\u201c办公室\u201d')
+        self.assertEqual(texts[1], '')
+        self.assertEqual(texts[2], '一、\u201c试点\u201d要求')
+        self.assertEqual(texts[3], '推进\u201c高质量发展\u201d，强化\u201c安全\u201d底线。')
+        self.assertEqual(texts[4], '围绕\u201c重点\u201d任务开展。')
+        self.assertEqual(texts[5], '落实\u201c首问负责\u201d制')
+        self.assertEqual(texts[6], '表1 \u201c试点\u201d清单')
+        self.assertEqual(texts[7], '某\u201c办公室\u201d')
         self.assertEqual(reopened.tables[0].cell(0, 0).text, '\u201c指标\u201d')
         self.assertEqual(reopened.tables[0].cell(1, 1).text, '达到\u201c优秀\u201d水平')
         self.assertEqual(reopened.sections[0].header.paragraphs[0].text, '关于\u201c示范区\u201d建设的说明')

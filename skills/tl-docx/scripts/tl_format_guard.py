@@ -148,6 +148,8 @@ def _changes(formatting, old_props):
             for name in attributes:
                 fonts[name] = value
                 fonts[name + 'Theme'] = None
+            if key == 'font_east_asia':
+                fonts['hint'] = 'eastAsia'
         else:
             raise ValueError(ERROR)
     return {qn('w:' + tag): {qn('w:' + key): value for key, value in attributes.items()}

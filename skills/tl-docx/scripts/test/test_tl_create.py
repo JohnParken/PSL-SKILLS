@@ -58,8 +58,8 @@ class BuildDocumentTests(unittest.TestCase):
         )
         document = Document(io.BytesIO(_make_package(parts)))
         self.assertEqual(
-            [paragraph.text for paragraph in document.paragraphs[:4]],
-            ["年度总结", "年度目标", "年度报告", "正文 & <内容>"],
+            [paragraph.text for paragraph in document.paragraphs[:5]],
+            ["年度总结", "年度目标", "", "年度报告", "正文 & <内容>"],
         )
 
         styles = xml_part(parts, "word/styles.xml")
@@ -67,8 +67,9 @@ class BuildDocumentTests(unittest.TestCase):
             style for style in elements(styles, "style") if style.get(W + "styleId") == "Normal"
         )
         normal_fonts = normal_style.find(f"{W}rPr/{W}rFonts")
-        self.assertEqual(normal_fonts.get(W + "eastAsia"), "仿宋")
+        self.assertEqual(normal_fonts.get(W + "eastAsia"), "仿宋_GB2312")
         self.assertEqual(normal_fonts.get(W + "ascii"), "Times New Roman")
+        self.assertEqual(normal_style.find(f"{W}pPr/{W}spacing").get(W + "line"), "560")
 
         document_xml = xml_part(parts, "word/document.xml")
         body_paragraphs = elements(document_xml, "p")
@@ -79,14 +80,14 @@ class BuildDocumentTests(unittest.TestCase):
         title_size = title_style.find(f"{W}rPr/{W}sz")
         subtitle_size = subtitle_style.find(f"{W}rPr/{W}sz")
         self.assertEqual(title_fonts.get(W + "eastAsia"), "方正小标宋简体")
-        self.assertEqual(title_size.get(W + "val"), "44")
-        self.assertEqual(subtitle_size.get(W + "val"), "28")
+        self.assertEqual(title_size.get(W + "val"), "36")
+        self.assertEqual(subtitle_size.get(W + "val"), "36")
         body_props = body_style.find(W + "pPr")
         self.assertEqual(body_props.find(W + "spacing").get(W + "line"), "560")
         self.assertEqual(body_props.find(W + "ind").get(W + "firstLineChars"), "200")
         self.assertIsNone(body_props.find(W + "ind").get(W + "firstLine"))
         self.assertIsNotNone(next(node for node in elements(styles, "style") if node.get(W + "styleId") == "Heading1").find(f"{W}pPr/{W}keepNext"))
-        self.assertIsNone(body_paragraphs[2].find(f"{W}pPr/{W}pageBreakBefore"))
+        self.assertIsNone(body_paragraphs[3].find(f"{W}pPr/{W}pageBreakBefore"))
         page_breaks = [node for node in elements(document_xml, "br") if node.get(W + "type") == "page"]
         self.assertEqual(len(page_breaks), 1)
 
@@ -96,8 +97,26 @@ class BuildDocumentTests(unittest.TestCase):
         self.assertEqual(page_size.get(W + "w"), "11906")
         self.assertEqual(page_size.get(W + "h"), "16838")
         self.assertEqual(page_margins.get(W + "top"), "1440")
-        self.assertEqual(page_margins.get(W + "left"), "1803")
+        self.assertEqual(page_margins.get(W + "left"), "1797")
+        self.assertEqual(page_margins.get(W + "right"), "1485")
+        self.assertEqual(page_margins.get(W + "header"), "850")
+        self.assertEqual(page_margins.get(W + "footer"), "992")
         self.assertIn("正文 &amp; &lt;内容&gt;".encode("utf-8"), parts["word/document.xml"])
+
+    def test_image_paragraph_uses_single_auto_line_spacing(self):
+        import struct
+        import zlib
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        png = (b"\x89PNG\r\n\x1a\n"
+               + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(b"\x00\xff\x00\x00"))
+               + chunk(b"IEND", b""))
+        parts = package_document({"blocks": [{"type": "image", "path": "a.png", "width_cm": 3, "alt": "图"}]}, lambda _p: png)
+        doc_xml = xml_part(parts, "word/document.xml")
+        spacing = doc_xml.find(f"{W}body/{W}p/{W}pPr/{W}spacing")
+        self.assertIsNotNone(spacing)
+        self.assertEqual((spacing.get(W + "line"), spacing.get(W + "lineRule")), ("240", "auto"))
 
     def test_runs_fields_bookmarks_toc_and_tabs(self):
         parts = package_document(

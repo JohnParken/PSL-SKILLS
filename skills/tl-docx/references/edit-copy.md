@@ -9,10 +9,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 操作 | 定位和允许的修改 |
 | --- | --- |
 | `format_run` | `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。`format` 可选 `font_east_asia`、`font_latin`（兼容别名 `font_ascii`，两者同传须一致）、`size_pt`、`bold`、`italic`、`underline`、`color`，仅改所列属性。 |
-| `replace_run_text` | 同上定位，传新 `text`。目标 run 须为普通文本。 |
+| `replace_run_text` | 同上定位，传单行新 `text`（不含换行符，换行请用 `insert_paragraph`）。目标 run 须为普通文本。 |
 | `tracked_replace_run` | 与 `format_run` 相同定位，另传新 `text`、`author`、UTC `date`（`YYYY-MM-DDTHH:MM:SSZ`）。生成删除/插入修订并保留字体和段落格式；限正文纯文本单 run，目标段已有修订、字段、范围锚点时拒绝。不接受/拒绝既有修订，不创建移动或格式修订。 |
 | `merge_runs` | `paragraph_index`、`expected_text`、`start_run` 及至少两个 `expected_runs` 文本。只合并连续、显式格式及属性相同的纯文本 run，保留原文字节点与空白；有字段、书签、批注范围、修订或分节的段落拒绝，不能跨不同格式合并。 |
-| `insert_paragraph` | `paragraph_index`、`expected_text`、`text`，可选 `style` 和 `position`（`before`、`after`）。 |
+| `insert_paragraph` | `paragraph_index`、`expected_text`、`text`，可选 `style` 和 `position`（`before`、`after`）；省略 `style` 时继承锚点段落的 `w:pPr`（剔除分节、`pageBreakBefore`、编号 `numPr` 与修订）及首 run 的 `w:rPr`；若锚点为标题或列表项，回退到正文样式（`Body Text`）且不继承标题字符格式。 |
 | `replace_cell_text` | `table_index`、`row_index`、物理 `cell_index`、`expected_text`、`text`。目标为未合并的单段单 run 单元格。 |
 | `format_cell_run`、`replace_cell_run_text` | `table_index`、`row_index`、物理 `cell_index`，再用该单元格内的 `paragraph_index`、`run_index`、段落 `expected_text` 和 `expected_run_text` 定位。前者传与 `format_run` 相同的 `format`，后者传新 `text`；支持未合并单元格的多个普通段落和多个普通 run；合并原点另须传下述 `expected_merge`，只改所选 run。 |
 | `format_story_run`、`replace_story_run_text` | 实际 `part`，以及该部件直属 `paragraph_index`、`run_index`、段落 `expected_text` 和 `expected_run_text`。前者传 `format`，后者传新 `text`。仅支持下述单节、明确引用的现存纯文本默认页眉/页脚，必须作为独立批次提交。 |

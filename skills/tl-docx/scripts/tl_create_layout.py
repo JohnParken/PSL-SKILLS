@@ -12,14 +12,15 @@ from docx.shared import Cm, Pt, RGBColor
 
 THEME_DEFAULTS = {
     "official": {
-        "east_asia": "仿宋",
+        "east_asia": "仿宋_GB2312",
         "latin": "Times New Roman",
         "size_pt": 16,
         "line_spacing_pt": 28,
-        "line_spacing_multiple": 1.15,
         "first_indent_chars": 2,
         "space_after_pt": 0,
-        "margins_cm": {"top": 2.54, "bottom": 2.54, "left": 3.18, "right": 3.18},
+        "margins_cm": {"top": 2.54, "bottom": 2.54, "left": 3.17, "right": 2.62},
+        "header_distance_cm": 1.5,
+        "footer_distance_cm": 1.75,
     },
     "business": {
         "east_asia": "微软雅黑",
@@ -41,7 +42,7 @@ THEME_DEFAULTS = {
     },
 }
 
-_OFFICIAL_HEADING_FONTS = {1: "黑体", 2: "楷体", 3: "仿宋", 4: "仿宋"}
+_OFFICIAL_HEADING_FONTS = {1: "黑体", 2: "楷体_GB2312", 3: "仿宋_GB2312", 4: "仿宋_GB2312"}
 _OTHER_HEADING_SIZES = {1: 16, 2: 14, 3: 12, 4: 11}
 _OTHER_TITLE_SIZES = {"title": 22, "subtitle": 12}
 _BUSINESS_COLOR = "1A365D"
@@ -78,7 +79,7 @@ def apply_theme(document, theme: str) -> None:
         normal.font.bold = False
         normal.paragraph_format.space_before = Pt(0)
         normal.paragraph_format.space_after = Pt(0)
-        normal.paragraph_format.line_spacing = defaults["line_spacing_multiple"]
+        normal.paragraph_format.line_spacing = Pt(defaults["line_spacing_pt"])
         normal.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
     normal_properties = normal._element.get_or_add_rPr()
     normal_fonts = normal_properties.get_or_add_rFonts()
@@ -116,7 +117,7 @@ def apply_theme(document, theme: str) -> None:
         style_fonts.set(qn("w:hint"), "eastAsia")
     title = document.styles["Title"]
     title.font.name = defaults["latin"]
-    title.font.size = Pt(_OTHER_TITLE_SIZES["title"] if theme != "official" else 22)
+    title.font.size = Pt(_OTHER_TITLE_SIZES["title"] if theme != "official" else 18)
     title.font.bold = theme != "official"
     title.font.color.rgb = RGBColor.from_string(
         _BUSINESS_COLOR if theme == "business" else "000000"
@@ -130,7 +131,7 @@ def apply_theme(document, theme: str) -> None:
     title_fonts.set(qn("w:hint"), "eastAsia")
     subtitle = document.styles["Subtitle"]
     subtitle.font.name = defaults["latin"]
-    subtitle.font.size = Pt(_OTHER_TITLE_SIZES["subtitle"] if theme != "official" else 14)
+    subtitle.font.size = Pt(_OTHER_TITLE_SIZES["subtitle"] if theme != "official" else 18)
     subtitle.font.bold = theme != "official"
     subtitle.font.color.rgb = RGBColor.from_string(
         _BUSINESS_COLOR if theme == "business" else "000000"
@@ -150,7 +151,7 @@ def _title_font(theme: str) -> str:
 
 def _heading_font(theme: str, level: int) -> str:
     if theme == "official":
-        return _OFFICIAL_HEADING_FONTS.get(level, "仿宋")
+        return _OFFICIAL_HEADING_FONTS.get(level, "仿宋_GB2312")
     return "黑体"
 
 
@@ -183,6 +184,10 @@ def apply_page_setup(section, theme: str, page: dict | None = None) -> None:
     section.bottom_margin = Cm(margins["bottom"])
     section.left_margin = Cm(margins["left"])
     section.right_margin = Cm(margins["right"])
+    if "header_distance_cm" in defaults:
+        section.header_distance = min(Cm(defaults["header_distance_cm"]), section.top_margin)
+    if "footer_distance_cm" in defaults:
+        section.footer_distance = min(Cm(defaults["footer_distance_cm"]), section.bottom_margin)
     if section.page_width <= section.left_margin + section.right_margin or section.page_height <= section.top_margin + section.bottom_margin:
         raise ValueError("Page margins must leave a positive usable page area")
 
@@ -282,16 +287,14 @@ def apply_paragraph_defaults(paragraph, theme: str, kind: str) -> None:
 
 
 def _line_spacing(defaults: dict, *, body: bool):
-    if body and "line_spacing_pt" in defaults:
+    if "line_spacing_pt" in defaults:
         return Pt(defaults["line_spacing_pt"])
     return defaults["line_spacing_multiple"]
 
 
 def _space_after(theme: str, kind: str) -> float:
-    if theme == "official" and kind == "title":
-        return 12
-    if theme == "official" and kind == "subtitle":
-        return 8
+    if theme == "official":
+        return 0
     if kind == "header_footer":
         return 0
     return THEME_DEFAULTS[theme]["space_after_pt"]
@@ -300,11 +303,11 @@ def _space_after(theme: str, kind: str) -> float:
 def apply_run_format(run, theme: str, kind: str, level: int | None = None) -> None:
     defaults = THEME_DEFAULTS[theme]
     if kind == "title":
-        size_pt = 22
+        size_pt = 18 if theme == "official" else 22
         run.bold = theme != "official"
         east_asia = _title_font(theme)
     elif kind == "subtitle":
-        size_pt = 14 if theme == "official" else 12
+        size_pt = 18 if theme == "official" else 12
         run.bold = theme != "official"
         east_asia = _title_font(theme)
     elif kind == "heading":

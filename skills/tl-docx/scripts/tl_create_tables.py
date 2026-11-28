@@ -14,6 +14,7 @@ from docx.image.exceptions import InvalidImageStreamError, UnexpectedEndOfFileEr
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
+from docx.table import _Cell
 
 from tl_create_layout import apply_paragraph_defaults, apply_run_format, sync_complex_size
 from tl_create_table_validation import (
@@ -337,10 +338,12 @@ def _table_widths(document, block: dict, layout: dict, column_count: int) -> lis
 
 
 def _set_column_widths(table, widths_mm: list[float]) -> None:
-    for column_index, width in enumerate(widths_mm):
-        table.columns[column_index].width = Cm(width / 10)
-        for row in table.rows:
-            row.cells[column_index].width = Cm(width / 10)
+    col_widths = [Cm(width / 10) for width in widths_mm]
+    for column_index, width in enumerate(col_widths):
+        table.columns[column_index].width = width
+    for tr in table._tbl.tr_lst:  # pylint: disable=protected-access
+        for column_index, tc in enumerate(tr.tc_lst):
+            _Cell(tc, table).width = col_widths[column_index]
 
 
 def _set_vertical_alignment(cell, value: str) -> None:
@@ -415,6 +418,7 @@ def _populate_cell(cell, value, *, theme: str, is_header: bool, read_image: Call
         if not isinstance(image_bytes, (bytes, bytearray, memoryview)):
             raise ValueError(f"read_image must return bytes for {image['path']!r}")
         try:
+            paragraph.paragraph_format.line_spacing = 1.0
             picture = paragraph.add_run().add_picture(
                 io.BytesIO(bytes(image_bytes)),
                 width=Cm(image["width_mm"] / 10),
@@ -454,53 +458,50 @@ def build_table(
     _set_cell_margins(table, layout)
 
     merges = normalized["merges"]
-    for merge in merges:
-        start = table.cell(merge["row"], merge["col"])
-        end = table.cell(
-            merge["row"] + merge["rowspan"] - 1,
-            merge["col"] + merge["colspan"] - 1,
-        )
-        start.merge(end)
+    merge_anchors = {(merge["row"], merge["col"]): merge for merge in merges}
+    covered = normalized["covered"]
+    if merges:
+        grid = table._cells  # pylint: disable=protected-access
+        for merge in merges:
+            start = grid[merge["row"] * column_count + merge["col"]]
+            end = grid[(merge["row"] + merge["rowspan"] - 1) * column_count + (merge["col"] + merge["colspan"] - 1)]
+            start.merge(end)
 
+    # Fetch the logical cell grid and row proxies once after merges; repeated
+    # table.cell()/row.cells calls re-scan the entire table XML in python-docx.
+    grid = table._cells  # pylint: disable=protected-access
+    table_rows = list(table.rows)
+    available_height_mm = _available_dimensions(document.sections[-1])[1]
     for row_index, row in enumerate(rows):
-        _set_row_layout(table.rows[row_index], layout["allow_row_split"])
+        _set_row_layout(table_rows[row_index], layout["allow_row_split"])
         if row_index < header_rows and layout["repeat_header"]:
-            _set_repeat_header(table.rows[row_index])
+            _set_repeat_header(table_rows[row_index])
+        row_offset = row_index * column_count
         for column_index, value in enumerate(row):
             coordinate = (row_index, column_index)
             if value is None:
                 continue
-            if coordinate in normalized["covered"] and not any(
-                merge["row"] == row_index and merge["col"] == column_index
-                for merge in merges
-            ):
+            anchor_merge = merge_anchors.get(coordinate)
+            if coordinate in covered and anchor_merge is None:
                 continue
-            anchor_merge = next(
-                (
-                    merge
-                    for merge in merges
-                    if merge["row"] == row_index and merge["col"] == column_index
-                ),
-                None,
-            )
-            row_span = anchor_merge["rowspan"] if anchor_merge else 1
             col_span = anchor_merge["colspan"] if anchor_merge else 1
             cell_width = sum(widths[column_index : column_index + col_span])
             _populate_cell(
-                table.cell(row_index, column_index),
+                grid[row_offset + column_index],
                 value,
                 theme=theme,
                 is_header=row_index < header_rows,
                 read_image=read_image,
                 width_mm=cell_width,
-                height_mm=_available_dimensions(document.sections[-1])[1],
+                height_mm=available_height_mm,
                 layout=layout,
             )
 
     if header_rows and row_count > header_rows and layout["preset"] == "three_line":
         separator = {"style": "single", "width_pt": 0.75, "color": "000000"}
+        header_offset = (header_rows - 1) * column_count
         for column_index in range(column_count):
-            _set_cell_edge(table.cell(header_rows - 1, column_index), "bottom", separator)
+            _set_cell_edge(grid[header_offset + column_index], "bottom", separator)
 
     cell_border_map = _resolved_cell_edges(rows, row_count, column_count, edges, merges)
     if any(
@@ -509,12 +510,9 @@ def build_table(
         for cell in row
     ):
         for (row_index, column_index), edge_values in cell_border_map.items():
-            if (row_index, column_index) in normalized["covered"] and not any(
-                merge["row"] == row_index and merge["col"] == column_index
-                for merge in merges
-            ):
+            if (row_index, column_index) in covered and (row_index, column_index) not in merge_anchors:
                 continue
-            cell = table.cell(row_index, column_index)
+            cell = grid[row_index * column_count + column_index]
             for edge_name, edge in edge_values.items():
                 _set_cell_edge(cell, edge_name, edge)
 
@@ -524,16 +522,14 @@ def build_table(
         else:
             data_index = row_index - header_rows
             row_fill = layout["band_fill"] if data_index % 2 == 1 else layout["cell_fill"]
+        row_offset = row_index * column_count
         for column_index, value in enumerate(row):
             coordinate = (row_index, column_index)
             if value is None:
                 continue
-            if coordinate in normalized["covered"] and not any(
-                merge["row"] == row_index and merge["col"] == column_index
-                for merge in merges
-            ):
+            if coordinate in covered and coordinate not in merge_anchors:
                 continue
-            _set_cell_fill(table.cell(row_index, column_index), row_fill)
+            _set_cell_fill(grid[row_offset + column_index], row_fill)
 
 
 __all__ = ["build_table", "validate_table", "validate_table_format"]

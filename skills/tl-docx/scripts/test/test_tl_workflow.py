@@ -96,6 +96,61 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(18, run.font.size.pt)
         self.assertEqual(before, source.read_bytes())
 
+    def test_insert_paragraph_inherits_official_alignment_and_run_format(self):
+        self.create([
+            {'type': 'paragraph', 'text': '第一段正文。', 'format': {
+                'font_east_asia': '仿宋_GB2312', 'size_pt': 16, 'align': 'justify',
+                'first_line_chars': 2, 'line_spacing_pt': 28, 'page_break_before': True,
+            }},
+            {'type': 'official_signature', 'issuer': '某某办公室', 'date': '2026年11月27日'},
+        ])
+        spec = {'operations': [
+            {'type': 'insert_paragraph', 'paragraph_index': 0, 'expected_text': '第一段正文。',
+             'position': 'after', 'text': '新增正文。'},
+            {'type': 'insert_paragraph', 'paragraph_index': 2, 'expected_text': '某某办公室',
+             'position': 'before', 'text': '（加盖公章）'},
+        ]}
+        self.invoke('edit', 'source.docx', 'inserted.docx', payload=spec)
+        reopened = Document(self.task / 'inserted.docx')
+        inserted_body = reopened.paragraphs[1]
+        self.assertEqual(inserted_body.style.name, 'Body Text')
+        self.assertEqual(inserted_body._p.pPr.find(qn('w:jc')).get(qn('w:val')), 'both')  # pylint: disable=protected-access
+        self.assertEqual(inserted_body._p.pPr.find(qn('w:ind')).get(qn('w:firstLineChars')), '200')  # pylint: disable=protected-access
+        self.assertEqual(inserted_body._p.pPr.find(qn('w:spacing')).get(qn('w:line')), '560')  # pylint: disable=protected-access
+        self.assertIsNone(inserted_body._p.pPr.find(qn('w:pageBreakBefore')))  # pylint: disable=protected-access
+        body_rpr = inserted_body.runs[0]._r.rPr  # pylint: disable=protected-access
+        self.assertEqual(body_rpr.rFonts.get(qn('w:eastAsia')), '仿宋_GB2312')
+        self.assertEqual(body_rpr.rFonts.get(qn('w:hint')), 'eastAsia')
+        self.assertEqual(body_rpr.sz.get(qn('w:val')), '32')
+        inserted_sig = reopened.paragraphs[2]
+        self.assertEqual(inserted_sig._p.pPr.find(qn('w:jc')).get(qn('w:val')), 'right')  # pylint: disable=protected-access
+        self.assertEqual(inserted_sig._p.pPr.find(qn('w:ind')).get(qn('w:firstLineChars')), '0')  # pylint: disable=protected-access
+
+    def test_insert_after_heading_or_list_drops_numbering_and_replace_rejects_newline(self):
+        self.invoke('create', 'source.docx', payload={
+            'heading_numbering': 'chinese',
+            'blocks': [
+                {'type': 'heading', 'level': 1, 'text': '总体要求'},
+                {'type': 'list', 'ordered': True, 'items': ['第一项任务。']},
+            ],
+        })
+        self.invoke('edit', 'source.docx', 'inserted_body.docx', payload={'operations': [
+            {'type': 'insert_paragraph', 'paragraph_index': 0, 'expected_text': '总体要求',
+             'position': 'after', 'text': '标题后正文。'},
+            {'type': 'insert_paragraph', 'paragraph_index': 2, 'expected_text': '第一项任务。',
+             'position': 'after', 'text': '列表后正文。'},
+        ]})
+        reopened = Document(self.task / 'inserted_body.docx')
+        for idx in (1, 3):
+            ppr = reopened.paragraphs[idx]._p.pPr  # pylint: disable=protected-access
+            self.assertIsNone(ppr.find(qn('w:numPr')))
+            self.assertIsNone(ppr.find(qn('w:outlineLvl')))
+            self.assertEqual(reopened.paragraphs[idx].style.name, 'Body Text')
+        self.invoke('edit', 'source.docx', 'bad_newline.docx', payload={'operations': [
+            {'type': 'replace_run_text', 'paragraph_index': 0, 'expected_text': '总体要求',
+             'run_index': 0, 'expected_run_text': '总体要求', 'text': '第一行\n第二行'},
+        ]}, expected=1)
+
     def test_guard_and_output_collisions_never_publish(self):
         self.create()
         source = self.task / 'source.docx'

@@ -10,6 +10,7 @@ from docx.text.paragraph import Paragraph
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.shared import Pt
+from docx.table import _Cell
 
 from tl_create_layout import sync_complex_size, apply_run_overrides, apply_paragraph_defaults, apply_run_format
 
@@ -406,7 +407,19 @@ def normalize_spec(spec):
             raise ValueError('table_format must be an object')
         result['table_format'] = dict(preset['table_format'], **given)
     if isinstance(result.get('blocks'), list):
-        result['blocks'] = _normalize_blocks(result['blocks'])
+        blocks = _normalize_blocks(result['blocks'])
+        if result.get('theme', 'official') == 'official':
+            for idx in range(len(blocks) - 1):
+                current, nxt = blocks[idx], blocks[idx + 1]
+                if isinstance(current, dict) and current.get('type') in {'title', 'subtitle'}:
+                    if isinstance(nxt, dict) and nxt.get('type') == 'heading' and nxt.get('level', 1) == 1:
+                        blocks.insert(idx + 1, {
+                            'type': 'paragraph', 'text': '', 'format': {'first_line_chars': 0},
+                        })
+                        break
+                elif isinstance(current, dict) and current.get('type') == 'heading' and current.get('level', 1) == 1:
+                    break
+        result['blocks'] = blocks
     _normalize_spec_quotes(result)
     return result
 
@@ -543,14 +556,17 @@ def apply_table_styles(table, block, _styles):
     """Apply table typography once per physical cell, keeping merged content."""
     headers = block.get('header_rows', 1 if block.get('header', False) else 0)
     seen = set()
-    for row_index, row in enumerate(table.rows):
-        for cell in row.cells:
-            if cell._tc in seen:  # pylint: disable=protected-access
+    for row_index, tr in enumerate(table._tbl.tr_lst):  # pylint: disable=protected-access
+        style_name = 'table_header' if row_index < headers else 'table_body'
+        local_name = 'header_format' if row_index < headers else 'body_format'
+        formatting = block.get(local_name, {})
+        for tc in tr.tc_lst:
+            if tc in seen:
                 continue
-            seen.add(cell._tc)  # pylint: disable=protected-access
-            style_name = 'table_header' if row_index < headers else 'table_body'
-            local_name = 'header_format' if row_index < headers else 'body_format'
-            formatting = block.get(local_name, {})
-            for paragraph in cell.paragraphs:
+            seen.add(tc)
+            for paragraph in _Cell(tc, table).paragraphs:
+                has_drawing = paragraph._p.find(f'.//{qn("w:drawing")}') is not None  # pylint: disable=protected-access
                 use_role_style(paragraph, style_name)
                 apply_format(paragraph, formatting)
+                if has_drawing:
+                    paragraph.paragraph_format.line_spacing = 1.0
