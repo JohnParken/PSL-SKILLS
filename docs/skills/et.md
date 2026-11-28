@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261128.1819.1084`（默认紧凑行聚合有界内容页 `projection_revision=2`，首屏附 `value_read_summary` 并按表内是否含公式区分 `formula_cache_freshness`，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261128.2018.4904`（默认紧凑行聚合有界内容页 `projection_revision=2`，首屏附 `value_read_summary` 并按表内是否含公式区分 `formula_cache_freshness`，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -15,7 +15,7 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 ET Skill 离线读取 `.et/.ett` 中的工作表、单元格保存值和公式缓存，并对明确指定的矩形区域进行预览、筛选、排序、去重、列统计和分组汇总。它按内容识别格式，不根据扩展名推断 WPS 版本或内部结构。
 
 - 二进制分支：读取 CFB 容器内的 `Workbook` / `Book` 流（多个候选时选首条通过 BIFF8 globals BOF 校验者并记 issue），在统一容错策略下解析受支持的 BIFF8 记录子集。
-- ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。原生 XLSX 业务任务仍按入口约定交给 XLSX Skill。
+- ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。原生 XLSX 业务任务仍按入口约定交给 tl-xlsx Skill。
 - 输出分支：run 默认 `et_content_page_v1` 有界内容页（100条记录，字符/UTF-8字节均32768），`--content-page --cursor` 续读；`--all-content` 返回完整 `et_content_v1`，`--profile full` 返回原完整提取。仅显式完整 JSON 默认64 MiB，可用 `--output` 写完整文件清单；旧视图/预览/分析契约不变。
 - 分析分支：使用已读取的类型化保存值生成派生 JSON，不修改原表或输入提取对象。
 - 跨表计算后填入另一份 XLSX 模板由 `table-workflow` 编排；ET 只提供原始完整提取结果及诊断；名称发现可使用仅元数据接口。

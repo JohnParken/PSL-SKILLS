@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261128.2007.5684`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261128.2040.1500`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -28,7 +28,7 @@ WPS Skill 面向公文、报告、段落和基础表格，提供四条任务路�
 | 输入读取 | 按内容签名判断；历史 `.doc` 文件实际包含 RTF 或 OOXML 时可按受支持内容读取。未知原生 WPS/Works/ET 私有格式不支持。 |
 | 创建与重排 | 只输出 RTF，后缀限 `.wps/.rtf`。不能将 RTF 写成 `.doc`。 |
 | 兼容导出 | RTF 可写 `.wps/.rtf`；受支持的 MS-DOC/CFB 可写 `.doc/.wps`；OOXML 不能改名冒充导出成功。 |
-| 电子表格 | 按实际格式和任务交接：原生 XLSX/XLSM 交给 xlsx，ET/ETT 交给 et；识别到电子表格容器时不继续按文字处理，也不自动转换。 |
+| 电子表格 | 按实际格式和任务交接：原生 XLSX/XLSM 交给 tl-xlsx，ET/ETT 交给 et；识别到电子表格容器时不继续按文字处理，也不自动转换。 |
 
 本轮合成与独立包验收见 [关联内容恢复记录](../maintenance/wps/related-recovery-20261114.md)。
 
@@ -241,7 +241,7 @@ CLI 数据及配置使用任务目录内相对路径，拒绝父目录、绝对�
 
 ## 2026-11-10 描述与读取路径优化
 
-本轮 description 明确原生 DOCX（含 WPS 保存）优先由 tl-docx 处理，ET/ETT 和原生 XLSX/XLSM 仍分别使用 et、xlsx。RTF 内容的 .wps/.rtf 创建不等于金山原生格式，也不承诺原版式和对象保留。
+本轮 description 明确原生 DOCX（含 WPS 保存）优先由 tl-docx 处理，ET/ETT 和原生 XLSX/XLSM 仍分别使用 et、tl-xlsx。RTF 内容的 .wps/.rtf 创建不等于金山原生格式，也不承诺原版式和对象保留。
 
 当前变更基于 `65bff45`；本轮实际验证与未验证范围见 [维护记录](../maintenance/skill-review/optimization-451-20261110.md)。上文日期化记录继续代表各自历史基线。
 
