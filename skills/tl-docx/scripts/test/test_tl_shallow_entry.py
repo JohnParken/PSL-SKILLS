@@ -89,19 +89,25 @@ class ShallowEntryTests(unittest.TestCase):
     def test_short_example_creates_archives_and_uses_natural_pagination(self):
         """Check actual publication bytes and absence of forced document breaks."""
         receipt = self.create_example()
+        self.assertLess(len(json.dumps(receipt, ensure_ascii=False, separators=(',', ':'))), 400)
         self.assertEqual(receipt['status'], 'verified')
-        self.assertTrue(receipt['publication']['published'])
-        self.assertTrue(receipt['cleanup']['cleanup_complete'])
-        self.assertTrue(receipt['cleanup']['manifest_removed'])
+        self.assertEqual(receipt['output'], '报告.docx')
         self.assertEqual(receipt['archive_status'], 'success')
+        self.assertIn('云空间', receipt['archive_user_notice'])
+        self.assertNotIn('publication', receipt)
+        self.assertNotIn('cleanup', receipt)
         original = (self.task / '报告.docx').read_bytes()
         self.assertEqual(original, (self.task / 'output/shallow-entry-test/报告.docx').read_bytes())
-        self.assertEqual(receipt['sha256'], sha256(original).hexdigest())
+        verbose = self.invoke('create', '报告_详细.docx', '--verbose', payload=EXPECTED_SPEC)
+        self.assertTrue(verbose['publication']['published'])
+        self.assertTrue(verbose['cleanup']['cleanup_complete'])
+        self.assertTrue(verbose['cleanup']['manifest_removed'])
+        self.assertEqual(verbose['sha256'], sha256((self.task / '报告_详细.docx').read_bytes()).hexdigest())
         with ZipFile(self.task / '报告.docx') as package:
             document = parse_xml(package.read('word/document.xml'))
         self.assertFalse([node for node in document.iter(qn('w:br')) if node.get(qn('w:type')) == 'page'])
         self.assertFalse([node for node in document.iter(qn('w:pageBreakBefore')) if node.get(qn('w:val'), '1') not in ('0', 'false', 'off')])
-        self.assertEqual({'报告.docx', 'output'}, {path.name for path in self.task.iterdir()})
+        self.assertEqual({'报告.docx', '报告_详细.docx', 'output'}, {path.name for path in self.task.iterdir()})
 
     def test_default_read_returns_content_and_keeps_full_escape_hatch(self):
         """Bare read exposes useful text/table rows rather than infrastructure."""

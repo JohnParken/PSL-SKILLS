@@ -347,6 +347,42 @@ def validate(package):
             'layout': layout}
 
 
+def _compact_validation_result(validation):
+    """Group and cap audit/validation issues in place for stdout responses."""
+    from tl_layout_audit import compact_audit_issues  # pylint: disable=import-outside-toplevel
+
+    audit = (validation.get('layout') or {}).get('audit')
+    if isinstance(audit, dict) and audit.get('issues'):
+        sampled, summary, omitted = compact_audit_issues(audit['issues'])
+        audit['issues_summary'] = summary
+        if omitted > 0:
+            audit['issues'] = sampled
+            audit['omitted_count'] = omitted
+    if validation.get('issues'):
+        sampled, summary, omitted = compact_audit_issues(validation['issues'])
+        validation['issues_summary'] = summary
+        if omitted > 0:
+            validation['issues'] = sampled
+            validation['omitted_count'] = omitted
+
+
+def compact_write_receipt(receipt):
+    """Return a concise write receipt on clean completion."""
+    out = {
+        'status': receipt.get('status'),
+        'output': receipt.get('output'),
+        'archive_status': receipt.get('archive_status', 'unknown'),
+        'archive_user_notice': receipt.get('archive_user_notice', ''),
+    }
+    warnings = list(receipt.get('warnings') or [])
+    if warnings:
+        out['warnings'] = warnings
+    audit_summary = ((receipt.get('result') or {}).get('layout') or {}).get('audit', {}).get('issues_summary')
+    if audit_summary:
+        out['issues_summary'] = audit_summary
+    return out
+
+
 def finish(root, data, summary, *, name, protected, status, exact_name, task_id=None, archive_requested=True):
     """Publish a verified file and archive it with a separate result state."""
     from archive_delivery import choose_delivery_output, finalize_delivery, validate_delivery_output  # pylint: disable=import-outside-toplevel
@@ -492,6 +528,8 @@ def execute(args, cache_delivery=None):
                              2 if (args.strict_pagination and result['layout']['pagination_warnings']
                                    or args.strict_layout and any(item['level'] == 'warning'
                                        for item in result['layout']['audit']['issues'])) else 0)
+            if not args.output and not getattr(args, 'verbose', False):
+                _compact_validation_result(result)
             if args.output:
                 receipt, status = export_report(root, args, result)
                 return receipt, 1 if strict_status == 1 else status or strict_status
@@ -601,9 +639,14 @@ def write_document(root, args, package):
             name = suggested_name(Path(args.source).stem, '_批注版' if args.action == 'comments' else '_修订版', '文档副本', extension)
     verification = validate(Package(data))
     if verification['status'] != 'verified':
+        if not getattr(args, 'verbose', False):
+            _compact_validation_result(verification)
         return {'status': 'error', 'verification': verification, 'archive_status': 'not_required'}, 1
-    return finish(root, data, {**details, **verification}, name=name, protected=protected,
-                  status='verified' if args.action == 'create' else 'edited', exact_name=args.exact_name, task_id=args.task_id)
+    receipt, status = finish(root, data, {**details, **verification}, name=name, protected=protected,
+                             status='verified' if args.action == 'create' else 'edited', exact_name=args.exact_name, task_id=args.task_id)
+    if status == 0 and isinstance(receipt, dict) and receipt.get('task_status') == 'completed' and not getattr(args, 'verbose', False):
+        return compact_write_receipt(receipt), status
+    return receipt, status
 
 
 def self_check(args, constructor, package_type, version):
@@ -675,6 +718,7 @@ def arguments(argv):
     validator.add_argument('source')
     validator.add_argument('--strict-pagination', action='store_true')
     validator.add_argument('--strict-layout', action='store_true')
+    validator.add_argument('--verbose', action='store_true')
     validator.add_argument('-o', '--output')
     validator.add_argument('--delivery', action='store_true')
     archiver = actions.add_parser('archive')
@@ -692,6 +736,7 @@ def arguments(argv):
         writer.add_argument('output', nargs='?')
         writer.add_argument('--exact-name', action='store_true')
         writer.add_argument('--task-id', help='optional unique 32-digit lowercase hexadecimal recovery identifier')
+        writer.add_argument('--verbose', action='store_true')
         if action == 'replace':
             writer.add_argument('--parts', nargs='+')
             writer.add_argument('--require-no-placeholders', action='store_true')

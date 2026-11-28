@@ -56,7 +56,7 @@ class WorkflowTests(unittest.TestCase):
     def create(self, blocks=None, **options):
         """Create a test document via the same public command as the Skill."""
         blocks = blocks or [{'type': 'paragraph', 'text': '原文字'}]
-        receipt, _ = self.invoke('create', 'source.docx', payload={'blocks': blocks}, **options)
+        receipt, _ = self.invoke('create', 'source.docx', '--verbose', payload={'blocks': blocks}, **options)
         self.assertEqual('verified', receipt['status'])
         self.assertTrue(receipt['publication']['cleanup_complete'])
         return receipt
@@ -82,7 +82,7 @@ class WorkflowTests(unittest.TestCase):
         before = source.read_bytes()
         spec = {'operations': [{'type': 'format_run', 'paragraph_index': 0, 'expected_text': '原文字',
                                 'run_index': 0, 'expected_run_text': '原文字', 'format': {'font_east_asia': '黑体', 'size_pt': 18}}]}
-        receipt, _ = self.invoke('edit', 'source.docx', 'edited.docx', payload=spec)
+        receipt, _ = self.invoke('edit', 'source.docx', 'edited.docx', '--verbose', payload=spec)
         self.assertEqual(['word/document.xml'], receipt['result']['changed_parts'])
         edited = self.task / 'edited.docx'
         original_parts, edited_parts = members(source), members(edited)
@@ -181,7 +181,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_versioned_names_consider_main_and_current_archive(self):
         spec = {'blocks': [{'type': 'title', 'text': '运营/分析'}, {'type': 'paragraph', 'text': '第一份'}]}
-        first, _ = self.invoke('create', payload=spec, question_id='name-test')
+        first, raw_first = self.invoke('create', '--verbose', payload=spec, question_id='name-test')
         self.assertEqual('运营 分析.docx', first['output'])
         self.assertTrue(first['cleanup']['manifest_removed'])
         first_file = self.task / first['output']
@@ -205,7 +205,7 @@ class WorkflowTests(unittest.TestCase):
         self.invoke('create', 'result.docx', '--task-id', task_id, payload=spec, expected=1)
         self.assertEqual('unrelated state', existing.read_text(encoding='utf-8'))
         self.assertFalse((self.task / 'result.docx').exists())
-        success, _ = self.invoke('create', 'result.docx', '--task-id', 'b' * 32, payload=spec)
+        success, _ = self.invoke('create', 'result.docx', '--task-id', 'b' * 32, '--verbose', payload=spec)
         self.assertTrue(success['cleanup']['manifest_removed'])
         self.assertIsNone(success['task_manifest'])
 

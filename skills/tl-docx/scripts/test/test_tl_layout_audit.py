@@ -183,6 +183,21 @@ class StaticLayoutTests(unittest.TestCase):
         document.sections[0]._sectPr.append(duplicate)
         self.assertTrue({'DUPLICATE_PARAGRAPH_PROPERTY', 'INVALID_SECTION_REFERENCES'} <= codes(document))
 
+    def test_compact_audit_issues_groups_and_caps_samples(self):
+        from tl_layout_audit import compact_audit_issues
+        issues = [
+            {'level': 'warning', 'code': 'TABLE_WIDTH_RISK', 'location': f'word/document.xml:section[0]:item[{i}]', 'message': 'wide'}
+            for i in range(15)
+        ] + [
+            {'level': 'error', 'code': 'PARAGRAPH_PROPERTY_ORDER', 'location': 'word/header1.xml:pPr[0]', 'message': 'order'},
+        ]
+        sampled, summary, omitted = compact_audit_issues(issues)
+        self.assertEqual(len(sampled), 12)
+        self.assertEqual(omitted, 4)
+        self.assertEqual({item['code'] for item in sampled}, {'TABLE_WIDTH_RISK', 'PARAGRAPH_PROPERTY_ORDER'})
+        self.assertEqual(summary[0], {'code': 'TABLE_WIDTH_RISK', 'count': 15, 'part': 'word/document.xml', 'level': 'warning'})
+        self.assertEqual(summary[1], {'code': 'PARAGRAPH_PROPERTY_ORDER', 'count': 1, 'part': 'word/header1.xml', 'level': 'error'})
+
 
 if __name__ == '__main__':
     unittest.main()

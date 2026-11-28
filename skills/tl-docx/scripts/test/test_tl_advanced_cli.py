@@ -59,7 +59,7 @@ class AdvancedCliTests(unittest.TestCase):
         for part in bundle['parts']:
             if part['member'] == 'word/document.xml':
                 part['content'] = part['content'].replace('Paragraph 0 ', 'Changed 0 ', 1)
-        result = self.invoke('repack', 'source.docx', 'repacked.docx', specification=bundle)
+        result = self.invoke('repack', 'source.docx', 'repacked.docx', '--verbose', specification=bundle)
         self.assertEqual('success', result['archive_status'])
         self.assertEqual(self.source, (self.root / 'source.docx').read_bytes())
         self.assertEqual(['word/document.xml'], result['result']['changed_parts'])

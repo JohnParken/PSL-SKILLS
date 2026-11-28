@@ -207,3 +207,47 @@ def audit_layout(package):
                         'No inherited page defaults, floating overlap, column fit or cell-level image fit resolution.',
                         'Geometry inside content-control/revision wrappers and headers/footers is not resolved.'],
     }
+
+
+def compact_audit_issues(issues, limit=12):
+    """Group audit issues by (code, part, level) and cap representative samples."""
+    if not issues:
+        return [], [], 0
+    groups = {}
+    for item in issues:
+        if isinstance(item, dict):
+            loc = item.get('location') or ''
+            part = loc.split(':', 1)[0] if loc else (item.get('part') or None)
+            key = (item.get('code'), part or None, item.get('level'))
+        else:
+            key = (str(item), None, None)
+        groups.setdefault(key, []).append(item)
+    summary = []
+    for (code, part, level), items in sorted(
+        groups.items(),
+        key=lambda kv: (-len(kv[1]), kv[0][0] or '', kv[0][1] or '', kv[0][2] or ''),
+    ):
+        entry = {'code': code, 'count': len(items)}
+        if part is not None:
+            entry['part'] = part
+        if level is not None:
+            entry['level'] = level
+        summary.append(entry)
+    if len(issues) <= limit:
+        return list(issues), summary, 0
+    sampled = []
+    seen = set()
+    for entry in summary:
+        if len(sampled) >= limit:
+            break
+        key = (entry['code'], entry.get('part'), entry.get('level'))
+        first = groups[key][0]
+        sampled.append(first)
+        seen.add(id(first))
+    for item in issues:
+        if len(sampled) >= limit:
+            break
+        if id(item) not in seen:
+            sampled.append(item)
+            seen.add(id(item))
+    return sampled, summary, len(issues) - len(sampled)

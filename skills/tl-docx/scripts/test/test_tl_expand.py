@@ -132,7 +132,7 @@ class AdvancedWorkflows(unittest.TestCase):
         source_bytes = source.read_bytes()
         spec = {'replacements': [{'old': '{{公司}}', 'new': '甲 & 乙', 'count': 2}, {'old': '{{标题}}', 'new': ' 标题 '}],
                 'parts': ['word/document.xml', 'word/header1.xml'], 'require_no_placeholders': True}
-        result = json.loads(self.invoke('replace', 'template.docx', 'filled.docx', payload=spec))
+        result = json.loads(self.invoke('replace', 'template.docx', 'filled.docx', '--verbose', payload=spec))
         self.assertEqual('edited', result['status'])
         self.assertEqual([2, 1], result['result']['rule_counts'])
         filled = Document(self.task / 'filled.docx')
