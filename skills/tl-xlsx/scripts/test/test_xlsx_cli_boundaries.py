@@ -83,7 +83,7 @@ class CliBoundaryTests(unittest.TestCase):
             json.dumps({'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 42}}}]}),
             encoding='utf-8',
         )
-        code, result = self.invoke('stdlib_xlsx.py', ['create', 'input.json', 'report.xlsx'])
+        code, result = self.invoke('stdlib_xlsx.py', ['create', 'input.json', 'report.xlsx', '--verbose'])
         self.assertEqual(code, 0)
         self.assertTrue(result['output_written'])
         before = Path('report.xlsx').read_bytes()

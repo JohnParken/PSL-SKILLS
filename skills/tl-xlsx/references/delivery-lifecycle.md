@@ -13,7 +13,7 @@
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用），创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
 2. **输出防覆盖与自动版本递增**：`output` 与 `arguments` 中的输出文件名必须一致且为任务根 `./` 下的裸文件名。若主目录或本轮归档目录已存在同名文件，自动递增为 `报告_第2版.xlsx`、`报告_第3版.xlsx`（最多尝试 1000 个候选），绝不覆盖旧文件；后续回读验收与交付均以回执返回的实际 `output` 为准。
-3. **自动收尾**：子进程退出后无论业务成功、部分计算（退出 2）、失败（退出 1）还是 120 秒超时，均立即封存并删除本次登记的临时配置与清单（成功删除后 `manifest=null`、`cleanup.cleanup_complete=true`）。
+3. **自动收尾与精简回执**：子进程退出后无论业务成功、部分计算（退出 2）、失败（退出 1）还是 120 秒超时，均立即封存并删除本次登记的临时配置与清单（成功删除后 `manifest=null`、`cleanup.cleanup_complete=true`）。正常写文件完成（退出 0）默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice` 及非空 `warnings`/`issues_summary`，`issues` 超过 12 条时按 `(code, sheet)` 分组聚合并附 `omitted_count`）；排障或需 `child_execution`/`cleanup` 细项与完整 `issues` 时传 `--verbose`（或在 stdin JSON 中设置 `"verbose": true`）。
 
 ## 归档状态核验与标准用户话术
 

@@ -214,6 +214,16 @@ class FormulaEngineTests(unittest.TestCase):
     def test_division_by_zero_and_text_arithmetic(self):
         self.assert_error("1/0", "calculation_error")
         self.assert_error('"text" + 1', "unsupported")
+        self.assert_error('"" + 1', "unsupported")
+
+    def test_numeric_string_arithmetic_coercion(self):
+        self.assertEqual(self.value('"0" + 1'), Decimal("1"))
+        self.assertEqual(self.value('"-12.5" * 2'), Decimal("-25.0"))
+        self.assertEqual(self.value('" 3.5 " + 0.5'), Decimal("4.0"))
+        self.assertEqual(self.value('IF(B1="", "0", B1) + 5'), Decimal("5"))
+        self.assertEqual(self.value('ROUND("1.245", 2)'), Decimal("1.25"))
+        self.cells[("Current", "A5")] = "5"
+        self.assertEqual(self.value("SUM(A1:A5)"), Decimal("5"))
 
     def test_unknown_functions_names_and_injection_are_rejected(self):
         self.assert_error("NO_SUCH_FUNCTION(1)", "unsupported")

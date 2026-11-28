@@ -48,10 +48,15 @@ class DeliveryTests(unittest.TestCase):
         return run_task({'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', filename], 'output': filename, 'configs': {'spec': SPEC if spec is None else spec}})
 
     def assert_archived(self, result, filename):
-        self.assertEqual(result['delivery']['archive_status'], 'success')
-        self.assertEqual(result['delivery']['archive_message'], '归档完成')
-        self.assertTrue(result['delivery']['files'][0]['archive_verified'])
-        self.assertIn('云空间', result['delivery']['archive_user_notice'])
+        if 'delivery' in result:
+            self.assertEqual(result['delivery']['archive_status'], 'success')
+            self.assertEqual(result['delivery']['archive_message'], '归档完成')
+            self.assertTrue(result['delivery']['files'][0]['archive_verified'])
+            notice = result['delivery']['archive_user_notice']
+        else:
+            self.assertEqual(result['archive_status'], 'success')
+            notice = result['archive_user_notice']
+        self.assertIn('云空间', notice)
         self.assertEqual(Path(filename).read_bytes(), Path('output/test', Path(filename).name).read_bytes())
 
     def test_owned_json_success_cleans_and_final_remains(self):
@@ -321,7 +326,7 @@ class DeliveryTests(unittest.TestCase):
         spec = {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'same.xlsx'], 'output': 'same.xlsx', 'configs': {'spec': SPEC}}
         payload = json.dumps(spec)
         def run():
-            p = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py')], input=payload, text=True, capture_output=True)
+            p = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py'), '--verbose'], input=payload, text=True, capture_output=True)
             return p.returncode, json.loads(p.stdout)
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: run(), range(2)))

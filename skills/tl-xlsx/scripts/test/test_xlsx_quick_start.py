@@ -69,12 +69,16 @@ class QuickStartTests(unittest.TestCase):
             cwd=self.cwd, env=self.env, input=stdin, capture_output=True, text=True, timeout=120,
         )
 
-    def create(self, spec=None):
-        child = self.command('run_xlsx_task.py', stdin=self.spec_text if spec is None else json.dumps(spec, ensure_ascii=False))
+    def create(self, spec=None, *, verbose=True):
+        args = ['--verbose'] if verbose else []
+        child = self.command('run_xlsx_task.py', *args, stdin=self.spec_text if spec is None else json.dumps(spec, ensure_ascii=False))
         self.assertEqual(child.stderr, '')
         result = json.loads(child.stdout)
-        self.assertEqual(result['child_execution']['state'], 'exited')
-        self.assertEqual(result['child_execution']['exit_code'], child.returncode)
+        if verbose:
+            self.assertEqual(result['child_execution']['state'], 'exited')
+            self.assertEqual(result['child_execution']['exit_code'], child.returncode)
+        else:
+            self.assertLess(len(child.stdout.strip()), 400)
         return child.returncode, result
 
     def assert_clean(self, result):
@@ -87,6 +91,11 @@ class QuickStartTests(unittest.TestCase):
         check = self.command('xlsx_cli.py', 'run', 'check')
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertEqual(json.loads(check.stdout)['status'], 'ready')
+        code, compact = self.create(verbose=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(compact['status'], 'calculated_subset')
+        self.assertEqual(compact['archive_status'], 'failed')
+        self.assertIn('archive_user_notice', compact)
         code, result = self.create()
         self.assertEqual(code, 0)
         self.assertEqual(result['status'], 'calculated_subset')
@@ -129,6 +138,11 @@ class QuickStartTests(unittest.TestCase):
         return namespace, styles, sheet, style
 
     def test_documented_example_default_header_style(self):
+        code, compact = self.create(verbose=False)
+        self.assertEqual(code, 0)
+        self.assertEqual(compact['status'], 'calculated_subset')
+        self.assertEqual(compact['archive_status'], 'failed')
+        self.assertIn('archive_user_notice', compact)
         code, result = self.create()
         self.assertEqual(code, 0)
         for ref in ('A1', 'B1'):

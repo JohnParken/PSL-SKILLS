@@ -222,7 +222,7 @@ class WorkbookTests(unittest.TestCase):
             output = directory / 'result.xlsx'
             source.write_text(json.dumps(spec({'A1': {'formula': 'ROUND(1.005,2)'}})), encoding='utf-8')
             run = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'stdlib_xlsx.py'),
-                                  'create', str((source).relative_to(directory)), str((output).relative_to(directory))], cwd=directory, capture_output=True, text=True)
+                                  'create', str((source).relative_to(directory)), str((output).relative_to(directory)), '--verbose'], cwd=directory, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertTrue(json.loads(run.stdout)['output_written'])
             run = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'stdlib_xlsx.py'),
@@ -283,7 +283,7 @@ class WorkbookTests(unittest.TestCase):
             output = directory / 'incomplete.xlsx'
             source.write_text(json.dumps(spec({'A1': {'formula': 'UNKNOWN(1)'}})), encoding='utf-8')
             run = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'stdlib_xlsx.py'),
-                                  'create', str((source).relative_to(directory)), str((output).relative_to(directory))], cwd=directory, capture_output=True, text=True)
+                                  'create', str((source).relative_to(directory)), str((output).relative_to(directory)), '--verbose'], cwd=directory, capture_output=True, text=True)
             self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
             self.assertTrue(json.loads(run.stdout)['output_written'])
             self.assertIsNone(Workbook.load(output).cells['Sales']['A1']['value'])

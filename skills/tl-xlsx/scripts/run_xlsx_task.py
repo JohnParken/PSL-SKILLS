@@ -11,6 +11,7 @@ import secrets
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _artifact_runtime.controlled_cleanup import TaskFiles, plan_cleanup, seal_cleanup, cleanup_task, finalize_failed_cleanup, _unique_object, _normalize_protected_path
 from _artifact_runtime.archive_delivery import validate_output_path, validate_delivery_output, choose_delivery_output
+from xlsx_delivery import compact_issues, compact_write_receipt
 
 SCRIPTS = {'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
            'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
@@ -85,7 +86,7 @@ def final_argument(script, arguments):
 
 
 def _run_task(specification):
-    if (not isinstance(specification, dict) or set(specification) - {'script', 'arguments', 'configs', 'output', 'inputs'}
+    if (not isinstance(specification, dict) or set(specification) - {'script', 'arguments', 'configs', 'output', 'inputs', 'verbose'}
             or not {'script', 'arguments', 'output'} <= set(specification)):
         raise ValueError('Expected script, arguments, output and optional configs/inputs')
     script, arguments = specification['script'], specification['arguments']
@@ -128,6 +129,8 @@ def _run_task(specification):
             resolved.append(paths[item[1:]])
         else:
             resolved.append(item)
+    if script == 'stdlib_xlsx.py' and '--verbose' not in resolved:
+        resolved.append('--verbose')
     if set(paths) - {item[1:] for item in arguments if item.startswith('@')}:
         raise ValueError('Unused task config')
     if not paths:
@@ -220,16 +223,31 @@ def run_task(spec):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
+    args = parser.parse_args()
+    verbose = args.verbose
     try:
         raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
         if len(raw) > MAX_SPEC_BYTES:
             raise ValueError('Task specification exceeds 2 MiB')
         spec = json.loads(raw, object_pairs_hook=_unique_object,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+        if isinstance(spec, dict) and spec.get('verbose') is True:
+            verbose = True
         code, result = run_task(spec)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
         code, result = 1, {'status': 'failed', 'message': str(exc)}
+    if not verbose and isinstance(result, dict):
+        if result.get('issues'):
+            sampled, summary, omitted = compact_issues(result['issues'])
+            result['issues_summary'] = summary
+            if omitted > 0:
+                result['issues'] = sampled
+                result['omitted_count'] = omitted
+        if (code == 0 and result.get('output_written')
+                and result.get('task_status') in ('completed', 'no_intermediates')):
+            print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')))
+            return code
     print(json.dumps(result, ensure_ascii=False))
     return code
 

@@ -192,7 +192,7 @@ class AppearanceTests(unittest.TestCase):
         base=[sys.executable,'-I','-B']
         output=self.root/'result.xlsx'
         run=subprocess.run(base+[str(scripts/'stdlib_xlsx.py'),'create',str((spec).relative_to(self.root)),str((output).relative_to(self.root)),
-                           '--appearance',str((config).relative_to(self.root))],cwd=self.root, capture_output=True,text=True)
+                           '--appearance',str((config).relative_to(self.root)),'--verbose'],cwd=self.root, capture_output=True,text=True)
         self.assertEqual(run.returncode,0,run.stderr+run.stdout)
         self.assertEqual(json.loads(run.stdout)['appearance']['preset'],'readable')
         self.assertEqual(Workbook.load(output).cells['Data']['A2']['value'],3)

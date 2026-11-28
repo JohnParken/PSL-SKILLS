@@ -218,13 +218,14 @@ def build_parser(doc):
         if name == 'edit':
             sub.add_argument('--allow-shared-formulas', action='store_true',
                              help='Allow editing plain cells on sheets that contain untouched shared/array formulas')
+        sub.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     return parser
 
 
 def run_cli(core):
     parser = build_parser(core.__doc__)
     args = parser.parse_args()
-    from xlsx_delivery import finish_delivery, validate_cli_paths
+    from xlsx_delivery import compact_issues, compact_write_receipt, finish_delivery, validate_cli_paths
     try:
         validate_cli_paths(args)
         if args.command == 'check':
@@ -313,12 +314,23 @@ def run_cli(core):
                 book.save(args.output)
                 result['output_written'] = True
                 result['output'] = args.output
+        if args.command in ('create', 'edit', 'calculate') and result.get('issues') and not getattr(args, 'verbose', False):
+            sampled, summary, omitted = compact_issues(result['issues'])
+            result['issues_summary'] = summary
+            if omitted > 0:
+                result['issues'] = sampled
+                result['omitted_count'] = omitted
         if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
             finish_delivery(result, args.output, [getattr(args, field, None) for field in ('input', 'spec', 'appearance')])
         if (args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas')
                 or (args.command == 'read' and result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'))):
             from tl_content_page import encode_compact
             print(encode_compact(result), flush=True)
+        elif (args.command in ('create', 'edit', 'calculate')
+              and not getattr(args, 'verbose', False)
+              and result.get('output_written')
+              and result.get('status') == 'calculated_subset'):
+            print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')), flush=True)
         else:
             print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
         status = result.get('status')

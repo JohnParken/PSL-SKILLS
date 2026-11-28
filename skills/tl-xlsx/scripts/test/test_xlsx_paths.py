@@ -121,6 +121,7 @@ class XlsxPathIntegrationTests(unittest.TestCase):
                         output_name,
                         "--appearance",
                         "appearance.json",
+                        "--verbose",
                     ))
                     self.assertEqual(created.get("status"), "calculated_subset")
                     self.assertTrue(created.get("output_written"))
@@ -156,6 +157,7 @@ class XlsxPathIntegrationTests(unittest.TestCase):
                     "created-one.xlsx",
                     "patch.json",
                     "edited.xlsx",
+                    "--verbose",
                 ))
                 self.assertEqual(edited.get("status"), "calculated_subset")
                 self.assertTrue(edited.get("output_written"))
@@ -208,7 +210,7 @@ class XlsxPathIntegrationTests(unittest.TestCase):
                 ))
                 calculated = self.assert_success(self.run_cli(
                     copied_script, task_cwd, "calculate", "imported report.xlsx",
-                    "calculated report.xlsx",
+                    "calculated report.xlsx", "--verbose",
                 ))
                 self.assertTrue(calculated["output_written"])
                 self.assert_success(self.run_cli(

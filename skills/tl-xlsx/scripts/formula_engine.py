@@ -10,8 +10,9 @@ handling stay outside this module.
 
 Supported semantics are intentionally conservative: blank cells are zero in
 arithmetic and numeric comparisons, and empty string ("") in text comparisons;
-booleans are zero or one in arithmetic; text is not coerced during
-arithmetic; and aggregate functions ignore text, booleans, and blanks found in
+booleans are zero or one in arithmetic; pure numeric strings (such as "0" or
+"-12.5") are coerced to Decimal in arithmetic while non-numeric or empty text
+is rejected; and aggregate functions ignore text, booleans, and blanks found in
 ranges. Scalar text and boolean aggregate arguments are unsupported. Comparisons
 between two strings are case-insensitive. ROUND uses Decimal ROUND_HALF_UP.
 """
@@ -137,6 +138,16 @@ def _number(value: Scalar) -> Decimal:
         return Decimal(1 if value else 0)
     if isinstance(value, Decimal):
         return value
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped and _CRITERIA_NUMBER_RE.fullmatch(stripped):
+            try:
+                number = Decimal(stripped)
+            except DecimalException:
+                raise _error("calculation_error", "Numeric text is outside supported Decimal limits")
+            if not number.is_finite():
+                raise _error("calculation_error", "Numeric text is non-finite")
+            return number
     raise _error("unsupported", "Text cannot be converted to a number")
 
 
