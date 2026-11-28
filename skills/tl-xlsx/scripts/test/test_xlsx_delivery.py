@@ -366,7 +366,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(package.read('xl/vbaProject.bin'), b'opaque-macro-sentinel')
 
     def test_incomplete_calculation_keeps_exit_and_source_status(self):
-        book = Workbook.create({'sheets': [{'name': 'Data', 'cells': {'A1': {'formula': 'VLOOKUP(1,B1:C2,2,FALSE)'}}}]})
+        book = Workbook.create({'sheets': [{'name': 'Data', 'cells': {'A1': {'formula': 'UNKNOWN(1)'}}}]})
         book.save('source.xlsx')
         code, result = self.cli('stdlib_xlsx.py', 'calculate', 'source.xlsx', 'partial.xlsx')
         self.assertEqual(code, 2)

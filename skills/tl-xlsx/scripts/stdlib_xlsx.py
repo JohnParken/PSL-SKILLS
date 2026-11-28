@@ -200,6 +200,7 @@ class Workbook:
     @classmethod
     def create(cls, spec, appearance=None):
         sheets = validate_spec(spec, allow_charts=True)
+        normalized_spec = {"sheets": sheets}
         template = Path(__file__).resolve().parent.parent / "assets" / "minimal_xlsx"
         # Source asset names satisfy skill naming rules; ZIP names follow OOXML.
         # Restore names in memory, never by renaming files in the installed skill.
@@ -247,20 +248,20 @@ class Workbook:
         parts["[Content_Types].xml"] = encoded_xml(types)
         book = cls(parts)
         book._creating_now = True
-        book.patch(spec, _allow_charts=True)
+        book.patch(normalized_spec, _allow_charts=True)
         book._creating_now = False
         book._created_here = True
-        book._pending_charts_spec = copy.deepcopy(spec) if any(s.get("charts") for s in sheets) else None
+        book._pending_charts_spec = copy.deepcopy(normalized_spec) if any(s.get("charts") for s in sheets) else None
         book.appearance_report = None
         if appearance is not None:
             from xlsx_appearance import apply_appearance
-            book.appearance_report = apply_appearance(book, appearance, spec)
+            book.appearance_report = apply_appearance(book, appearance, normalized_spec)
         else:
             from xlsx_default_layout import apply_default_layout
-            apply_default_layout(book, spec)
+            apply_default_layout(book, normalized_spec)
         if any("number_format" in e for s in sheets for e in s["cells"].values()):
             from tl_openpyxl_write import apply_cell_number_formats
-            apply_cell_number_formats(book, spec)
+            apply_cell_number_formats(book, normalized_spec)
         return book
 
     def _index(self):
@@ -506,7 +507,7 @@ class Workbook:
             "number_format" in e for s in sheets for e in s["cells"].values()
         ):
             from tl_openpyxl_write import apply_cell_number_formats
-            apply_cell_number_formats(self, spec)
+            apply_cell_number_formats(self, {"sheets": sheets})
 
     def flush(self):
         for part, doc in self.documents.items():
@@ -681,6 +682,39 @@ class Workbook:
                 "sheets": [{"name": name, "cells": cells} for name, cells in self.cells.items()]}
 
 
+def _col_letters(col_index):
+    name = ""
+    value = col_index
+    while value > 0:
+        value, rem = divmod(value - 1, 26)
+        name = chr(65 + rem) + name
+    return name
+
+
+def _expand_sheet_rows(sheet):
+    """Expand optional sheet['rows'] + 'start_cell' into standard cell dictionary entries."""
+    rows = sheet.get("rows")
+    if rows is None:
+        return dict(sheet["cells"])
+    if not isinstance(rows, list):
+        raise ValueError("rows must be a list of row lists")
+    start_ref = sheet.get("start_cell", "A1")
+    start_row, start_col = address(start_ref)
+    expanded = dict(sheet.get("cells") or {})
+    for r_off, row_vals in enumerate(rows):
+        if not isinstance(row_vals, list):
+            raise ValueError("Each entry in rows must be a list")
+        for c_off, item in enumerate(row_vals):
+            col_num = start_col + c_off
+            if col_num > 16384 or start_row + r_off > 1048576:
+                raise ValueError("Row expansion exceeds Excel sheet bounds")
+            ref = _col_letters(col_num) + str(start_row + r_off)
+            if ref in expanded or ref.lower() in {k.lower() for k in expanded}:
+                raise ValueError("Duplicate cell address from rows and cells: " + ref)
+            expanded[ref] = item if isinstance(item, dict) else {"value": item}
+    return expanded
+
+
 def validate_spec(spec, *, allow_charts=False):
     if not isinstance(spec, dict) or set(spec) != {"sheets"} or not isinstance(spec["sheets"], list) or not spec["sheets"]:
         raise ValueError('Expected {"sheets": [{"name": "Sheet1", "cells": {...}}]}')
@@ -688,12 +722,16 @@ def validate_spec(spec, *, allow_charts=False):
     total = 0
     from tl_ooxml_charts import MAX_POINTS
     remaining_chart_points = MAX_POINTS
-    allowed_sheet_keys = {"name", "cells", "charts"} if allow_charts else {"name", "cells"}
+    allowed_sheet_keys = {"name", "cells", "rows", "start_cell", "charts"} if allow_charts else {"name", "cells", "rows", "start_cell"}
+    normalized = []
     for sheet in spec["sheets"]:
-        if not isinstance(sheet, dict) or not {"name", "cells"} <= set(sheet) or set(sheet) - allowed_sheet_keys:
+        if (not isinstance(sheet, dict)
+                or "name" not in sheet
+                or ("cells" not in sheet and "rows" not in sheet)
+                or set(sheet) - allowed_sheet_keys):
             if isinstance(sheet, dict) and "charts" in sheet and not allow_charts:
                 raise ValueError("charts specification is only supported in create")
-            raise ValueError("Each sheet requires name and cells")
+            raise ValueError("Each sheet requires name and cells or rows")
         name = sheet["name"]
         if not isinstance(name, str) or not 1 <= len(name) <= 31 or re.search(r"[\\/?*\[\]:]", name) or name.startswith("'") or name.endswith("'"):
             raise ValueError("Invalid sheet name")
@@ -701,13 +739,14 @@ def validate_spec(spec, *, allow_charts=False):
         if name.casefold() in seen:
             raise ValueError("Duplicate sheet name")
         seen.add(name.casefold())
-        if not isinstance(sheet["cells"], dict):
+        if "cells" in sheet and not isinstance(sheet["cells"], dict):
             raise ValueError("cells must be an object")
+        merged_cells = _expand_sheet_rows(sheet)
         if sheet.get("charts") is not None:
             from tl_openpyxl_write import validate_chart_specs
             remaining_chart_points = validate_chart_specs(sheet["charts"], remaining_chart_points)
         refs = set()
-        for ref, entry in sheet["cells"].items():
+        for ref, entry in merged_cells.items():
             address(ref)
             if ref.upper() in refs:
                 raise ValueError("Duplicate cell address")
@@ -724,7 +763,12 @@ def validate_spec(spec, *, allow_charts=False):
             total += 1
             if total > MAX_CELLS:
                 raise ValueError("Too many cells")
-    return spec["sheets"]
+        sheet_copy = dict(sheet)
+        sheet_copy.pop("rows", None)
+        sheet_copy.pop("start_cell", None)
+        sheet_copy["cells"] = merged_cells
+        normalized.append(sheet_copy)
+    return normalized
 
 
 MAX_JSON_DEPTH = 128

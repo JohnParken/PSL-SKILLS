@@ -155,7 +155,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             self.assertEqual(first_result.returncode, 0, first_result.stdout + first_result.stderr)
             first = json.loads(first_result.stdout)
-            self.assertEqual(first['projection_revision'], 3)
+            self.assertEqual(first['projection_revision'], 4)
             self.assertTrue(first['has_more'])
             self.assertEqual(
                 first['scope']['parse_options'],

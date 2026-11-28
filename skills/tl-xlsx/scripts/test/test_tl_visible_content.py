@@ -236,10 +236,10 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             page = json.loads(first.stdout)
             self.assertEqual(page['schema_version'], 'tl_xlsx_content_page_v1')
-            self.assertEqual(page['projection_revision'], 3)
+            self.assertEqual(page['projection_revision'], 4)
             self.assertEqual(page['scope']['cell_layout'], 'rows')
             self.assertTrue(page['has_more'])
-            self.assertIn('content_scope', page)
+            self.assertNotIn('content_scope', page)
             self.assertEqual([s['name'] for s in page['sheets']], ['Summary', 'SecretSheet', '--Dash'])
             self.assertEqual(page['sheets'][1]['hidden_state'], 'hidden')
             self.assertEqual(page['sheets'][0]['charts'], 1)
@@ -271,7 +271,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
 
             kinds = {item['kind'] for item in all_items}
             self.assertTrue(
-                {'defined_name', 'worksheet', 'table', 'textbox', 'chart_fragment', 'merge', 'comment', 'hyperlink', 'row'} <= kinds
+                {'defined_name', 'worksheet', 'table', 'textbox', 'chart', 'merge', 'comment', 'hyperlink', 'row'} <= kinds
             )
             self.assertNotIn('cell', kinds)
 
@@ -300,8 +300,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertTrue(cells[('Summary', 'A4')]['hidden'])
             self.assertTrue(cells[('Summary', 'G1')]['hidden'])
 
-            chart_frags = [i for i in all_items if i['kind'] == 'chart_fragment' and i['sheet'] == 'Summary']
-            chart = _reassemble_chart(chart_frags)
+            chart = next(i['data'] for i in all_items if i['kind'] == 'chart' and i['sheet'] == 'Summary')
             self.assertEqual(chart['title']['text'], 'Quarterly Revenue')
             self.assertEqual(chart['series'][0]['val']['points'][0]['value'], '100.5')
 
@@ -364,7 +363,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(res.returncode, 3, res.stdout + res.stderr)
             payload = json.loads(res.stdout)
             self.assertEqual(payload['status'], 'partial')
-            self.assertEqual(payload['sheets'][0]['charts'], 0)
+            self.assertEqual(payload['sheets'][0].get('charts', 0), 0)
             self.assertIn('hidden_chart_omitted', {i['code'] for i in payload['issues']})
 
     def test_csv_pagination_and_pandas_profile_and_dtd_rejection(self):
@@ -493,11 +492,38 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(cells[('Report', 'B2')]['number_format'], '#,##0.00')
             self.assertEqual(cells[('Report', 'C2')]['number_format'], '0.00%')
             self.assertEqual(cells[('Report', 'C2')]['numeric_interpretation']['kind'], 'percentage')
-            chart_frags = [i for i in rdata['items'] if i['kind'] == 'chart_fragment']
-            chart = _reassemble_chart(chart_frags)
+            chart = next(i['data'] for i in rdata['items'] if i['kind'] == 'chart')
             self.assertEqual(chart['title']['text'], 'Revenue Mix')
             pts = chart['series'][0]['val']['points']
             self.assertEqual([p['value'] for p in pts], ['120.5', '279.5'])
+
+    def test_formatted_50x10_financial_table_fits_single_page(self):
+        from stdlib_xlsx import Workbook
+        with TaskDirectory() as tmp:
+            rows50 = [['ID', 'Dept', 'Q1', 'Q2', 'Q3', 'Q4', 'Total', 'YoY', 'Date', 'Note']]
+            for i in range(1, 51):
+                rows50.append([
+                    f'00{i:03d}', f'Dept{i % 5}',
+                    {'value': 1000 + i * 10, 'number_format': '#,##0.00'},
+                    {'value': 1100 + i * 10, 'number_format': '#,##0.00'},
+                    {'value': 1200 + i * 10, 'number_format': '#,##0.00'},
+                    {'value': 1300 + i * 10, 'number_format': '#,##0.00'},
+                    {'formula': f'SUM(C{i + 1}:F{i + 1})', 'number_format': '#,##0.00'},
+                    {'value': 0.125, 'number_format': '0.00%'},
+                    {'value': 45292 + i, 'number_format': 'yyyy-mm-dd'},
+                    'OK',
+                ])
+            b50 = Workbook.create({'sheets': [{'name': 'Fin', 'rows': rows50}]})
+            b50.calculate()
+            b50.save('fin50.xlsx')
+            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'fin50.xlsx')
+            self.assertEqual(res.returncode, 0, res.stderr)
+            page = json.loads(res.stdout)
+            self.assertFalse(page['has_more'])
+            self.assertLess(len(res.stdout), 25000)
+            expanded = _expand_page_cells(page['items'])
+            self.assertEqual(expanded[('Fin', 'H2')]['numeric_interpretation']['interpreted_value'], '12.500%')
+            self.assertEqual(expanded[('Fin', 'I2')]['numeric_interpretation']['iso_date'], '2024-01-02')
 
     def test_edit_number_format_and_allow_shared_formulas_opt_in(self):
         with TaskDirectory() as tmp:
@@ -548,6 +574,117 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             )
             self.assertEqual(refused.returncode, 1)
             self.assertFalse((Path(tmp) / 'refused.xlsx').exists())
+
+    def test_large_chart_falls_back_to_chart_fragment(self):
+        with TaskDirectory() as tmp:
+            base_path = Path(tmp) / 'base_rich.xlsx'
+            _build_rich_workbook(base_path, include_objects=True)
+            pts_cat = ''.join(f'<c:pt idx="{i}"><c:v>Category_{i:03d}_{"C" * 20}</c:v></c:pt>' for i in range(120))
+            pts_val = ''.join(f'<c:pt idx="{i}"><c:v>{(i + 1) * 100.5}</c:v></c:pt>' for i in range(120))
+            large_chart_xml = (
+                b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                b'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+                b'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                b'<c:chart>'
+                b'<c:title><c:tx><c:rich><a:p><a:r><a:t>Large Chart Exceeding 4096 Chars</a:t></a:r></a:p></c:rich></c:tx></c:title>'
+                b'<c:plotArea><c:barChart>'
+                b'<c:ser><c:tx><c:v>Revenue</c:v></c:tx>'
+                b'<c:cat><c:strRef><c:f>Summary!$A$2:$A$121</c:f>'
+                b'<c:strCache><c:ptCount val="120"/>' + pts_cat.encode('ascii') + b'</c:strCache></c:strRef></c:cat>'
+                b'<c:val><c:numRef><c:f>Summary!$B$2:$B$121</c:f>'
+                b'<c:numCache><c:formatCode>#,##0.00</c:formatCode><c:ptCount val="120"/>' + pts_val.encode('ascii') + b'</c:numCache></c:numRef></c:val>'
+                b'</c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>'
+            )
+            out_path = Path(tmp) / 'large_chart_out.xlsx'
+            with zipfile.ZipFile(base_path, 'r') as zin, zipfile.ZipFile(out_path, 'w') as zout:
+                for info in zin.infolist():
+                    payload = large_chart_xml if info.filename == 'xl/charts/chart1.xml' else zin.read(info.filename)
+                    zout.writestr(info, payload)
+            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'large_chart_out.xlsx', '--page-size', '120')
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            page = json.loads(res.stdout)
+            all_items = list(page['items'])
+            while page['has_more']:
+                nxt = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'large_chart_out.xlsx', *page['next_arguments'][1:])
+                self.assertEqual(nxt.returncode, 0, nxt.stdout + nxt.stderr)
+                page = json.loads(nxt.stdout)
+                all_items.extend(page['items'])
+            fragments = [it for it in all_items if it.get('kind') == 'chart_fragment']
+            inline_charts = [it for it in all_items if it.get('kind') == 'chart']
+            self.assertGreater(len(fragments), 1)
+            self.assertEqual(inline_charts, [])
+            reassembled = _reassemble_chart(fragments)
+            self.assertEqual(reassembled['title']['text'], 'Large Chart Exceeding 4096 Chars')
+            self.assertEqual(len(reassembled['series'][0]['val']['points']), 120)
+
+    def test_created_chart_includes_theme1_and_3_series_stays_inline(self):
+        with TaskDirectory() as tmp:
+            spec = {
+                'sheets': [{
+                    'name': 'Report',
+                    'cells': {
+                        'A1': {'value': 'Quarter'}, 'B1': {'value': 'Revenue'},
+                        'C1': {'value': 'Cost'}, 'D1': {'value': 'Profit'},
+                        'A2': {'value': 'Q1'}, 'B2': {'value': 100}, 'C2': {'value': 60}, 'D2': {'formula': 'B2-C2'},
+                        'A3': {'value': 'Q2'}, 'B3': {'value': 120}, 'C3': {'value': 70}, 'D3': {'formula': 'B3-C3'},
+                        'A4': {'value': 'Q3'}, 'B4': {'value': 140}, 'C4': {'value': 80}, 'D4': {'formula': 'B4-C4'},
+                        'A5': {'value': 'Q4'}, 'B5': {'value': 160}, 'C5': {'value': 90}, 'D5': {'formula': 'B5-C5'},
+                    },
+                    'charts': [{
+                        'type': 'column',
+                        'title': '3-Series Revenue Breakdown',
+                        'data': 'B1:D5',
+                        'categories': 'A2:A5',
+                        'titles_from_data': True,
+                        'anchor': 'F2',
+                    }],
+                }]
+            }
+            (Path(tmp) / 'chart_spec.json').write_text(json.dumps(spec), encoding='utf-8')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'chart_spec.json', 'themed_chart.xlsx')
+            self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+            with zipfile.ZipFile(Path(tmp) / 'themed_chart.xlsx') as zf:
+                self.assertIn('xl/theme/theme1.xml', zf.namelist())
+                self.assertIn('theme/theme1.xml', zf.read('xl/_rels/workbook.xml.rels').decode('utf-8'))
+                self.assertIn('/xl/theme/theme1.xml', zf.read('[Content_Types].xml').decode('utf-8'))
+            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'themed_chart.xlsx')
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            page = json.loads(res.stdout)
+            charts = [it for it in page['items'] if it.get('kind') == 'chart']
+            fragments = [it for it in page['items'] if it.get('kind') == 'chart_fragment']
+            self.assertEqual(len(charts), 1)
+            self.assertEqual(fragments, [])
+
+    def test_bar_invert_if_negative_false_and_scatter_markers(self):
+        with TaskDirectory() as tmp:
+            spec = {
+                'sheets': [{
+                    'name': 'Neg',
+                    'rows': [
+                        ['Period', 'Sales', 'Profit'],
+                        ['Q1', 100, 40],
+                        ['Q2', 80, -90],
+                        ['Q3', 150, 80],
+                    ],
+                    'charts': [
+                        {'type': 'column', 'title': 'Col', 'data': 'B1:C4', 'categories': 'A2:A4', 'titles_from_data': True, 'anchor': 'E2'},
+                        {'type': 'bar', 'title': 'Bar', 'data': 'B1:C4', 'categories': 'A2:A4', 'titles_from_data': True, 'anchor': 'E18'},
+                        {'type': 'scatter', 'title': 'Scat', 'data': 'C1:C4', 'categories': 'B2:B4', 'titles_from_data': True, 'anchor': 'M2'},
+                    ],
+                }]
+            }
+            (Path(tmp) / 'neg_spec.json').write_text(json.dumps(spec), encoding='utf-8')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'neg_spec.json', 'neg_charts.xlsx')
+            self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+            with zipfile.ZipFile(Path(tmp) / 'neg_charts.xlsx') as zf:
+                c1 = zf.read('xl/charts/chart1.xml').decode('utf-8')
+                c2 = zf.read('xl/charts/chart2.xml').decode('utf-8')
+                c3 = zf.read('xl/charts/chart3.xml').decode('utf-8')
+            self.assertIn('invertIfNegative val="0"', c1)
+            self.assertIn('invertIfNegative val="0"', c2)
+            self.assertIn('scatterStyle val="marker"', c3)
+            self.assertIn('symbol val="circle"', c3)
+            self.assertNotIn('symbol val="none"', c3)
 
 
 if __name__ == '__main__':

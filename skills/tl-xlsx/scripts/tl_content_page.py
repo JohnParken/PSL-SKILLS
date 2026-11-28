@@ -17,12 +17,13 @@ import re
 from stdlib_xlsx import address
 from xlsx_read_view import bounds as parse_range_bounds
 
-PROJECTION_REVISION = 3
+PROJECTION_REVISION = 4
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 MAX_OUTPUT_CHARS = 2 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_CELLS_PER_ROW_SLICE = 64
+INLINE_CHART_MAX_CHARS = 4096
 
 
 class OutputViewError(ValueError):
@@ -34,39 +35,25 @@ def encode_compact(value):
 
 
 def sheet_overview(sheet, *, compact=False):
-    """Summarize one worksheet without returning cell values."""
+    """Summarize one worksheet without returning cell values; omit zero object counts."""
     blanks = sheet.get('stored_blank_cells', {}).get('count', 0)
-    if compact:
-        result = {
-            'name': sheet['name'],
-            'stored_cells': len(sheet['cells']) + blanks,
-        }
-        if sheet.get('hidden_state', 'visible') != 'visible':
-            result['hidden_state'] = sheet['hidden_state']
-        for key in ('charts', 'textboxes', 'tables', 'merges', 'comments', 'hyperlinks'):
-            cnt = len(sheet.get(key, []))
-            if cnt:
-                result[key] = cnt
-        if blanks:
-            result['stored_blank_cells'] = blanks
-        return result
-
     result = {
         'name': sheet['name'],
-        'hidden_state': sheet.get('hidden_state', 'visible'),
         'stored_cells': len(sheet['cells']) + blanks,
-        'returned_cell_records': len(sheet['cells']),
-        'stored_blank_cells': blanks,
-        'charts': len(sheet.get('charts', [])),
-        'textboxes': len(sheet.get('textboxes', [])),
-        'tables': len(sheet.get('tables', [])),
-        'merges': len(sheet.get('merges', [])),
-        'comments': len(sheet.get('comments', [])),
-        'hyperlinks': len(sheet.get('hyperlinks', [])),
     }
-    for key in ('dimension', 'frozen_panes', 'auto_filter'):
-        if key in sheet:
-            result[key] = sheet[key]
+    hidden_state = sheet.get('hidden_state', 'visible')
+    if hidden_state != 'visible' or not compact:
+        result['hidden_state'] = hidden_state
+    if not compact:
+        for key in ('dimension', 'frozen_panes', 'auto_filter'):
+            if key in sheet:
+                result[key] = sheet[key]
+    for key in ('charts', 'textboxes', 'images', 'tables', 'conditional_formats', 'data_validations', 'merges', 'comments', 'hyperlinks'):
+        cnt = len(sheet.get(key, []))
+        if cnt:
+            result[key] = cnt
+    if blanks:
+        result['stored_blank_cells'] = blanks
     return result
 
 
@@ -121,7 +108,28 @@ def _compact_cell_value(cell):
     if 'number_format' in cell:
         entry['fmt'] = cell['number_format']
     if 'numeric_interpretation' in cell:
-        entry['interp'] = cell['numeric_interpretation']
+        interp = cell['numeric_interpretation']
+        ikind = interp.get('kind')
+        if ikind == 'percentage' and 'interpreted_value' in interp:
+            entry['pct'] = interp['interpreted_value']
+        elif ikind == 'date' and 'iso_date' in interp:
+            entry['iso'] = interp['iso_date']
+            if interp.get('excel_leap_day'):
+                entry['leap'] = True
+        elif ikind == 'datetime' and 'iso_datetime' in interp:
+            entry['iso'] = interp['iso_datetime']
+            if interp.get('excel_leap_day'):
+                entry['leap'] = True
+        elif ikind == 'time' and 'display_text' in interp:
+            entry['time'] = interp['display_text']
+        elif ikind == 'duration' and 'display_text' in interp:
+            entry['dur'] = interp['display_text']
+        elif interp.get('negative_date'):
+            entry['neg_date'] = True
+        elif interp.get('excel_leap_day'):
+            entry['leap'] = True
+        else:
+            entry['interp'] = interp
     if cell.get('hidden'):
         entry['hidden'] = True
     return entry
@@ -146,6 +154,25 @@ def expand_row_cells(row_record):
                 item['number_format'] = raw['fmt']
             if 'interp' in raw:
                 item['numeric_interpretation'] = raw['interp']
+            elif 'pct' in raw:
+                item['numeric_interpretation'] = {'kind': 'percentage', 'interpreted_value': raw['pct']}
+            elif 'iso' in raw:
+                iso_val = raw['iso']
+                ni = {'kind': 'datetime', 'iso_datetime': iso_val} if 'T' in iso_val else {'kind': 'date', 'iso_date': iso_val}
+                if raw.get('leap'):
+                    ni['excel_leap_day'] = True
+                item['numeric_interpretation'] = ni
+            elif 'time' in raw:
+                item['numeric_interpretation'] = {'kind': 'time', 'display_text': raw['time']}
+            elif 'dur' in raw:
+                item['numeric_interpretation'] = {'kind': 'duration', 'display_text': raw['dur']}
+            elif raw.get('neg_date') or raw.get('leap'):
+                ni = {'kind': 'date_or_time'}
+                if raw.get('neg_date'):
+                    ni['negative_date'] = True
+                if raw.get('leap'):
+                    ni['excel_leap_day'] = True
+                item['numeric_interpretation'] = ni
             if raw.get('hidden'):
                 item['hidden'] = True
             expanded[ref] = item
@@ -156,8 +183,15 @@ def _records(sheets, defined_names=(), area=None, cell_layout='rows'):
     if area is None:
         for index, dn in enumerate(defined_names):
             yield {'kind': 'defined_name', 'index': index, 'data': dn}
-    list_keys = ('cells', 'charts', 'textboxes', 'tables', 'merges', 'comments', 'hyperlinks', 'stored_blank_cells')
-    count_keys = ('charts', 'textboxes', 'tables', 'merges', 'comments', 'hyperlinks')
+    list_keys = (
+        'cells', 'charts', 'textboxes', 'images', 'tables',
+        'conditional_formats', 'data_validations', 'merges',
+        'comments', 'hyperlinks', 'stored_blank_cells',
+    )
+    count_keys = (
+        'charts', 'textboxes', 'images', 'tables',
+        'conditional_formats', 'data_validations', 'merges', 'comments', 'hyperlinks',
+    )
     for sheet in sheets:
         name = sheet['name']
         metadata = {key: value for key, value in sheet.items() if key not in list_keys}
@@ -171,14 +205,26 @@ def _records(sheets, defined_names=(), area=None, cell_layout='rows'):
         for index, tbl in enumerate(sheet.get('tables', [])):
             if not tbl.get('ref') or _range_overlaps(tbl['ref'], area):
                 yield {'kind': 'table', 'sheet': name, 'index': index, 'data': tbl}
+        for index, cf in enumerate(sheet.get('conditional_formats', [])):
+            if not cf.get('sqref') or any(_range_overlaps(part, area) for part in cf['sqref'].split()):
+                yield {'kind': 'conditional_format', 'sheet': name, 'index': index, 'data': cf}
+        for index, dv in enumerate(sheet.get('data_validations', [])):
+            if not dv.get('sqref') or any(_range_overlaps(part, area) for part in dv['sqref'].split()):
+                yield {'kind': 'data_validation', 'sheet': name, 'index': index, 'data': dv}
         for index, box in enumerate(sheet.get('textboxes', [])):
             if area is None or not box.get('anchor_cell') or _in_area(box['anchor_cell'], area):
                 yield {'kind': 'textbox', 'sheet': name, 'index': index, 'data': box}
+        for index, img in enumerate(sheet.get('images', [])):
+            if area is None or not img.get('anchor_cell') or _in_area(img['anchor_cell'], area):
+                yield {'kind': 'image', 'sheet': name, 'index': index, 'data': img}
         for index, chart in enumerate(sheet.get('charts', [])):
             if area is not None and chart.get('anchor_cell') and not _in_area(chart['anchor_cell'], area):
                 continue
-            for path, value in _fragments(chart):
-                yield {'kind': 'chart_fragment', 'sheet': name, 'chart_index': index, 'path': path, 'data': value}
+            if len(encode_compact(chart)) <= INLINE_CHART_MAX_CHARS:
+                yield {'kind': 'chart', 'sheet': name, 'chart_index': index, 'data': chart}
+            else:
+                for path, value in _fragments(chart):
+                    yield {'kind': 'chart_fragment', 'sheet': name, 'chart_index': index, 'path': path, 'data': value}
         for index, value in enumerate(sheet.get('merges', [])):
             if _range_overlaps(value, area):
                 yield {'kind': 'merge', 'sheet': name, 'index': index, 'data': value}
@@ -269,7 +315,7 @@ def project_summary(content, data, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDGE
     digest = hashlib.sha256(data).hexdigest()
     view = {
         key: value for key, value in content.items()
-        if key not in ('schema_version', 'sheets')
+        if key not in ('schema_version', 'sheets', 'content_scope', 'output_projection')
     }
     if sheet is not None and 'defined_names' in view:
         view['defined_names'] = [
@@ -279,11 +325,9 @@ def project_summary(content, data, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDGE
     view.update(
         schema_version='tl_xlsx_content_page_v1',
         mode='summary',
-        source_schema_version=content.get('schema_version', 'tl_xlsx_content_v1'),
         source_sha256=digest,
         projection_revision=PROJECTION_REVISION,
         scope={'sheet': sheet},
-        parse_mode='full_parse_then_output_page',
         sheets=[sheet_overview(item, compact=False) for item in selected],
         coverage='overview_only_no_cell_values',
         has_more=False,
@@ -352,9 +396,7 @@ def project_content_page(
         raise OutputViewError('Cursor exceeds selected content or has no remaining records')
 
     is_continuation = start > 0
-    omit_keys = {'schema_version', 'sheets', 'defined_names'}
-    if is_continuation:
-        omit_keys.update({'content_scope', 'output_projection'})
+    omit_keys = {'schema_version', 'sheets', 'defined_names', 'content_scope', 'output_projection'}
     view = {
         key: value for key, value in content.items()
         if key not in omit_keys
@@ -362,21 +404,14 @@ def project_content_page(
     view.update(
         schema_version='tl_xlsx_content_page_v1',
         mode='content_page',
-        source_schema_version='tl_xlsx_content_v1',
         source_sha256=digest,
         projection_revision=PROJECTION_REVISION,
         scope=scope,
-        parse_mode='full_parse_then_output_page',
         sheets=[sheet_overview(item, compact=is_continuation) for item in sheets],
-        coverage='selected_content_records_only_not_full_workbook_or_rendered_view',
         total_items=total,
         start=start,
         items=[],
     )
-    if not is_continuation:
-        view['continuation'] = (
-            'Use next_arguments with the same input, or pass --content-page --cursor NEXT_CURSOR with unchanged scope.'
-        )
 
     def finish(end):
         more = end < total
@@ -398,8 +433,12 @@ def project_content_page(
             next_cursor=next_cursor,
         )
         if continuation_args is not None:
-            view['continuation_entrypoint'] = 'stdlib_xlsx.py'
-            view['next_arguments'] = [*continuation_args, '--cursor', next_cursor] if more else None
+            if more:
+                view['continuation_entrypoint'] = 'stdlib_xlsx.py'
+                view['next_arguments'] = [*continuation_args, '--cursor', next_cursor]
+            else:
+                view.pop('continuation_entrypoint', None)
+                view['next_arguments'] = None
 
     def fits():
         text = encode_compact(view) + '\n'

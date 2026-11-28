@@ -2,14 +2,6 @@
 
 先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检` 中的归档展示边界：任何机器回执、日志、`archive_output`、`files[].archive_output`、内部归档目录与任务 ID 均禁止出现在面向用户的正文、代码块或链接中；主文件仅使用宿主确认的真实交付引用。
 
-## 目录
-
-- 受控运行器 `run_xlsx_task.py` 与自动归档覆盖
-- 归档状态核验与标准用户话术
-- 复杂 JSON 的 Python stdin 调用模板
-- 自定义临时文件登记 `xlsx_lifecycle.py` 与单独归档重试
-- 子进程执行诊断、超时恢复与受追踪公共副本
-
 ## 受控运行器 `run_xlsx_task.py` 与自动归档覆盖
 
 所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。白名单覆盖全部 12 个写文件 CLI：

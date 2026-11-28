@@ -2,13 +2,6 @@
 
 先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`，写文件任务先执行 `xlsx_cli.py run check --write` 确认 `status=ready` 与 `task_write_check=passed`。仅处理原生 XLSX/XLSM；输出参数必须为任务根目录 `./` 下的独占裸文件名。
 
-## 目录
-
-- 创建规格与原生可编辑图表
-- 编辑既有工作簿与共享公式边界
-- 内置公式引擎支持子集与精度
-- 退出码、受控运行器与结果核对
-
 ## 创建规格与原生可编辑图表
 
 创建前累计全簿图表引用的坐标数，限 100000 点。每个系列分别计入数据与分类范围，稀疏范围的空位计入预算，写入缓存时只保存有值点及其相对索引。
@@ -19,7 +12,7 @@
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"经营周报.xlsx\"],\"output\":\"经营周报.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"A1\":{\"value\":\"项目\"},\"B1\":{\"value\":\"金额\"},\"C1\":{\"value\":\"占比\"},\"A2\":{\"value\":\"零售\"},\"B2\":{\"value\":120.5,\"number_format\":\"#,##0.00\"},\"C2\":{\"formula\":\"B2/B4\",\"number_format\":\"0.00%\"},\"A3\":{\"value\":\"对公\"},\"B3\":{\"value\":279.5,\"number_format\":\"#,##0.00\"},\"C3\":{\"formula\":\"B3/B4\",\"number_format\":\"0.00%\"},\"A4\":{\"value\":\"合计\"},\"B4\":{\"formula\":\"SUM(B2:B3)\",\"number_format\":\"#,##0.00\"},\"C4\":{\"formula\":\"SUM(C2:C3)\",\"number_format\":\"0.00%\"}},\"charts\":[{\"type\":\"column\",\"title\":\"分条线金额\",\"anchor\":\"E2\",\"data\":\"汇总!B1:B3\",\"categories\":\"汇总!A2:A3\",\"titles_from_data\":true,\"y_title\":\"万元\"}]}]}}}\nJSON\n")
 ```
 
-- **单元格字段**：每个单元格必须且只能包含 `value` 或 `formula` 之一；可选 `style`（整数样式槽位）与 `number_format`（1..256 字符格式串，如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）。同时指定 `style` 与 `number_format` 时，克隆对应槽位的字体/填充/边框/对齐并仅替换数字格式 ID，互不冲突。
+- **单元格与批量行语法**：每表可传 `"cells"` 逐格字典，也可直接传 `"rows"` 二维行数组（配合可选 `"start_cell"`，默认 `"A1"`；行内元素为标量时自动按 `"value"` 写入，也可内嵌 `{"formula": ..., "number_format": ...}` 对象）。每个单元格必须且只能包含 `value` 或 `formula` 之一；可选 `style`（整数样式槽位）与 `number_format`（1..120 字符格式串，如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）。同时指定 `style` 与 `number_format` 时，克隆对应槽位的字体/填充/边框/对齐并仅替换数字格式 ID，互不冲突。
 - **静态值导出 `--values-only`**：仅 `create` 支持追加 `"--values-only"`，先在内存重算全部公式再将计算值写入无公式静态工作簿；任一公式不受支持即拒绝生成（退出 1），不输出半成品。
 - **原生可编辑图表 `sheets[].charts`**：仅 `create` 支持（每表最多 32 张）。支持字段：
   - `type`（必填）：`"bar"`（水平条形）、`"column"`（簇状柱形）、`"line"`（折线）、`"pie"`（饼图）、`"area"`（面积）、`"scatter"`（散点）；
@@ -43,7 +36,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - **字面量与运算符**：十进制数值、双引号文本（`""` 转义引号）、`TRUE`/`FALSE`；括号、一元 `+/-`、算术 `+ - * /`、比较 `= <> < <= > >=`（文本比较大小写不敏感，禁止文本与数值或布尔跨类型比较，不支持 `&` 拼接、`^` 幂运算与 `%` 后缀）。
 - **引用语法**：A1 单格与矩形区域（支持 `$` 绝对引用、大小写不敏感表名与单引号表名 `'Sales Data'!A1:B10`）；不支持命名区域求值、结构化表引用 `Table1[Col]`、整列引用 `A:A`、三维跨表引用 `Sheet1:Sheet3!A1` 与外部工作簿引用。
-- **函数白名单**：`SUM`、`COUNT`、`AVERAGE`、`MIN`、`MAX`、`IF(cond, true_val, false_val)`（惰性分支求值）、`ROUND(num, digits)`（`ROUND_HALF_UP` 四舍五入）、`SUMIF`、`SUMIFS`、`COUNTIF`、`COUNTIFS`（所有条件区域与求和区域尺寸必须严格一致，最多 127 组条件，支持 `*`/`?` 通配与 `~` 转义，数值条件与文本条件严格区分存储类型）、逗号分隔 `SUMPRODUCT(range1, range2, ...)`（不支持 `A1:A3*B1:B3` 数组乘法写法）。
+- **函数白名单**：`SUM`、`COUNT`、`COUNTA`、`AVERAGE`、`MIN`、`MAX`、`ABS`、`INT`、`ROUND(num, digits)`（`ROUND_HALF_UP` 四舍五入）、`IF(cond, true_val, false_val)`（惰性分支求值）、`IFERROR(expr, fallback)`（仅捕获计算错误，循环与不支持错误仍透传）、`AND`/`OR`/`NOT`、`INDEX(range, row[, col])`、`MATCH(val, range1D[, 0])`（仅支持精确匹配 `0`）、`VLOOKUP(val, table, col_idx, FALSE)`（要求显式精确匹配 `FALSE`/`0`）、`SUMIF`、`SUMIFS`、`COUNTIF`、`COUNTIFS`（所有条件区域与求和区域尺寸必须严格一致，最多 127 组条件，支持 `*`/`?` 通配与 `~` 转义，数值条件与文本条件严格区分存储类型）、逗号分隔 `SUMPRODUCT(range1, range2, ...)`（不支持 `A1:A3*B1:B3` 数组乘法写法）。
 - **十进制精度**：`SUM`/`SUMPRODUCT` 与均值分子在 1000 位有效数字内精确累加；标量算术与除法采用 `Decimal` 28 位有效数字、`ROUND_HALF_EVEN`。所有计算结果均标记 `excel_equivalence_verified=false`，不等同 Excel 二进制浮点计算。
 
 ## 退出码、受控运行器与结果核对

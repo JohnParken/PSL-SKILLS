@@ -1,17 +1,6 @@
-# 通用数据分析、多级表头、表间匹配、CSV 互转与结果导出
+# 通用数据分析、多级表头与表间匹配
 
-先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`。只读分析脚本输出精确 `Decimal` JSON 到 stdout（上限 200,000 选中格、查询配置 64 KiB），不修改输入文件；写文件导出脚本统一优先经 `run_xlsx_task.py` 执行以自动完成归档与清理。
-
-## 目录
-
-- 统一分析口径与公式策略
-- 区域画像与分组汇总 `xlsx_analysis.py`
-- 描述统计、分位数与期间对比 `xlsx_advanced.py`
-- 组内排名与占比 `xlsx_rank_share.py`
-- 行筛选去重排序 `xlsx_rows.py` 与复合键匹配 `xlsx_match.py`
-- 多级合并表头发现与重建
-- CSV/TSV 受控互转与分析结果导出 XLSX
-- 消费 ET 完整提取 JSON
+只读分析脚本输出精确 `Decimal` JSON 到 stdout（上限 200,000 选中格、查询配置 64 KiB），不修改输入文件。CSV/TSV 互转、分析结果导出 XLSX 与消费 ET 提取 JSON 见 `<skill-root>/references/et-and-tabular.md`。
 
 ## 统一分析口径与公式策略
 
@@ -71,22 +60,3 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - `xlsx_header_candidates.py` 仅给出候选表头行区间评分与合并提示，绝不自动替用户决定数据起止边界。
 - `xlsx_headers.py` 输出每列稳定的 `column_id`（如 `col:B`）与层级路径 `path`（如 `["当期业绩", "存款余额"]`），供后续查询精确引用同名子列。
-
-## CSV/TSV 受控互转与分析结果导出 XLSX
-
-将 CSV/TSV 导入为原生 XLSX、从 XLSX 导出指定区域为 CSV/TSV，或把上述分析脚本产出的已知 schema JSON 导出为只读静态 XLSX 报表时，通过 `run_xlsx_task.py` 执行：
-
-```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_tabular.py\",\"arguments\":[\"import\",\"./source.csv\",\"导入表.xlsx\",\"--sheet\",\"明细\",\"--numeric-columns\",\"C,D\"],\"output\":\"导入表.xlsx\"}\nJSON\n")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_tabular.py\",\"arguments\":[\"export\",\"./input.xlsx\",\"导出.csv\",\"--sheet\",\"明细\",\"--formulas\",\"cached\"],\"output\":\"导出.csv\"}\nJSON\n")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_result_export.py\",\"arguments\":[\"./analysis_result.json\",\"统计结果.xlsx\"],\"output\":\"统计结果.xlsx\"}\nJSON\n")
-```
-
-- `xlsx_tabular.py import` 默认将所有字段保留为安全文本以保护前导零编码，仅对 `--numeric-columns` 显式列解析十进制数（可选 `--boolean-columns`、`--appearance`）；`export` 保护以 `= + - @` 开头的文本单元格免触发外部软件公式注入风险（可通过参数显式控制）。
-- `xlsx_result_export.py` 支持导出 `xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py`、`xlsx_maturity.py` 等标准结果 JSON；超过 Excel 15 位有效数字精度的数值会自动存为精确文本并附带告警。
-
-## 消费 ET 完整提取 JSON
-
-当上游 `et` 技能已将 `.et/.ett` 导出为完整类型化提取 JSON（含 `et_oo_xml_v1`、`et_biff8_v1` 或只读 `biff5_readonly_v1`，上限 16 MiB）时，`xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py` 及银行业务分析脚本均可直接将该 JSON 文件作为输入路径消费（由内部 `xlsx_wps_result.py` 校验完整性与覆盖标记）：
-- 不接受分页片段（`et_content_page_v1` / `tl_xlsx_content_page_v1`）或摘要视图充当完整工作簿输入；
-- ET 提取结果不支持 `--formulas calculate` 本地重算；源 JSON 为 `status="partial"` 时，除非白名单元数据缺口被显式允许，否则默认拒绝统计以防遗漏。

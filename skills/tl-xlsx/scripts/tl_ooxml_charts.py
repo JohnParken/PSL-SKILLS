@@ -368,13 +368,33 @@ class _DrawingExtractor:
                 entry['anchor_cell'] = anchor_ref
             textboxes.append(entry)
 
+    def _extract_images_in_anchor(self, anchor, anchor_ref, sheet, images):
+        """Extract visible embedded image metadata (<xdr:pic>) without dumping binary blobs."""
+        for node in anchor.iter():
+            if not _is_tag(node, 'pic', DRAW_NS):
+                continue
+            cnv = next((c for c in node.iter() if _is_tag(c, 'cNvPr', DRAW_NS)), None)
+            if cnv is not None and cnv.get('hidden') in ('1', 'true'):
+                self._add_issue('hidden_image_omitted', sheet)
+                continue
+            entry = {'position': len(images) + 1}
+            if anchor_ref:
+                entry['anchor_cell'] = anchor_ref
+            if cnv is not None:
+                if cnv.get('name'):
+                    entry['name'] = cnv.get('name')[:120]
+                if cnv.get('descr'):
+                    entry['description'] = cnv.get('descr')[:256]
+            images.append(entry)
+
     def extract_sheet(self, sheet_name, sheet_part):
         root = self._load_xml(sheet_part, sheet_name)
         if root is None:
-            return [], []
+            return [], [], []
         sheet_rels = self._load_rels(sheet_part, sheet_name)
         charts = []
         textboxes = []
+        images = []
         for node in root:
             if not _is_tag(node, 'drawing', MAIN_NS):
                 continue
@@ -395,6 +415,7 @@ class _DrawingExtractor:
                     continue
                 anchor_ref = _anchor_cell(anchor)
                 self._extract_shapes_in_anchor(anchor, anchor_ref, sheet_name, textboxes)
+                self._extract_images_in_anchor(anchor, anchor_ref, sheet_name, images)
                 hidden_chart = any(
                     _is_tag(item, 'cNvPr', DRAW_NS) and item.get('hidden') in ('1', 'true')
                     for item in anchor.iter()
@@ -413,19 +434,27 @@ class _DrawingExtractor:
                     if anchor_ref:
                         entry['anchor_cell'] = anchor_ref
                     charts.append(entry)
-        return charts, textboxes
+        return charts, textboxes, images
 
 
-def extract_workbook_drawings(book):
-    """Extract referenced visible charts and drawing textboxes per worksheet."""
+def extract_workbook_drawings_all(book):
+    """Extract referenced visible charts, drawing textboxes, and embedded image metadata."""
     issues = []
     extractor = _DrawingExtractor(book.parts, issues)
     charts_by_sheet = {}
     textboxes_by_sheet = {}
+    images_by_sheet = {}
     for sheet_name, sheet_part in book.sheets.items():
-        charts, textboxes = extractor.extract_sheet(sheet_name, sheet_part)
+        charts, textboxes, images = extractor.extract_sheet(sheet_name, sheet_part)
         charts_by_sheet[sheet_name] = charts
         textboxes_by_sheet[sheet_name] = textboxes
+        images_by_sheet[sheet_name] = images
+    return charts_by_sheet, textboxes_by_sheet, images_by_sheet, issues
+
+
+def extract_workbook_drawings(book):
+    """Extract referenced visible charts and drawing textboxes per worksheet."""
+    charts_by_sheet, textboxes_by_sheet, _, issues = extract_workbook_drawings_all(book)
     return charts_by_sheet, textboxes_by_sheet, issues
 
 

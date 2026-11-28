@@ -268,19 +268,31 @@ def attach_charts_to_created_book(book, spec):
                 if not chart_def.get('categories'):
                     wb.close()
                     raise ValueError('scatter chart requires categories (X values) range')
+                chart_obj.scatterStyle = 'marker'
                 c_sheet, cr1, cc1, cr2, cc2 = _parse_sheet_range(chart_def['categories'], sheet_name)
                 if c_sheet not in wb.sheetnames:
                     wb.close()
                     raise ValueError('Chart categories reference unknown worksheet: ' + c_sheet)
                 xvalues = Reference(wb[c_sheet], min_col=cc1, min_row=cr1, max_col=cc2, max_row=cr2)
                 start_row = dr1 + 1 if titles_from_data else dr1
-                for col_i in range(dc1, dc2 + 1):
+                marker_colors = ('4F81BD', 'C0504D', '9BBB59', '8064A2', '4BACC6', 'F79646')
+                for idx, col_i in enumerate(range(dc1, dc2 + 1)):
                     yvalues = Reference(wb[d_sheet], min_col=col_i, min_row=start_row, max_row=dr2)
                     title_val = wb[d_sheet].cell(row=dr1, column=col_i).value if titles_from_data else None
-                    chart_obj.series.append(Series(yvalues, xvalues, title=str(title_val) if title_val is not None else None))
+                    series_obj = Series(yvalues, xvalues, title=str(title_val) if title_val is not None else None)
+                    series_obj.marker.symbol = 'circle'
+                    series_obj.marker.size = 7
+                    color = marker_colors[idx % len(marker_colors)]
+                    series_obj.marker.graphicalProperties.solidFill = color
+                    series_obj.marker.graphicalProperties.line.solidFill = color
+                    series_obj.graphicalProperties.line.noFill = True
+                    chart_obj.series.append(series_obj)
             else:
                 data_ref = Reference(wb[d_sheet], min_col=dc1, min_row=dr1, max_col=dc2, max_row=dr2)
                 chart_obj.add_data(data_ref, titles_from_data=titles_from_data)
+                if kind in ('bar', 'column'):
+                    for series_obj in chart_obj.series:
+                        series_obj.invertIfNegative = False
                 if chart_def.get('categories'):
                     c_sheet, cr1, cc1, cr2, cc2 = _parse_sheet_range(chart_def['categories'], sheet_name)
                     if c_sheet not in wb.sheetnames:
@@ -306,6 +318,27 @@ def attach_charts_to_created_book(book, spec):
         elif name.startswith(('xl/drawings/', 'xl/charts/_rels/', 'xl/worksheets/_rels/')):
             book.parts[name] = raw
             book.changed.add(name)
+        elif name == 'xl/theme/theme1.xml' and name not in book.parts:
+            book.parts[name] = raw
+            book.changed.add(name)
+
+    if 'xl/theme/theme1.xml' in book.parts:
+        wb_rels = xml(book.parts['xl/_rels/workbook.xml.rels'])
+        theme_type = REL + '/theme'
+        if not any(node.get('Type') == theme_type for node in wb_rels):
+            existing_ids = {node.get('Id') for node in wb_rels}
+            theme_id = 'theme1'
+            suffix = 1
+            while theme_id in existing_ids:
+                suffix += 1
+                theme_id = f'theme{suffix}'
+            ET.SubElement(wb_rels, '{' + PKG + '}Relationship', {
+                'Id': theme_id,
+                'Type': theme_type,
+                'Target': 'theme/theme1.xml',
+            })
+            book.parts['xl/_rels/workbook.xml.rels'] = encoded_xml(wb_rels)
+            book.changed.add('xl/_rels/workbook.xml.rels')
 
     # Inject <drawing r:id="..."/> into our exact Decimal worksheet XML
     for sheet_name, part_path in book.sheets.items():
@@ -340,7 +373,7 @@ def attach_charts_to_created_book(book, spec):
             known_exts.add(node.get('Extension'))
         elif node.tag == '{' + CT + '}Override' and node.get('PartName') not in known_parts:
             part_name = node.get('PartName', '')
-            if part_name.startswith(('/xl/charts/', '/xl/drawings/')):
+            if part_name.startswith(('/xl/charts/', '/xl/drawings/', '/xl/theme/')):
                 orig_ct.append(deepcopy(node))
                 known_parts.add(part_name)
     book.parts['[Content_Types].xml'] = encoded_xml(orig_ct)

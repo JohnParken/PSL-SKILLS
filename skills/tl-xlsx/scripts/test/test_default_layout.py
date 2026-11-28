@@ -50,6 +50,26 @@ class DefaultLayoutTests(unittest.TestCase):
         self.assertNotEqual(fill.find(NS + 'patternFill/' + NS + 'fgColor').get('rgb'), HEADER_COLOR)
         self.assertFalse(book.cells['Empty'])
 
+    def test_formula_values_and_number_formats_widen_columns(self):
+        spec = {
+            'sheets': [{
+                'name': 'Fin',
+                'cells': {
+                    'A1': {'value': '收入'}, 'B1': {'value': '成本'}, 'C1': {'value': '毛利'}, 'D1': {'value': '日期'},
+                    'A2': {'value': 1250000.5, 'number_format': '¥#,##0.00'},
+                    'B2': {'value': 780000.25, 'number_format': '¥#,##0.00'},
+                    'C2': {'formula': 'A2-B2', 'number_format': '¥#,##0.00'},
+                    'D2': {'value': 46113, 'number_format': 'yyyy-mm-dd'},
+                },
+            }]
+        }
+        book = Workbook.create(spec)
+        root = xml(book.parts[book.sheets['Fin']])
+        widths = {int(c.get('min')): int(c.get('width')) for c in root.findall(NS + 'cols/' + NS + 'col')}
+        self.assertGreaterEqual(widths[1], 14)
+        self.assertGreaterEqual(widths[3], 13)
+        self.assertGreaterEqual(widths[4], 13)
+
 
 if __name__ == '__main__':
     unittest.main()

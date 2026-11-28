@@ -27,6 +27,7 @@ from decimal import (
     Inexact,
     InvalidOperation,
     Overflow,
+    ROUND_FLOOR,
     ROUND_HALF_EVEN,
     ROUND_HALF_UP,
     Underflow,
@@ -75,6 +76,10 @@ MAX_CRITERIA_MATCH_WORK = 10_000_000
 
 CONDITIONAL_FUNCTIONS = frozenset({"SUMIF", "SUMIFS", "COUNTIF", "COUNTIFS"})
 _RANGE_FUNCTIONS = CONDITIONAL_FUNCTIONS | {"SUMPRODUCT"}
+_SCALAR_FUNCTIONS = frozenset({
+    "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "ROUND",
+    "ABS", "INT", "AND", "OR", "NOT", "INDEX", "MATCH", "VLOOKUP",
+})
 
 
 def _new_decimal_context(precision: int = FORMULA_PRECISION, extra_traps=()) -> Context:
@@ -311,6 +316,14 @@ class _Evaluator:
                         self._check_arity(name, args, 3)
                         work.append(("if_choose", (args[1], args[2])))
                         work.append(("eval", args[0]))
+                    elif name == "IFERROR":
+                        self._check_arity(name, args, 2)
+                        try:
+                            values.append(self.evaluate(args[0]))
+                        except FormulaError as exc:
+                            if exc.code != "calculation_error":
+                                raise
+                            work.append(("eval", args[1]))
                     elif name in _RANGE_FUNCTIONS:
                         prepared_ranges = self._prepare_conditional_ranges(name, args)
                         work.append(("call", (name, len(args))))
@@ -320,7 +333,7 @@ class _Evaluator:
                             else:
                                 work.append(("eval", args[index]))
                     else:
-                        if name not in {"SUM", "COUNT", "AVERAGE", "MIN", "MAX", "ROUND"}:
+                        if name not in _SCALAR_FUNCTIONS:
                             raise _error("unsupported", f"Function {name} is unsupported")
                         work.append(("call", (name, len(args))))
                         for arg in reversed(args):
@@ -473,8 +486,27 @@ class _Evaluator:
             return self._call_conditional(name, args)
         if name == "SUMPRODUCT":
             return _sumproduct(args)
-        if name not in {"SUM", "COUNT", "AVERAGE", "MIN", "MAX", "ROUND"}:
+        if name not in _SCALAR_FUNCTIONS:
             raise _error("unsupported", f"Function {name} is unsupported")
+        if name == "ABS":
+            self._check_arity(name, args, 1)
+            return abs(_number(args[0]))
+        if name == "INT":
+            self._check_arity(name, args, 1)
+            return _number(args[0]).to_integral_value(rounding=ROUND_FLOOR)
+        if name == "NOT":
+            self._check_arity(name, args, 1)
+            return not self._to_bool(args[0], allow_blank=True)
+        if name in {"AND", "OR"}:
+            return self._call_logical(name, args)
+        if name == "COUNTA":
+            return self._call_counta(args)
+        if name == "MATCH":
+            return self._call_match(args)
+        if name == "INDEX":
+            return self._call_index(args)
+        if name == "VLOOKUP":
+            return self._call_vlookup(args)
         if name == "ROUND":
             self._check_arity(name, args, 2)
             number = _number(args[0])
@@ -584,6 +616,142 @@ class _Evaluator:
             ):
                 count += 1
         return Decimal(count)
+
+    @staticmethod
+    def _to_bool(val: object, *, allow_blank: bool = False) -> bool:
+        if isinstance(val, bool):
+            return val
+        if isinstance(val, Decimal):
+            return val != 0
+        if val is None and allow_blank:
+            return False
+        raise _error("unsupported", "Logical argument must be boolean or numeric")
+
+    def _call_logical(self, name: str, args: list[object]) -> bool:
+        if not args:
+            raise _error("calculation_error", f"{name} expects at least 1 argument")
+        items: list[bool] = []
+        for arg in args:
+            if isinstance(arg, _Range):
+                for val in self._range_values(arg):
+                    if isinstance(val, (bool, Decimal)):
+                        items.append(self._to_bool(val))
+            elif arg is not None:
+                items.append(self._to_bool(arg))
+        if not items:
+            raise _error("calculation_error", f"{name} has no logical or numeric values")
+        return all(items) if name == "AND" else any(items)
+
+    def _call_counta(self, args: list[object]) -> Decimal:
+        if not args:
+            raise _error("calculation_error", "COUNTA expects at least 1 argument")
+        count = 0
+        for arg in args:
+            if isinstance(arg, _Range):
+                count += sum(1 for val in self._range_values(arg) if val is not None)
+            elif arg is not None:
+                count += 1
+        return Decimal(count)
+
+    @staticmethod
+    def _exact_match(target: Scalar, candidate: Scalar) -> bool:
+        if target is None or candidate is None:
+            return False
+        if isinstance(target, bool) or isinstance(candidate, bool):
+            return isinstance(target, bool) and isinstance(candidate, bool) and target == candidate
+        if isinstance(target, str) and isinstance(candidate, str):
+            return target.casefold() == candidate.casefold()
+        if isinstance(target, Decimal) and isinstance(candidate, Decimal):
+            return target == candidate
+        return False
+
+    @staticmethod
+    def _as_int_index(val: object, label: str) -> int:
+        num = _number(val)
+        if num != num.to_integral_value() or num < 1:
+            raise _error("calculation_error", f"{label} must be a positive integer")
+        return int(num)
+
+    def _call_match(self, args: list[object]) -> Decimal:
+        if len(args) not in {2, 3}:
+            raise _error("calculation_error", "MATCH expects 2 or 3 arguments")
+        if len(args) == 3:
+            mtype = _number(args[2])
+            if mtype != 0:
+                raise _error("unsupported", "Only exact MATCH (match_type=0) is supported")
+        area = args[1]
+        if not isinstance(area, _Range):
+            raise _error("unsupported", "MATCH lookup_array must be a cell range")
+        rows, cols = self._range_shape(area)
+        if rows != 1 and cols != 1:
+            raise _error("calculation_error", "MATCH lookup_array must be 1D")
+        target = args[0]
+        if isinstance(target, _Range):
+            raise _error("unsupported", "MATCH lookup_value must be scalar")
+        for idx, cand in enumerate(self._range_values(area), start=1):
+            if self._exact_match(target, cand):
+                return Decimal(idx)
+        raise _error("calculation_error", "MATCH value not found")
+
+    def _call_index(self, args: list[object]) -> Scalar:
+        if len(args) not in {2, 3}:
+            raise _error("calculation_error", "INDEX expects 2 or 3 arguments")
+        area = args[0]
+        if not isinstance(area, _Range):
+            raise _error("unsupported", "INDEX first argument must be a cell range")
+        rows, cols = self._range_shape(area)
+        row_idx = self._as_int_index(args[1], "INDEX row_num")
+        if len(args) == 2:
+            if rows == 1:
+                if row_idx > cols:
+                    raise _error("calculation_error", "INDEX position out of range")
+                col_idx, row_idx = row_idx, 1
+            elif cols == 1:
+                if row_idx > rows:
+                    raise _error("calculation_error", "INDEX position out of range")
+                col_idx = 1
+            else:
+                raise _error("calculation_error", "INDEX requires column_num for 2D ranges")
+        else:
+            col_idx = self._as_int_index(args[2], "INDEX column_num")
+            if row_idx > rows or col_idx > cols:
+                raise _error("calculation_error", "INDEX position out of range")
+        target_col = area.first_column + col_idx - 1
+        target_row = area.first_row + row_idx - 1
+        return self._resolve(area.sheet, f"{_column_letters(target_col)}{target_row}")
+
+    def _call_vlookup(self, args: list[object]) -> Scalar:
+        if len(args) not in {3, 4}:
+            raise _error("calculation_error", "VLOOKUP expects 3 or 4 arguments")
+        if len(args) == 4:
+            approx = args[3]
+            if isinstance(approx, bool):
+                is_exact = not approx
+            elif isinstance(approx, Decimal):
+                is_exact = approx == 0
+            else:
+                raise _error("unsupported", "VLOOKUP range_lookup must be FALSE or 0")
+            if not is_exact:
+                raise _error("unsupported", "Only exact VLOOKUP (range_lookup=FALSE) is supported")
+        else:
+            raise _error("unsupported", "VLOOKUP requires explicit FALSE/0 range_lookup")
+        target = args[0]
+        if isinstance(target, _Range):
+            raise _error("unsupported", "VLOOKUP lookup_value must be scalar")
+        area = args[1]
+        if not isinstance(area, _Range):
+            raise _error("unsupported", "VLOOKUP table_array must be a cell range")
+        col_idx = self._as_int_index(args[2], "VLOOKUP col_index_num")
+        _, cols = self._range_shape(area)
+        if col_idx > cols:
+            raise _error("calculation_error", "VLOOKUP col_index_num exceeds table width")
+        key_col = _column_letters(area.first_column)
+        val_col = _column_letters(area.first_column + col_idx - 1)
+        for row_num in range(area.first_row, area.last_row + 1):
+            cand = self._resolve(area.sheet, f"{key_col}{row_num}")
+            if self._exact_match(target, cand):
+                return self._resolve(area.sheet, f"{val_col}{row_num}")
+        raise _error("calculation_error", "VLOOKUP value not found")
 
 
 def evaluate(formula: str, sheet: str, resolve: Resolver) -> Scalar:

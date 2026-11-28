@@ -18,7 +18,7 @@ import re
 import warnings
 
 from stdlib_xlsx import MAX_CELLS, Workbook, address, read_csv
-from tl_ooxml_charts import extract_workbook_drawings
+from tl_ooxml_charts import extract_workbook_drawings_all
 from xlsx_xml import parse_xml
 
 MAX_COMMENT_CHARS = 4096
@@ -28,6 +28,8 @@ MAX_HYPERLINKS_PER_SHEET = 10000
 MAX_MERGES_PER_SHEET = 20000
 MAX_DEFINED_NAMES = 1000
 MAX_TABLES_PER_SHEET = 256
+MAX_CF_PER_SHEET = 256
+MAX_DV_PER_SHEET = 256
 
 
 def _column_name(col_index):
@@ -444,6 +446,46 @@ def _extract_openpyxl_metadata(data, sheet_names, issues, *, visible_only=False)
             comments.sort(key=lambda item: address(item['cell']))
             hyperlinks.sort(key=lambda item: address(item['cell']))
 
+            conditional_formats = []
+            for cf in getattr(ws, 'conditional_formatting', ()):
+                if len(conditional_formats) >= MAX_CF_PER_SHEET:
+                    issues.append({'code': 'conditional_format_limit_reached', 'sheet': name,
+                                   'message': f'Conditional formats capped at {MAX_CF_PER_SHEET}'})
+                    break
+                rules_out = []
+                for rule in getattr(cf, 'rules', ()):
+                    rule_entry = {'type': str(getattr(rule, 'type', '') or '')}
+                    if getattr(rule, 'operator', None):
+                        rule_entry['operator'] = str(rule.operator)
+                    formulas = [str(f)[:256] for f in (getattr(rule, 'formula', None) or ()) if f is not None][:4]
+                    if formulas:
+                        rule_entry['formulas'] = formulas
+                    rules_out.append(rule_entry)
+                conditional_formats.append({
+                    'sqref': str(getattr(cf, 'sqref', '') or '')[:256],
+                    'rules': rules_out,
+                })
+
+            data_validations = []
+            dv_container = getattr(ws, 'data_validations', None)
+            for dv in getattr(dv_container, 'dataValidation', ()) if dv_container is not None else ():
+                if len(data_validations) >= MAX_DV_PER_SHEET:
+                    issues.append({'code': 'data_validation_limit_reached', 'sheet': name,
+                                   'message': f'Data validations capped at {MAX_DV_PER_SHEET}'})
+                    break
+                dv_entry = {
+                    'sqref': str(getattr(dv, 'sqref', '') or '')[:256],
+                    'type': str(getattr(dv, 'type', '') or ''),
+                    'allow_blank': bool(getattr(dv, 'allow_blank', True)),
+                }
+                if getattr(dv, 'operator', None):
+                    dv_entry['operator'] = str(dv.operator)
+                if getattr(dv, 'formula1', None) is not None:
+                    dv_entry['formula1'] = str(dv.formula1)[:256]
+                if getattr(dv, 'formula2', None) is not None:
+                    dv_entry['formula2'] = str(dv.formula2)[:256]
+                data_validations.append(dv_entry)
+
             auto_filter_ref = None
             if ws.auto_filter is not None and ws.auto_filter.ref:
                 auto_filter_ref = str(ws.auto_filter.ref)
@@ -462,6 +504,8 @@ def _extract_openpyxl_metadata(data, sheet_names, issues, *, visible_only=False)
                 'hidden_cols': hidden_cols,
                 'merges': merges,
                 'tables': tables,
+                'conditional_formats': conditional_formats,
+                'data_validations': data_validations,
                 'comments': comments,
                 'hyperlinks': hyperlinks,
                 'number_formats': number_formats,
@@ -479,7 +523,7 @@ def extract_workbook_content(data, source, *, visible_only=False):
     meta_by_sheet, defined_names = _extract_openpyxl_metadata(
         data, list(book.sheets), issues, visible_only=visible_only
     )
-    charts_by_sheet, textboxes_by_sheet, drawing_issues = extract_workbook_drawings(book)
+    charts_by_sheet, textboxes_by_sheet, images_by_sheet, drawing_issues = extract_workbook_drawings_all(book)
     issues.extend(drawing_issues)
 
     visible_sheet_names = None
@@ -549,7 +593,10 @@ def extract_workbook_content(data, source, *, visible_only=False):
             'cells': non_blank_cells,
             'charts': charts_by_sheet.get(name, []),
             'textboxes': textboxes_by_sheet.get(name, []),
+            'images': images_by_sheet.get(name, []),
             'tables': sheet_meta.get('tables', []),
+            'conditional_formats': sheet_meta.get('conditional_formats', []),
+            'data_validations': sheet_meta.get('data_validations', []),
             'merges': sheet_meta.get('merges', []),
             'comments': sheet_meta.get('comments', []),
             'hyperlinks': sheet_meta.get('hyperlinks', []),

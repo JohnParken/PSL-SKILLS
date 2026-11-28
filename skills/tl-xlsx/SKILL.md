@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261127.1159.5166"
+version: "20261128.1348.4496"
 description: 基于 openpyxl 与 pandas 读取 XLSX/XLSM、创建含图表报表、修改单元格及处理 CSV/TSV；默认紧凑行分页读取可见内容（保存值、图表、文本框、结构表与名称），支持预览、区域统计与公式审计；不处理 ET、XLS/XLSB，多源填模板交 table-workflow。
 dependency:
   python:
@@ -38,26 +38,27 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 默认可见内容分页读取、预览与公式审计（仅本入口）
 
-普通读取、工作簿概况、表头二维预览和静态公式审计只需本入口，无需预读其他参考。默认 `read` 返回 **`tl_xlsx_content_page_v1`**（`projection_revision=3`，默认每页最多 100 条记录，同时受 **32768 字符与 32768 UTF-8 字节**双预算约束，含末尾换行），在 XML/ZIP 安全校验后提取对用户有效的可见信息：
-- 工作表概况 `sheets[]`（首屏给出全工作簿的表名、`hidden_state`、存储格数、非空白数、图表/文本框/结构表/合并/批注/超链接数、范围与冻结窗格；续读页自动省略 0 计数键与静态说明以节省上下文）；
-- 确定性顺序记录 `items[]`：`defined_name`（命名区域/常量）、`worksheet`（冻结、筛选、隐藏行列区间）、引用链可见 `chart_fragment`（标题、轴标题、系列名与显式索引缓存点，跳过隐藏图表与孤立部件、稀疏缓存不补零）、`textbox`（可见绘图形状文本）、`table`（Excel 结构化表范围、表头与汇总行）、`merge`、`comment`、`hyperlink`（不跟随外链）、`blank_range`；
-- **紧凑无损行分组 `kind: "row"`（默认）**：按物理行聚合 `cells` 映射（宽行按 64 格自动切片并带 `col_span`）。纯文本直接存字符串（严格保留 `"001"` 前导零），纯布尔直接存 `true/false`；数值、公式、错误或带格式/隐藏的单元格存紧凑字典 `{"t":"n","v":"12","f":"B2*2","cache":"unverified","fmt":"#,##0.00","interp":{...},"hidden":true}`，非公式格省略冗余 `cache_status`。需逐格 `kind: "cell"` 时加 `--cell-items`。
+普通读取、工作簿概况、表头二维预览和静态公式审计只需本入口，无需预读其他参考。默认 `read` 返回 **`tl_xlsx_content_page_v1`**（`projection_revision=4`，默认每页最多 100 条记录，同时受 **32768 字符与 32768 UTF-8 字节**双预算约束，含末尾换行），在 XML/ZIP 安全校验后提取对用户有效的可见信息：
+- 工作表概况 `sheets[]`（省略为 0 的对象计数，保留表名、`hidden_state`、存储格数、非零对象数、范围与冻结窗格）；
+- 确定性顺序记录 `items[]`：`defined_name`（命名区域/常量）、`worksheet`（冻结、筛选、隐藏行列区间）、引用链可见图表（紧凑 ≤ 4096 字符直出 `chart`，大图表无损分片 `chart_fragment`，跳过隐藏图表与孤立部件、稀疏缓存不补零）、`textbox`（可见绘图形状文本）、`image`（内嵌图片锚点/名称/描述元数据）、`table`（Excel 结构化表范围、表头与汇总行）、`conditional_format`、`data_validation`、`merge`、`comment`、`hyperlink`（不跟随外链）、`blank_range`；
+- **紧凑无损行分组 `kind: "row"`（默认）**：按物理行聚合 `cells` 映射（宽行按 64 格自动切片并带 `col_span`）。纯文本直接存字符串（严格保留 `"001"` 前导零），纯布尔直接存 `true/false`；数值、公式、错误或带格式/隐藏的单元格存紧凑字典 `{"t":"n","v":"12","f":"B2*2","cache":"unverified","fmt":"#,##0.00","pct":"12.5%","iso":"2024-01-02","hidden":true}`，省略非公式格冗余 `cache_status` 与重复解释元数据。需逐格 `kind: "cell"` 时加 `--cell-items`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./input.xlsx --summary")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run batch-summary ./a.xlsx ./b.xlsx")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run preview ./input.xlsx --sheet Sheet1 --range A1:L10 --max-rows 10")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas ./input.xlsx")
 ```
 
-- **续读与过滤**：若 `has_more=true`，按本页 `next_arguments` 续读同一输入（手动续读须带 `--content-page --cursor "<完整next_cursor>"` 且不改选区/页大小/行格模式/可见过滤），直至 `next_cursor=null`。仅看非隐藏区域加 `--visible-only`（保留 `omitted_hidden` 计数）；结构质量画像用 `pandas-profile ./input.xlsx`；一次取完用 `--all-content`。
+- **读法选择、超大表流式与续读**：看表头与版式优先 `preview`、看列类型与空值/统计分布优先 `pandas-profile`、多文件盘点用 `batch-summary`、取真实单元格与图表/对象内容用 `read`。超过 200,000 存储格的大工作簿自动切换 `streaming` 只读模式（支持 `--summary`、`preview` 与 `--sheet`/`--range` 分页续读，拒绝 `--all-content`）。若 `has_more=true`，按本页 `next_arguments` 续读同一输入，直至 `next_cursor=null`。仅看非隐藏区域加 `--visible-only`。
 - **退出码与核对**：`read` 返回 `status=ok` 退出 0、局部图表/对象缺口返回 `status=partial` 退出 3；`audit-formulas` 零错误返回 `status=ok` 退出 0、检出错误公式/断链/孤立共享公式返回 `status=errors_found` 退出 1；失败/超预算返回 `failed` 退出 1；参数错误退出 2。先核对退出码与宿主截断，再解析完整 JSON，不把首屏或预览当全量统计。
 
 ## 常用创建与已知单元格修改（仅本入口）
 
 小型静态表、基础公式表、单元格数字格式设置与已知单元格修改只需本入口。短 JSON 走 `run_xlsx_task.py` stdin，自动完成临时配置登记、重名版本递增、归档与清理；输出裸文件名在 `arguments` 与 `output` 保持一致。
 - **新建默认外观**：省略 `style` 时，新建表对首行至少两个非空纯文本且无公式的表头套淡蓝加粗底边，并做有界列宽/换行估算；编辑既有文件不套默认样式，保留原部件与既有样式。
-- **单元格字段**：每格二选一填 `"value"`（字符串、数值、布尔、`null` 清空；前导零编号用字符串，`=` 开头字符串仍为纯文本）或 `"formula"`（支持子集：`+ - * /`、比较、`SUM`、`COUNT`、`AVERAGE`、`MIN`、`MAX`、`IF`、`ROUND`、`SUMIF/S`、`COUNTIF/S`、`SUMPRODUCT`）；可选 `"number_format"`（如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）和整数 `"style"`（新建模板槽位 `0..12`：`1` 蓝字输入、`2` 黑字公式、`4` 加粗表头、`5/6` 整数货币、`7/8` 百分比、`9/10` 千分位整数）。
+- **单元格与批量行字段**：每表传 `"cells"` 逐格字典或 `"rows"` 二维行数组（配合可选 `"start_cell"`，默认 `"A1"`）。每格二选一填 `"value"`（字符串、数值、布尔、`null` 清空；前导零编号用字符串，`=` 开头字符串仍为纯文本）或 `"formula"`（支持子集：`+ - * /`、比较、`SUM`、`COUNT`、`COUNTA`、`AVERAGE`、`MIN`、`MAX`、`ABS`、`INT`、`ROUND`、`IF`、`IFERROR`、`AND`、`OR`、`NOT`、`INDEX`、`MATCH`、`VLOOKUP`、`SUMIF/S`、`COUNTIF/S`、`SUMPRODUCT`）；可选 `"number_format"`（如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）和整数 `"style"`（新建模板槽位 `0..12`：`1` 蓝字输入、`2` 黑字公式、`4` 加粗表头、`5/6` 整数货币、`7/8` 百分比、`9/10` 千分位整数）。
 - **修改既有表**：将 `arguments` 换为 `["edit","./原表.xlsx","@spec","修改后.xlsx"]`（XLSM 保留 `.xlsm` 后缀），仅列出待改表名与单元格；若目标表含未触碰的共享/数组公式且用户确认仅改普通格，追加 `"--allow-shared-formulas"`（未触碰共享/数组公式在 `issues` 报告 `code="unsupported"`、退出 2 `incomplete`）。
 
 ```python
@@ -68,6 +69,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read ./清单.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"edit\",\"./原表.xlsx\",\"@patch\",\"修改后.xlsx\"],\"output\":\"修改后.xlsx\",\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"B2\":{\"value\":20,\"number_format\":\"#,##0\"}}}]}}}\nJSON\n")
 ```
 
 ## 按需加载与单跳参考路由
@@ -79,7 +81,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 选区/预算调优、宽行展开、图表/文本框/结构表/名称字段、CSV/TSV 编码与格式识别 `xlsx_identify.py` | `<skill-root>/references/bounded-reading.md` |
 | 原生可编辑图表创建 `sheets[].charts`、`--values-only`、`--allow-shared-formulas` 细则、显式 `calculate` 与公式精度边界 | `<skill-root>/references/write-and-edit.md` |
 | 新建外观预设 `--appearance`（多行合并表头、分类底色、斑马纹、列宽）与财务建模数字格式/配色规范 | `<skill-root>/references/appearance-and-formats.md` |
-| 区域统计 `xlsx_analysis.py`、描述/同比 `xlsx_advanced.py`、排名占比、行处理、多级表头、表间匹配、CSV 互转、结果导出与消费 ET 完整提取 JSON | `<skill-root>/references/data-analysis.md` |
+| 区域统计 `xlsx_analysis.py`、描述/同比 `xlsx_advanced.py`、排名占比、行处理、多级表头与表间匹配 | `<skill-root>/references/data-analysis.md` |
+| CSV/TSV 受控导入导出 `xlsx_tabular.py`、分析结果导出 XLSX 与消费 ET 完整提取 JSON | `<skill-root>/references/et-and-tabular.md` |
 | 银行业务分析套件（存款到期、存量变动、结构集中度、日均/累计、客户结构、机构层级经营宽表、计划对标、看板与对账） | `<skill-root>/references/banking-analytics.md` |
 | 长/复杂 JSON 的 Python `json.dumps` stdin 模板、自定义临时文件 `xlsx_lifecycle.py`、单独归档与故障恢复 | `<skill-root>/references/delivery-lifecycle.md` |
 | 跨技能编排或维护 `xlsx_cli.py` v2 类型化能力协议 | `<skill-root>/references/cli-contract.md` |
@@ -94,8 +97,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 文件交付与最终清理
 
-优先使用 `run_xlsx_task.py`：创建前登记独占配置，子进程退出后清理配置与清单；主路径或归档重名时自动递增为 `_第2版` 等，按回执实际 `output` 交付，不覆盖旧文件。纯 stdout 读取不归档。
-
-业务、归档、清理三态独立核对：`task_status=completed`、`cleanup.cleanup_complete=true`、`manifest=null` 仅证明登记项清理完成；退出 3 或 `cleanup_incomplete` 须说明收尾未完成；`failed_cleaned` 仍为业务失败或部分计算，不得称成功。`child_execution` 超时/信号或 `output_may_exist` 未知时先核对原任务，不盲目重跑。
-
-仅当非空完整归档清单汇总 `success` 且全部条目为 `copied`/`already_archived`（`archive_verified=true`）时，向用户提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。保留机器 `archive_message`，按核验后的 `archive_user_notice` 展示，不等宿主映射，也不宣称云端上传或展示时效已验证；归档失败保留主文件，仅重试归档。自建脚本或中间文件须先读 `<skill-root>/references/delivery-lifecycle.md` 并在创建前登记，生产进程退出后立即清理；原件、主文件与其他任务文件始终受保护。
+- **优先 `run_xlsx_task.py`**：创建前登记独占配置，退出后自动清理；主路径或归档重名自动递增 `_第2版` 等，按实际 `output` 交付，不覆盖旧文件；纯 stdout 读取不归档。
+- **三态独立核对**：`task_status=completed`、`cleanup.cleanup_complete=true`、`manifest=null` 仅证明登记项清理完成；退出 3 或 `cleanup_incomplete` 须说明收尾未完成；`failed_cleaned` 仍为业务失败或部分计算。`child_execution` 超时/信号或 `output_may_exist` 未知时先核对原任务，不盲目重跑。
+- **归档与自建临时项**：遵守入口“归档展示边界”；仅非空完整清单汇总 `success` 且全部 `copied`/`already_archived`（`archive_verified=true`）才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”，失败保留主文件仅重试归档。自建中间文件须先读 `<skill-root>/references/delivery-lifecycle.md` 并在创建前登记，退出后立即清理，原件与交付物受保护。

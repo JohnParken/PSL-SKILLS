@@ -77,6 +77,28 @@ def _handle_read(args, parser, core):
         )
 
     data = snapshot(args.input)
+    max_chars = DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars
+    max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+    cell_layout = 'cells' if args.cell_items else 'rows'
+    if suffix in ('.xlsx', '.xlsm') and getattr(args, 'streaming', False):
+        from tl_streaming_read import streaming_read_sheet_page, streaming_summary
+        try:
+            if args.summary:
+                return streaming_summary(data, args.input, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
+            page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
+            cont_args = build_continuation_arguments(
+                sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
+                max_chars=max_chars, max_bytes=max_bytes, visible_only=args.visible_only,
+                cell_layout=cell_layout,
+            ) + ['--streaming']
+            return streaming_read_sheet_page(
+                data, args.input, sheet=args.sheet, cell_range=args.cell_range,
+                page_size=page_size, cursor=args.cursor, max_chars=max_chars, max_bytes=max_bytes,
+                cell_layout=cell_layout, continuation_args=cont_args,
+            )
+        except OutputViewError as exc:
+            return {'status': 'failed', 'error_code': 'output_view_error', 'output_written': False, 'message': str(exc)}
+
     if suffix in ('.csv', '.tsv'):
         if args.visible_only:
             raise ValueError('--visible-only applies only to native XLSX/XLSM workbooks')
@@ -90,15 +112,30 @@ def _handle_read(args, parser, core):
             'delimiter': delimiter,
         }
     else:
-        content = extract_workbook_content(data, args.input, visible_only=args.visible_only)
+        try:
+            content = extract_workbook_content(data, args.input, visible_only=args.visible_only)
+        except ValueError as exc:
+            if ('Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)) or args.all_content:
+                raise
+            from tl_streaming_read import streaming_read_sheet_page, streaming_summary
+            if args.summary:
+                return streaming_summary(data, args.input, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
+            page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
+            cont_args = build_continuation_arguments(
+                sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
+                max_chars=max_chars, max_bytes=max_bytes, visible_only=args.visible_only,
+                cell_layout=cell_layout,
+            ) + ['--streaming']
+            return streaming_read_sheet_page(
+                data, args.input, sheet=args.sheet, cell_range=args.cell_range,
+                page_size=page_size, cursor=args.cursor, max_chars=max_chars, max_bytes=max_bytes,
+                cell_layout=cell_layout, continuation_args=cont_args,
+            )
         parse_options = None
 
     if args.all_content:
         return content
 
-    max_chars = DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars
-    max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
-    cell_layout = 'cells' if args.cell_items else 'rows'
     try:
         if args.summary:
             return project_summary(content, data, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
@@ -137,6 +174,7 @@ def build_parser(doc):
     read.add_argument('--cell-items', action='store_true', help='Emit one item per cell instead of compact row records')
     read.add_argument('--legacy-view', action='store_true')
     read.add_argument('--summary', action='store_true')
+    read.add_argument('--streaming', action='store_true', help='Use streaming read_only mode for oversized workbooks')
     read.add_argument('--sheet')
     read.add_argument('--range', dest='cell_range')
     read.add_argument('--page-size', type=int)
@@ -149,6 +187,13 @@ def build_parser(doc):
     prev.add_argument('--sheet')
     prev.add_argument('--range', dest='cell_range')
     prev.add_argument('--max-rows', type=int, default=10)
+    prev.add_argument('--streaming', action='store_true', help='Force streaming read_only preview')
+
+    bsum = commands.add_parser('batch-summary', help='Summarize 1..16 spreadsheet files in one bounded call')
+    bsum.add_argument('inputs', nargs='+')
+    bsum.add_argument('--encoding', default='utf-8-sig')
+    bsum.add_argument('--max-output-chars', type=int)
+    bsum.add_argument('--max-output-bytes', type=int)
 
     pprof = commands.add_parser('pandas-profile', help='Bounded pandas/openpyxl structure and quality profile')
     pprof.add_argument('input')
@@ -213,9 +258,42 @@ def run_cli(core):
             }
         elif args.command == 'read':
             result = _handle_read(args, parser, core)
+        elif args.command == 'batch-summary':
+            from xlsx_delivery import validate_input_path
+            from tl_content_page import DEFAULT_OUTPUT_BUDGET, OutputViewError
+            from tl_streaming_read import batch_summarize_files
+            for item in args.inputs:
+                validate_input_path(Path(item))
+            max_chars = DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars
+            max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+            try:
+                result = batch_summarize_files(
+                    args.inputs, encoding=args.encoding, max_chars=max_chars, max_bytes=max_bytes
+                )
+            except OutputViewError as exc:
+                result = {'status': 'failed', 'error_code': 'output_view_error',
+                          'output_written': False, 'message': str(exc)}
         elif args.command == 'preview':
             from tl_xlsx_preview_audit import preview_region
-            result = preview_region(args.input, sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows)
+            if getattr(args, 'streaming', False):
+                from tl_streaming_read import streaming_preview_region
+                from xlsx_read_view import snapshot
+                result = streaming_preview_region(
+                    snapshot(args.input), args.input,
+                    sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows,
+                )
+            else:
+                try:
+                    result = preview_region(args.input, sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows)
+                except ValueError as exc:
+                    if 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc):
+                        raise
+                    from tl_streaming_read import streaming_preview_region
+                    from xlsx_read_view import snapshot
+                    result = streaming_preview_region(
+                        snapshot(args.input), args.input,
+                        sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows,
+                    )
         elif args.command == 'pandas-profile':
             from tl_pandas_tabular import profile_table
             result = profile_table(args.input, sheet=args.sheet, encoding=args.encoding, preview_rows=args.preview_rows)
@@ -237,7 +315,8 @@ def run_cli(core):
                 result['output'] = args.output
         if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
             finish_delivery(result, args.output, [getattr(args, field, None) for field in ('input', 'spec', 'appearance')])
-        if args.command == 'read' and result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'):
+        if (args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas')
+                or (args.command == 'read' and result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'))):
             from tl_content_page import encode_compact
             print(encode_compact(result), flush=True)
         else:
