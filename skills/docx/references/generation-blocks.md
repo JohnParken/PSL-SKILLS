@@ -8,7 +8,7 @@
 - 使用可选 `theme` 选择命名主题；使用可选布尔值 `deduplicate_images` 复用相同图片字节，默认 `false`。
 - 每次生成或预检独立缓存规范化路径的图片字节及尺寸头；同一路径读取一次，不跨调用保存缓存。缓存与包内去重独立，`false` 仍生成独立媒体，各引用的尺寸、替代文字和绘图 ID 独立。累计缓存和待写媒体仍受 128 MiB 预算约束，单图仍最多 32 MiB，最终包预算还包括 XML。
 - 使用必需的 `blocks` 数组按顺序描述内容。
-- 使用可选 `page` 设置首节页面；默认 A4、上下 25.4mm、左右 31.8mm 页边距。通过 `page.orientation` 选择横向或纵向，使用 `section_break` 创建后续节并按节覆盖。详见 `<skill-root>/references/p2-layout.md`。
+- 使用可选 `page` 设置首节页面；公文默认 A4、上下 25.4mm、左 31.7mm、右 26.2mm 页边距（页眉距边界 15mm、页脚距边界 17.5mm）。通过 `page.orientation` 选择横向或纵向，使用 `section_break` 创建后续节并按节覆盖。详见 `<skill-root>/references/p2-layout.md`。
 - 使用可选 `styles` 设置正文、四级标题及表格正文/表头的样式；未提供的字段保留对应默认值。
 - 使用可选 `table_format` 设置所有表格的布局；允许单张表格使用 `format` 覆盖。
 - 使用 `header`、`footer` 字符串设置普通页眉页脚；使用 `page_numbers: true` 插入 PAGE 字段。P2 可使用 `headers` / `footers`、`different_first_page`、`odd_even_headers`、`page_number_start`、`page_number_format`、`first_page_numbers`，以及 `section_break`、`reference`、`table.caption`。完整规则见 `<skill-root>/references/p2-layout.md`；不要把字段缓存值当作已计算的页码。

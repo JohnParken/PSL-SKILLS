@@ -631,7 +631,7 @@ class FormatPreservationTests(unittest.TestCase):
                 self.assertEqual(
                     self.paragraph_properties_semantics(output, paragraph_index), before_ppr
                 )
-                ignored = ("eastAsia", "eastAsiaTheme") if field == "font_east_asia" else (
+                ignored = ("eastAsia", "eastAsiaTheme", "hint") if field == "font_east_asia" else (
                     "ascii", "hAnsi", "asciiTheme", "hAnsiTheme",
                 )
                 self.assertEqual(
@@ -642,6 +642,7 @@ class FormatPreservationTests(unittest.TestCase):
                 fonts = target.find(f"{tag('rPr')}/{tag('rFonts')}")
                 if field == "font_east_asia":
                     self.assertEqual(attributes(fonts).get("eastAsia"), value)
+                    self.assertEqual(attributes(fonts).get("hint"), "eastAsia")
                     self.assertNotIn("eastAsiaTheme", attributes(fonts))
                 else:
                     self.assertEqual(attributes(fonts), {
@@ -652,7 +653,7 @@ class FormatPreservationTests(unittest.TestCase):
                         {"val": "CharacterOverlay"},
                     )
                 if name == "no-rpr":
-                    self.assertEqual(attributes(fonts), {"eastAsia": value})
+                    self.assertEqual(attributes(fonts), {"eastAsia": value, "hint": "eastAsia"})
                 if name == "numbered-indents":
                     target_ppr = self.paragraphs(output)[paragraph_index].find(tag("pPr"))
                     self.assertIsNone(target_ppr.find(tag("ind")))

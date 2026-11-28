@@ -146,7 +146,7 @@ class TypographyTests(unittest.TestCase):
             {'type': 'heading', 'level': 2, 'text': '原标题'},
             {'type': 'paragraph', 'text': '正文'}]})
         self.assertEqual(roots['word/document.xml'].find('.//' + W + 'pgSz').get(W + 'w'), '11906')
-        self._assert_page_margins(roots, top=25.4, bottom=25.4, left=31.8, right=31.8)
+        self._assert_page_margins(roots, top=25.4, bottom=25.4, left=31.7, right=26.2)
         heading = next(x for x in roots['word/styles.xml'].findall(W + 'style')
                        if x.get(W + 'styleId') == 'Heading2')
         self.assertEqual(len(heading.findall(W + 'pPr/' + W + 'keepNext')), 1)

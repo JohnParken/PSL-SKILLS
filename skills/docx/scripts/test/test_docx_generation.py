@@ -78,18 +78,61 @@ class GenerationTests(unittest.TestCase):
             styles = ET.fromstring(archive.read('word/styles.xml'))
         size = document.find('.//' + W + 'pgSz')
         self.assertEqual((size.get(W + 'w'), size.get(W + 'h')), ('11906', '16838'))
+        margins = document.find('.//' + W + 'pgMar')
+        self.assertEqual(
+            (margins.get(W + 'left'), margins.get(W + 'right'),
+             margins.get(W + 'header'), margins.get(W + 'footer')),
+            ('1797', '1485', '850', '992'),
+        )
         style = next(node for node in styles.findall(W + 'style')
                      if node.get(W + 'styleId') == 'Heading1')
         self.assertEqual(style.find(W + 'pPr/' + W + 'outlineLvl').get(W + 'val'), '0')
         self.assertEqual(style.find(W + 'rPr/' + W + 'rFonts').get(W + 'eastAsia'), '黑体')
+        self.assertEqual(style.find(W + 'rPr/' + W + 'rFonts').get(W + 'hint'), 'eastAsia')
         self.assertEqual(style.find(W + 'rPr/' + W + 'sz').get(W + 'val'), '32')
         self.assertEqual(style.find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'left')
+        self.assertEqual(style.find(W + 'pPr/' + W + 'spacing').get(W + 'line'), '560')
+        self.assertEqual(style.find(W + 'pPr/' + W + 'spacing').get(W + 'lineRule'), 'exact')
+        heading2 = next(node for node in styles.findall(W + 'style')
+                        if node.get(W + 'styleId') == 'Heading2')
+        self.assertEqual(heading2.find(W + 'rPr/' + W + 'rFonts').get(W + 'eastAsia'), '楷体_GB2312')
         title = next(node for node in styles.findall(W + 'style') if node.get(W + 'styleId') == 'Title')
         self.assertEqual(title.find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'center')
-        self.assertEqual(title.find(W + 'rPr/' + W + 'sz').get(W + 'val'), '44')
+        self.assertEqual(title.find(W + 'rPr/' + W + 'sz').get(W + 'val'), '36')
         self.assertEqual(title.find(W + 'rPr/' + W + 'rFonts').get(W + 'eastAsia'), '方正小标宋简体')
+        self.assertEqual(title.find(W + 'pPr/' + W + 'spacing').get(W + 'after'), '0')
+        subtitle = next(node for node in styles.findall(W + 'style') if node.get(W + 'styleId') == 'Subtitle')
+        self.assertEqual(subtitle.find(W + 'rPr/' + W + 'sz').get(W + 'val'), '36')
+        self.assertEqual(subtitle.find(W + 'pPr/' + W + 'spacing').get(W + 'after'), '0')
         body = next(node for node in styles.findall(W + 'style') if node.get(W + 'styleId') == 'BodyText')
         self.assertEqual(body.find(W + 'pPr/' + W + 'jc').get(W + 'val'), 'both')
+        self.assertEqual(body.find(W + 'rPr/' + W + 'rFonts').get(W + 'eastAsia'), '仿宋_GB2312')
+        self.assertEqual(body.find(W + 'rPr/' + W + 'rFonts').get(W + 'hint'), 'eastAsia')
+        # Title followed directly by Heading1 gets one empty 28pt paragraph in official theme.
+        spec_gap = {'theme': 'official', 'blocks': [
+            {'type': 'title', 'text': '关于“重点任务”的通知'},
+            {'type': 'heading', 'level': 1, 'text': '一、总体要求'},
+            {'type': 'paragraph', 'text': '正文“双引号”同段格式。'},
+        ]}
+        create_docx.create_document(spec_gap, 'gap.docx', verify=True)
+        with zipfile.ZipFile('gap.docx') as archive:
+            gap_doc = ET.fromstring(archive.read('word/document.xml'))
+        paras = [''.join(p.itertext()) for p in gap_doc.findall(W + 'body/' + W + 'p')]
+        self.assertEqual(paras, ['关于“重点任务”的通知', '', '一、总体要求', '正文“双引号”同段格式。'])
+
+    def test_image_paragraph_uses_single_auto_line_spacing(self):
+        png = (b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x20\x00\x00\x00\x20\x08\x02\x00\x00\x00'
+               b'\xfc\x18\xed\xa3\x00\x00\x00\x16IDATx\x9c\xed\xc1\x01\r\x00\x00\x00\xc2\xa0\xf7Om'
+               b'\x0e\x37\xa0\x00\x00\x00\x00\x00\x00\x00\xbe\r!\x00\x00\x01\x9a`\xe1\xd5\x00\x00\x00\x00IEND\xaeB`\x82')
+        Path('sample.png').write_bytes(png)
+        create_docx.create_document({'theme': 'official', 'blocks': [
+            {'type': 'image', 'path': 'sample.png', 'width_mm': 20, 'alt': '示例图'},
+        ]}, 'img.docx', verify=True)
+        with zipfile.ZipFile('img.docx') as archive:
+            doc = ET.fromstring(archive.read('word/document.xml'))
+        spacing = doc.find('.//' + W + 'body/' + W + 'p/' + W + 'pPr/' + W + 'spacing')
+        self.assertIsNotNone(spacing)
+        self.assertEqual((spacing.get(W + 'line'), spacing.get(W + 'lineRule')), ('240', 'auto'))
 
     def test_placeholder_refusal_preserves_old_output_and_cleans_stage(self):
         output = Path('existing.docx')

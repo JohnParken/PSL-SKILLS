@@ -60,7 +60,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 }
 ```
 
-`position` 只接受 `before` 或 `after`；`text` 为非空单行 XML 文字。`style` 可省略；指定时必须为目标文档中真实存在且 `w:type="paragraph"` 的段落样式 ID，不接受字符、表格或编号样式。省略时使用文档默认样式，不复制原段落的编号、格式、书签或节属性，不把样式显示名称当成样式 ID。
+`position` 只接受 `before` 或 `after`；`text` 为非空单行 XML 文字。`style` 可省略；指定时必须为目标文档中真实存在且 `w:type="paragraph"` 的段落样式 ID，不接受字符、表格或编号样式。省略时默认继承锚点段落的段落格式（`w:pPr`，不含分节、`pageBreakBefore`、编号 `numPr` 与修订记录）和首 run 字符格式（`w:rPr`，不含修订记录）；若锚点为标题或列表项，则剔除大纲/同页/列表样式并回退为正文样式（存在 `BodyText` 时使用 `BodyText`），避免新插段误继承编号或退化为左对齐；不把样式显示名称当成样式 ID。
 
 ## 修改普通 run 格式
 

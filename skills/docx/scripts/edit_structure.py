@@ -196,11 +196,14 @@ def _apply_format(run, specification):
     fonts = {}
     if "font_east_asia" in specification:
         fonts["eastAsia"] = specification["font_east_asia"]
+        fonts["hint"] = "eastAsia"
     if "font_latin" in specification:
         fonts.update(ascii=specification["font_latin"], hAnsi=specification["font_latin"])
     if fonts:
         node = _set_property(properties, "rFonts", fonts)
         for name in fonts:
+            if name == "hint":
+                continue
             theme_name = name + "Theme"
             if node.hasAttributeNS(W, theme_name):
                 node.removeAttributeNS(W, theme_name)
@@ -295,13 +298,53 @@ def edit_structure(source, destination, specification, *, require_no_placeholder
             )
         for _, target, options in insert_plan:
             paragraph = _new_element(dom, "p")
+            inherit_run_format = "style" not in options
             if "style" in options:
                 properties = _new_element(dom, "pPr")
                 style = _new_element(dom, "pStyle")
                 style.setAttributeNS(W, "w:val", options["style"])
                 properties.appendChild(style)
                 paragraph.appendChild(properties)
+            else:
+                anchor_ppr = _elements(target, "pPr")
+                if anchor_ppr:
+                    properties = anchor_ppr[0].cloneNode(deep=True)
+                    pstyle_nodes = _elements(properties, "pStyle")
+                    pstyle_val = pstyle_nodes[0].getAttributeNS(W, "val") if pstyle_nodes else ""
+                    is_heading_or_list = (
+                        bool(_elements(properties, "numPr"))
+                        or bool(_elements(properties, "outlineLvl"))
+                        or pstyle_val.lower().startswith(("heading", "list"))
+                        or pstyle_val.lower() in {"title", "subtitle"}
+                    )
+                    drop_names = {"sectPr", "pageBreakBefore", "pPrChange", "numPr"}
+                    if is_heading_or_list:
+                        drop_names |= {"outlineLvl", "keepNext"}
+                    for child in list(properties.childNodes):
+                        if child.nodeType == child.ELEMENT_NODE and child.namespaceURI == W and child.localName in drop_names:
+                            properties.removeChild(child)
+                    if is_heading_or_list:
+                        inherit_run_format = False
+                        for node in _elements(properties, "pStyle"):
+                            properties.removeChild(node)
+                        if "BodyText" in paragraph_styles:
+                            body_style = _new_element(dom, "pStyle")
+                            body_style.setAttributeNS(W, "w:val", "BodyText")
+                            properties.insertBefore(body_style, properties.firstChild)
+                    if properties.childNodes:
+                        paragraph.appendChild(properties)
             run = _new_element(dom, "r")
+            if inherit_run_format:
+                anchor_runs = _elements(target, "r")
+                if anchor_runs:
+                    anchor_rpr = _elements(anchor_runs[0], "rPr")
+                    if anchor_rpr:
+                        run_props = anchor_rpr[0].cloneNode(deep=True)
+                        for child in list(run_props.childNodes):
+                            if child.nodeType == child.ELEMENT_NODE and child.namespaceURI == W and child.localName == "rPrChange":
+                                run_props.removeChild(child)
+                        if run_props.childNodes:
+                            run.appendChild(run_props)
             text = _new_element(dom, "t")
             text.setAttributeNS(XML_NS, "xml:space", "preserve")
             text.appendChild(dom.createTextNode(options["text"]))

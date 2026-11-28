@@ -102,20 +102,23 @@ def _paragraph(parent: ET.Element, *, text: str | None = None, runs: list[dict] 
     return paragraph
 
 def _styles_xml(style_formats: dict[str, dict], related_format: dict | None = None,
-                list_format: dict | None = None) -> bytes:
+                list_format: dict | None = None, *, theme: str = "official") -> bytes:
     styles = ET.Element(_q(W, "styles"))
     defaults = ET.SubElement(styles, _q(W, "docDefaults"))
     run_default = ET.SubElement(defaults, _q(W, "rPrDefault"))
     run_props = ET.SubElement(run_default, _q(W, "rPr"))
+    is_official = theme == "official"
     normal_format = {
-        "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16, "bold": False,
+        "font_east_asia": "仿宋_GB2312" if is_official else "仿宋",
+        "font_latin": "Times New Roman", "size_pt": 16, "bold": False,
     }
     _append_character_properties(run_props, normal_format)
     paragraph_default = ET.SubElement(defaults, _q(W, "pPrDefault"))
     default_ppr = ET.SubElement(paragraph_default, _q(W, "pPr"))
+    default_line = ("560", "exact") if is_official else ("276", "auto")
     ET.SubElement(default_ppr, _q(W, "spacing"), {
         _q(W, "before"): "0", _q(W, "after"): "0",
-        _q(W, "line"): "276", _q(W, "lineRule"): "auto",
+        _q(W, "line"): default_line[0], _q(W, "lineRule"): default_line[1],
     })
 
     normal = ET.SubElement(styles, _q(W, "style"), {
@@ -128,8 +131,8 @@ def _styles_xml(style_formats: dict[str, dict], related_format: dict | None = No
         "space_before_pt": 0, "space_after_pt": 0,
     })
     normal_spacing = normal_ppr.find(_q(W, "spacing"))
-    normal_spacing.set(_q(W, "line"), "276")
-    normal_spacing.set(_q(W, "lineRule"), "auto")
+    normal_spacing.set(_q(W, "line"), default_line[0])
+    normal_spacing.set(_q(W, "lineRule"), default_line[1])
     normal_ppr.append(ET.Element(_q(W, "jc"), {_q(W, "val"): "left"}))
     normal_rpr = ET.SubElement(normal, _q(W, "rPr"))
     _append_character_properties(normal_rpr, normal_format)
@@ -186,7 +189,7 @@ def _styles_xml(style_formats: dict[str, dict], related_format: dict | None = No
     ET.SubElement(caption_style, _q(W, "name"), {_q(W, "val"): "Table Caption"})
     ET.SubElement(caption_style, _q(W, "basedOn"), {_q(W, "val"): "Normal"})
     _append_paragraph_properties(ET.SubElement(caption_style, _q(W, "pPr")), {
-        "align": "center", "keep_with_next": True, "space_after_pt": 6,
+        "align": "center", "keep_with_next": True, "space_after_pt": 0 if is_official else 6,
     })
     _append_character_properties(ET.SubElement(caption_style, _q(W, "rPr")), {
         "size_pt": 12, "bold": False,
@@ -350,6 +353,12 @@ def _table(parent: ET.Element, block: dict, next_drawing_id: int) -> list[dict]:
             ET.SubElement(cell_props, _q(W, "vAlign"), {_q(W, "val"): layout["vertical_align"]})
             style_name = "TableHeader" if is_header else "TableBody"
             text_format = block["header_format"] if is_header else block["body_format"]
+            if isinstance(content, dict) and content["image"] is not None:
+                text_format = {
+                    **text_format,
+                    "line_spacing_multiple": 1.0,
+                }
+                text_format.pop("line_spacing_pt", None)
             text = content if isinstance(content, str) else content["text"]
             if isinstance(content, dict) and content.get("v_merge") == "continue":
                 paragraph = _paragraph(cell, runs=[], style=style_name, formatting=text_format)
@@ -458,8 +467,8 @@ def _section_xml(section: ET.Element, options: dict) -> None:
     ET.SubElement(section, _q(W, "pgMar"), {
         _q(W, "top"): str(page["top"]), _q(W, "right"): str(page["right"]),
         _q(W, "bottom"): str(page["bottom"]), _q(W, "left"): str(page["left"]),
-        _q(W, "header"): str(min(720, page["top"])),
-        _q(W, "footer"): str(min(720, page["bottom"])), _q(W, "gutter"): "0",
+        _q(W, "header"): str(page.get("header", min(720, page["top"]))),
+        _q(W, "footer"): str(page.get("footer", min(720, page["bottom"]))), _q(W, "gutter"): "0",
     })
     if options["page_number_start"] is not None or options["page_number_format"] != "decimal":
         attributes = {_q(W, "fmt"): options["page_number_format"]}
@@ -535,7 +544,16 @@ def _document_xml(spec: dict) -> tuple[bytes, list[dict], list[dict]]:
             image_blocks.extend(images)
             next_drawing_id += len(images)
         elif kind == "image":
-            paragraph = ET.SubElement(body, _q(W, "p"))
+            paragraph = _paragraph(
+                body,
+                runs=[],
+                formatting={
+                    "line_spacing_multiple": 1.0,
+                    "first_line_chars": 0,
+                    "space_before_pt": 0,
+                    "space_after_pt": 0,
+                },
+            )
             _add_picture(paragraph, block, next_drawing_id)
             block["drawing_id"] = next_drawing_id
             image_blocks.append(block)
@@ -685,7 +703,8 @@ def _package_parts(spec: dict) -> dict[str, bytes]:
         "_rels/.rels": _relationship_xml([("rId1", _REL_TYPES["officeDocument"], "word/document.xml")]),
         "word/document.xml": document_xml,
         "word/_rels/document.xml.rels": _relationship_xml(relationships),
-        "word/styles.xml": _styles_xml(spec["styles"], spec["related_format"], spec["list_format"]),
+        "word/styles.xml": _styles_xml(spec["styles"], spec["related_format"], spec["list_format"],
+                                       theme=spec.get("theme", "official")),
         "word/numbering.xml": _numbering_xml(instances, spec["heading_numbering"]),
     }
     if has_settings:

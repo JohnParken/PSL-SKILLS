@@ -22,7 +22,7 @@ from office.xmlio import parse_dom, read_xml
 XMLNS_NS = "http://www.w3.org/2000/xmlns/"
 MAX_SPEC_BYTES = 2 * 1024 * 1024
 FORMAT_TARGETS = {
-    "font_east_asia": {"rFonts": ("eastAsia", "eastAsiaTheme")},
+    "font_east_asia": {"rFonts": ("eastAsia", "eastAsiaTheme", "hint")},
     "font_latin": {"rFonts": ("ascii", "hAnsi", "asciiTheme", "hAnsiTheme")},
     "size_pt": {"sz": ("val",), "szCs": ("val",)},
     "bold": {"b": ("val",), "bCs": ("val",)},
@@ -180,7 +180,7 @@ def _target_value(run, element_name, attribute_name):
 def _validate_requested_values(run, formatting):
     for key, value in formatting.items():
         if key == "font_east_asia":
-            expected = {"eastAsia": value}
+            expected = {"eastAsia": value, "hint": "eastAsia"}
             themes = ("eastAsiaTheme",)
             prop_name = "rFonts"
         elif key == "font_latin":

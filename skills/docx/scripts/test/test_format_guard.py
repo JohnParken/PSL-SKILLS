@@ -320,7 +320,7 @@ class FormatGuardTests(unittest.TestCase):
         specification = {"operations": [self.operation(
             0, 0, "目标Latin保留文字", "目标Latin", {"font_east_asia": "Guard Asia"}
         )]}
-        for attribute in ("cs", "hint", "asciiTheme", "cstheme"):
+        for attribute in ("cs", "asciiTheme", "cstheme"):
             with self.subTest(attribute=attribute):
                 candidate = self.make_candidate(source, specification, attribute + ".docx")
                 self.mutate_document(candidate, lambda document, _, name=attribute: self.property_node(
@@ -328,6 +328,12 @@ class FormatGuardTests(unittest.TestCase):
                 ).attrib.pop(tag(name)))
                 with self.assertRaisesRegex(ValueError, "outside the requested run formatting"):
                     format_guard.validate_format_edits(source, candidate, specification)
+        hint_candidate = self.make_candidate(source, specification, "hint.docx")
+        self.mutate_document(hint_candidate, lambda document, _: self.property_node(
+            self.run_at(self.paragraph(document)), "rFonts"
+        ).attrib.pop(tag("hint")))
+        with self.assertRaisesRegex(ValueError, "wrong value for format.font_east_asia"):
+            format_guard.validate_format_edits(source, hint_candidate, specification)
         candidate = self.make_candidate(source, specification, "namespace.docx")
         parts = self.members(candidate)
         from office.xmlio import parse_dom

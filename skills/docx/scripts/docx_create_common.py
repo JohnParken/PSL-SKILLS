@@ -86,45 +86,45 @@ _STYLE_FIELDS = {
 } | PARAGRAPH_FORMAT_FIELDS
 _STYLE_DEFAULTS = {
     "body": {
-        "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
+        "font_east_asia": "仿宋_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
         "bold": False, "align": "justify", "first_line_chars": 2,
         "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
     "heading1": {
         "font_east_asia": "黑体", "font_latin": "Times New Roman", "size_pt": 16,
         "bold": False, "align": "left", "first_line_chars": 0,
-        "space_before_pt": 0, "space_after_pt": 0,
+        "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
     "heading2": {
-        "font_east_asia": "楷体", "font_latin": "Times New Roman", "size_pt": 16,
+        "font_east_asia": "楷体_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
         "bold": False, "align": "left", "first_line_chars": 0,
-        "space_before_pt": 0, "space_after_pt": 0,
+        "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
     "heading3": {
-        "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
+        "font_east_asia": "仿宋_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
         "bold": False, "align": "left", "first_line_chars": 0,
-        "space_before_pt": 0, "space_after_pt": 0,
+        "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
     "heading4": {
-        "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
+        "font_east_asia": "仿宋_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
         "bold": False, "align": "left", "first_line_chars": 0,
-        "space_before_pt": 0, "space_after_pt": 0,
+        "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
 }
 _STYLE_DEFAULTS.update({
-    "title": {**_STYLE_DEFAULTS["heading1"], "font_east_asia": "方正小标宋简体", "align": "center", "size_pt": 22, "space_after_pt": 12},
-    "subtitle": {**_STYLE_DEFAULTS["heading1"], "font_east_asia": "方正小标宋简体", "align": "center", "size_pt": 14, "space_after_pt": 8},
+    "title": {**_STYLE_DEFAULTS["heading1"], "font_east_asia": "方正小标宋简体", "align": "center", "size_pt": 18, "space_after_pt": 0},
+    "subtitle": {**_STYLE_DEFAULTS["heading1"], "font_east_asia": "方正小标宋简体", "align": "center", "size_pt": 18, "space_after_pt": 0},
 })
 _TABLE_STYLE_DEFAULTS = {
     "table_body": {
-        "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
+        "font_east_asia": "仿宋_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
         "color": "000000", "bold": False, "align": "left", "first_line_chars": 0,
-        "line_spacing_multiple": 1.15, "space_before_pt": 0, "space_after_pt": 0,
+        "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
     "table_header": {
-        "font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
+        "font_east_asia": "仿宋_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
         "color": "000000", "bold": True, "align": "center", "first_line_chars": 0,
-        "line_spacing_multiple": 1.15, "space_before_pt": 0, "space_after_pt": 0,
+        "line_spacing_pt": 28, "space_before_pt": 0, "space_after_pt": 0,
     },
 }
 _TABLE_LAYOUT_DEFAULTS = {

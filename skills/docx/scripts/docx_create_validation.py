@@ -173,16 +173,16 @@ def _validate_spec(spec: Any, base_dir: Path) -> dict:
     odd_even_headers = source.get("odd_even_headers", False)
     if type(odd_even_headers) is not bool:
         raise ValueError("odd_even_headers must be a boolean")
+    theme = source.get("theme", "official")
+    if not isinstance(theme, str) or theme not in {"official", "business", "academic"}:
+        raise ValueError("theme must be official, business, or academic")
     initial_options = {key: source[key] for key in SECTION_KEYS if key in source}
     section = parse_section(initial_options, None, "spec", twips=_twips,
-                            text_validator=_text, odd_even_headers=odd_even_headers)
+                            text_validator=_text, odd_even_headers=odd_even_headers, theme=theme)
     sections = [section]
     page_twips = section["page_twips"]
     available_width = section["available_width_twips"]
     available_height = section["available_height_twips"]
-    theme = source.get("theme", "official")
-    if not isinstance(theme, str) or theme not in {"official", "business", "academic"}:
-        raise ValueError("theme must be official, business, or academic")
     heading_numbering = source.get("heading_numbering", "none")
     if heading_numbering not in {"none", "decimal", "chinese"} or not isinstance(heading_numbering, str):
         raise ValueError("heading_numbering must be none, decimal, or chinese")
@@ -442,7 +442,7 @@ def _validate_spec(spec: Any, base_dir: Path) -> dict:
                 raise ValueError(f"{label}.break_type must be one of {sorted(BREAK_TYPES)}")
             section = parse_section({key: val for key, val in block.items() if key in SECTION_KEYS},
                                     section, label, twips=_twips, text_validator=_text,
-                                    odd_even_headers=odd_even_headers)
+                                    odd_even_headers=odd_even_headers, theme=theme)
             section["break_type"] = BREAK_TYPES[break_type]
             sections.append(section)
             available_width = section["available_width_twips"]
@@ -470,7 +470,20 @@ def _validate_spec(spec: Any, base_dir: Path) -> dict:
     for bookmark, location in references:
         if bookmark not in bookmarks:
             raise ValueError(f"{location}.bookmark refers to an undefined heading bookmark")
+    if theme == "official":
+        for idx in range(len(blocks) - 1):
+            if blocks[idx]["type"] in {"title", "subtitle"}:
+                nxt = blocks[idx + 1]
+                if nxt["type"] == "heading" and nxt["level"] == 1:
+                    blocks.insert(idx + 1, {
+                        "type": "paragraph", "content": "",
+                        "format": {"first_line_chars": 0}, "align": None,
+                    })
+                    break
+            elif blocks[idx]["type"] == "heading" and blocks[idx]["level"] == 1:
+                break
     validated = {
+        "theme": theme,
         "sections": sections, "odd_even_headers": odd_even_headers,
         "heading_numbering": heading_numbering,
         "page_twips": page_twips, "available_width_twips": available_width,

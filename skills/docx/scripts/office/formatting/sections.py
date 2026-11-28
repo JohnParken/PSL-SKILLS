@@ -23,12 +23,20 @@ def _decimal(value, label, minimum, maximum):
     return float(value)
 
 
-def _page(spec, previous, label, twips):
+def _page(spec, previous, label, twips, *, theme='official'):
     if not isinstance(spec, dict) or set(spec) - PAGE_KEYS:
         raise ValueError(f'{label} must be a page object containing only supported fields')
-    page = (previous or {'width_mm': 210., 'height_mm': 297.,
-                         'margin_top_mm': 25.4, 'margin_bottom_mm': 25.4,
-                         'margin_left_mm': 31.8, 'margin_right_mm': 31.8}).copy()
+    if theme == 'official':
+        base_page = {'width_mm': 210., 'height_mm': 297.,
+                     'margin_top_mm': 25.4, 'margin_bottom_mm': 25.4,
+                     'margin_left_mm': 31.7, 'margin_right_mm': 26.2}
+        header_default, footer_default = 850, 992  # 1.5 cm, 1.75 cm
+    else:
+        base_page = {'width_mm': 210., 'height_mm': 297.,
+                     'margin_top_mm': 25.4, 'margin_bottom_mm': 25.4,
+                     'margin_left_mm': 31.8, 'margin_right_mm': 31.8}
+        header_default, footer_default = 720, 720
+    page = (previous or base_page).copy()
     if 'width_mm' in spec:
         page['width_mm'] = _decimal(spec['width_mm'], label+'.width_mm', 1, 558.8)
     if 'height_mm' in spec:
@@ -50,12 +58,14 @@ def _page(spec, previous, label, twips):
     sized = {'width': twips(page['width_mm']), 'height': twips(page['height_mm'])}
     for side in ('top', 'bottom', 'left', 'right'):
         sized[side] = twips(page[f'margin_{side}_mm'])
+    sized['header'] = min(header_default, sized['top'])
+    sized['footer'] = min(footer_default, sized['bottom'])
     if sized['width'] - sized['left'] - sized['right'] <= 0 or sized['height'] - sized['top'] - sized['bottom'] <= 0:
         raise ValueError(f'{label} margins must leave positive width and height for content after rounding')
     return page, sized
 
 
-def parse_section(source, previous, label, *, twips, text_validator, odd_even_headers=False):
+def parse_section(source, previous, label, *, twips, text_validator, odd_even_headers=False, theme='official'):
     """Validate a section's changed attributes, inheriting layout and running content.
 
     page_number_start is intentionally not inherited: absent means continuation.
@@ -64,7 +74,8 @@ def parse_section(source, previous, label, *, twips, text_validator, odd_even_he
         raise ValueError(f'{label} contains unsupported section properties')
     prev = previous or {}
     result = {k: v.copy() if isinstance(v, dict) else v for k, v in prev.items()}
-    result['page_mm'], result['page_twips'] = _page(source.get('page', {}), prev.get('page_mm'), label+'.page', twips)
+    result['page_mm'], result['page_twips'] = _page(
+        source.get('page', {}), prev.get('page_mm'), label+'.page', twips, theme=theme)
     result['available_width_twips'] = result['page_twips']['width'] - result['page_twips']['left'] - result['page_twips']['right']
     result['available_height_twips'] = result['page_twips']['height'] - result['page_twips']['top'] - result['page_twips']['bottom']
     result['headers'] = dict(prev.get('headers', {'default': None, 'first': None, 'even': None}))

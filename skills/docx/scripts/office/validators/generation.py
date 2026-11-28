@@ -105,15 +105,21 @@ def _format_maps(formatting):
 
 def _styles(spec, root):
     styles = {node.get(w("styleId")): node for node in root.findall(w("style"))}
-    normal = {"font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
-              "bold": False, "space_before_pt": 0, "space_after_pt": 0,
-              "line_spacing_multiple": 1.15, "align": "left"}
+    is_official = spec.get("theme", "official") == "official"
+    if is_official:
+        normal = {"font_east_asia": "仿宋_GB2312", "font_latin": "Times New Roman", "size_pt": 16,
+                  "bold": False, "space_before_pt": 0, "space_after_pt": 0,
+                  "line_spacing_pt": 28, "align": "left"}
+    else:
+        normal = {"font_east_asia": "仿宋", "font_latin": "Times New Roman", "size_pt": 16,
+                  "bold": False, "space_before_pt": 0, "space_after_pt": 0,
+                  "line_spacing_multiple": 1.15, "align": "left"}
     expected = {"Normal": normal, "BodyText": spec["styles"]["body"],
                 "TableBody": spec["styles"]["table_body"], "TableHeader": spec["styles"]["table_header"],
                 "Title": spec["styles"]["title"], "Subtitle": spec["styles"]["subtitle"]}
     expected.update({f"Heading{level}": spec["styles"][f"heading{level}"] for level in range(1, 5)})
     expected['TableCaption'] = {'align': 'center', 'keep_with_next': True,
-                                'space_after_pt': 6, 'size_pt': 12, 'bold': False}
+                                'space_after_pt': 0 if is_official else 6, 'size_pt': 12, 'bold': False}
     if spec["related_format"] is not None:
         expected.update({"Header": spec["related_format"], "Footer": spec["related_format"]})
     if spec["list_format"] is not None:
@@ -247,6 +253,9 @@ def _table(node, block, location, check_image):
             paragraphs = cell.findall(w("p"))
             _expect(len(paragraphs), 1, cell_location + ".paragraphs")
             formatting = block["header_format"] if is_header else block["body_format"]
+            if picture is not None:
+                formatting = {**formatting, "line_spacing_multiple": 1.0}
+                formatting.pop("line_spacing_pt", None)
             runs = [] if isinstance(value, dict) and value.get("v_merge") == "continue" else [(text, formatting)]
             drawing = _paragraph(paragraphs[0], runs, "TableHeader" if is_header else "TableBody",
                                  formatting, cell_location, image=picture)
@@ -276,8 +285,8 @@ def verify_generation(spec, validator):
             size[w('orient')] = 'landscape'
         _expect(_attrs(section, w('pgSz')), size, location+'.size')
         margins = {w(side): str(page[side]) for side in ('top', 'right', 'bottom', 'left')}
-        margins.update({w('header'): str(min(720, page['top'])),
-                        w('footer'): str(min(720, page['bottom'])), w('gutter'): '0'})
+        margins.update({w('header'): str(page.get('header', min(720, page['top']))),
+                        w('footer'): str(page.get('footer', min(720, page['bottom']))), w('gutter'): '0'})
         _expect(_attrs(section, w('pgMar')), margins, location+'.margins')
         _expect(_attrs(section, w('type')),
                 _value(options['break_type']) if options.get('break_type') else None,
@@ -465,7 +474,19 @@ def verify_generation(spec, validator):
             _expect([child.tag for child in run], [w("br")], location)
             _expect(run[0].attrib, {w("type"): "page"}, location)
         elif kind == "image":
-            drawing = _paragraph(nodes[0], [], None, {}, location, image=block)
+            drawing = _paragraph(
+                nodes[0],
+                [],
+                None,
+                {
+                    "line_spacing_multiple": 1.0,
+                    "first_line_chars": 0,
+                    "space_before_pt": 0,
+                    "space_after_pt": 0,
+                },
+                location,
+                image=block,
+            )
             check_image(drawing, block, location)
         else:
             formatting = block["format"].copy()

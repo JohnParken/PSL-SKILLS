@@ -179,6 +179,62 @@ class EditingTests(unittest.TestCase):
         self.assertEqual(properties.find(f"{{{W}}}sz").get(f"{{{W}}}val"), "24")
         self.non_target_members_unchanged(source, target, {"word/document.xml"})
 
+    def test_insert_paragraph_inherits_anchor_official_alignment_and_formatting(self):
+        source = self.source([
+            {"type": "paragraph", "text": "第一段正文。", "format": {
+                "font_east_asia": "仿宋_GB2312", "size_pt": 16, "align": "justify",
+                "first_line_chars": 2, "line_spacing_pt": 28, "page_break_before": True,
+            }},
+            {"type": "paragraph", "text": "某某办公室", "align": "right", "format": {
+                "font_east_asia": "仿宋_GB2312", "size_pt": 16, "first_line_chars": 0, "line_spacing_pt": 28,
+            }},
+        ])
+        target = self.root / "inserted_official.docx"
+        self.edit_structure(source, target, {"operations": [
+            {"type": "insert_paragraph", "paragraph_index": 0,
+             "expected_text": "第一段正文。", "position": "after", "text": "第二段补充正文。"},
+            {"type": "insert_paragraph", "paragraph_index": 1,
+             "expected_text": "某某办公室", "position": "after", "text": "2026年11月27日"},
+        ]})
+        paragraphs = self.document(target).findall(f"{{{W}}}body/{{{W}}}p")
+        self.assertEqual(len(paragraphs), 4)
+        inserted_body = paragraphs[1]
+        self.assertEqual(inserted_body.find(f"{{{W}}}pPr/{{{W}}}pStyle").get(f"{{{W}}}val"), "BodyText")
+        self.assertEqual(inserted_body.find(f"{{{W}}}pPr/{{{W}}}jc").get(f"{{{W}}}val"), "both")
+        self.assertEqual(inserted_body.find(f"{{{W}}}pPr/{{{W}}}ind").get(f"{{{W}}}firstLineChars"), "200")
+        self.assertEqual(inserted_body.find(f"{{{W}}}pPr/{{{W}}}spacing").get(f"{{{W}}}line"), "560")
+        self.assertIsNone(inserted_body.find(f"{{{W}}}pPr/{{{W}}}pageBreakBefore"))
+        self.assertEqual(inserted_body.find(f"{{{W}}}r/{{{W}}}rPr/{{{W}}}rFonts").get(f"{{{W}}}eastAsia"), "仿宋_GB2312")
+        self.assertEqual(inserted_body.find(f"{{{W}}}r/{{{W}}}rPr/{{{W}}}sz").get(f"{{{W}}}val"), "32")
+        inserted_sig = paragraphs[3]
+        self.assertEqual(inserted_sig.find(f"{{{W}}}pPr/{{{W}}}jc").get(f"{{{W}}}val"), "right")
+        self.assertEqual(inserted_sig.find(f"{{{W}}}pPr/{{{W}}}ind").get(f"{{{W}}}firstLineChars"), "0")
+        self.assertEqual(inserted_sig.find(f"{{{W}}}r/{{{W}}}rPr/{{{W}}}rFonts").get(f"{{{W}}}eastAsia"), "仿宋_GB2312")
+
+    def test_insert_paragraph_after_numbered_heading_or_list_drops_numbering(self):
+        source = self.root / "heading_list_source.docx"
+        self.create_document({
+            "heading_numbering": "chinese",
+            "blocks": [
+                {"type": "heading", "level": 1, "text": "总体要求"},
+                {"type": "list", "ordered": True, "items": ["第一项任务。"]},
+            ],
+        }, source, verify=True)
+        self.remember(source)
+        target = self.root / "inserted_after_heading_list.docx"
+        self.edit_structure(source, target, {"operations": [
+            {"type": "insert_paragraph", "paragraph_index": 0,
+             "expected_text": "总体要求", "position": "after", "text": "标题后正文。"},
+            {"type": "insert_paragraph", "paragraph_index": 1,
+             "expected_text": "第一项任务。", "position": "after", "text": "列表后正文。"},
+        ]})
+        paragraphs = self.document(target).findall(f"{{{W}}}body/{{{W}}}p")
+        for idx in (1, 3):
+            ppr = paragraphs[idx].find(f"{{{W}}}pPr")
+            self.assertIsNone(ppr.find(f"{{{W}}}numPr"))
+            self.assertIsNone(ppr.find(f"{{{W}}}outlineLvl"))
+            self.assertEqual(ppr.find(f"{{{W}}}pStyle").get(f"{{{W}}}val"), "BodyText")
+
     def test_structure_anchor_mismatch_is_rejected(self):
         source = self.source()
         self.rejection_preserves_output(lambda target: self.edit_structure(source, target, {
