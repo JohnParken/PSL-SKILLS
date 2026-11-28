@@ -165,5 +165,14 @@ class NumericTests(unittest.TestCase):
         self.assertEqual(cells['H1']['value'], Decimal('-1200.5'))
         self.assertEqual(result['cell_value_coverage'], 'complete_within_declared_sheets')
 
+    def test_backslash_escaped_date_format_decodes_and_preserves_negative_guard(self):
+        from wps_numeric import interpret_number
+        d_ok = interpret_number(Decimal('46113'), 164, r'yyyy\-mm\-dd', '1900')
+        self.assertEqual((d_ok['status'], d_ok['kind'], d_ok['interpreted_value']), ('interpreted', 'date', '2026-04-01'))
+        d_leap = interpret_number(Decimal('60'), 164, r'yyyy\-mm\-dd', '1900')
+        self.assertEqual((d_leap['status'], d_leap['kind'], d_leap['interpreted_value']), ('interpreted', 'fictional_date', '1900-02-29'))
+        d_neg = interpret_number(Decimal('-1'), 164, r'yyyy\-mm\-dd', '1900')
+        self.assertEqual((d_neg['status'], d_neg['reason']), ('unknown', 'negative_date_or_time_not_interpreted'))
+
 if __name__=='__main__':
     unittest.main()

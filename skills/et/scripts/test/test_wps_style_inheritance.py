@@ -49,6 +49,18 @@ class StyleAncestry(unittest.TestCase):
             parents=[xf(10,parent=1),xf(10,parent=2),xf(10)]
             self.assertEqual(NumberFormats([xf(10,parent=0)],parents).resolve(0)['reason'],'style_parent_depth_limit')
 
+    def test_omitted_apply_number_format_overrides_normal_zero_parent(self):
+        resolver = NumberFormats(
+            [xf(164, parent=0), xf(164, 0, 0), xf(164, parent=1)],
+            [xf(0), xf(10)],
+        )
+        self.assertEqual(resolver.resolve(0), {'status': 'resolved', 'number_format_id': 164, 'source': {'cell_xf_index': 0, 'cell_num_fmt_id': 164, 'apply_number_format_raw': None, 'style_xf_index': 0, 'parent_num_fmt_id': 0}})
+        self.assertEqual(resolver.resolve(1)['reason'], 'cell_parent_number_format_conflict')
+        self.assertEqual(resolver.resolve(2)['reason'], 'cell_parent_number_format_conflict')
+        lo_resolver = NumberFormats([xf(165, parent=0)], [xf(164)])
+        self.assertEqual(lo_resolver.resolve(0)['status'], 'resolved')
+        self.assertEqual(lo_resolver.resolve(0)['number_format_id'], 165)
+
     def test_collection_count_flags_and_budget(self):
         self.assertEqual(parse_xfs(fromstring('<cellXfs count="1"><xf numFmtId="10"/></cellXfs>'),lambda n:n)[0]['number_format_id_raw'],10)
         for xml in ('<cellXfs count="2"><xf/></cellXfs>', '<cellXfs><xf applyNumberFormat="yes"/></cellXfs>', '<cellXfs><xf numFmtId="999999"/></cellXfs>'):

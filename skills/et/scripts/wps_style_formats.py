@@ -111,6 +111,8 @@ class NumberFormats:
         source['parent_num_fmt_id'] = parent['number_format_id_raw']
         if cell['apply_number_format']:
             return {'status': 'resolved', 'number_format_id': own, 'source': source}
+        if attrs.get('applyNumberFormat') is None and own != 0 and parent_index == 0:
+            return {'status': 'resolved', 'number_format_id': own, 'source': source}
         parent_apply = parent['attributes_raw'].get('applyNumberFormat', 'true')
         if parent_apply in ('0', 'false'):
             return unknown('parent_number_format_not_applied', source=source)

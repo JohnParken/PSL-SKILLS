@@ -122,7 +122,7 @@ def interpret_number(value, format_id, custom_format, date_system):
         return dict(result, **_scientific(value, scientific))
     if fmt in FRACTION_LIMITS:
         return dict(result, **_fraction(value, FRACTION_LIMITS[fmt]))
-    lower=fmt.lower()
+    lower = re.sub(r'\\([-/: ])', r'\1', fmt.lower())
     if lower in DATE_FORMATS or lower in TIME_FORMATS or CJK_DATE.fullmatch(lower) or SLASH_DATE.fullmatch(lower):
         if date_system not in ('1900','1904'):
             return unknown('unknown_date_system')
