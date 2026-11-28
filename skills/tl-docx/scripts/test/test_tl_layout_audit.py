@@ -198,6 +198,72 @@ class StaticLayoutTests(unittest.TestCase):
         self.assertEqual(summary[0], {'code': 'TABLE_WIDTH_RISK', 'count': 15, 'part': 'word/document.xml', 'level': 'warning'})
         self.assertEqual(summary[1], {'code': 'PARAGRAPH_PROPERTY_ORDER', 'count': 1, 'part': 'word/header1.xml', 'level': 'error'})
 
+    def test_validate_compacts_pagination_warnings_and_preserves_strict_exit_code(self):
+        import io
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        import tl_docx
+
+        document = Document()
+        for index in range(30):
+            heading = document.add_heading(f'Heading {index}', level=1)
+            heading.paragraph_format.keep_with_next = False
+        document.add_paragraph('tail')
+        buf = io.BytesIO()
+        document.save(buf)
+        with tempfile.TemporaryDirectory(prefix='tl-validate-compact-') as td:
+            doc_path = Path(td) / 'many_headings.docx'
+            doc_path.write_bytes(buf.getvalue())
+
+            compact = subprocess.run(
+                [sys.executable, '-I', '-B', str(Path(tl_docx.__file__)), 'validate', str(doc_path.name)],
+                cwd=td, capture_output=True, text=True, check=False, timeout=30,
+            )
+            self.assertEqual(compact.returncode, 0, compact.stderr)
+            self.assertLessEqual(len(compact.stdout), 2500)
+            payload = json.loads(compact.stdout)
+            layout = payload['layout']
+            self.assertEqual(len(layout['pagination_warnings']), 5)
+            self.assertEqual(layout['omitted_pagination_warnings'], 25)
+            self.assertEqual(
+                layout['pagination_warnings_summary'],
+                [{'code': 'HEADING_ORPHAN_RISK', 'count': 30, 'part': 'word/document.xml', 'level': 'warning'}],
+            )
+
+            verbose = subprocess.run(
+                [sys.executable, '-I', '-B', str(Path(tl_docx.__file__)), 'validate', '--verbose', str(doc_path.name)],
+                cwd=td, capture_output=True, text=True, check=False, timeout=30,
+            )
+            self.assertEqual(verbose.returncode, 0, verbose.stderr)
+            verbose_payload = json.loads(verbose.stdout)
+            self.assertEqual(len(verbose_payload['layout']['pagination_warnings']), 30)
+            self.assertNotIn('omitted_pagination_warnings', verbose_payload['layout'])
+
+            strict = subprocess.run(
+                [sys.executable, '-I', '-B', str(Path(tl_docx.__file__)), 'validate', '--strict-pagination', str(doc_path.name)],
+                cwd=td, capture_output=True, text=True, check=False, timeout=30,
+            )
+            self.assertEqual(strict.returncode, 2, strict.stderr)
+            strict_payload = json.loads(strict.stdout)
+            self.assertEqual(len(strict_payload['layout']['pagination_warnings']), 5)
+            self.assertEqual(strict_payload['layout']['omitted_pagination_warnings'], 25)
+
+    def test_compact_write_receipt_caps_layout_warnings(self):
+        import tl_docx
+        receipt = {
+            'status': 'verified',
+            'output': 'out.docx',
+            'archive_status': 'copied',
+            'archive_user_notice': 'ok',
+            'warnings': ['other-warning'] + [f'layout-warning: HEADING_ORPHAN_RISK word/document.xml:body[{i}] msg' for i in range(12)],
+        }
+        compacted = tl_docx.compact_write_receipt(receipt)
+        self.assertEqual(len(compacted['warnings']), 7)
+        self.assertEqual(compacted['warnings'][0], 'other-warning')
+        self.assertIn('7 further entries; use validate --verbose', compacted['warnings'][-1])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,7 +1,7 @@
 ---
 name: tl-docx
-version: "20261128.2007.5684"
-description: 使用 python-docx 读取 DOCX 或 DOTX 月报和复杂文档，提取正文、合并表格和图表保存值，按需核对结构与修订，支持导出报告。也可创建带多级编号和分节版式的 Word 文档，按明确目标填充模板、编辑副本或处理线程批注。
+version: "20261128.2040.1500"
+description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
 dependency:
   python:
     - python-docx==1.2.0

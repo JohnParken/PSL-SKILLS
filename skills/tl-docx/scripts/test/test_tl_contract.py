@@ -138,9 +138,47 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(terminal['cache']['status'], 'released')
         self.assertEqual([self.source], [item.name for item in self.task.iterdir()])
 
+    def test_default_read_applies_32k_budget_and_all_content_returns_full(self):
+        """Default stdout content read is bounded to 32 KiB; --all-content returns everything."""
+        long_doc = Document()
+        for index in range(180):
+            long_doc.add_paragraph(f'Paragraph {index}: ' + '合同条款内容测试文本_' * 10)
+        buf = io.BytesIO()
+        long_doc.save(buf)
+        (self.task / self.source).write_bytes(buf.getvalue())
+
+        expected, full_proc = self.invoke(['read', '--all-content', '--', self.source])
+        self.assertGreater(len(full_proc.stdout), 32768)
+        self.assertFalse(expected['has_more'])
+
+        page, process = self.invoke(['read', '--', self.source])
+        self.assertLessEqual(len(process.stdout), 32768)
+        self.assertTrue(page['has_more'])
+        self.assertIsInstance(page['next_cursor'], str)
+        self.assertEqual(page['continuation']['parameters']['max_output_bytes'], 32768)
+
+        collected = list(page['records'])
+        while page['has_more']:
+            page, process = self.invoke(replay(page['continuation']))
+            self.assertLessEqual(len(process.stdout), 32768)
+            collected.extend(page['records'])
+        self.assertEqual(collected, expected['records'])
+
+        exported, _ = self.invoke(['read', '-o', 'full.json', '--', self.source])
+        self.assertEqual(exported['status'], 'exported')
+        exported_payload = json.loads((self.task / 'full.json').read_text(encoding='utf-8'))
+        self.assertFalse(exported_payload['has_more'])
+        self.assertEqual(exported_payload['records'], expected['records'])
+        (self.task / 'full.json').unlink()
+
+        for bad in (['read', '--all-content', '--max-output-bytes=12000', '--', self.source],
+                    ['read', '--all-content', '--full', '--', self.source],
+                    ['read', '--all-content', '-o', 'bad.json', '--', self.source]):
+            self.invoke(bad, status=2)
+
     def test_long_record_fragments_lossless_with_cache_rebuild(self):
         (self.task / self.source).write_bytes(package_data(long=True))
-        expected, _ = self.invoke(['read', '--', self.source])
+        expected, _ = self.invoke(['read', '--all-content', '--', self.source])
         page, process = self.first(['--fragment-records', '--cache'], budget=6500)
         self.assertTrue(page['has_more'])
         self.invoke(['release-cache', page['cache']['token']])

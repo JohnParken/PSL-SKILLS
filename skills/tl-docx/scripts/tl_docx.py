@@ -21,6 +21,7 @@ from tl_contract import ContractError, ContractParser, UsageError, continuation_
 API_VERSION = 1
 MAX_SPEC = 16 * 1024 * 1024
 MIN_BUDGET = 512
+DEFAULT_OUTPUT_BUDGET = 32_768
 CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', 'edit-docx', 'validate', 'archive',
                 'threaded-comments', 'official-signature', 'nested-section-page', 'classic-comment-add', 'modern-thread-status', 'named-list-start', 'versioned-output', 'resume-cleanup', 'pagination-audit',
                 'raw-ooxml', 'revision-views', 'report-export', 'table-header-mapping', 'template-replacement',
@@ -201,7 +202,20 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         meta['cache'] = cache_meta
     validate_report((records, issues, coverage))
     validate_value(meta)
-    budget = args.max_output_bytes if args.max_output_bytes is not None or args.cursor is None else 12_000
+    default_stdout_content = (
+        getattr(args, 'content', False)
+        and args.format == 'json'
+        and not getattr(args, 'output', None)
+        and not getattr(args, 'all_content', False)
+    )
+    if args.max_output_bytes is not None:
+        budget = args.max_output_bytes
+    elif args.cursor is not None:
+        budget = 12_000
+    elif default_stdout_content:
+        budget = DEFAULT_OUTPUT_BUDGET
+    else:
+        budget = None
     continuation = read_continuation(args, budget, cache_meta)
     if getattr(args, 'fragment_records', False):
         from tl_read_fragments import fragment_records  # pylint: disable=import-outside-toplevel
@@ -348,16 +362,24 @@ def validate(package):
 
 
 def _compact_validation_result(validation):
-    """Group and cap audit/validation issues in place for stdout responses."""
+    """Group and cap audit/validation/pagination issues in place for stdout responses."""
     from tl_layout_audit import compact_audit_issues  # pylint: disable=import-outside-toplevel
 
-    audit = (validation.get('layout') or {}).get('audit')
-    if isinstance(audit, dict) and audit.get('issues'):
-        sampled, summary, omitted = compact_audit_issues(audit['issues'])
-        audit['issues_summary'] = summary
-        if omitted > 0:
-            audit['issues'] = sampled
-            audit['omitted_count'] = omitted
+    layout = validation.get('layout')
+    if isinstance(layout, dict):
+        audit = layout.get('audit')
+        if isinstance(audit, dict) and audit.get('issues'):
+            sampled, summary, omitted = compact_audit_issues(audit['issues'])
+            audit['issues_summary'] = summary
+            if omitted > 0:
+                audit['issues'] = sampled
+                audit['omitted_count'] = omitted
+        if layout.get('pagination_warnings'):
+            sampled, summary, omitted = compact_audit_issues(layout['pagination_warnings'], limit=5)
+            layout['pagination_warnings_summary'] = summary
+            if omitted > 0:
+                layout['pagination_warnings'] = sampled
+                layout['omitted_pagination_warnings'] = omitted
     if validation.get('issues'):
         sampled, summary, omitted = compact_audit_issues(validation['issues'])
         validation['issues_summary'] = summary
@@ -376,6 +398,13 @@ def compact_write_receipt(receipt):
     }
     warnings = list(receipt.get('warnings') or [])
     if warnings:
+        layout_warn = [w for w in warnings if isinstance(w, str) and w.startswith('layout-warning:')]
+        if len(layout_warn) > 5:
+            other_warn = [w for w in warnings if not (isinstance(w, str) and w.startswith('layout-warning:'))]
+            extra = len(layout_warn) - 5
+            warnings = other_warn + layout_warn[:5] + [
+                f'layout-warning: {extra} further entries; use validate --verbose for full diagnostics'
+            ]
         out['warnings'] = warnings
     audit_summary = ((receipt.get('result') or {}).get('layout') or {}).get('audit', {}).get('issues_summary')
     if audit_summary:
@@ -702,6 +731,7 @@ def arguments(argv):
     reader.add_argument('--delivery', action='store_true')
     reader.add_argument('--max-output-bytes', type=int)
     reader.add_argument('--cursor')
+    reader.add_argument('--all-content', action='store_true')
     reader.add_argument('--fragment-records', action='store_true')
     content_view = reader.add_mutually_exclusive_group()
     content_view.add_argument('--content', action='store_true')
@@ -758,6 +788,10 @@ def arguments(argv):
             parser.error('Text output cannot use cursors, a byte budget or summary mode')
         if args.max_output_bytes is not None and args.max_output_bytes < MIN_BUDGET:
             parser.error(f'Byte budget must be at least {MIN_BUDGET}')
+        if args.all_content and (args.max_output_bytes is not None or args.cursor is not None
+                                 or args.fragment_records or args.output is not None
+                                 or args.format != 'json' or not args.content):
+            parser.error('--all-content requires default JSON content stdout without paging or file output')
         if args.section_occurrence is not None and (not args.section or args.section_occurrence < 1):
             parser.error('--section-occurrence requires --section and a positive index')
         if args.xml_part and args.format not in ('structure', 'xml'):
