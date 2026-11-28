@@ -193,6 +193,41 @@ class TestWpsEditOperations(unittest.TestCase):
         self.assertEqual(parsed["paragraphs"][3]["format"].get("alignment"), "qr")
         self.assertEqual(parsed["paragraphs"][4]["format"].get("alignment"), "qr")
 
+    def test_replace_text_preserves_rich_runs_and_subtitle_size(self):
+        src = self.td / "subtitle_runs_src.wps"
+        out = self.td / "subtitle_runs_out.wps"
+        task_api(create_document, {
+            "theme": "official",
+            "page_numbering": False,
+            "blocks": [
+                {"type": "title", "text": "关于年度工作安排的通知"},
+                {"type": "subtitle", "text": "（2026年第一批）"},
+                {
+                    "type": "paragraph",
+                    "runs": [
+                        {"text": "请于"},
+                        {"text": "12月15日", "bold": True},
+                        {"text": "前提交"},
+                        {"text": "最终材料", "italic": True},
+                        {"text": "。"},
+                    ],
+                },
+            ],
+        }, src)
+        res = task_api(execute_edit_task, src, out, [
+            {"operation": "replace_text", "find": "12月15日", "replace": "12月31日"},
+        ])
+        self.assertEqual(res["status"], "success")
+        raw = out.read_text(encoding="ascii")
+        # Subtitle keeps 18pt (\fs36) instead of downgrading to 16pt (\fs32).
+        self.assertIn(r"\fs36", raw)
+        # Replaced text stays bold and sibling italic run in the same paragraph survives.
+        self.assertIn(r"\b ", raw)
+        self.assertIn(r"\i ", raw)
+        parsed = read_bytes(out.read_bytes(), reading_mode="standard")
+        self.assertIn("请于12月31日前提交最终材料。", parsed["text"])
+        self.assertEqual(parsed["paragraphs"][1]["format"].get("alignment"), "qc")
+
 
 if __name__ == "__main__":
     unittest.main()

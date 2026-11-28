@@ -50,6 +50,44 @@ def load_wps_to_blocks(input_path: Path, parsed=None) -> Any:
     return paragraphs, tables
 
 
+def _replace_text_in_runs(
+    runs: List[Dict[str, Any]], find_str: str, replace_str: str
+) -> List[Dict[str, Any]]:
+    """Replace occurrences of find_str across runs while keeping per-character formatting."""
+    if not runs or not find_str:
+        return runs
+    full = "".join(r.get("text", "") for r in runs)
+    if find_str not in full:
+        return runs
+    char_styles: List[Dict[str, Any]] = []
+    for r in runs:
+        style = {k: v for k, v in r.items() if k != "text"}
+        for _ in r.get("text", ""):
+            char_styles.append(style)
+    out_chars: List[tuple] = []
+    pos = 0
+    step = len(find_str)
+    while pos < len(full):
+        hit = full.find(find_str, pos)
+        if hit < 0:
+            for idx in range(pos, len(full)):
+                out_chars.append((full[idx], char_styles[idx]))
+            break
+        for idx in range(pos, hit):
+            out_chars.append((full[idx], char_styles[idx]))
+        match_style = char_styles[hit] if hit < len(char_styles) else {}
+        for ch in replace_str:
+            out_chars.append((ch, match_style))
+        pos = hit + step
+    merged: List[Dict[str, Any]] = []
+    for ch, style in out_chars:
+        if merged and {k: v for k, v in merged[-1].items() if k != "text"} == style:
+            merged[-1]["text"] += ch
+        else:
+            merged.append({"text": ch, **style})
+    return merged
+
+
 def apply_edit_operations(
     paragraphs: List[str],
     tables: List[List[List[str]]],
@@ -348,12 +386,20 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
     return {"page_breaks_after": page_breaks_after, "table_borders": table_borders, "para_runs": para_runs}
 
 
-def _paragraph_block_from_format(text: str, fmt: Dict[str, Any], outline_level: Any, index: int) -> Dict[str, Any]:
+def _paragraph_block_from_format(
+    text: str,
+    fmt: Dict[str, Any],
+    outline_level: Any,
+    index: int,
+    prev_type: Optional[str] = None,
+) -> Dict[str, Any]:
     """Build a declarative block while preserving parsed RTF paragraph alignment and spacing."""
     if isinstance(outline_level, int) and 0 <= outline_level <= 8:
         block: Dict[str, Any] = {"type": "heading", "level": outline_level + 1, "text": text}
     elif index == 0 and fmt.get("alignment") == "qc" and fmt.get("keepn"):
         block = {"type": "title", "text": text}
+    elif index == 1 and prev_type == "title" and fmt.get("alignment") == "qc" and fmt.get("keepn"):
+        block = {"type": "subtitle", "text": text}
     elif fmt.get("li") == 280 and fmt.get("ri") == 280 and "fi" not in fmt and fmt.get("alignment") == "ql":
         return {"type": "callout", "text": text}
     else:
@@ -406,7 +452,8 @@ def rebuild_spec_from_edited(
 
     for idx, p in enumerate(paragraphs):
         if para_meta and idx < len(para_meta) and (para_meta[idx][0] or para_meta[idx][1] is not None):
-            blocks.append(_paragraph_block_from_format(p, para_meta[idx][0], para_meta[idx][1], idx))
+            prev_type = blocks[-1].get("type") if blocks else None
+            blocks.append(_paragraph_block_from_format(p, para_meta[idx][0], para_meta[idx][1], idx, prev_type=prev_type))
             continue
         lvl, title = detect_heading(p)
         if lvl is not None:
@@ -464,8 +511,20 @@ def execute_edit_task(
     ]
     order = [dict(item) for item in original.get("blocks", [])]
     paragraph_tokens = [item for item in order if item["type"] == "paragraph"]
+    fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
+    para_runs = [list(r) for r in fidelity.get("para_runs", [])]
     for operation in operations:
-        if (operation.get("operation") or operation.get("op")) == "delete_paragraph":
+        op_type = operation.get("operation") or operation.get("op")
+        if op_type == "replace_text":
+            find_str = operation.get("find", "")
+            replace_str = operation.get("replace", "")
+            if find_str:
+                para_runs = [_replace_text_in_runs(r, find_str, replace_str) for r in para_runs]
+        elif op_type == "replace_paragraph":
+            index = int(operation.get("index", 1)) - 1
+            if 0 <= index < len(para_runs):
+                para_runs[index] = []
+        elif op_type == "delete_paragraph":
             index = int(operation.get("index", 1)) - 1
             if paragraph_tokens:
                 if not 0 <= index < len(paragraph_tokens):
@@ -473,12 +532,12 @@ def execute_edit_task(
                 paragraph_tokens.pop(index)["deleted"] = True
             if 0 <= index < len(para_meta):
                 para_meta.pop(index)
+            if 0 <= index < len(para_runs):
+                para_runs.pop(index)
     paragraphs, tables = load_wps_to_blocks(input_path, parsed=original)
     stats = apply_edit_operations(paragraphs, tables, operations)
     spec = rebuild_spec_from_edited(paragraphs, tables, stats["appended_blocks"], theme=theme, para_meta=para_meta)
 
-    fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
-    para_runs = fidelity.get("para_runs", [])
     if order:
         ordered = []
         paragraph_index = 0
@@ -487,9 +546,10 @@ def execute_edit_task(
                 continue
             if item["type"] == "paragraph":
                 if paragraph_index < len(para_meta) and (para_meta[paragraph_index][0] or para_meta[paragraph_index][1] is not None):
+                    prev_type = ordered[-1].get("type") if ordered else None
                     block = _paragraph_block_from_format(
                         paragraphs[paragraph_index], para_meta[paragraph_index][0],
-                        para_meta[paragraph_index][1], paragraph_index,
+                        para_meta[paragraph_index][1], paragraph_index, prev_type=prev_type,
                     )
                 else:
                     block = {"type": "paragraph", "text": paragraphs[paragraph_index]}
