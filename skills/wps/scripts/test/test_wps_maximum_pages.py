@@ -225,6 +225,54 @@ class MaximumPagesTests(unittest.TestCase):
             self.assertEqual(Path(directory, "sample.wps").read_bytes(), data)
             self.assertEqual([p.name for p in Path(directory).iterdir()], ["sample.wps"])
 
+    def test_cli_default_read_32k_budget_and_all_content(self):
+        script = str(Path(__file__).resolve().parents[1] / "read_wps.py")
+        small_data = b"{\\rtf1 small text}"
+        large_data = b"{\\rtf1 " + (b"Large contract clause text for budget test. " * 1100) + b"}"
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "small.wps").write_bytes(small_data)
+            small_proc = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", script, "small.wps"],
+                cwd=directory, capture_output=True, text=True, check=False,
+            )
+            self.assertIn(small_proc.returncode, (0, 3), small_proc.stderr + small_proc.stdout)
+            small_json = json.loads(small_proc.stdout)
+            self.assertEqual(small_json["schema_version"], "wps_content_v1")
+
+            Path(directory, "large.wps").write_bytes(large_data)
+            full_proc = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", script, "large.wps", "--all-content"],
+                cwd=directory, capture_output=True, text=True, check=False,
+            )
+            self.assertIn(full_proc.returncode, (0, 3), full_proc.stderr + full_proc.stdout)
+            self.assertGreater(len(full_proc.stdout.encode("utf-8")), 32768)
+            full_json = json.loads(full_proc.stdout)
+            self.assertEqual(full_json["schema_version"], "wps_content_v1")
+
+            fragments, cursor = [], None
+            for _ in range(100):
+                command = [sys.executable, "-I", "-S", "-B", script, "large.wps"]
+                if cursor:
+                    command.extend(["--cursor", cursor])
+                proc = subprocess.run(command, cwd=directory, capture_output=True, text=True, check=False)
+                self.assertIn(proc.returncode, (0, 3), proc.stderr + proc.stdout)
+                self.assertLessEqual(len(proc.stdout.encode("utf-8")), 32768)
+                self.assertLessEqual(len(proc.stdout), 32768)
+                view = json.loads(proc.stdout)
+                self.assertEqual(view["schema_version"], "wps_maximum_page_v1")
+                fragments.append(view["payload_fragment"])
+                cursor = view["next_cursor"]
+                if cursor is None:
+                    break
+            self.assertIsNone(cursor)
+            self.assertEqual(json.loads("".join(fragments)), full_json)
+
+            rejected = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", script, "large.wps", "--all-content", "--profile", "full"],
+                cwd=directory, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(rejected.returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

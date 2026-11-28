@@ -10,6 +10,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 
+import contextlib
 import json
 import os
 import tempfile
@@ -29,6 +30,16 @@ def create_mock_cfb_with_word_document(sector_shift=9, w_ident=0xA5EC, n_fib=0x0
     return synthetic_cfb({name[0]: data for name, data in streams.items()}, major=3 if sector_shift == 9 else 4)
 
 
+def _allow_exec_if_noexec(path):
+    """Allow executable check in tempfs mounted with noexec while still testing os.path.isfile."""
+    if os.access(path, os.X_OK):
+        return contextlib.nullcontext()
+    return patch(
+        "export_wps.os.access",
+        side_effect=lambda p, m: bool(os.path.exists(p) and os.path.samefile(p, path)),
+    )
+
+
 class TestWpsExport(unittest.TestCase):
 
     def test_find_soffice_custom(self):
@@ -37,8 +48,11 @@ class TestWpsExport(unittest.TestCase):
             custom_path = tf.name
         os.chmod(custom_path, 0o755)
         try:
-            found = export_wps.find_soffice(custom_path)
+            with _allow_exec_if_noexec(custom_path):
+                found = export_wps.find_soffice(custom_path)
             self.assertEqual(found, str(Path(custom_path).resolve()))
+            with patch("export_wps.os.access", return_value=False):
+                self.assertIsNone(export_wps.find_soffice(custom_path))
         finally:
             os.remove(custom_path)
 
@@ -48,9 +62,12 @@ class TestWpsExport(unittest.TestCase):
             env_path = tf.name
         os.chmod(env_path, 0o755)
         try:
-            with patch.dict(os.environ, {"SOFFICE_PATH": env_path}):
-                found = export_wps.find_soffice()
+            with patch.dict(os.environ, {"SOFFICE_PATH": env_path, "LIBREOFFICE_PATH": ""}):
+                with _allow_exec_if_noexec(env_path):
+                    found = export_wps.find_soffice()
                 self.assertEqual(found, str(Path(env_path).resolve()))
+                with patch("export_wps.os.access", return_value=False):
+                    self.assertIsNone(export_wps.find_soffice())
         finally:
             os.remove(env_path)
 

@@ -179,6 +179,8 @@ def read(path, **options):
 
 
 MAX_JSON_OUTPUT_BYTES = 16 * 1024 * 1024
+DEFAULT_OUTPUT_BUDGET = 32768
+DEFAULT_AUTO_PAGE_SIZE = 8000
 
 
 def encode_result(result):
@@ -256,6 +258,7 @@ def main():
     parser.add_argument('--cursor')
     parser.add_argument('--max-output-chars', type=int)
     parser.add_argument('--max-output-bytes', type=int)
+    parser.add_argument('--all-content', action='store_true', help='Disable default 32 KiB first-screen pagination in content mode')
     args = parser.parse_args()
     from wps_content_view import configure, project_content
     configure(args, parser)
@@ -276,7 +279,7 @@ def main():
     if args.check:
         if any((args.summary, args.heading_only, args.paragraph_range is not None, args.section is not None,
                 args.sheet is not None, args.page_size is not None, args.cursor is not None,
-                args.max_output_chars is not None, args.max_output_bytes is not None)):
+                args.max_output_chars is not None, args.max_output_bytes is not None, args.all_content)):
             parser.error('--check does not accept read-view options')
         return check_environment()
     if sys.version_info < (3, 10):
@@ -288,6 +291,9 @@ def main():
     selective_count = sum((args.heading_only, args.paragraph_range is not None, args.section is not None))
     if selective_count > 1 or (selective_count and view_requested):
         parser.error('Choose one selective mode; do not combine selective reading with summary or paged read views')
+    if args.all_content and (view_requested or selective_count or args.format != 'json'
+                             or args.profile != 'content' or args.reading_mode != 'content'):
+        parser.error('--all-content requires default JSON content reading without view or selective options')
     if view_requested and (args.format != 'json' or args.reading_mode == 'standard' and (args.include_related or args.binary_paragraph_sources)):
         parser.error('Read views require JSON and main content only; use full reading for related stories or paragraph sources')
     options = dict(compatibility=args.compatibility, chart_policy=args.chart_policy, text_policy=args.text_policy,
@@ -297,6 +303,7 @@ def main():
     options['reading_mode'] = args.reading_mode
     if args.include_image_bytes:
         options['include_image_bytes'] = True
+    effective_max_bytes = args.max_output_bytes
     if view_requested:
         from wps_read_view import project
         try:
@@ -314,9 +321,36 @@ def main():
                                  max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=args.max_output_bytes)
         except (ParseError, OSError) as exc:
             result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
+    elif (not selective_count and args.format == 'json' and args.profile == 'content'
+          and args.reading_mode == 'content' and not args.all_content):
+        try:
+            data = read_input(args.input)
+            result = read_bytes(data, source=str(args.input), **options)
+        except (ParseError, OSError) as exc:
+            data = None
+            result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
+        result = project_content(result)
+        if data is not None and result.get('status') in ('ok', 'partial'):
+            exceeds_budget = False
+            try:
+                encoded_preview = encode_result(result)
+                exceeds_budget = (
+                    len(encoded_preview.encode('utf-8')) > DEFAULT_OUTPUT_BUDGET
+                    or len(encoded_preview) > DEFAULT_OUTPUT_BUDGET
+                )
+            except ParseError:
+                exceeds_budget = True
+            if exceeds_budget:
+                from wps_maximum_pages import project as project_maximum
+                result = project_maximum(
+                    result, data, {**options, 'profile': args.profile},
+                    page_size=DEFAULT_AUTO_PAGE_SIZE, cursor=None,
+                    max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET,
+                )
+                effective_max_bytes = DEFAULT_OUTPUT_BUDGET
     else:
         result = read(args.input, **options)
-    if not view_requested and args.profile == 'content':
+    if not view_requested and args.profile == 'content' and result.get('schema_version') not in ('wps_content_v1', 'wps_maximum_page_v1'):
         result = project_content(result)
     selective_requested = any((args.heading_only, args.paragraph_range is not None, args.section is not None))
     if selective_requested and result.get('status') in ('ok', 'partial'):
@@ -354,8 +388,13 @@ def main():
                 result = failure(exc.status, exc.location, str(exc))
                 encoded = json.dumps(result, ensure_ascii=False)
         from wps_read_view import print_json_record
-        print_json_record(encoded, max_bytes=args.max_output_bytes or (12000 if result.get('schema_version') == 'wps_maximum_page_v1' else None),
-                          stream=sys.stderr if args.format == 'text' else sys.stdout)
+        print_json_record(
+            encoded,
+            max_bytes=effective_max_bytes if effective_max_bytes is not None else (
+                12000 if result.get('schema_version') == 'wps_maximum_page_v1' else None
+            ),
+            stream=sys.stderr if args.format == 'text' else sys.stdout,
+        )
     return 0 if result['status'] == 'ok' else 3 if result['status'] == 'partial' else 1
 
 
