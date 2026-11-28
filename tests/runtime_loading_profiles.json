@@ -5,7 +5,7 @@
   "baseline_commit": "4b5a61f51d12d2a9d293898c2f862cbf7271dc8d",
   "after_source": "working tree; per-file SHA256 recorded",
   "platform": "darwin",
-  "python": "3.12.12",
+  "python": "3.9.6",
   "tokenizer": {
     "status": "not_measured",
     "reason": "No tokenizer requested; characters and bytes are not tokens."
@@ -429,9 +429,9 @@
           },
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -444,13 +444,13 @@
         ],
         "read_events": 5,
         "unique_files": 5,
-        "chars": 30199,
-        "bytes": 45838,
+        "chars": 30442,
+        "bytes": 46133,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6671,
-        "bytes": -6594,
+        "chars": -6428,
+        "bytes": -6299,
         "tokens": null,
         "read_events": 1
       }
@@ -536,21 +536,21 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 5575,
-        "bytes": 10755,
+        "chars": 5818,
+        "bytes": 11050,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -872,
-        "bytes": -2938,
+        "chars": -629,
+        "bytes": -2643,
         "tokens": null,
         "read_events": 0
       }
@@ -586,9 +586,9 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -601,13 +601,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 16915,
-        "bytes": 32125,
+        "chars": 17158,
+        "bytes": 32420,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 7374,
-        "bytes": 12032,
+        "chars": 7617,
+        "bytes": 12327,
         "tokens": null,
         "read_events": 0
       }
@@ -636,21 +636,21 @@
         "files": [
           {
             "path": "wps/SKILL.md",
-            "chars": 6992,
-            "bytes": 13511,
-            "sha256": "afe952f72b14c332c2de48138bdacbd7f98cdeaadb16ab72fbec682e74cbdace",
+            "chars": 4500,
+            "bytes": 7679,
+            "sha256": "ecff5bd299b2776d0f21a9bacb28e0f62d1dd2cb71fea0cb19a92235a003f6e3",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 6992,
-        "bytes": 13511,
+        "chars": 4500,
+        "bytes": 7679,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2281,
-        "bytes": -4230,
+        "chars": -4773,
+        "bytes": -10062,
         "tokens": null,
         "read_events": 0
       }
@@ -679,21 +679,21 @@
         "files": [
           {
             "path": "wps/SKILL.md",
-            "chars": 6992,
-            "bytes": 13511,
-            "sha256": "afe952f72b14c332c2de48138bdacbd7f98cdeaadb16ab72fbec682e74cbdace",
+            "chars": 4500,
+            "bytes": 7679,
+            "sha256": "ecff5bd299b2776d0f21a9bacb28e0f62d1dd2cb71fea0cb19a92235a003f6e3",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 6992,
-        "bytes": 13511,
+        "chars": 4500,
+        "bytes": 7679,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2281,
-        "bytes": -4230,
+        "chars": -4773,
+        "bytes": -10062,
         "tokens": null,
         "read_events": 0
       }
@@ -729,28 +729,28 @@
         "files": [
           {
             "path": "wps/SKILL.md",
-            "chars": 6992,
-            "bytes": 13511,
-            "sha256": "afe952f72b14c332c2de48138bdacbd7f98cdeaadb16ab72fbec682e74cbdace",
+            "chars": 4500,
+            "bytes": 7679,
+            "sha256": "ecff5bd299b2776d0f21a9bacb28e0f62d1dd2cb71fea0cb19a92235a003f6e3",
             "tokens": null
           },
           {
             "path": "wps/references/generation.md",
-            "chars": 6986,
-            "bytes": 13688,
-            "sha256": "dcee219bf578c1f544a66721b7874661eb51e9453e595a9c88869e49804b65ae",
+            "chars": 7038,
+            "bytes": 13800,
+            "sha256": "7428025a678b41d79c9ccb3a164001d537f5fdb13281aae963437f98f49c62cf",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13978,
-        "bytes": 27199,
+        "chars": 11538,
+        "bytes": 21479,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2439,
-        "bytes": -4506,
+        "chars": -4879,
+        "bytes": -10226,
         "tokens": null,
         "read_events": 0
       }
@@ -814,9 +814,9 @@
           },
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -828,21 +828,21 @@
           },
           {
             "path": "wps/SKILL.md",
-            "chars": 6992,
-            "bytes": 13511,
-            "sha256": "afe952f72b14c332c2de48138bdacbd7f98cdeaadb16ab72fbec682e74cbdace",
+            "chars": 4500,
+            "bytes": 7679,
+            "sha256": "ecff5bd299b2776d0f21a9bacb28e0f62d1dd2cb71fea0cb19a92235a003f6e3",
             "tokens": null
           }
         ],
         "read_events": 4,
         "unique_files": 4,
-        "chars": 31302,
-        "bytes": 60212,
+        "chars": 29053,
+        "bytes": 54675,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -343,
-        "bytes": 1625,
+        "chars": -2592,
+        "bytes": -3912,
         "tokens": null,
         "read_events": -1
       }
@@ -1368,21 +1368,21 @@
         "files": [
           {
             "path": "bank-writing/SKILL.md",
-            "chars": 4513,
-            "bytes": 9787,
-            "sha256": "a98e62491813fb06732f5df7049ff35181f909bccabf1dcd6d3ecce309895c4a",
+            "chars": 4509,
+            "bytes": 9755,
+            "sha256": "6946becfc504e2a0b06b1397c20c4e8389465770c151cdac021f0a4738c6399e",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 4513,
-        "bytes": 9787,
+        "chars": 4509,
+        "bytes": 9755,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -1078,
-        "bytes": -3304,
+        "chars": -1082,
+        "bytes": -3336,
         "tokens": null,
         "read_events": 0
       }
@@ -1783,21 +1783,21 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 5575,
-        "bytes": 10755,
+        "chars": 5818,
+        "bytes": 11050,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -3966,
-        "bytes": -9338,
+        "chars": -3723,
+        "bytes": -9043,
         "tokens": null,
         "read_events": -1
       }
@@ -1833,9 +1833,9 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -1848,13 +1848,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 9304,
-        "bytes": 17810,
+        "chars": 9547,
+        "bytes": 18105,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6682,
-        "bytes": -14204,
+        "chars": -6439,
+        "bytes": -13909,
         "tokens": null,
         "read_events": 0
       }
@@ -1890,9 +1890,9 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -1905,13 +1905,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 11749,
-        "bytes": 22837,
+        "chars": 11992,
+        "bytes": 23132,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -4237,
-        "bytes": -9177,
+        "chars": -3994,
+        "bytes": -8882,
         "tokens": null,
         "read_events": 0
       }
@@ -1947,9 +1947,9 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -1962,13 +1962,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 9919,
-        "bytes": 17851,
+        "chars": 10162,
+        "bytes": 18146,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -288,
-        "bytes": -2290,
+        "chars": -45,
+        "bytes": -1995,
         "tokens": null,
         "read_events": 0
       }
@@ -2011,9 +2011,9 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -2033,13 +2033,13 @@
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 20924,
-        "bytes": 38852,
+        "chars": 21167,
+        "bytes": 39147,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 7923,
-        "bytes": 13033,
+        "chars": 8166,
+        "bytes": 13328,
         "tokens": null,
         "read_events": 0
       }
@@ -2273,9 +2273,9 @@
           },
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -2288,13 +2288,13 @@
         ],
         "read_events": 5,
         "unique_files": 5,
-        "chars": 31981,
-        "bytes": 62949,
+        "chars": 32224,
+        "bytes": 63244,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -470,
-        "bytes": 3275,
+        "chars": -227,
+        "bytes": 3570,
         "tokens": null,
         "read_events": 0
       }
@@ -2465,9 +2465,9 @@
           },
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -2480,13 +2480,13 @@
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 17499,
-        "bytes": 31931,
+        "chars": 17742,
+        "bytes": 32226,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -3635,
-        "bytes": -11276,
+        "chars": -3392,
+        "bytes": -10981,
         "tokens": null,
         "read_events": 0
       }
@@ -2522,9 +2522,9 @@
         "files": [
           {
             "path": "et/SKILL.md",
-            "chars": 5575,
-            "bytes": 10755,
-            "sha256": "19e1d72213ce12f54bad149c753405e08a00df02e8fc6fa6dd5f1a2561c6661d",
+            "chars": 5818,
+            "bytes": 11050,
+            "sha256": "d08ec6cdf9873dcc7364140379a167e239deccc303f43b37409ac7e7d81eebaa",
             "tokens": null
           },
           {
@@ -2537,13 +2537,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 16315,
-        "bytes": 31481,
+        "chars": 16558,
+        "bytes": 31776,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 329,
-        "bytes": -533,
+        "chars": 572,
+        "bytes": -238,
         "tokens": null,
         "read_events": 0
       }
