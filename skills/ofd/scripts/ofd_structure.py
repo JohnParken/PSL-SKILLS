@@ -255,11 +255,12 @@ def _cursor_payload(cursor):
         if json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(',', ':')).encode() != raw:
             raise ValueError('non-canonical cursor body')
         expected = {'sha256', 'document', 'page', 'page_end', 'text_layer', 'index', 'offset'}
-        if (not isinstance(payload, dict) or set(payload) not in (expected, expected | {'format'})
+        if (not isinstance(payload, dict) or set(payload) - {'format', 'version_policy'} != expected
+                or ('version_policy' in payload and payload['version_policy'] not in ('reading', 'compatible'))
                 or not isinstance(payload['sha256'], str)
                 or any(type(payload[key]) is not int for key in ('document', 'page', 'page_end', 'index', 'offset'))
                 or payload['text_layer'] not in ('all', 'page', 'template')
-                or ('format' in payload and payload['format'] != 'ofd-content-2')):
+                or ('format' in payload and payload['format'] not in ('ofd-content-2', 'ofd-body-1'))):
             raise ValueError('invalid cursor fields')
         return payload
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -299,12 +300,12 @@ def _select_reading_records(result, document, page, page_end, text_layer, readin
             if (text_layer == 'page' and run['template']) or (text_layer == 'template' and not run['template']):
                 excluded_templates += 1
                 continue
-            if reading_format == 'content':
+            if reading_format in ('content', 'body'):
                 page_text.append(run['text'])
             else:
                 records.append(dict(document=document, page=selected_page['number'], index=len(records),
                                     text=run['text'], source=run['source'], template=run['template']))
-        if reading_format == 'content':
+        if reading_format in ('content', 'body'):
             records.append(dict(page=selected_page['number'], text=''.join(page_text)))
     return records, documents, selected_doc, excluded_templates
 
@@ -314,8 +315,8 @@ def _resolve_reading_cursor(cursor, binding, records):
     if cursor is None:
         return 0, 0
     payload = _cursor_payload(cursor)
-    if payload.get('format') != binding.get('format') or any(
-            payload.get(key) != value for key, value in binding.items()):
+    if any(payload.get(key) != binding.get(key) for key in payload.keys() | binding.keys()
+           if key not in ('index', 'offset')):
         raise ReadError('cursor source or scope changed')
     position, offset = payload.get('index'), payload.get('offset')
     if (type(position) is not int or type(offset) is not int or position < 0 or position > len(records)
@@ -326,7 +327,7 @@ def _resolve_reading_cursor(cursor, binding, records):
 
 
 def _build_reading_view_header(result, selected_doc, documents, records, excluded_templates,
-                               document, page, page_end, text_layer, reading_format, max_chars):
+                               document, page, page_end, text_layer, reading_format, max_chars, *, continuation=False):
     """Construct the initial bounded reading view header and validate base budget."""
     view = dict(
         schema_version='ofd-reading-1', source_sha256=result['sha256'], status=result['status'],
@@ -340,7 +341,7 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
         omitted_member_inventory=True, records=[], done=False,
     )
     record_fields = ('document', 'page', 'index', 'source', 'template')
-    if reading_format == 'content':
+    if reading_format in ('content', 'body'):
         view['schema_version'] = 'ofd-content-2'
         for field in ('selected_occurrences', 'excluded_occurrences', 'parsed_member_count',
                       'unexamined_member_count', 'omitted_member_inventory'):
@@ -358,7 +359,33 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
         view['title'] = title
         record_fields = ('page',)
     counts = result.get('diagnostic_counts', {})
-    if counts:
+    version = result.get('format', {}).get('declared_version')
+    if reading_format == 'body':
+        view['schema_version'] = 'ofd-body-1'
+        for key in ('title', 'title_omitted', 'diagnostics', 'coverage'):
+            view.pop(key, None)
+        if 'version_common_subset' in counts:
+            view['version_common_subset'] = version
+        if counts:
+            view['issue_count'] = sum(group['count'] for group in counts.values())
+        if any(not record['text'].strip() for record in records):
+            view['status'] = 'partial'
+            view['notice'] = '有页未提取到可读文字；可能为空白、扫描或轮廓字。'
+        elif counts:
+            view['notice'] = '仅返回可读取的文字；需要原因时用 detail 重新读取。'
+        if excluded_templates and text_layer == 'page':
+            view['template_text_excluded'] = True
+        if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
+            raise ReadError('reading metadata exceeds output budget')
+        return view, record_fields
+    if 'version_common_subset' in counts:
+        view['version_common_subset'] = version
+    if counts and continuation:
+        view.pop('diagnostics', None)
+        total = sum(group['count'] for group in counts.values())
+        view['issues_summary'] = {'count': total, 'omitted_count': total,
+                                  'samples_omitted_on_continuation': True}
+    elif counts:
         total = sum(group['count'] for group in counts.values())
         groups = sorted(counts.items(), key=lambda pair: (-pair[1]['count'], pair[0]))
         view['diagnostics'] = [dict(item) for item in view.get('diagnostics', [])]
@@ -452,7 +479,7 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
 def project_reading(result, *, document, page, page_end=None, text_layer='all',
                     max_chars=12000, cursor=None, reading_format='detail'):
     """Return a compact, resumable projection of selected page text runs."""
-    if reading_format not in ('detail', 'content'):
+    if reading_format not in ('detail', 'content', 'body'):
         raise ReadError('invalid reading format')
     if text_layer not in ('all', 'page', 'template'):
         raise ReadError('invalid text layer')
@@ -470,12 +497,16 @@ def project_reading(result, *, document, page, page_end=None, text_layer='all',
         result, document, page, page_end, text_layer, reading_format)
     binding = dict(sha256=result['sha256'], document=document, page=page,
                    page_end=page_end, text_layer=text_layer)
-    if reading_format == 'content':
-        binding['format'] = 'ofd-content-2'
+    policy = result.get('format', {}).get('version_policy')
+    if 'version_common_subset' in result.get('diagnostic_counts', {}) and policy is not None:
+        binding['version_policy'] = policy
+    if reading_format in ('content', 'body'):
+        binding['format'] = 'ofd-body-1' if reading_format == 'body' else 'ofd-content-2'
     position, offset = _resolve_reading_cursor(cursor, binding, records)
     view, record_fields = _build_reading_view_header(
         result, selected_doc, documents, records, excluded_templates,
-        document, page, page_end, text_layer, reading_format, max_chars)
+        document, page, page_end, text_layer, reading_format, max_chars,
+        continuation=cursor is not None and reading_format == 'content')
     while position < len(records):
         position, offset, stop = _fit_record_to_reading_budget(
             view, records[position], record_fields, position, offset,

@@ -1,6 +1,6 @@
 # OFD：默认文本读取
 
-文档核对日期：2026-11-12。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.0338.1875`。业务执行以本轮所需 Skill 及参考为准；本文说明当前读取路径；OFD 写入服务暂不提供。
+文档核对日期：2026-11-12。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.0450.0409`。业务执行以本轮所需 Skill 及参考为准；本文说明当前读取路径；OFD 写入服务暂不提供。
 
 读取脚本只向 stdout 返回结果，不创建 OFD 或磁盘结果。若需要保存 JSON，由宿主在已确认任务根目录安全创建新文件，不覆盖已有文件。输入路径、内部归档与受控临时工作区按原规则处理。
 
@@ -14,7 +14,7 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 
 OFD Skill 当前仅提供只读提取。创建、生成与编辑服务暂不对外提供。
 
-- **读取**：默认按页读取 OFD 1.0、1.1、1.2 的标题、正文和页码；明确要求时读取 XML 逻辑结构、存储文字来源和页面文字出现记录。支持页面/模板来源筛选及长段续读。默认响应仅保留标题、页文本及覆盖/续读/诊断；detail 可核对来源，范围读取不能替代完整结构检查。
+- **读取**：默认按页提取 OFD 的可读正文和页码；明确要求时读取 XML 逻辑结构、存储文字来源和页面文字出现记录。支持页面/模板来源筛选及长段续读。默认响应仅保留标题、页文本及覆盖/续读/诊断；detail 可核对来源，范围读取不能替代完整结构检查。
 
 不提供第三方 OFD 编辑、OCR、密码解密、验签、PDF 转换或页面渲染。读取器的逻辑表格解析尚未实现，`tables` 固定为空。
 
@@ -80,7 +80,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 读取结果写入 stdout，不产生磁盘结果或解包文件；参数错误等诊断仍按入口契约使用 stderr。输入必须是任务目录内普通文件，拒绝绝对路径、父目录段和所有层级符号链接，通过目录描述符逐级读取并核对变化。Python API 默认允许调用方已授权的绝对路径；显式 `task_root` 才启用同类边界，不能利用默认 API 绕过宿主限制。
 
-默认返回 `ofd-content-2`：可用文档标题、按页连接的文字，以及范围、来源指纹、状态、诊断和必要续读字段。`scope` 中含文档与页总数，`done` 仅指当前范围完成；调用方逐文档逐页核对覆盖。
+CLI 默认返回 `ofd-body-1`：按页连接的非模板层文字、来源指纹、范围、状态、必要续读字段及短提示；不返回标题或诊断样例。需要模板层用 `--text-layer all`，需要旧输出用 `--reading-format content`；Python API 默认不变。`scope` 中含文档与页总数，`done` 仅指当前范围完成；调用方逐文档逐页核对覆盖。
 
 显式完整结构的[读取契约](../../skills/ofd/references/contract.md) 保留 `schema_version=ofd-read-3`：
 
@@ -108,11 +108,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 资源索引方面，只有 `PublicRes`、`DocumentRes`、`PageRes` 索引成员确实缺失才可恢复：记录 `resource_gaps` 并返回 partial，保留独立可读的 XML/文字。现存但损坏的索引、缺失资源载荷、非法路径、必需文档/页面/模板引用失败仍拒绝，不能搜索替代文件。空文本永不判为完整，扫描图像仅提示 OCR 需求，不自动执行 OCR。
 
-默认 `version-policy=known` 接受 1.0/1.1/1.2；显式 `compatible` 可尝试规定范围内未知 1.x 共同子集，但必须 partial。OFD-A 的存储读取不等于归档规范认证，详见 [兼容策略](../../skills/ofd/references/compatibility.md)。
+普通阅读默认额外试读根属性的规范 ASCII 1.x 声明（小版本 1–3 位、无前导零）的安全共同子集（partial）；结构视图及显式 `--version-policy known` 仍只接受 1.0/1.1/1.2；显式 `compatible` 可尝试规定范围内未知 1.x 共同子集，但必须 partial。OFD-A 的存储读取不等于归档规范认证，详见 [兼容策略](../../skills/ofd/references/compatibility.md)。
 
-[输出视图](../../skills/ofd/references/output-views.md) 说明默认 reading 的范围契约：直接传文件先读第 1 文档第 1 页，按文档和页范围解析必要 XML。content-2 将同页文字连接，一条记录只含 `page,character_offset,text`；不猜段落、空格或表格。需要来源时显式使用 `--reading-format detail`，保留 `ofd-reading-1` 的逐条记录。默认预算12000字符，含最终JSON末尾换行；长页使用游标续读。同来源、同代码、同详情的重复诊断合并并附次数，仍保持 partial。`page` 文字层仅排除模板来源，不证明正文语义或可见性。
+[输出视图](../../skills/ofd/references/output-views.md) 说明默认 reading 的范围契约：直接传文件先读第 1 文档第 1 页，按文档和页范围解析必要 XML。body 与 content-2 将同页文字连接，一条记录只含 `page,character_offset,text`；不猜段落、空格或表格。需要来源时显式使用 `--reading-format detail`，保留 `ofd-reading-1` 的逐条记录。默认预算12000字符，含最终JSON末尾换行；长页使用游标续读。body 无诊断样例；显式 content 首包按码聚合，续包只保留总计及省略标记，仍保持 partial。detail 从首包另开序列，保留有界诊断。`page` 文字层仅排除模板来源，不证明正文语义或可见性。
 
-无视图参数 CLI 和 Python API 的默认值已经改变。结构消费方需使用 `--view full`、`read_ofd_structure()` 或 `read_ofd(..., view="full")`；显式结构 schema/字段未改变。旧 content-1 已升级到 content-2，页内偏移改为连接后页文本的偏移，旧 content 游标须从当前页重新开始；content/detail 之间也不混用游标。`summary`、`page-text` 和底层 `project_reading()` 的 detail 默认契约仍保留，前两者仍先做完整读取。
+CLI 默认改为 body，Python API 保持 content。结构消费方需使用 `--view full`、`read_ofd_structure()` 或 `read_ofd(..., view="full")`；显式结构 schema/字段未改变。旧 content-1 已升级到 content-2，页内偏移改为连接后页文本的偏移，旧 content 游标须从当前页重新开始；content/detail 之间也不混用游标。`summary`、`page-text` 和底层 `project_reading()` 的 detail 默认契约仍保留，前两者仍先做完整读取。
 
 reading 不创建 XML 事件清单、节点交叉索引、祖先属性及完整对象/资源目录，不读取无关页、注释和签名 XML。全量 ZIP 安全检查及所选 XML 的事件、节点、字符、展开限制仍执行；实际文字记录预算替代只适用于结构导出的保守展开估算。没有文档属性标题时返回 null，页面上的标题仍保留在文字中。
 

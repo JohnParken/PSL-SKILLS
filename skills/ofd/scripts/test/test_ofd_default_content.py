@@ -162,7 +162,7 @@ class DefaultContentTests(unittest.TestCase):
     def test_repeated_diagnostics_keep_counts_and_partial_text(self):
         files = BASE.fixture(text='可靠文字', page_extra='<ofd:UnknownFeature/>' * 600)
         self.write(files)
-        response = self.cli('input.ofd')
+        response = self.cli('input.ofd', '--reading-format', 'content')
         self.assertEqual(response.returncode, 3)
         view = json.loads(response.stdout)
         self.assertEqual(view['status'], 'partial')

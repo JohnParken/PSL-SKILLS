@@ -169,6 +169,137 @@ class CompatibilityTests(unittest.TestCase):
             if expected in (0, 3):
                 self.assertEqual(result['format']['version'], version)
 
+    def reading_cli(self, *options):
+        return subprocess.run(
+            [sys.executable, '-I', '-S', '-B', str(Path(__file__).parents[1] / 'read_ofd.py'),
+             'input.ofd', *options], cwd=self.path.parent, capture_output=True, text=True, check=False)
+
+    def test_default_14_reading_compacts_diagnostics_and_reassembles(self):
+        text = '中文正文' * 1200
+        files = self.files('1.4')
+        files.update({key: value for key, value in
+                      BASE.fixture(text=text, page_extra='<ofd:UnknownFeature/>' * 600).items()
+                      if key != 'OFD.xml'})
+        BASE.write_package(self.path, files)
+        args = ('--max-output-chars', '1800', '--reading-format', 'content')
+        first = self.reading_cli(*args)
+        self.assertEqual(first.returncode, 3, first.stdout)
+        page = json.loads(first.stdout)
+        self.assertEqual(page['version_common_subset'], '1.4')
+        self.assertIn('version_common_subset', {item['code'] for item in page['diagnostics']})
+        count = page['issues_summary']['count']
+        self.assertEqual(count, 601)
+        chunks = [record['text'] for record in page['records']]
+        self.assertLessEqual(len(first.stdout), 1800)
+        cursor = page['next_cursor']
+        self.assertEqual(self.reading_cli(*args, '--cursor', cursor, '--version-policy', 'compatible').returncode, 1)
+        detailed = json.loads(self.reading_cli(*args, '--reading-format', 'detail').stdout)
+        detailed_next = self.reading_cli(*args, '--reading-format', 'detail', '--cursor', detailed['next_cursor'])
+        self.assertIn('diagnostics', json.loads(detailed_next.stdout))
+        for _ in range(40):
+            nxt = self.reading_cli(*args, '--cursor', cursor)
+            self.assertEqual(nxt.returncode, 3, nxt.stdout)
+            self.assertLessEqual(len(nxt.stdout), 1800)
+            page = json.loads(nxt.stdout)
+            self.assertNotIn('diagnostics', page)
+            self.assertEqual(page['issues_summary'], dict(count=count, omitted_count=count,
+                                                            samples_omitted_on_continuation=True))
+            for record in page['records']:
+                self.assertEqual(record['character_offset'], sum(map(len, chunks)))
+                chunks.append(record['text'])
+            if page['done']:
+                break
+            cursor = page['next_cursor']
+        self.assertTrue(page['done'])
+        self.assertEqual(''.join(chunks), text)
+
+    def test_body_default_template_scan_and_bounded_continuation(self):
+        text = '甲乙正文' * 1200
+        files = self.files('1.4')
+        files.update({key: value for key, value in BASE.fixture(
+            text=text, page_extra='<ofd:Template TemplateID="9"/>' + '<ofd:UnknownFeature/>' * 600,
+            common_extra='<ofd:TemplatePage ID="9" BaseLoc="T.xml"/>',
+            extra={'Doc/T.xml': BASE.xml('Page', '<ofd:Content><ofd:Layer><ofd:TextObject>'
+                                       '<ofd:TextCode>页眉模板</ofd:TextCode></ofd:TextObject>'
+                                       '</ofd:Layer></ofd:Content>')}).items() if key != 'OFD.xml'})
+        BASE.write_package(self.path, files)
+        args = ('--max-output-chars', '1200')
+        chunks, cursor = [], []
+        for _ in range(30):
+            result = self.reading_cli(*args, *cursor)
+            self.assertEqual(result.returncode, 3, result.stdout)
+            self.assertLessEqual(len(result.stdout), 1200)
+            page = json.loads(result.stdout)
+            self.assertEqual(page['schema_version'], 'ofd-body-1')
+            self.assertEqual(page['version_common_subset'], '1.4')
+            self.assertTrue(page['template_text_excluded'])
+            self.assertEqual(page['issue_count'], 601)
+            self.assertFalse({'title', 'structure', 'diagnostics', 'issues_summary'} & page.keys())
+            for record in page['records']:
+                self.assertEqual(record['character_offset'], sum(map(len, chunks)))
+                chunks.append(record['text'])
+            if page['done']:
+                break
+            cursor = ['--cursor', page['next_cursor']]
+        self.assertTrue(page['done'])
+        self.assertEqual(''.join(chunks), text)
+        detailed = json.loads(self.reading_cli('--reading-format', 'detail').stdout)
+        self.assertTrue(detailed['diagnostics'])
+        self.assertTrue(any(item['text'] == '页眉模板' for item in detailed['records']))
+        files['Doc/Pages/P.xml'] = BASE.xml('Page', '<ofd:Template TemplateID="9"/><ofd:Content/>')
+        BASE.write_package(self.path, files)
+        result = self.reading_cli()
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertIn('可能为空白、扫描或轮廓字', json.loads(result.stdout)['notice'])
+
+    def test_14_does_not_expand_strict_or_security_boundary(self):
+        BASE.write_package(self.path, self.files('1.4'))
+        for options in (('--version-policy', 'known'), ('--view', 'full')):
+            self.assertEqual(self.reading_cli(*options).returncode, 4)
+        for version in ('1.3', '1.4', '1.5', '1.7', '1.40', '1.999'):
+            with self.subTest(version=version):
+                BASE.write_package(self.path, self.files(version))
+                result = self.reading_cli()
+                self.assertEqual(result.returncode, 3, result.stdout)
+                page = json.loads(result.stdout)
+                self.assertEqual(page['version_common_subset'], version)
+                self.assertEqual(page['records'][0]['text'], '甲乙')
+                self.assertEqual(self.reading_cli('--version-policy', 'known').returncode, 4)
+        for version in ('1.04', '1.1000', '2.0', '1.４', '1.4 ', '1.4.0', ''):
+            BASE.write_package(self.path, self.files(version))
+            self.assertEqual(self.reading_cli().returncode, 4, version)
+        files = self.files('1.4')
+        files['OFD.xml'] = files['OFD.xml'].replace(b'Doc/Document.xml', b'../Document.xml')
+        BASE.write_package(self.path, files)
+        bad = self.reading_cli()
+        self.assertEqual(bad.returncode, 1)
+        self.assertNotIn('records', json.loads(bad.stdout))
+        files = self.files('1.4')
+        files['Doc/Pages/P.xml'] = b'<!DOCTYPE x SYSTEM "https://example.invalid/no"><x/>'
+        BASE.write_package(self.path, files)
+        bad = self.reading_cli()
+        self.assertEqual(bad.returncode, 1)
+        self.assertNotIn('records', json.loads(bad.stdout))
+
+    def test_trial_rejects_wrong_root_namespace_and_encrypted_zip(self):
+        files = self.files('1.999')
+        files['OFD.xml'] = files['OFD.xml'].replace(b'http://www.ofdspec.org/2016', b'urn:unknown:ofd')
+        BASE.write_package(self.path, files)
+        wrong_namespace = self.reading_cli()
+        self.assertEqual(wrong_namespace.returncode, 4, wrong_namespace.stdout)
+        self.assertNotIn('records', json.loads(wrong_namespace.stdout))
+
+        BASE.write_package(self.path, self.files('1.999'))
+        data = bytearray(self.path.read_bytes())
+        central = data.index(bytes((80, 75, 1, 2)))
+        data[central + 8] |= 1
+        self.path.write_bytes(data)
+        encrypted = self.reading_cli()
+        self.assertEqual(encrypted.returncode, 4, encrypted.stdout)
+        error = json.loads(encrypted.stdout)
+        self.assertIn('encrypted ZIP', error['diagnostics'][0]['detail'])
+        self.assertNotIn('records', error)
+
     def test_composite_cycle_fails_without_partial_success(self):
         with self.assertRaisesRegex(READER.ReadError, 'cyclic composite'):
             self.read(self.composite_files('<ofd:CompositeObject ResourceID="9"/>'))

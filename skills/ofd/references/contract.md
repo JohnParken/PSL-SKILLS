@@ -6,13 +6,13 @@
 
 ## 默认文本与接口迁移
 
-直接执行 `read_ofd.py input.ofd` 或调用 `read_ofd(path)`，默认读取第 1 文档第 1 页并返回 `ofd-content-2`。默认参数为 `view=reading`、`reading_format=content`、`text_layer=all` 和 12000 字符预算。CLI 输出一个 UTF-8 JSON 到 stdout，无磁盘产物。`--capabilities` / Python `capabilities()` 返回 `interface_version=2`、默认视图/文档/页/预算和各 schema，不读取文件、不代替环境自检。
+CLI 直接执行 `read_ofd.py input.ofd` 返回 `ofd-body-1`，默认 page 层。显式 `--reading-format content` 或 Python `read_ofd(path)` 保留 `ofd-content-2`、默认 all 及其游标。均默认读取第 1 文档第 1 页，预算 12000 字符。CLI 输出一个 UTF-8 JSON 到 stdout，无磁盘产物。`--capabilities` / Python `capabilities()` 返回 `interface_version=2`、默认视图/文档/页/预算和各 schema，不读取文件、不代替环境自检。
 
 这是明确的默认行为变更。旧结构消费者将 CLI 改为 `--view full`，Python 改为 `read_ofd_structure(path, ...)` 或 `read_ofd(path, view="full", ...)`；仍获得原 `ofd-read-3` 字段、诊断和范围读取语义。旧 reading 默认 detail 的调用改为 `--reading-format detail`。旧 content-1 改为 content-2：同页文字连接为一条记录，移除逐 TextCode 的 `index`，不猜空格/换行、不去重；旧 content 游标不能继续，须重新读取当前页。`project_reading()` 作为底层投影助手仍默认 detail，不是普通读取入口。
 
 CLI 只接受任务目录内相对路径，拒绝绝对路径、父目录段和所有层级符号链接。以可信任务根的目录描述符逐级打开，并在同一文件描述符上核对普通文件、大小和读取期间变化；不是针对特权并发写者的完整文件系统沙箱。Python `read_ofd` 与 `read_ofd_structure` 保留调用者授权的绝对路径便利性；传入可信 `task_root` 才启用相同受限读取边界，不得借 API 绕过宿主限制。无丢弃诊断的纯文本模式。`--help` 为 argparse 帮助；参数错误退出 2，常规帮助/usage 通道不保证 JSON。
 
-`--document N --page N` 选择从 1 开始的文档和页，省略时各为 1；`--page-end N` 选择闭区间，省略时仅所选单页。Python 参数对应 `document`、`page_start`、`page_end`。`--text-layer all|page|template` 按来源筛选，默认 all；它不判断正文语义或可见性。`--reading-format detail` 可追溯逐条来源；`summary` 与 `page-text` 仍为完整结构读取后的显式投影，见 `<skill-root>/references/output-views.md`。
+`--document N --page N` 选择从 1 开始的文档和页，省略时各为 1；`--page-end N` 选择闭区间，省略时仅所选单页。Python 参数对应 `document`、`page_start`、`page_end`。`--text-layer all|page|template` 按来源筛选，CLI body 默认 page，content/detail 与 API 默认 all；它不判断正文语义或可见性。`--reading-format detail` 可追溯逐条来源；`summary` 与 `page-text` 仍为完整结构读取后的显式投影，见 `<skill-root>/references/output-views.md`。
 
 content-2 保留 `source_sha256,status,title,scope,coverage,records,done`，有缺口时有 `diagnostics`，未完成时有 `next_cursor`。每条记录仅含 `page,character_offset,text`，其偏移相对于该页筛选后连接的文字；空页仍返回空文字与诊断。`scope.document_count` 是 DocBody 数，`scope.page_count` 是当前文档页数；逐文档逐页读取并续完每页游标才能核对全文覆盖。`done=true` 仅表示当前范围返回完毕。标题只取唯一纯文字 `DocInfo/Title`，不从文件名或第一行推断；无可用标题为 null。标题 JSON 超过 256 字符或响应预算的八分之一时标记 `title_omitted=true`，页面文字仍保留。
 

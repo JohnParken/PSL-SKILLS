@@ -127,15 +127,16 @@ class OfdReadingTests(unittest.TestCase):
         self.assertIn('image_not_read', [item['code'] for item in view['diagnostics']])
         self.assertNotIn('structure', view)
 
-    def test_cli_and_api_default_to_content_with_explicit_full_compatibility(self):
+    def test_cli_defaults_to_body_and_preserves_explicit_content_and_full(self):
         self.write(BASE.fixture(text='兼容'))
         default = self.cli('./source.ofd')
         reading = self.cli('./source.ofd', '--view', 'reading')
         explicit = self.cli('./source.ofd', '--view', 'full')
         self.assertEqual(default.returncode, 0)
         self.assertEqual(json.loads(default.stdout), json.loads(reading.stdout))
-        self.assertEqual(json.loads(default.stdout), READER.read_ofd(self.path))
-        self.assertEqual(json.loads(default.stdout)['schema_version'], 'ofd-content-2')
+        self.assertEqual(json.loads(self.cli('source.ofd', '--reading-format', 'content').stdout),
+                         READER.read_ofd(self.path))
+        self.assertEqual(json.loads(default.stdout)['schema_version'], 'ofd-body-1')
         self.assertNotIn('structure', json.loads(default.stdout))
         self.assertEqual(json.loads(explicit.stdout), READER.read_ofd_structure(self.path))
         self.assertEqual(json.loads(explicit.stdout), READER.read_ofd(self.path, view='full'))

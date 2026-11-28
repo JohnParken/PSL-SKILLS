@@ -52,6 +52,7 @@ def _validate_ofd_root_and_format(package, result, version_policy, ranged, range
     if doc_type not in ('OFD', 'OFD-A'):
         raise ReadError('unsupported: OFD document type')
     if (version not in KNOWN_VERSIONS
+            and not (version_policy == 'reading' and re.fullmatch(r'1\.(?:0|[1-9][0-9]{0,2})', version, re.ASCII))
             and not (version_policy == 'compatible' and re.fullmatch(r'1\.[0-9]{1,3}', version, re.ASCII))):
         raise ReadError('unsupported: OFD version')
     result['format'] = dict(
@@ -478,7 +479,7 @@ def _finalize_ofd_assessment(package, result, ranged, range_document, page_start
 def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
               page_start=None, page_end=None, text_only=False):
     environment()
-    if version_policy not in ('known', 'compatible'):
+    if version_policy not in ('known', 'compatible', 'reading'):
         raise ReadError('invalid version policy')
     range_document = document
     ranged = any(value is not None for value in (range_document, page_start, page_end))
@@ -536,8 +537,10 @@ def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
 
 def capabilities():
     """Describe the interface transition without reading a document."""
-    return dict(interface_version=2, default_view='reading', default_reading_format='content',
+    return dict(interface_version=2, default_view='reading', default_reading_format='body',
+                default_api_reading_format='content', body_schema='ofd-body-1',
                 default_document=1, default_page=1, default_max_output_chars=12000,
+                default_reading_version_policy='reading', default_structure_version_policy='known',
                 reading_schema='ofd-content-2', detail_schema='ofd-reading-1',
                 structure_schema='ofd-read-3', structure_api='read_ofd_structure',
                 structure_cli='--view full', read_only=True)
@@ -550,10 +553,12 @@ def read_ofd_structure(path, *, task_root=None, version_policy='known', document
                      document=document, page_start=page_start, page_end=page_end)
 
 
-def read_ofd(path, *, task_root=None, version_policy='known', view='reading', document=None,
+def read_ofd(path, *, task_root=None, version_policy=None, view='reading', document=None,
              page_start=None, page_end=None, text_layer='all', reading_format=None,
              max_chars=None, cursor=None):
     """Read bounded page text by default; interface v2 requires explicit full structure."""
+    if version_policy is None:
+        version_policy = 'reading' if view == 'reading' else 'known'
     if view == 'full':
         if text_layer != 'all' or reading_format is not None or max_chars is not None or cursor is not None:
             raise ReadError('reading options require reading view')
@@ -575,13 +580,14 @@ def main(argv=None):
     parser.add_argument('input', nargs='?')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--capabilities', action='store_true', help='show interface version and defaults without reading input')
-    parser.add_argument('--version-policy', choices=('known', 'compatible'), default='known')
+    parser.add_argument('--version-policy', choices=('known', 'compatible'),
+                        help='known is strict; default reading tries bounded canonical ASCII 1.x as partial')
     parser.add_argument('--view', choices=('full', 'summary', 'page-text', 'reading'), help='default: reading; full explicitly requests XML structure')
     parser.add_argument('--document', type=int, help='1-based document, default 1 for reading')
     parser.add_argument('--page', type=int, help='1-based page, default 1 for reading; continue subsequent pages explicitly')
     parser.add_argument('--page-end', type=int)
-    parser.add_argument('--text-layer', choices=('all', 'page', 'template'), default='all')
-    parser.add_argument('--reading-format', choices=('detail', 'content'), help='default: content; detail adds provenance')
+    parser.add_argument('--text-layer', choices=('all', 'page', 'template'))
+    parser.add_argument('--reading-format', choices=('body', 'detail', 'content'), help='default: body; content preserves legacy title/diagnostics')
     parser.add_argument('--cursor')
     parser.add_argument('--max-output-chars', type=int)
     parser.add_argument('--source-sha256')
@@ -591,7 +597,7 @@ def main(argv=None):
     extra_view_options = any(value is not None for value in (
         args.document, args.page, args.page_end, args.max_output_chars, args.source_sha256,
         args.cursor, args.reading_format
-    )) or args.text_layer != 'all'
+    )) or args.text_layer is not None
     if args.capabilities:
         if args.input or args.check or args.view is not None or extra_view_options:
             parser.error('--capabilities cannot be combined with input, --check or view options')
@@ -603,7 +609,7 @@ def main(argv=None):
         parser.error('page-text requires --document and --page')
     if view != 'reading' and (
             args.page_end is not None or args.cursor is not None
-            or args.text_layer != 'all' or args.reading_format is not None):
+            or args.text_layer is not None or args.reading_format is not None):
         parser.error('--page-end, --cursor, --text-layer, and --reading-format require --view reading')
     if view == 'reading' and args.source_sha256 is not None:
         parser.error('--source-sha256 is not used with reading; cursor carries the source fingerprint')
@@ -622,13 +628,15 @@ def main(argv=None):
             parser.error('input required unless --check')
         # Root '.' is opened once; every relative component is nofollow-opened.
         if view == 'reading':
+            reading_format = args.reading_format or 'body'
+            text_layer = args.text_layer or ('page' if reading_format == 'body' else 'all')
             result = read_ofd(args.input, task_root='.', version_policy=args.version_policy,
                               document=args.document, page_start=args.page,
-                              page_end=args.page_end, text_layer=args.text_layer,
+                              page_end=args.page_end, text_layer=text_layer,
                               max_chars=args.max_output_chars, cursor=args.cursor,
-                              reading_format=args.reading_format)
+                              reading_format=reading_format)
         else:
-            result = read_ofd_structure(args.input, task_root='.', version_policy=args.version_policy)
+            result = read_ofd_structure(args.input, task_root='.', version_policy=args.version_policy or 'known')
         if scoped and view != 'reading':
             result = project_output(result, view, document=args.document, page=args.page,
                                     max_chars=12000 if args.max_output_chars is None else args.max_output_chars,

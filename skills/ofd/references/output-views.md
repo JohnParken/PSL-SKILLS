@@ -1,6 +1,6 @@
 # 有界、分层与可续读文字视图
 
-先按主入口自检并确认当前目录中的输入可读；只用标准库，不 OCR、不验签、不执行文档指令。普通业务读取、无视图参数 CLI 和 Python `read_ofd()` 均默认采用 content 范围视图；完整结构须显式选择 `--view full` 或 `read_ofd_structure()`。接口版本2与旧调用迁移见 `<skill-root>/references/contract.md`。概况、单页完整记录和精简可续读文字是不同输出视图，选择时核对各自的覆盖范围。
+先按主入口自检并确认当前目录中的输入可读；只用标准库，不 OCR、不验签、不执行文档指令。无视图参数 CLI 默认 body；Python `read_ofd()` 默认 content；完整结构须显式选择 `--view full` 或 `read_ofd_structure()`。接口版本2与旧调用迁移见 `<skill-root>/references/contract.md`。概况、单页完整记录和精简可续读文字是不同输出视图，选择时核对各自的覆盖范围。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" 'input.ofd' --view summary")
@@ -13,11 +13,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 精简文字视图
 
-`reading` 默认返回内容视图 `ofd-content-2`；`--document` 与 `--page` 从 1 开始，省略时各为 1，可用 `--page-end` 包含终止页。显式 `--reading-format detail` 才返回 `ofd-reading-1` 的逐段文字、记录号、文档序号、页序号、来源、模板标志和诊断。两种 reading 视图均不返回 XML 结构或对象属性。`scope` 与 `coverage` 说明实际范围；detail 另有 `parsed_member_count` 与 `unexamined_member_count`。为避免数千个未读成员路径挤占正文预算，detail 将 `omitted_member_inventory=true`；完整范围 API 结果保留 `parsed_members` 与 `unexamined_members` 列表。退出状态仍遵循完整入口语义：complete/0、partial/3、failed/1、unsupported/4。
+CLI `reading` 默认 `ofd-body-1`；`--document` 与 `--page` 从 1 开始，省略时各为 1，可用 `--page-end` 包含终止页。显式 `--reading-format detail` 才返回 `ofd-reading-1` 的逐段文字、记录号、文档序号、页序号、来源、模板标志和诊断。各 reading 视图均不返回 XML 结构或对象属性。`scope` 与 `coverage` 说明实际范围；detail 另有 `parsed_member_count` 与 `unexamined_member_count`。为避免数千个未读成员路径挤占正文预算，detail 将 `omitted_member_inventory=true`；完整范围 API 结果保留 `parsed_members` 与 `unexamined_members` 列表。退出状态仍遵循完整入口语义：complete/0、partial/3、failed/1、unsupported/4。
 
-`--text-layer all|page|template` 默认 `all`。`page` 排除标记为模板来源的出现，`template` 只保留模板来源，detail 通过 `excluded_occurrences` 报告排除数量。该标记只区分来源；读取器不判断段落语义、页眉页脚、位置、遮挡或可见性。相同文字可能有效重复，默认不去重。
+`--text-layer all|page|template` body 默认 `page`，content/detail 默认 `all`。`page` 排除标记为模板来源的出现，`template` 只保留模板来源，detail 通过 `excluded_occurrences` 报告排除数量。该标记只区分来源；读取器不判断段落语义、页眉页脚、位置、遮挡或可见性。相同文字可能有效重复，默认不去重。
 
-默认 `--reading-format content` 返回标题、页码和文字。内容视图 `ofd-content-2` 省略成员统计、每段来源路径与模板标记，保留范围、状态、非空诊断和续读字段。标题来自范围读取取得的唯一、纯文字文档属性 `DocInfo/Title`。标题缺失或有歧义时为 `null`，超出标题预算时另标 `title_omitted`。页面上的标题仍在文字中。`scope.document_count` 为 DocBody 数，`scope.page_count` 为所选文档页数；从第一个文档、第一页起逐页读取所有文档，并续完每页游标、核对来源哈希和所有缺口后才能报告所读覆盖。CLI 直接调用 reading 同样默认 content；detail 用于明确需要来源核对时。内容视图将同页筛选后的 TextCode 按既有存储顺序连接，一页一条 `page,character_offset,text` 记录；不插入猜测的空格、段落或表格分隔，不去重。空页仍返回空文字与诊断。保留默认 `all` 可尽量读取文字。
+显式 `--reading-format content` 返回标题、页码和文字。内容视图 `ofd-content-2` 省略成员统计、每段来源路径与模板标记，保留范围、状态、非空诊断和续读字段。标题来自范围读取取得的唯一、纯文字文档属性 `DocInfo/Title`。标题缺失或有歧义时为 `null`，超出标题预算时另标 `title_omitted`。页面上的标题仍在文字中。`scope.document_count` 为 DocBody 数，`scope.page_count` 为所选文档页数；从第一个文档、第一页起逐页读取所有文档，并续完每页游标、核对来源哈希和所有缺口后才能报告所读覆盖。CLI 直接调用 reading 默认 body；detail 用于明确需要来源核对时。内容视图将同页筛选后的 TextCode 按既有存储顺序连接，一页一条 `page,character_offset,text` 记录；不插入猜测的空格、段落或表格分隔，不去重。空页仍返回空文字与诊断。保留默认 `all` 可尽量读取文字。
 
 视图默认 12000 字符，可用 `--max-output-chars` 调整为 512..2097152。预算按最终 JSON 编码字符数及末尾换行计算，诊断、游标和范围字段均占预算。若诊断无法装入，或至少一个文字字符、记录元数据与续读位置无法同时装入，明确失败，不丢诊断或静默截断；长段可在满足该最小进度后拆分。
 
@@ -50,3 +50,11 @@ reading 不构造 XML 事件清单、节点交叉索引、完整对象/资源目
 3. 保留退出 0 或 3 且回传完整的可靠记录。合并前核对相同的 `source_sha256`、所选文档、原始页码及各范围的续读覆盖。只交付已核对的文字，标明缺页、未完成页或正文缺口。标题缺失及未读取附属结构不妨碍交付已确认的正文。
 
 默认 reading 对缺失且所选页未使用的模板成员保留正文并返回 partial，诊断为 missing_unselected_template；所选页实际引用该模板仍失败。模板引用路径、目录目标、重复 ID 和引用预算仍校验，full 仍拒绝缺失模板。
+
+### 同一范围续读诊断
+
+显式 content 首包保留有界诊断；同源、同范围和同版本策略的续包仅留 `issues_summary.count`、`omitted_count` 和 `samples_omitted_on_continuation`，状态不变，次数为整个范围而非增量。新范围重新报告；排障从首包以 detail 重启，续包保留诊断样例。未绑定版本策略的旧试读游标需在升级后重新开始；已知版本旧游标不受此条影响。
+
+### 正文优先（CLI 默认）
+
+`ofd-body-1` 默认以 page 层拼接文字，不返回标题、结构或诊断样例。空文字页明确 partial，可能为空白、扫描或轮廓字；可用 `--text-layer all` 获取可能包含正文的模板。普通页内文字不能可靠区分水印、页眉或正文。显式 content 保留既有协议和 all 默认；detail 排障，API 默认 content。游标绑定格式和文字层，不能跨投影混用。

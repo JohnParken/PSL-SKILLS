@@ -6,13 +6,15 @@
 
 ## 版本策略
 
-| 声明 | 默认 known | 显式 compatible |
+| 声明 | 严格 known（结构视图默认） | 显式 compatible |
 |---|---|---|
 | 1.0、1.1、1.2 / OFD | 相同的 XML 存储结构与文字模型，可能 complete 或 partial | 相同 |
 | 其他 ASCII 1.x（小版本最多三位） | unsupported/4 | 试读公共结构，始终 partial |
 | OFD-A 且上述版本可接受 | 公共结构读取，partial；不认证长期保存规范 | 相同 |
 | 2.x、畸形版本、其他命名空间或未知 DocType | unsupported/4 | 仍拒绝 |
 | Version 或 DocType 缺失 | 保留原默认值但明确 partial 诊断 | 相同 |
+
+普通阅读默认在严格集合外试读根属性的规范 ASCII 1.x（小版本 1–3 位、不带前导零）；提供共同子集声明和 partial。显式 compatible 保留旧 ASCII 1.x 范围（包括前导零），不认证版本合规。此规则不涉及 DocVersion 历史快照。
 
 在默认任务目录 `./`执行：
 
