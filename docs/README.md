@@ -38,9 +38,9 @@
 | [docx](skills/docx.md) | 20261127.2114.1200 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
 | [tl-docx](skills/tl-docx.md) | 20261127.2114.1200 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，`--full` 获取完整记录；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [xlsx](skills/xlsx.md) | 20261127.1159.5166 | 电子表格读取、创建、受控编辑、公式子集及分析（已由 `tl-xlsx` 替代）；不直接读取 ET/ETT。 |
-| [tl-xlsx](skills/tl-xlsx.md) | 20261128.1348.4496 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
-| [wps](skills/wps.md) | 20261128.1737.3800 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
-| [et](skills/et.md) | 20261128.1425.4338 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
+| [tl-xlsx](skills/tl-xlsx.md) | 20261128.1819.1084 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记、`next_arguments` 为纯选项参数列表）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
+| [wps](skills/wps.md) | 20261128.1819.1084 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
+| [et](skills/et.md) | 20261128.1819.1084 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
 | [ofd](skills/ofd.md) | 20261127.1159.5166 | OFD 1.0/1.1/1.2 默认按页读取标题、文字与页码，明确要求时读取结构；支持模板/页面文字筛选及长段游标续读；创建、生成和编辑服务暂不提供。 |
 | [dps](skills/dps.md) | 20261127.1159.5166 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
 | [pptx](skills/pptx.md) | 20261127.1159.5166 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 取消上限，`--allow-office-compat` 有限 Office 兼容），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |

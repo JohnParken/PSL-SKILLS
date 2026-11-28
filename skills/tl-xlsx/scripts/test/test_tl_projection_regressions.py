@@ -163,7 +163,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
 
             next_arguments = first['next_arguments']
-            continued_result = _run_cli(temp_dir, 'read', 'items.csv', *next_arguments[1:])
+            continued_result = _run_cli(temp_dir, 'read', 'items.csv', *next_arguments)
             self.assertEqual(continued_result.returncode, 0, continued_result.stdout + continued_result.stderr)
             continued = json.loads(continued_result.stdout)
             self.assertEqual(continued['start'], 1)

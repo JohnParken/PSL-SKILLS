@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261128.1348.4496"
+version: "20261128.1819.1084"
 description: 基于 openpyxl 与 pandas 读取 XLSX/XLSM、创建含图表报表、修改单元格及处理 CSV/TSV；默认紧凑行分页读取可见内容（保存值、图表、文本框、结构表与名称），支持预览、区域统计与公式审计；不处理 ET、XLS/XLSB，多源填模板交 table-workflow。
 dependency:
   python:
@@ -51,7 +51,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas ./input.xlsx")
 ```
 
-- **读法选择、超大表流式与续读**：看表头与版式优先 `preview`、看列类型与空值/统计分布优先 `pandas-profile`、多文件盘点用 `batch-summary`、取真实单元格与图表/对象内容用 `read`。超过 200,000 存储格的大工作簿自动切换 `streaming` 只读模式（支持 `--summary`、`preview` 与 `--sheet`/`--range` 分页续读，拒绝 `--all-content`）。若 `has_more=true`，按本页 `next_arguments` 续读同一输入，直至 `next_cursor=null`。仅看非隐藏区域加 `--visible-only`。
+- **读法选择、超大表流式与续读**：看表头与版式优先 `preview`、看列类型与空值/统计分布优先 `pandas-profile`、多文件盘点用 `batch-summary`、取真实单元格与图表/对象内容用 `read`。超过 200,000 存储格的大工作簿自动切换 `streaming` 只读模式（支持 `--summary`、`preview` 与 `--sheet`/`--range` 分页续读，拒绝 `--all-content`）。若 `has_more=true`，将本页 `next_arguments`（纯选项参数数组，不含 `read` 子命令和输入路径）直接追加在 `xlsx_cli.py run read ./input.xlsx` 后逐元素续读同一输入，直至 `next_cursor=null`，示例：`xlsx_cli.py run read ./input.xlsx --content-page --page-size 100 ... --cursor <完整next_cursor>`。仅看非隐藏区域加 `--visible-only`。
 - **退出码与核对**：`read` 返回 `status=ok` 退出 0、局部图表/对象缺口返回 `status=partial` 退出 3；`audit-formulas` 零错误返回 `status=ok` 退出 0、检出错误公式/断链/孤立共享公式返回 `status=errors_found` 退出 1；失败/超预算返回 `failed` 退出 1；参数错误退出 2。先核对退出码与宿主截断，再解析完整 JSON，不把首屏或预览当全量统计。
 
 ## 常用创建与已知单元格修改（仅本入口）

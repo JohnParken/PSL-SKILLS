@@ -484,9 +484,8 @@ def project_content_page(
 def build_continuation_arguments(*, sheet=None, cell_range=None, page_size=DEFAULT_PAGE_SIZE,
                                  max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET,
                                  visible_only=False, cell_layout='rows', encoding=None):
-    """Build safe argv continuation list (no input path, no shell quoting)."""
+    """Build safe argv continuation flags (no subcommand, no input path, no shell quoting)."""
     args = [
-        'read',
         '--content-page',
         '--page-size', str(page_size),
         '--max-output-chars', str(max_chars),

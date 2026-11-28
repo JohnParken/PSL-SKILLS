@@ -68,9 +68,10 @@ class TlXlsxPhase123Tests(unittest.TestCase):
             self.assertEqual(len(d1['items']), 3)
             self.assertEqual(d1['items'][1]['cells']['A'], '001')
 
-            p2 = _run_cli(tmp, 'stdlib_xlsx.py', *d1['next_arguments'])
-            # next_arguments[0] is 'read' -> insert input path after 'read'
-            args2 = ['read', 'big.xlsx', *d1['next_arguments'][1:]]
+            self.assertEqual(d1['next_arguments'][0], '--content-page')
+            self.assertNotIn('read', d1['next_arguments'])
+            self.assertNotIn('big.xlsx', d1['next_arguments'])
+            args2 = ['read', 'big.xlsx', *d1['next_arguments']]
             p2 = _run_cli(tmp, 'stdlib_xlsx.py', *args2)
             self.assertEqual(p2.returncode, 0, p2.stdout + p2.stderr)
             d2 = json.loads(p2.stdout)

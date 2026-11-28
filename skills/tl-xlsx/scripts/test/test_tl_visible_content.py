@@ -256,7 +256,8 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 continuation_count += 1
                 next_args = page['next_arguments']
                 self.assertIsNotNone(next_args)
-                step = _run_cli(tmp, 'stdlib_xlsx.py', 'read', 'rich.xlsx', *next_args[1:])
+                self.assertNotIn('read', next_args)
+                step = _run_cli(tmp, 'stdlib_xlsx.py', 'read', 'rich.xlsx', *next_args)
                 self.assertEqual(step.returncode, 0, step.stdout + step.stderr)
                 self.assertLessEqual(len(step.stdout.encode('utf-8')), 32768)
                 page = json.loads(step.stdout)
@@ -605,7 +606,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             page = json.loads(res.stdout)
             all_items = list(page['items'])
             while page['has_more']:
-                nxt = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'large_chart_out.xlsx', *page['next_arguments'][1:])
+                nxt = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'large_chart_out.xlsx', *page['next_arguments'])
                 self.assertEqual(nxt.returncode, 0, nxt.stdout + nxt.stderr)
                 page = json.loads(nxt.stdout)
                 all_items.extend(page['items'])
