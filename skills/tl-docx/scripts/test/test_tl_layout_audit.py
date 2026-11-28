@@ -105,6 +105,23 @@ class StaticLayoutTests(unittest.TestCase):
             tabs.append(tab)
         self.assertIn('INVALID_TAB_STOPS', codes(document))
 
+    def test_clear_tab_stops_do_not_trigger_invalid_tab_stops(self):
+        document = Document()
+        footer_props = document.sections[0].footer.paragraphs[0]._p.get_or_add_pPr()
+        tabs = OxmlElement('w:tabs')
+        footer_props.append(tabs)
+        for val, pos in (('clear', '4153'), ('clear', '8306'), ('center', '4153'), ('right', '8504')):
+            tab = OxmlElement('w:tab')
+            tab.set(qn('w:val'), val)
+            tab.set(qn('w:pos'), pos)
+            tabs.append(tab)
+        self.assertNotIn('INVALID_TAB_STOPS', codes(document))
+        bad_clear = OxmlElement('w:tab')
+        bad_clear.set(qn('w:val'), 'clear')
+        bad_clear.set(qn('w:pos'), 'bad')
+        tabs.append(bad_clear)
+        self.assertIn('INVALID_TAB_STOPS', codes(document))
+
     def test_valid_merges_and_orphan_continuation(self):
         document = Document()
         table = document.add_table(rows=2, cols=2)

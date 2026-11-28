@@ -41,9 +41,14 @@ def _paragraph_properties(root, part, issues):
             _add(issues, 'PARAGRAPH_PROPERTY_ORDER', location, 'Paragraph properties are not in schema order.', 'error')
         tabs = properties.find(qn('w:tabs'))
         if tabs is not None:
-            positions = [_number(tab, 'pos') for tab in tabs.findall(qn('w:tab'))]
-            if None in positions or len(positions) != len(set(positions)) or positions != sorted(positions):
-                _add(issues, 'INVALID_TAB_STOPS', location, 'Tab stops require ordered, unique integer positions.', 'error')
+            tab_nodes = tabs.findall(qn('w:tab'))
+            all_positions = [_number(tab, 'pos') for tab in tab_nodes]
+            active_positions = [
+                pos for tab, pos in zip(tab_nodes, all_positions)
+                if tab.get(qn('w:val')) != 'clear'
+            ]
+            if None in all_positions or len(active_positions) != len(set(active_positions)):
+                _add(issues, 'INVALID_TAB_STOPS', location, 'Tab stops require integer positions with unique active stops.', 'error')
 
 
 def _table_grid(table, location, issues):
