@@ -166,6 +166,19 @@ class WorkflowTests(unittest.TestCase):
         self.invoke('read', 'link.docx', expected=1)
         self.invoke('read', '../source.docx', expected=1)
 
+    def test_dot_slash_task_relative_input_accepted_while_output_stays_bare(self):
+        self.create()
+        read_res, _ = self.invoke('read', './source.docx')
+        self.assertEqual('ok', read_res['status'])
+        val_res, _ = self.invoke('validate', './source.docx')
+        self.assertEqual('verified', val_res['status'])
+        edit_spec = {'operations': [{'type': 'replace_run_text', 'paragraph_index': 0, 'expected_text': '原文字',
+                                     'run_index': 0, 'expected_run_text': '原文字', 'text': '新文字'}]}
+        edit_res, _ = self.invoke('edit', './source.docx', 'edited_dot.docx', payload=edit_spec)
+        self.assertEqual('edited_dot.docx', edit_res['output'])
+        self.invoke('edit', './source.docx', './edited_bad.docx', payload=edit_spec, expected=1)
+        self.invoke('read', './../source.docx', expected=1)
+
     def test_versioned_names_consider_main_and_current_archive(self):
         spec = {'blocks': [{'type': 'title', 'text': '运营/分析'}, {'type': 'paragraph', 'text': '第一份'}]}
         first, _ = self.invoke('create', payload=spec, question_id='name-test')

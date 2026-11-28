@@ -66,6 +66,18 @@ class StaticLayoutTests(unittest.TestCase):
         document.tables[0]._tbl.tblGrid.gridCol_lst[0].set(qn('w:w'), '20000')
         self.assertIn('TABLE_WIDTH_RISK', codes(document))
 
+    def test_created_default_three_column_table_avoids_table_width_risk(self):
+        from tl_create import build_document
+        from tl_create_styles import normalize_spec
+        spec = normalize_spec({
+            'blocks': [{
+                'type': 'table',
+                'rows': [['列1', '列2', '列3'], ['A', 'B', 'C']],
+            }],
+        })
+        doc = build_document(spec, lambda _p: b'')
+        self.assertNotIn('TABLE_WIDTH_RISK', codes(doc))
+
     def test_malformed_and_impossible_page_dimensions(self):
         document = Document()
         page = document.sections[0]._sectPr.find(qn('w:pgSz'))

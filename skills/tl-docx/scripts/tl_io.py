@@ -10,11 +10,13 @@ from archive_delivery import validate_delivery_output
 from tl_package import MAX_INPUT
 
 
-def path_parts(value):
+def path_parts(value, *, allow_dot_prefix=False):
     """Validate a task-relative filename before opening any component."""
     if (not isinstance(value, str) or '\\' in value or ':' in value or PureWindowsPath(value).drive
             or any(ord(char) < 32 for char in value)):
         raise ValueError('Expected a task-relative path')
+    if allow_dot_prefix and value.startswith('./'):
+        value = value[2:]
     parts = value.split('/')
     if any(item in ('', '.', '..') for item in parts) or parts[0].casefold() == 'output':
         raise ValueError('Expected a task-relative path outside the archive')
@@ -71,7 +73,7 @@ def fingerprint(info):
 
 def read_task(root, value, limit=MAX_INPUT, *, with_identity=False):
     """Read one bounded regular file without following links or blocking on FIFOs."""
-    parts = path_parts(value)
+    parts = path_parts(value, allow_dot_prefix=True)
     folder = os.dup(root)
     try:
         for item in parts[:-1]:

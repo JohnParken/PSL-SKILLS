@@ -13,7 +13,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.image.exceptions import InvalidImageStreamError, UnexpectedEndOfFileError, UnrecognizedImageError
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Cm, Pt
+from docx.shared import Cm, Pt, Twips
 from docx.table import _Cell
 
 from tl_create_layout import apply_paragraph_defaults, apply_run_format, sync_complex_size
@@ -337,8 +337,38 @@ def _table_widths(document, block: dict, layout: dict, column_count: int) -> lis
     return widths
 
 
-def _set_column_widths(table, widths_mm: list[float]) -> None:
-    col_widths = [Cm(width / 10) for width in widths_mm]
+def _available_width_twips(section) -> int:
+    sect_pr = section._sectPr  # pylint: disable=protected-access
+    pg_sz = sect_pr.find(qn("w:pgSz"))
+    pg_mar = sect_pr.find(qn("w:pgMar"))
+
+    def _twips(node, attr: str, fallback_emu: int) -> int:
+        raw = node.get(qn("w:" + attr)) if node is not None else None
+        if raw is not None:
+            try:
+                return int(raw)
+            except ValueError:
+                pass
+        return int(round(fallback_emu / 635))
+
+    width = _twips(pg_sz, "w", section.page_width)
+    left = _twips(pg_mar, "left", section.left_margin)
+    right = _twips(pg_mar, "right", section.right_margin)
+    gutter = _twips(pg_mar, "gutter", 0)
+    return max(1, width - left - right - gutter)
+
+
+def _set_column_widths(table, widths_mm: list[float], max_total_twips: int | None = None) -> None:
+    twips = [max(1, int(round(Cm(width / 10) / 635))) for width in widths_mm]
+    if max_total_twips is not None and sum(twips) > max_total_twips:
+        excess = sum(twips) - max_total_twips
+        while excess > 0:
+            idx = max(range(len(twips)), key=lambda pos: twips[pos])
+            if twips[idx] <= 1:
+                break
+            twips[idx] -= 1
+            excess -= 1
+    col_widths = [Twips(t) for t in twips]
     for column_index, width in enumerate(col_widths):
         table.columns[column_index].width = width
     for tr in table._tbl.tr_lst:  # pylint: disable=protected-access
@@ -452,7 +482,7 @@ def build_table(
     table = document.add_table(rows=row_count, cols=column_count)
     table.style = "Table Grid"
     table.autofit = False
-    _set_column_widths(table, widths)
+    _set_column_widths(table, widths, max_total_twips=_available_width_twips(document.sections[-1]))
     _set_table_borders(table, edges)
     _set_table_alignment(table, layout["align"])
     _set_cell_margins(table, layout)
