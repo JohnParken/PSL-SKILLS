@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261128.1902.1672`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261128.1945.3090`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 ## 依赖与运行环境
 

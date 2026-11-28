@@ -9,7 +9,8 @@ References are resolved by the caller so workbook loading and dependency/cycle
 handling stay outside this module.
 
 Supported semantics are intentionally conservative: blank cells are zero in
-arithmetic; booleans are zero or one in arithmetic; text is not coerced during
+arithmetic and numeric comparisons, and empty string ("") in text comparisons;
+booleans are zero or one in arithmetic; text is not coerced during
 arithmetic; and aggregate functions ignore text, booleans, and blanks found in
 ranges. Scalar text and boolean aggregate arguments are unsupported. Comparisons
 between two strings are case-insensitive. ROUND uses Decimal ROUND_HALF_UP.
@@ -142,8 +143,11 @@ def _number(value: Scalar) -> Decimal:
 def _compare_values(left: Scalar, right: Scalar, op: str) -> bool:
     if isinstance(left, bool) != isinstance(right, bool):
         raise _error("unsupported", "Mixed boolean comparisons are unsupported")
-    if isinstance(left, str) and isinstance(right, str):
-        a, b = left.casefold(), right.casefold()
+    if (isinstance(left, str) and (isinstance(right, str) or right is None)) or (
+        isinstance(right, str) and left is None
+    ):
+        a = "" if left is None else left.casefold()
+        b = "" if right is None else right.casefold()
     elif isinstance(left, str) or isinstance(right, str):
         raise _error("unsupported", "Text and numeric values cannot be compared")
     else:

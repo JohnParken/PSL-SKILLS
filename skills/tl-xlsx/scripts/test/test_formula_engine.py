@@ -66,6 +66,19 @@ class FormulaEngineTests(unittest.TestCase):
         self.assert_error("TRUE=1", "unsupported")
         self.assertTrue(self.value("TRUE=TRUE"))
 
+    def test_blank_cell_compared_with_empty_and_nonempty_text(self):
+        self.assertTrue(self.value('B1=""'))
+        self.assertTrue(self.value('""=B1'))
+        self.assertFalse(self.value('B1<>""'))
+        self.assertFalse(self.value('B1="label"'))
+        self.assertTrue(self.value('B1<>"label"'))
+        self.assertTrue(self.value('B1<"a"'))
+        self.assertTrue(self.value('B1=0'))
+        self.assertEqual(self.value('IF(B1="", "空", "非空")'), "空")
+        self.assertEqual(self.value('IF(B1="", "0", 1/0)'), "0")
+        self.assert_error('A1=""', "unsupported")
+        self.assert_error('0=""', "unsupported")
+
     def test_if_evaluates_only_the_selected_branch(self):
         self.assertEqual(self.value("IF(TRUE, 9, 1/0)"), Decimal("9"))
         self.assertEqual(self.calls, [])

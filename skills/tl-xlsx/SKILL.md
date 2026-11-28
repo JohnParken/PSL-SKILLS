@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261128.1902.1672"
+version: "20261128.1945.3090"
 description: 基于 openpyxl 与 pandas 读取 XLSX/XLSM、创建含图表报表、修改单元格及处理 CSV/TSV；默认紧凑行分页读取可见内容（保存值、图表、文本框、结构表与名称），支持预览、区域统计与公式审计；不处理 ET、XLS/XLSB，多源填模板交 table-workflow。
 dependency:
   python:
