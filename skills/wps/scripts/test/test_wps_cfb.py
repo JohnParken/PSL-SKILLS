@@ -155,6 +155,19 @@ class CompoundTests(unittest.TestCase):
         self.assertEqual(book.read_stream(['Folder','资料']),b'http://example.invalid/never-follow')
         self.assertFalse(book.report()['external_links_followed'])
 
+    def test_storage_entry_allows_end_start_and_rejects_nonzero_stream_fields(self):
+        data=bytearray(synthetic_cfb({'ObjectPool':b'','Item':b'payload'}))
+        data[1024+128+66]=1
+        struct.pack_into('<3I',data,1024+128+68,FREE,FREE,2)
+        struct.pack_into('<IQ',data,1024+128+116,END,0)
+        book=CompoundFile(bytes(data))
+        self.assertEqual(book.read_stream(['ObjectPool','Item']),b'payload')
+        for start,size in ((1,0),(0,64)):
+            bad=bytearray(data)
+            struct.pack_into('<IQ',bad,1024+128+116,start,size)
+            with self.assertRaisesRegex(ValueError,'Storage entry has nonzero stream fields'):
+                CompoundFile(bytes(bad))
+
     def test_extended_difat_and_cycle_rejection(self):
         data=bytearray(synthetic_cfb({'one':b'1'}))
         physical=len(data)//512-1

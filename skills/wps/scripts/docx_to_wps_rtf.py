@@ -31,7 +31,7 @@ def accepted_children(node, names):
     for child in node:
         if child.tag in {f'{{{W_NS}}}{name}' for name in names}:
             yield child
-        elif child.tag in {f'{{{W_NS}}}{name}' for name in ('hyperlink', 'sdt', 'sdtContent', 'customXml', 'smartTag', 'ins', 'moveTo', 'fldSimple')}:
+        elif child.tag in {f'{{{W_NS}}}{name}' for name in ('hyperlink', 'sdt', 'sdtContent', 'customXml', 'smartTag', 'ins', 'moveTo', 'fldSimple', 'ruby', 'rt', 'rubyBase')}:
             yield from accepted_children(child, names)
 
 
@@ -102,9 +102,11 @@ def parse_run(r_elem: ET.Element, default_font_idx: int = FONT_FANGSONG, default
         elif tag == "tab":
             text_parts.append("\t")
         elif tag in ("br", "cr"):
-            br_type = child.get(f"{{{W_NS}}}type")
-            if br_type != "page":
-                text_parts.append("\n")
+            text_parts.append("\n")
+        elif tag == "noBreakHyphen":
+            text_parts.append("\u2011")
+        elif tag == "softHyphen":
+            text_parts.append("\u00ad")
 
     full_text = "".join(text_parts)
     if not full_text:
@@ -241,7 +243,27 @@ def parse_paragraph(p_elem: ET.Element) -> Tuple[Optional[RtfParagraph], bool]:
     return para, has_page_break
 
 
-def parse_table(tbl_elem: ET.Element) -> RtfTable:
+def _flatten_nested_table_lines(tbl_elem: ET.Element) -> List[str]:
+    """Flatten a nested w:tbl into tab/newline-delimited row strings matching wps_ooxml._table."""
+    rows: List[str] = []
+    for tr_elem in accepted_children(tbl_elem, {'tr'}):
+        cells: List[str] = []
+        for tc_elem in tr_elem:
+            if get_tag_name(tc_elem) != "tc":
+                continue
+            blocks: List[str] = []
+            for item in accepted_children(tc_elem, {'p', 'tbl'}):
+                if get_tag_name(item) == "p":
+                    p_obj, _ = parse_paragraph(item)
+                    blocks.append(''.join(run.text for run in p_obj.runs) if p_obj else "")
+                else:
+                    blocks.extend(_flatten_nested_table_lines(item))
+            cells.append("\n".join(blocks))
+        rows.append("\t".join(cells))
+    return rows
+
+
+def parse_table(tbl_elem: ET.Element, conversion_issues: Optional[List[Dict[str, Any]]] = None) -> RtfTable:
     """Parse a w:tbl element into an RtfTable."""
     table = RtfTable()
 
@@ -316,12 +338,22 @@ def parse_table(tbl_elem: ET.Element) -> RtfTable:
                         valign = va_val
 
             cell_paras = []
-            for p in accepted_children(tc_elem, {'p'}):
-                p_obj, _ = parse_paragraph(p)
-                if p_obj:
-                    # Inside tables, zero first line indent by default unless specified
-                    p_obj.first_line_indent_chars = 0.0
-                    cell_paras.append(p_obj)
+            for item in accepted_children(tc_elem, {'p', 'tbl'}):
+                if get_tag_name(item) == "p":
+                    p_obj, _ = parse_paragraph(item)
+                    if p_obj:
+                        # Inside tables, zero first line indent by default unless specified
+                        p_obj.first_line_indent_chars = 0.0
+                        cell_paras.append(p_obj)
+                else:
+                    for line in _flatten_nested_table_lines(item):
+                        flat_para = RtfParagraph(align="left", first_line_indent_chars=0.0)
+                        flat_para.add_text(line)
+                        cell_paras.append(flat_para)
+                    if conversion_issues is not None and not any(
+                        issue.get('code') == 'nested_table_flattened_in_rtf' for issue in conversion_issues
+                    ):
+                        conversion_issues.append({'code': 'nested_table_flattened_in_rtf'})
 
             cell = RtfTableCell(
                 paragraphs=cell_paras,
@@ -433,7 +465,7 @@ def parse_docx_to_rtf_doc(docx_path: str) -> RtfDocument:
             if has_break:
                 rtf_doc.add_page_break()
         elif tag == "tbl":
-            table = parse_table(elem)
+            table = parse_table(elem, rtf_doc.conversion_issues)
             rtf_doc.add_table(table)
 
     return rtf_doc
@@ -463,14 +495,15 @@ def _convert_docx_to_rtf_candidate(docx_path, output_path):
     rtf_doc = parse_docx_to_rtf_doc(str(in_path))
     if read_input(in_path) != source_bytes:
         raise ValueError('Source changed during conversion')
-    from wps_content_validation import validate_content, paragraph_text
+    from wps_content_validation import validate_content
     from wps_output_contract import require_output_bytes
+    raw_text = lambda p: ''.join(run.text for run in p.runs)
     expected_text = []
     for element in rtf_doc.elements:
         if isinstance(element, RtfParagraph):
-            expected_text.append(paragraph_text(element))
+            expected_text.append(raw_text(element))
         elif isinstance(element, RtfTable):
-            expected_text.extend('\t'.join('\n'.join(paragraph_text(p) for p in cell.paragraphs) for cell in row.cells)
+            expected_text.extend('\t'.join('\n'.join(raw_text(p) for p in cell.paragraphs) for cell in row.cells)
                                  for row in element.rows)
     normalize = lambda values: [value.strip() for value in values if value.strip()]
     source_text = [item['text'] if isinstance(item, dict) else item for item in source['paragraphs']]

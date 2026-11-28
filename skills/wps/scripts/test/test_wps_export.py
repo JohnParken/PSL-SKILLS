@@ -239,6 +239,92 @@ class TestWpsExport(unittest.TestCase):
         res = export_wps.verify_readback("/nonexistent/test.wps")
         self.assertEqual(res["status"], "error")
 
+    @patch("export_wps.find_soffice")
+    @patch("subprocess.run")
+    def test_convert_docx_to_wps_libreoffice_storage_end_start(self, mock_run, mock_find):
+        mock_find.return_value = "/usr/bin/soffice"
+        from test_wps import document, replace_word
+        from test_wps_cfb import synthetic_cfb, FREE, END
+        import struct
+
+        streams = replace_word(document(), 0, 0xA5EC, 2)
+        streams = replace_word(streams, 2, 0x00C1, 2)
+        payload = {name[0]: data for name, data in streams.items()}
+        payload["ObjectPool"] = b""
+        payload["Equation Native"] = b"eq"
+        cfb = bytearray(synthetic_cfb(payload, major=3))
+        # Entry 0 is Root; find ObjectPool entry and set kind=1 (storage), start=END, size=0, child=Equation Native
+        dir_start = struct.unpack_from("<I", cfb, 48)[0]
+        dir_off = (dir_start + 1) * 512
+        pool_idx = None
+        eq_idx = None
+        for idx in range(16):
+            blk = cfb[dir_off + idx * 128 : dir_off + (idx + 1) * 128]
+            if blk[66] == 0:
+                continue
+            nlen = struct.unpack_from("<H", blk, 64)[0]
+            name = blk[: nlen - 2].decode("utf-16le")
+            if name == "ObjectPool":
+                pool_idx = idx
+            elif name == "Equation Native":
+                eq_idx = idx
+        self.assertIsNotNone(pool_idx)
+        self.assertIsNotNone(eq_idx)
+        # Rewire ObjectPool as storage containing Equation Native, and unlink Equation Native from root siblings
+        prev_off = dir_off + (pool_idx - 1) * 128
+        pool_off = dir_off + pool_idx * 128
+        eq_off = dir_off + eq_idx * 128
+        eq_right = struct.unpack_from("<I", cfb, eq_off + 72)[0]
+        struct.pack_into("<I", cfb, pool_off + 72, eq_right)
+        cfb[pool_off + 66] = 1
+        struct.pack_into("<I", cfb, pool_off + 76, eq_idx)
+        struct.pack_into("<IQ", cfb, pool_off + 116, END, 0)
+        struct.pack_into("<II", cfb, eq_off + 68, FREE, FREE)
+
+        with tempfile.TemporaryDirectory() as td:
+            in_docx = (Path(td) / "formula.docx").resolve()
+            from test_wps_ooxml import package
+            in_docx.write_bytes(package("<w:p><w:r><w:t>Hello 中文</w:t></w:r></w:p><w:p><w:r><w:t>第二段</w:t></w:r></w:p>"))
+            out_wps = (Path(td) / "formula.wps").resolve()
+
+            def side_effect(*args, **kwargs):
+                command = args[0]
+                private = Path(command[command.index("--outdir") + 1])
+                (private / "formula.doc").write_bytes(bytes(cfb))
+                m = MagicMock()
+                m.returncode = 0
+                m.stdout = ""
+                m.stderr = ""
+                return m
+
+            mock_run.side_effect = side_effect
+            res = task_api(export_wps.convert_docx_to_wps, str(in_docx), output_path=str(out_wps), backend="libreoffice")
+            self.assertEqual(res["status"], "success", res)
+            self.assertEqual(res["backend"], "libreoffice")
+
+    def test_convert_docx_rtf_nested_table_hyphens_and_cell_spaces(self):
+        from test_wps_ooxml import package
+        body = (
+            "<w:p><w:r><w:t>A</w:t><w:br w:type=\"page\"/><w:t>B</w:t>"
+            "<w:noBreakHyphen/><w:t>C</w:t><w:softHyphen/><w:t>D</w:t></w:r></w:p>"
+            "<w:tbl><w:tr><w:tc>"
+            "<w:p><w:r><w:t>  spaced cell  </w:t></w:r></w:p>"
+            "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>nested1</w:t></w:r></w:p></w:tc>"
+            "<w:tc><w:p><w:r><w:t>nested2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            "</w:tc></w:tr></w:tbl>"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            in_docx = (Path(td) / "complex.docx").resolve()
+            in_docx.write_bytes(package(body))
+            out_wps = (Path(td) / "complex.wps").resolve()
+            res = task_api(export_wps.convert_docx_to_wps, str(in_docx), output_path=str(out_wps), backend="rtf")
+            self.assertEqual(res["status"], "partial", res)
+            self.assertTrue(out_wps.is_file())
+            codes = {item.get("code") for item in res.get("conversion_issues", [])}
+            self.assertIn("nested_table_flattened_in_rtf", codes)
+            rb = export_wps.verify_readback(str(out_wps))
+            self.assertIn(rb["status"], ("readback-ok", "readback-partial"))
+
 
 if __name__ == "__main__":
     unittest.main()

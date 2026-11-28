@@ -32,7 +32,7 @@ def validate_content(document, candidate, *, verify_merges=True):
             else:
                 unverified.append('blank_paragraph_presence')
         elif isinstance(element, RtfTable):
-            rows = [['\n'.join(paragraph_text(p) for p in cell.paragraphs).strip() for cell in row.cells]
+            rows = [['\n'.join(''.join(run.text for run in p.runs) for p in cell.paragraphs).strip() for cell in row.cells]
                     for row in element.rows]
             flags = [[(cell.hmerge, cell.vmerge) for cell in row.cells] for row in element.rows]
             if not verify_merges:

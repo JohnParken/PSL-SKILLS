@@ -138,7 +138,7 @@ class CompoundFile:
             size=struct.unpack_from('<Q',block,120)[0]
             if size>MAX_FILE_BYTES or self.major==3 and size>>32:
                 raise ValueError('Stream size exceeds reader limit')
-            if kind==1 and (size or start):
+            if kind==1 and (size or start not in (0, END)):
                 raise ValueError('Storage entry has nonzero stream fields')
             if kind==2 and child!=FREE:
                 raise ValueError('Stream entry has child directory links')
