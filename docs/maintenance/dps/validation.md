@@ -21,6 +21,17 @@
 
 可追溯到原作者的页标题及表格预期见公开样本仓库。WPS 原厂文件均仅观察到一次保存。实机读取覆盖了有内容的 DPT 和空白 DPS。含正文的原生 DPS、由 WPS 客户端增量删除过页的文件、真机 WPS 另存的 OOXML 型 DPS 以及带嵌入 BIFF8 图表的原生 DPS 仍缺独立实物验收。增量删除、OOXML 与图表另有可重复构造的测试。[PPT 实物与来源](https://github.com/InBrowserApp/InBrowserApp/tree/f0c264b2c696d0eae75001262b177f9b864db060/tools/ppt-viewer/fixtures) · [POI 加密样本](https://github.com/apache/poi/blob/trunk/test-data/slideshow/Password_Protected-hello.ppt)
 
+## 原厂 12 页 DPT 的真实续读（2026-11-27）
+
+从本机已有的同版 WPS Linux RPM 仅提取 `green_for_general.dpt`，未安装 RPM 或下载新包。提取文件 3,890,688 字节，SHA-256 与上表 Debian 包中的模板完全一致；以只读文件运行，测试前后哈希相同。macOS arm64、Python 3.12.12、DPS 源码基线 `240410d`。在样本的临时目录使用文件名传给 `dps_cli.py`，先用 `--max-output-bytes 1048576` 取得一次性正文，再用 `--max-output-bytes 1024`，保持文件和选页条件不变并传入每次返回的 `--cursor`，直到 `next_cursor` 为 null。
+
+| 选页 | 实际页序 | 响应数／页内分片数 | 核对结果 |
+| --- | --- | --- | --- |
+| 全稿 | 1–12 | 29／26（涉及 9 页） | 拼接后的完整幻灯片 JSON 与一次性结果逐项完全一致；28 个游标重放逐字节一致 |
+| `--slides 10,2,6,2` | 2、6、10 | 8／8 | 顺序正确并去重，拼接与一次性结果完全一致；7 个游标重放逐字节一致 |
+
+所有响应连换行都不超过 1,024 字节，页内偏移连续且按 Unicode 码点计算，stderr 为空。由于已知图形缺口，全程为 `partial`、退出 3，这不表示图形已完整恢复。一次性正文输出为 13,638 字节；同一文件此前与 Impress 独立参照比对为 70/70 段归属正确。本次新增证据只覆盖 **多页原厂 DPT**，还不能替代多页原生 `.dps` 或 WPS 多次增量保存样本。
+
 ## 可复验的源码与部署测试
 
 从仓库根运行下列命令。各次运行的 Python 与 Expat 见下方记录。独立安装测试将当前源码打包，解压到临时只读安装目录，预置约定位置的解释器，将待查文稿所在目录设为只读并清空 PATH。普通用户可以读取，原件哈希与任务文件列表保持一致。单包仅读 stdout，不需要归档交接。
