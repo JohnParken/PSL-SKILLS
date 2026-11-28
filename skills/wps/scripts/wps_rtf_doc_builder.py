@@ -52,6 +52,8 @@ _BLOCK_OPTIONS = {
     "table": {"type", "rows", "header", "col_widths", "col_alignments", "repeat_header",
               "row_keep_together", "merges", "borders", "border_width_pt"},
     "callout": {"type", "text"},
+    "signature": {"type", "text"} | set(_PARAGRAPH_OPTIONS),
+    "date": {"type", "text"} | set(_PARAGRAPH_OPTIONS),
     "page_break": {"type"},
 }
 
@@ -389,6 +391,18 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
                          line_spacing_mult=None if official else 1.2)
         p.add_text(block.get("text", ""), font=FONT_KAITI, size_pt=11.0, italic=True)
         doc.add_paragraph(p)
+    elif b_type in {"signature", "date"}:
+        p = RtfParagraph(
+            align="right",
+            space_before_pt=0.0,
+            space_after_pt=0.0 if theme == "official" else style["space_after"],
+            first_line_indent_chars=0.0,
+            line_spacing_exact_pt=style["line_spacing_exact"],
+            line_spacing_mult=None if style["line_spacing_exact"] is not None else style["line_spacing_mult"],
+        )
+        _apply_heading_options(p, block)
+        p.add_text(block.get("text", ""), font=style["body_font"], size_pt=style["body_size"], latin_font=latin_font)
+        doc.add_paragraph(p)
     elif b_type == "page_break":
         doc.add_page_break()
 
@@ -469,7 +483,7 @@ def _spec_has_cjk(spec: Dict[str, Any]) -> bool:
             return True
     for block in spec.get("blocks", []):
         b_type = block.get("type")
-        if b_type in {"title", "subtitle", "heading", "callout"}:
+        if b_type in {"title", "subtitle", "heading", "callout", "signature", "date"}:
             text = block.get("text")
             if isinstance(text, str) and _CJK_TEXT_RE.search(text):
                 return True
@@ -500,7 +514,7 @@ def _normalize_spec_quotes(spec: Dict[str, Any]) -> Dict[str, Any]:
             normalized[key] = normalize_chinese_double_quotes_text(normalized[key])
     for block in normalized.get("blocks", []):
         b_type = block.get("type")
-        if b_type in {"title", "subtitle", "heading", "callout"}:
+        if b_type in {"title", "subtitle", "heading", "callout", "signature", "date"}:
             if isinstance(block.get("text"), str):
                 block["text"] = normalize_chinese_double_quotes_text(block["text"])
         elif b_type == "paragraph":

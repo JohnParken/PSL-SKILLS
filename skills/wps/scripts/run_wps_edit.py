@@ -144,9 +144,9 @@ _SKIP_DESTINATIONS = frozenset({
 
 
 def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
-    """Extract top-level page breaks and table border modes from RTF bytes."""
+    """Extract top-level page breaks, table border modes, and paragraph runs from RTF bytes."""
     if not source_bytes.lstrip().startswith(b"{\\rtf"):
-        return {"page_breaks_after": set(), "table_borders": {}}
+        return {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
     text = source_bytes.decode("latin1", errors="ignore")
     n = len(text)
     i = 0
@@ -163,11 +163,38 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
     page_breaks_after: set = set()
     table_borders: Dict[int, str] = {}
     table_idx = 0
+    para_runs: List[List[Dict[str, Any]]] = []
+    cur_runs: List[Dict[str, Any]] = []
+    style_stack: List[Dict[str, Any]] = [{
+        "bold": False, "italic": False, "underline": False, "color_idx": 0, "uc": 1,
+    }]
+    uc_skip = 0
+
+    def _append_run_text(s: str) -> None:
+        nonlocal para_has_text
+        if not s:
+            return
+        para_has_text = True
+        if in_table or in_row or skip_depth is not None:
+            return
+        st = style_stack[-1]
+        run_spec: Dict[str, Any] = {"text": s}
+        if st["bold"]:
+            run_spec["bold"] = True
+        if st["italic"]:
+            run_spec["italic"] = True
+        if st["underline"]:
+            run_spec["underline"] = True
+        if st["color_idx"] > 0:
+            run_spec["color_idx"] = st["color_idx"]
+        if cur_runs and {k: v for k, v in cur_runs[-1].items() if k != "text"} == {k: v for k, v in run_spec.items() if k != "text"}:
+            cur_runs[-1]["text"] += s
+        else:
+            cur_runs.append(run_spec)
 
     def _finish_table():
         nonlocal in_table, table_idx
         if table_rows_borders:
-            total_cells = sum(len(r) for r in table_rows_borders)
             bordered_cells = sum(1 for r in table_rows_borders for c in r if c)
             if bordered_cells == 0:
                 table_borders[table_idx] = "none"
@@ -194,13 +221,20 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
 
     while i < n:
         ch = text[i]
+        if uc_skip > 0 and ch not in "{}\\\r\n":
+            uc_skip -= 1
+            i += 1
+            continue
         if ch == "{":
             depth += 1
+            style_stack.append(dict(style_stack[-1]))
             i += 1
             continue
         if ch == "}":
             if skip_depth is not None and depth == skip_depth:
                 skip_depth = None
+            if len(style_stack) > 1:
+                style_stack.pop()
             depth -= 1
             i += 1
             continue
@@ -215,6 +249,10 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
             if not nxt.isalpha():
                 if nxt == "*" and i + 1 < n:
                     skip_depth = depth
+                elif nxt in "\\{}":
+                    _append_run_text(nxt)
+                elif nxt == "~":
+                    _append_run_text("\u00a0")
                 elif nxt not in "\r\n":
                     para_has_text = True
                 i += 1
@@ -223,16 +261,46 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
             while j < n and text[j].isalpha():
                 j += 1
             word = text[i:j]
+            param: Optional[int] = None
             k = j
             if k < n and (text[k] == "-" or text[k].isdigit()):
                 k += 1
                 while k < n and text[k].isdigit():
                     k += 1
+                try:
+                    param = int(text[j:k])
+                except ValueError:
+                    param = None
             if k < n and text[k] == " ":
                 k += 1
             i = k
+            st = style_stack[-1]
             if word in _SKIP_DESTINATIONS:
                 skip_depth = depth
+            elif word == "plain":
+                st.update({"bold": False, "italic": False, "underline": False, "color_idx": 0})
+            elif word == "b":
+                st["bold"] = param != 0
+            elif word == "i":
+                st["italic"] = param != 0
+            elif word == "ul":
+                st["underline"] = param != 0
+            elif word == "ulnone":
+                st["underline"] = False
+            elif word == "cf":
+                st["color_idx"] = param if isinstance(param, int) and param >= 0 else 0
+            elif word == "uc":
+                if isinstance(param, int) and param >= 0:
+                    st["uc"] = param
+            elif word == "u" and isinstance(param, int):
+                codepoint = param if param >= 0 else param + 65536
+                if 0 <= codepoint <= 0x10FFFF:
+                    _append_run_text(chr(codepoint))
+                uc_skip = st["uc"]
+            elif word == "line":
+                _append_run_text("\n")
+            elif word == "tab":
+                _append_run_text("\t")
             elif word == "trowd":
                 if not in_table:
                     in_table = True
@@ -241,6 +309,7 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
                 row_cells = []
                 cur_cell_borders = set()
                 pending_edge = None
+                cur_runs = []
             elif word in ("clbrdrt", "clbrdrb", "clbrdrl", "clbrdrr") and in_row:
                 pending_edge = word[-1]
             elif word.startswith("brdr") and in_row and pending_edge is not None:
@@ -258,24 +327,25 @@ def _extract_rtf_fidelity(source_bytes: bytes) -> Dict[str, Any]:
                 if in_table and not in_row:
                     _finish_table()
                 para_has_text = False
+                cur_runs = []
             elif word == "par" and not in_table and not in_row:
                 if para_has_text:
                     block_idx += 1
+                    para_runs.append(cur_runs)
                 para_has_text = False
+                cur_runs = []
             elif word == "page":
                 if in_table and not in_row:
                     _finish_table()
                 if block_idx >= 0:
                     page_breaks_after.add(block_idx)
-            elif word == "u":
-                para_has_text = True
             continue
         if ch not in "\r\n":
-            para_has_text = True
+            _append_run_text(ch)
         i += 1
     if in_table:
         _finish_table()
-    return {"page_breaks_after": page_breaks_after, "table_borders": table_borders}
+    return {"page_breaks_after": page_breaks_after, "table_borders": table_borders, "para_runs": para_runs}
 
 
 def _paragraph_block_from_format(text: str, fmt: Dict[str, Any], outline_level: Any, index: int) -> Dict[str, Any]:
@@ -407,7 +477,8 @@ def execute_edit_task(
     stats = apply_edit_operations(paragraphs, tables, operations)
     spec = rebuild_spec_from_edited(paragraphs, tables, stats["appended_blocks"], theme=theme, para_meta=para_meta)
 
-    fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}}
+    fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
+    para_runs = fidelity.get("para_runs", [])
     if order:
         ordered = []
         paragraph_index = 0
@@ -416,12 +487,22 @@ def execute_edit_task(
                 continue
             if item["type"] == "paragraph":
                 if paragraph_index < len(para_meta) and (para_meta[paragraph_index][0] or para_meta[paragraph_index][1] is not None):
-                    ordered.append(_paragraph_block_from_format(
+                    block = _paragraph_block_from_format(
                         paragraphs[paragraph_index], para_meta[paragraph_index][0],
                         para_meta[paragraph_index][1], paragraph_index,
-                    ))
+                    )
                 else:
-                    ordered.append({"type": "paragraph", "text": paragraphs[paragraph_index]})
+                    block = {"type": "paragraph", "text": paragraphs[paragraph_index]}
+                if (
+                    block.get("type") == "paragraph"
+                    and paragraph_index < len(para_runs)
+                    and para_runs[paragraph_index]
+                    and "".join(r["text"] for r in para_runs[paragraph_index]).strip() == paragraphs[paragraph_index].strip()
+                    and any(r.get("bold") or r.get("italic") or r.get("underline") or r.get("color_idx", 0) > 0 for r in para_runs[paragraph_index])
+                ):
+                    block.pop("text", None)
+                    block["runs"] = para_runs[paragraph_index]
+                ordered.append(block)
                 paragraph_index += 1
             else:
                 table_spec = {"type": "table", "rows": tables[item["index"]]}

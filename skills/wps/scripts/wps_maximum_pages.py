@@ -153,7 +153,7 @@ def project(result, data, options, *, page_size=8000, cursor=None,
         else:
             high = middle - 1
     if low == 0:
-        fail('No payload character fits output budget; increase character/byte budgets')
+        fail('No payload character fits output budget; increase character/byte budgets (e.g. --max-output-bytes >= 4000)')
     if not finish(low):
         fail('Maximum page exceeds output budget')
     return view

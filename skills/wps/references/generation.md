@@ -56,6 +56,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - `list`: 有序/无序列表项，带规整悬挂缩进。
 - `table`: 二维表格，自动分配列宽与单元格边框，支持表头背景色。
 - `callout`: 引用/批注强调框（两端内缩、楷体倾斜）。
+- `signature`、`date`: 右对齐落款与成文日期段落（零首行缩进，支持段落覆盖参数）。
 - `page_break`: 强制分页符。
 
 ## 产物验证与交付收尾

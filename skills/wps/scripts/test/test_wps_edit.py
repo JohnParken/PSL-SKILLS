@@ -158,6 +158,41 @@ class TestWpsEditOperations(unittest.TestCase):
         # Callout keeps 11pt italic KaiTi (\f3\fs22\i).
         self.assertIn(r"\f3\fs22\i ", raw)
 
+    def test_reflow_edit_preserves_rich_runs_and_signature_date_blocks(self):
+        src = self.td / "runs_src.wps"
+        out = self.td / "runs_edited.wps"
+        task_api(create_document, {
+            "theme": "official",
+            "page_numbering": False,
+            "blocks": [
+                {"type": "title", "text": "关于测试富文本保留的通知"},
+                {
+                    "type": "paragraph",
+                    "runs": [
+                        {"text": "本段含"},
+                        {"text": "加粗红字", "bold": True, "color": "red"},
+                        {"text": "与"},
+                        {"text": "斜体下划线", "italic": True, "underline": True},
+                        {"text": "。"},
+                    ],
+                },
+                {"type": "paragraph", "text": "待替换段。"},
+                {"type": "signature", "text": "测试办公室"},
+                {"type": "date", "text": "2026年11月28日"},
+            ],
+        }, src)
+        res = task_api(execute_edit_task, src, out, [
+            {"operation": "replace_paragraph", "index": 3, "text": "已替换段。"},
+        ])
+        self.assertEqual(res["status"], "success")
+        raw = out.read_text(encoding="ascii")
+        # Unedited paragraph 2 keeps bold+red (\b\cf2) and italic+underline (\i\ul).
+        self.assertIn(r"\b\cf2 ", raw)
+        self.assertIn(r"\i\ul ", raw)
+        parsed = read_bytes(out.read_bytes(), reading_mode="standard")
+        self.assertEqual(parsed["paragraphs"][3]["format"].get("alignment"), "qr")
+        self.assertEqual(parsed["paragraphs"][4]["format"].get("alignment"), "qr")
+
 
 if __name__ == "__main__":
     unittest.main()

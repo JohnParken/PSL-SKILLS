@@ -50,7 +50,7 @@ def validate_spec(spec: Dict[str, Any]):
 
     valid_types = {
         "title", "subtitle", "heading", "paragraph",
-        "list", "table", "callout", "page_break",
+        "list", "table", "callout", "signature", "date", "page_break",
     }
     for idx, block in enumerate(blocks):
         if not isinstance(block, dict):
