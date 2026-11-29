@@ -10,7 +10,7 @@ from et_content import cell_bounds
 from wps_biff8_headers import address
 from wps_read_view import encoded, fail, position, validate_bytes
 
-PROJECTION_REVISION = 2
+PROJECTION_REVISION = 3
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 MAX_CELLS_PER_ROW_SLICE = 64
@@ -558,9 +558,9 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
     if start > total or (cursor is not None and start == total):
         fail('Cursor exceeds selected content or has no remaining records')
     is_continuation = start > 0
-    omit_keys = {'schema_version', 'sheets', 'source_schema_version'}
+    omit_keys = {'schema_version', 'sheets', 'source_schema_version', 'content_scope', 'output_projection'}
     if is_continuation:
-        omit_keys.update({'content_scope', 'output_projection', 'value_read_summary'})
+        omit_keys.add('value_read_summary')
     view = {key: deepcopy(value) for key, value in result.items() if key not in omit_keys}
     view.update(schema_version='et_content_page_v1', source_schema_version='et_content_v1',
                 original_schema_version=result.get('source_schema_version'), source_sha256=digest,
@@ -570,7 +570,8 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
                 coverage='selected_content_records_only_not_full_workbook_or_rendered_view',
                 total_items=total, start=start, items=[])
     if not is_continuation:
-        view['continuation'] = 'Repeat with --content-page --cursor NEXT_CURSOR and unchanged sheet/range/page-size/options; budgets may change.'
+        source_scope = result.get('content_scope', {})
+        view['content_scope'] = {key: source_scope[key] for key in ('not_rendered', 'formula_cache_freshness') if key in source_scope}
     if visible_only:
         view['omitted_hidden'] = _count_hidden(selected)
 

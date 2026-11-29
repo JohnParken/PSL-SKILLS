@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期：2026-11-29；卡片排版基于 `1ad7160` 加本轮变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.1813.5838`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期：2026-11-29；卡片排版基于 `1ad7160` 加本轮变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.1902.4203`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 声明式饼图默认显示底部分类图例与扇区外的百分比，使用主题文字颜色；显式隐藏或自定义设置优先。非饼图的默认图例规则不变。
 
@@ -186,7 +186,7 @@ flowchart TD
 
 ## 归档结果与用户提示
 
-核对汇总 `archive_status=success` 且完整、非空 `files` 清单全部为 `copied/already_archived` 后，保留 `archive_message` 并展示 `archive_user_notice`。归档成功即提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”，无需等待宿主云空间映射确认，不宣称已验证上传完成或展示时效。失败、部分成功、跳过、待交接和未知分别如实报告，不套用全部成功；业务与清理状态独立，主业务失败不称生成成功。隐藏归档路径、目录、ID及原始日志，保留真实主文件链接，不虚构下载。
+短回执核对 `archive_status=success` 后可采用 `archive_user_notice`；完整回执另核对非空 `files` 均已验证且状态为 `copied/already_archived`。若仅缺有效当前 questionId，短回执显式返回 `archive_status=failed` 和 `reason_code=current_question_id_unavailable`，主文件仍保留；归档排障可用 `--verbose` 获取完整结构（不要为补回执重建已有主文件）。归档成功即提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”，无需等待宿主云空间映射确认，不宣称已验证上传完成或展示时效。失败、部分成功、跳过、待交接和未知分别如实报告，不套用全部成功；业务与清理状态独立，主业务失败不称生成成功。隐藏归档路径、目录、ID及原始日志，保留真实主文件链接，不虚构下载。
 
 执行调用维护：业务脚本示例使用宿主的 `execute(command=...)`，执行前核对完整命令、stdin、路径及结果；这不改变 CLI 或协议，不代表真实宿主链路已经验收。
 

@@ -25,3 +25,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 - **表格与图表**：自定义 SVG 原生表格使用 `ppt-master.semantic-table.v2`，合并覆盖格留空正文；图表仅支持 7 种经典类型且字段用 `type`（非 `chart_type`），均须带 `data-pptx-native-authority="json"` 且每个标记仅限**一个** JSON 载体。
 - **公式与图片**：`inspect` 读出的 OMML 文本已扁平有损，不得作精确 LaTeX 回填；`inspect` 不导出原 PPTX 媒体字节，配图只用任务 `./` 内真实存在的 PNG/JPEG。
 - **命名、定位与清理**：输出必须是尚不存在的 `.pptx` 裸文件名（不与源文档重名、不带 `./`）。多页校验失败会聚合报告 `Slide N:`（最多 10 条及码点/XML 行列定位）。若编排过程确需额外中间脚本或临时 JSON，创建前须登记任务根目录裸文件名、保护用户输入与主文件，进程退出后按原清单清理（归档目录及子目录禁建临时文件；无法控制外部工具临时文件时不宣称已清理）。
+
+默认 `create` 短回执保留主文件名、幻灯片数、SHA-256、结构/视觉验证状态与归档状态和用户提示，以及实际请求的回读或布局诊断。仅缺少有效当前 questionId 时短回执仍报告 `archive_status=failed` 和 `reason_code=current_question_id_unavailable`；不重新生成、不给成功提示。其他失败、清理残留和 `--verbose` 保留详细回执；`--dry-run` 不受影响。

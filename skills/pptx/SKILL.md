@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261129.1813.5838"
+version: "20261129.1902.4203"
 description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；也可先读总览再默认分页读取现有 PPTX 的文字、备注、结构化表格与图表保存值。适用于受支持格式子集的制作、内容分析与结构检查；不做任意旧稿编辑、页面渲染或精确公式转录。
 ---
 
@@ -8,13 +8,13 @@ description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；�
 
 ## 执行环境约束与首步自检
 
-路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
+路径占位符说明：由宿主实际读取主入口 `SKILL.md` 的真实 `file_path` 去掉文件名得到 `<skill-root>`（相对路径按本次确认的读取基准解析）。调用前替换整个占位符，安全引用完整路径并转义外层命令字符串。定位、映射或访问失败即停止，不猜路径。
 
-**部署运行与本地测试：** DeepAgents 用宿主 `execute(command=完整非空命令字符串)` 调用 `"<skill-root>/scripts/.venv/bin/python"` 并保留 `-I -S -B`（纯标准库，不回退 PATH、不自动安装，stdin 同命令给齐；本地测试默认 `python3` 不代表部署验收）。
+**部署运行与本地测试：** DeepAgents 用 `execute(command=完整非空命令字符串)` 调部署预置的 `"<skill-root>/scripts/.venv/bin/python"`，保留 `-I -S -B`（仅标准库）。stdin 同命令给齐，不嵌套调用；入口缺失或不可执行即停止，不安装、不回退 PATH。本地测试默认 `python3`，不代表部署验收。
 
-**最小必要检查：** `./` 顶层输入可读且只读自检通过后直接读取，不先测试写入；仅实际创建文件时验证写入能力，不得省略安全与解析检查。不主动运行全量 `mount`、`findmnt`、`df`、`env` 或读取 `/proc/mounts`，不从根挂载 `ro` 推断任务目录不可用；失败只针对实际错误诊断，不倾倒系统日志。
+**最小必要检查：** 顶层输入可读且自检通过即读，不先探测写入；仅实际写文件时验证写入，不省安全及解析检查。禁主动用 `mount`/`findmnt`/`df`/`env` 或 `/proc/mounts` 侦察，不由根挂载只读推断任务权限；失败只做有界定位，不倾倒日志或无变化重试。
 
-**宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读准确引用，续读核对覆盖与截断；禁 `execute`、`cat`、Shell、Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、失败或不完整时报告具体缺口并停止依赖；普通业务文件和 Skill 资源保留原有的读取及路径边界。
+**宿主大结果读取：** `/large_tool_results/` 仅用宿主 `read_file` 按真实 schema 读取准确引用，核对续读覆盖与截断；不走 Shell/Python、不猜映射或替代路径。无法读完整则停止依赖并报告。
 
 上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录；目标不明先澄清，不猜路径。工作目录固定 `./`（禁止绝对/父目录、Windows 路径、符号链接或写安装目录）；需 Linux POSIX `O_NOFOLLOW`/`O_DIRECTORY`、Python ≥3.10、zlib、Expat ≥2.6.0（见 `<skill-root>/requirements.txt`，不支持 Windows）。
 
@@ -65,4 +65,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 3. 创建核对退出 0、`ok=true`、`structural_validation=passed` 与 `--readback`（`verified=true`、`sha256_match=true` 及逐页摘要，无需再跑 `inspect`）；哈希不符停止交付，如实报告 `visual_validation=not_run` 与客户端未验证范围。
 4. 自动随包归档（失败保留主文件，仅重试归档）。仅当 `archive_status=success` 且精简回执确认完整归档（详细回执则核对非空完整 `files` 全为 `copied/already_archived` 并已校验） 才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”（不宣称云上传已验证）；**归档隐私：** 正文/链接不得暴露归档路径、目录或任务 ID，只交付真实主文件链接。
 
-create 清洁归档成功默认折叠归档细节，--verbose 保留完整回执；validate 仍为只读。
+`create` 清洁归档成功、或仅因缺少有效宿主 questionId 而未归档时，默认返回短回执；后者仍是 `archive_status=failed`，并附原因码。其他归档失败保留诊断，`--verbose` 取完整回执；`validate` 仍为只读。

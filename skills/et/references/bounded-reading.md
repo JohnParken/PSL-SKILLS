@@ -13,9 +13,9 @@
 
 ## 默认有界内容页
 
-裸 `et_cli.py run ./input.et` 或 `read_et.py ./input.et` 默认返回 `et_content_page_v1`（`projection_revision=2`）：最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
+裸 `et_cli.py run input.et` 或 `read_et.py input.et` 默认返回 `et_content_page_v1`（`projection_revision=3`）：最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
 
-`sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式 blank 数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩 blank 数量；当存在非空单元时附带 `non_blank_range` 便于确定区域。首屏还包含 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），用于区分纯元数据/格式差异与真实内容或公式缓存缺口；无公式单元格时 `content_scope.formula_cache_freshness="no_formula_cells"`。续页（`start > 0`）省略 `content_scope`、`output_projection`、`value_read_summary`、`continuation` 及 `sheets[]` 中零计数键以节省上下文。`scope` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
+`sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式 blank 数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩 blank 数量；当存在非空单元时附带 `non_blank_range` 便于确定区域。首屏还包含 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），用于区分纯元数据/格式差异与真实内容或公式缓存缺口。首屏 `content_scope` 仅保留 `not_rendered` 及 `formula_cache_freshness`，续页省略。静态范围说明见本节，完整 `content_scope` 与 `output_projection` 仍在 `--all-content`；内容页不再回传英文 `continuation`。续页（`start > 0`）省略首屏 `value_read_summary` 及 `sheets[]` 中零计数键。`scope` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
 
 记录按工作表原序，各表先 `worksheet` 信息，再图表、合并/批注/链接、blank 区间及按行列排序聚合的单元内容：
 - **默认紧凑行模式（`kind: "row"`，宽行按 64 列切片带 `col_span`）**：`cells` 为 `{列字母: 格编码}`。无额外字段的纯文本直接存字符串（严格保留 `"001"` 前导零），纯布尔直接存 `true/false`；数值、公式、错误或带解释的格存紧凑字典 `{"t","v","f","cache","recalc","ni"}`，同页重复的 `format_code` 抽至页级 `format_codes`（以 `fc` 引用），固定免责/默认项抽至页级 `numeric_interpretation_defaults`。`merges` 与 `blank_ranges` 按每批至多 64 条聚合且去除内部二进制偏移。可用 `--cell-items` 改回逐格 `kind: "cell"`（原 `merge` / `blank_range` / `cell` 结构）。
@@ -33,7 +33,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 CLI 页内 `continuation_entrypoint=read_et.py` 和 `next_arguments` 数组给出完整续读参数，末页数组为 null；参数含 content-page/profile/sheet/range/visible-only/search/cell-items/page-size/双预算和 cursor，不含输入路径、不拼 Shell 命令，字段本身计入预算。逐参数安全传给已定位的 read_et.py 及同一 input；使用 et_cli.py 时保留 run 前缀。若漏开关/高预算，按原完整数组补齐即可续读；scope 或数组已丢失则重取必要结果，不猜参数。三个结果族（内容页、旧单元格视图、预览/分析）的游标不能混用，preview 与 analysis 模式也不可互换。宿主截断 JSON 先恢复完整页，partial3 有可靠数据可继续，不能用 &&/check=True 无条件截断链路。
 
-手动续读显式带 `--content-page`，保持输入、sheet、range、过滤、布局、page-size、解析参数不变，允许调整预算；page-size 为 1..10000，字符 512..2097152，字节 512..67108864。游标绑定输入 SHA256、选择条件和独立投影版本（projection_revision=2），旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 next_cursor=null，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
+手动续读显式带 `--content-page`，保持输入、sheet、range、过滤、布局、page-size、解析参数不变，允许调整预算；page-size 为 1..10000，字符 512..2097152，字节 512..67108864。游标绑定输入 SHA256、选择条件和独立投影版本（projection_revision=3），旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 next_cursor=null，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
 
 固定的全部工作表概况和全部源诊断也受同一预算约束，不能保证任意输入都能成功返回首屏。单记录或共同概况/诊断放不下时明确 `output_view_error`，不裁字段、不返回不前进的空续页。提高字符与字节预算，或改用 `--output <裸文件名>` 完整文件；不能把失败当空表。完整读取仍受独立 JSON/输入/解析预算约束。源 ok/partial 分别退出 0/3，视图失败退出 1，参数错误退出 2；宿主截断仍另行核对。
 
@@ -91,7 +91,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 游标投影版本
 
-视图保留原schema和字段，并增加 `projection_revision=2`。新游标同时绑定此投影修订号、输入SHA256及选择/解析参数。缺少修订号的旧游标、不同修订号、非法游标或源/参数变化均明确拒绝续读；不能手改游标或混拼不同版本页，须从头重新读取。Python API 保留完整默认；CLI 当前默认 content，旧完整 CLI 改用 --profile full，已开始的旧视图分页需要重启；以后改变投影顺序/解释时也应升级修订号。
+视图保留 schema 名和内容记录格式，首屏固定说明减量后使用 `projection_revision=3`；旧游标须从头开始。数字格式默认项仅在该页有相应数字解释时返回（包括非公式日期/数值），不按是否有公式裁掉。新游标同时绑定此投影修订号、输入SHA256及选择/解析参数。缺少修订号的旧游标、不同修订号、非法游标或源/参数变化均明确拒绝续读；不能手改游标或混拼不同版本页，须从头重新读取。Python API 保留完整默认；CLI 当前默认 content，旧完整 CLI 改用 --profile full，已开始的旧视图分页需要重启；以后改变投影顺序/解释时也应升级修订号。
 
 字符预算按实际JSON编码（含转义和末尾换行）核对；多字节UTF-8字节数可能更多，字符不是token。单元格逐项编码累计后仍作最终完整JSON校验，诊断不裁剪；输出超预算保持原明确失败，不以空页或部分值假报成功。
 

@@ -85,8 +85,12 @@ class ContentPageTests(unittest.TestCase):
         self.assertEqual(pages[0]['sheets'][0]['stored_cells'], 102)
         self.assertEqual(pages[0]['sheets'][0]['non_blank_range'], 'A1:B2')
         self.assertEqual([sheet['name'] for sheet in pages[0]['sheets']], ['First', 'Second', 'Empty'])
-        # Continuation pages omit repeated static envelope prose.
-        self.assertIn('content_scope', pages[0])
+        # Neither a first page nor a continuation repeats static envelope prose.
+        for page in pages:
+            for field in ('output_projection', 'continuation'):
+                self.assertNotIn(field, page)
+            self.assertEqual(page['projection_revision'], 3)
+        self.assertEqual(pages[0]['content_scope'], {'not_rendered': True})
         self.assertIn('value_read_summary', pages[0])
         self.assertNotIn('content_scope', pages[1])
         self.assertNotIn('output_projection', pages[1])
@@ -239,6 +243,11 @@ class ContentPageTests(unittest.TestCase):
     def test_cursor_rejects_changed_bytes_and_scope(self):
         source = content()
         first = project(source, b'source', {'profile': 'content'}, page_size=2)
+        token = json.loads(base64.urlsafe_b64decode(first['next_cursor']))
+        token['revision'] = 2
+        old_cursor = base64.urlsafe_b64encode(json.dumps(token).encode()).decode()
+        with self.assertRaises(ParseError):
+            project(source, b'source', {'profile': 'content'}, page_size=2, cursor=old_cursor)
         for raw, options, kwargs in [(b'changed', {'profile': 'content'}, {}),
                                       (b'source', {'profile': 'full'}, {}),
                                       (b'source', {'profile': 'content'}, {'sheet': 'Second'})]:
@@ -289,7 +298,11 @@ class ContentPageTests(unittest.TestCase):
             self.assertEqual(invoke('--sheet', 'Data', '--range', 'A1:A5')[0]['items'][1]['row'], 1)
             self.assertEqual(invoke('--search=--missing-literal')[0]['total_items'], 0)
             self.assertEqual(invoke('--cell-items')[0]['items'][1]['kind'], 'cell')
-            self.assertEqual(invoke('--all-content')[0]['schema_version'], 'et_content_v1')
+            complete, _ = invoke('--all-content')
+            self.assertEqual(complete['schema_version'], 'et_content_v1')
+            self.assertTrue(complete['content_scope']['not_rendered'])
+            self.assertEqual(complete['output_projection']['kind'], 'stored_table_content')
+            self.assertNotIn('numeric_interpretation_defaults', first)
             self.assertEqual(invoke('--profile', 'full')[0]['schema_version'], 'ooxml_spreadsheet_readonly_v1')
             self.assertEqual(invoke('--page-size', '1')[0]['schema_version'], 'wps_read_view_v1')
             self.assertEqual(invoke('--output', 'result.json')[0]['schema_version'], 'et_output_manifest_v1')

@@ -16,7 +16,7 @@ capabilities为普通JSON：skill=et、interface_version=1、operations=[read,me
 
 ## 内容 profile 与迁移
 
-`run`/`read_et.py` 默认 `--profile content`，返回 `et_content_page_v1` 有界页；显式 `--all-content` 或 `--output` 才返回/写入完整 `et_content_v1` 和 `source_schema_version`，不冒充原工作簿 schema。投影 revision 2 保留保存值/类型/缓存风险、数字解释、合并、批注/链接文字、OOXML工作表引用图表的标题/系列/保存点和源覆盖。诊断按代码/次数及最多两处表格位置汇总，full 保留原始诊断；内部样式/偏移/重复assessment省略。图表缓存不重算、不填缺点，不读取隐藏图表对象或孤立部件；隐藏工作表状态仍返回。BIFF图表语义、独立图表表、图片/一般绘图文字未提取，见 content_scope。完整证据和旧 CLI 消费者加 `--profile full`；程序 API 与下述 read/metadata 协议仍默认 full，不改变 v1 提供方契约。
+`run`/`read_et.py` 默认 `--profile content`，返回 `et_content_page_v1` 有界页；显式 `--all-content` 或 `--output` 才返回/写入完整 `et_content_v1` 和 `source_schema_version`，不冒充原工作簿 schema。投影 revision 3 保留保存值/类型/缓存风险、数字解释、合并、批注/链接文字、OOXML工作表引用图表的标题/系列/保存点和源覆盖。诊断按代码/次数及最多两处表格位置汇总，full 保留原始诊断；内部样式/偏移/重复assessment省略。图表缓存不重算、不填缺点，不读取隐藏图表对象或孤立部件；隐藏工作表状态仍返回。BIFF图表语义、独立图表表、图片/一般绘图文字未提取；完整 content 输出的 `content_scope` 可核对范围。完整证据和旧 CLI 消费者加 `--profile full`；程序 API 与下述 read/metadata 协议仍默认 full，不改变 v1 提供方契约。
 
 BIFF content 在解析阶段不生成一般元数据 payload_hex，Font 仍供内部富文本校验；预算按原字节计算，安全扫描与诊断不变。它不是完全省去绘图/样式解码；OOXML/文本主要是输出投影，未声明解析峰值内存改进。内容投影不可交给原 schema 消费方。`--all-content --compact` 对 content 无额外改变，full 保留旧精简/预算降级；content 超预算直接失败。`--output` 清单附 `output_projection`，文件可含 content 或 full，按文件 schema 判读。
 

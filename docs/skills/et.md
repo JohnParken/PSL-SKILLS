@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.1754.2015`（默认紧凑行聚合有界内容页 `projection_revision=2`，首屏附 `value_read_summary` 并按表内是否含公式区分 `formula_cache_freshness`，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.1902.4203`（默认紧凑行聚合有界内容页 `projection_revision=3`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -381,7 +381,7 @@ BIFF 内容路径在解析时免生成一般 opaque payload_hex，Font 暂保留
 
 ## 2026-11-16 面向模型的可用内容与图表
 
-默认 content 的投影 revision 2 去掉逐格样式/来源/偏移和重复 assessment，只保留类型化保存值、数值/日期含义、公式缓存风险、批注/链接、合并及必要定位。诊断以代码/次数和最多两处表格位置汇总；所有完整诊断与内部结构仍由 --profile full 显式获取，不静默改变程序 full 协议。
+当时默认 content 的投影 revision 2 去掉逐格样式/来源/偏移和重复 assessment，只保留类型化保存值、数值/日期含义、公式缓存风险、批注/链接、合并及必要定位。诊断以代码/次数和最多两处表格位置汇总；所有完整诊断与内部结构仍由 --profile full 显式获取，不静默改变程序 full 协议。
 
 新增 OOXML 工作表引用链图表的标题、轴标题、系列名、分类和保存点；隐藏对象/孤立部件/外链不读，工作表隐藏状态保留。缺缓存/稀疏点不补值、不重算。BIFF图表、独立图表表、图片内/一般绘图文字和版式仍明确未覆盖。常规内容含所有已读保存单元格，包括隐藏行/表，不冒充屏幕渲染。该轮旧摘要与单元格分页不附图表；当前默认内容页及 `--content-page` 可续读图表，完整内容使用 `--all-content`。
 

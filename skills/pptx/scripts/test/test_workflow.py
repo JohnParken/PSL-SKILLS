@@ -89,6 +89,25 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((self.root/'report.pptx').read_bytes(),
                          (self.root/'output/current-pptx/report.pptx').read_bytes())
 
+    def test_create_without_question_id_compacts_only_known_archive_failure(self):
+        self.environment.pop("ROUTER_CONFIG_VARIABLES", None)
+        process, result = self.invoke("create", "-", "cover.pptx", payload=config())
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["structural_validation"], "passed")
+        self.assertEqual(result["archive_status"], "failed")
+        self.assertEqual(result["reason_code"], "current_question_id_unavailable")
+        self.assertNotIn("请到云空间查看", result["archive_user_notice"])
+        self.assertNotIn("files", result)
+        self.assertNotIn("fallback_reason", result)
+        self.assertLess(len(process.stdout), 480)
+        self.assertTrue((self.root / "cover.pptx").is_file())
+        self.assertFalse((self.root / "output").exists())
+        verbose, details = self.invoke("create", "-", "details.pptx", "--verbose", payload=config())
+        self.assertEqual(verbose.returncode, 0, verbose.stderr)
+        self.assertEqual(details["files"][0]["reason_code"], result["reason_code"])
+        self.assertIn("warnings", details)
+
     def test_current_question_archive_conflict_keeps_main_file(self):
         """A real conflicting final name in an isolated task never signals archive success."""
         self.environment['ROUTER_CONFIG_VARIABLES'] = json.dumps(
