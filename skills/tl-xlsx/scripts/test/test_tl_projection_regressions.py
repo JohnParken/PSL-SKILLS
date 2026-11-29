@@ -170,14 +170,14 @@ class ProjectionRegressionTests(unittest.TestCase):
 
             changed_encoding = _run_cli(
                 temp_dir, 'read', 'items.csv', '--content-page', '--page-size', '1',
-                '--encoding', 'latin-1', '--cursor', first['next_cursor'],
+                '--encoding', 'latin-1', '--cursor', next_arguments[-1],
             )
             self.assertEqual(changed_encoding.returncode, 1)
             self.assertIn('Invalid content-page cursor', json.loads(changed_encoding.stdout)['message'])
 
             changed_format = _run_cli(
                 temp_dir, 'read', 'items.tsv', '--content-page', '--page-size', '1',
-                '--encoding', 'utf-8', '--cursor', first['next_cursor'],
+                '--encoding', 'utf-8', '--cursor', next_arguments[-1],
             )
             self.assertEqual(changed_format.returncode, 1)
             self.assertIn('Invalid content-page cursor', json.loads(changed_format.stdout)['message'])

@@ -662,7 +662,8 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(paged['schema_version'], 'tl_xlsx_content_page_v1')
         self.assertTrue(paged['has_more'])
         next_args = paged['next_arguments']
-        page2 = call('run', 'read', 'tl_out.xlsx', *next_args[1:])
+        self.assertNotIn('next_cursor', paged)
+        page2 = call('run', 'read', 'tl_out.xlsx', *next_args)
         self.assertEqual(page2['schema_version'], 'tl_xlsx_content_page_v1')
         summary = call('run', 'read', 'tl_out.xlsx', '--summary')
         self.assertEqual(summary['coverage'], 'overview_only_no_cell_values')

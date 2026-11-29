@@ -1,7 +1,5 @@
 # 有界可见内容分页读取、预览、公式审计与格式识别
 
-先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检` 完成只读自检与路径替换。所有命令在默认任务目录 `./` 执行，只读 stdout，不修改输入，不建立临时清理清单。
-
 ## 紧凑行分页读取与续读
 
 默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（`projection_revision=5`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
@@ -13,14 +11,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --cell-items")
 ```
 
-- **续读规则**：当 `has_more=true` 时，`next_arguments` 返回纯选项参数列表（不含 `read` 子命令和输入路径），可直接追加在 `xlsx_cli.py run read ./input.xlsx`（或 `<skill-root>/scripts/stdlib_xlsx.py` 的 `read ./input.xlsx`）之后逐元素续读同一输入。游标绑定文件字节 SHA-256、选区（`sheet`/`range`）、`page-size`、`visible-only`、行/格模式与投影修订号；CSV/TSV 还绑定解码方式和分隔符；旧投影游标、源文件变更或切换这些参数时必须从首页重读。`start > 0` 的续读页自动省略静态 `content_scope`、`output_projection` 与 `sheets[]` 中的 0 值计数键以减少重复上下文。
+- **续读规则**：普通与流式内容页只使用 `next_arguments`（末页为 null），不返回独立游标或入口名称。当 `has_more=true` 时，该字段返回纯选项参数列表（不含 `read` 子命令和输入路径），可直接追加在 `xlsx_cli.py run read ./input.xlsx`（或 `<skill-root>/scripts/stdlib_xlsx.py` 的 `read ./input.xlsx`）之后逐元素续读同一输入。游标绑定文件字节 SHA-256、选区（`sheet`/`range`）、`page-size`、`visible-only`、行/格模式与投影修订号；CSV/TSV 还绑定解码方式和分隔符；旧投影游标、源文件变更或切换这些参数时必须从首页重读。`start > 0` 的续读页自动省略静态 `content_scope`、`output_projection` 与 `sheets[]` 中的 0 值计数键以减少重复上下文。
 - **预算与辅助模式**：`--max-output-chars`（512..2097152，默认 32768）与 `--max-output-bytes`（512..67108864，默认 32768）可按宿主单次返回上限下调；首条记录即超预算时返回 `output_view_error`（退出 1），不输出残缺 JSON。仅看工作簿结构用 `--summary`（不含单元格值）；多文件（1..16 份 `.xlsx`/`.xlsm`/`.csv`/`.tsv`）一次性盘点用 `batch-summary ./a.xlsx ./b.xlsx`（返回 `tl_xlsx_batch_summary_v1`，单文件损坏隔离报告为 `partial`/退出 3）；小工作簿一次取完所有可见内容用 `--all-content`（返回 `tl_xlsx_content_v1`）；旧版原始 `Workbook.inspect()` 兼容视图用 `--profile full`。
 - **超大表流式只读（`--streaming`）**：当工作簿超过 200,000 存储单元格（或显式传入 `--streaming`）时，`read --summary`、`preview` 与 `read --sheet <表名> [--range A1:Z200]` 自动切换为经 Expat 安全校验后的 `openpyxl(read_only=True)` 流式分支（`parse_mode="streaming_readonly"` / `"streaming_sheet_slice"`），仅解码目标表和目标窗口；`--all-content` 对超限大表仍拒绝以防止静默截断。
 - **以连字符开头的工作表名**：如表名为 `--Summary`，必须使用等号形式 `--sheet=--Summary`。
 
 ## 可见对象记录结构
 
-`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通内容页升级为修订 5 后，修订 4 的普通页游标须从首屏重读；独立流式读取路径不改。
+`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通内容页升级为修订 5 后，修订 4 的普通页游标须从首屏重读；独立流式游标仍为修订 4。仅收口续读字段不会废弃原有修订 5 普通游标或修订 4 流式游标。
 1. `worksheet`：`hidden_state`（`visible`/`hidden`/`veryHidden`）、`dimension`、`frozen_panes`、`auto_filter`、`hidden_rows`、`hidden_columns`（连续区间压缩如 `"4:6"`）。
 2. `chart` / `chart_fragment`：仅提取 `worksheet -> rels -> drawing -> chart` 引用链可达且未标记 `cNvPr@hidden=1` 的可见图表。紧凑编码 ≤ 4096 字符的图表直接输出单条 `kind="chart"`；超大图表按语义路径 `path` 无损分片输出 `chart_fragment`，保留标题、坐标轴标题、系列名称、引用公式与保存的 `strCache`/`numCache` 点（保留显式 `idx`，稀疏缓存不补零）。隐藏图表或缺失缓存返回 `status="partial"`（退出 3）并在 `issues` 说明。
 3. `textbox` / `image`：`textbox` 提取可见 DrawingML 形状/文本框段落纯文本；`image` 提取可见内嵌图片（`<xdr:pic>`）的 `position`、`anchor_cell`、`name` 与 `description` 元数据（不输出二进制图片字节），跳过隐藏对象。

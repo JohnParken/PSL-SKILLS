@@ -113,11 +113,14 @@ class ReadViewTests(unittest.TestCase):
             self.book({'A1': {'value': 1}, 'A2': {'value': 2}}).save(path)
             command = [sys.executable, '-I', '-B', script, 'read', './source.xlsx', '--page-size', '1']
             first = subprocess.run(command, cwd=tmp, capture_output=True, text=True)
-            token = json.loads(first.stdout)['next_cursor']
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            page = json.loads(first.stdout)
+            self.assertNotIn('next_cursor', page)
+            replay = page['next_arguments']
             replacement = Path(tmp) / 'replacement.xlsx'
             self.book({'A1': {'value': 9}, 'A2': {'value': 2}}).save(replacement)
             replacement.replace(path)
-            child = subprocess.run(command + ['--cursor', token], cwd=tmp, capture_output=True, text=True)
+            child = subprocess.run(command[:-2] + replay, cwd=tmp, capture_output=True, text=True)
             self.assertEqual(child.returncode, 1)
             self.assertIn('changed', json.loads(child.stdout)['message'])
             (Path(tmp) / 'data.csv').write_text('a,b\n1,2\n', encoding='utf-8')

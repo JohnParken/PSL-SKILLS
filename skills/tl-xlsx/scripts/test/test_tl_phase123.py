@@ -65,6 +65,9 @@ class TlXlsxPhase123Tests(unittest.TestCase):
             d1 = json.loads(p1.stdout)
             self.assertEqual(d1['parse_mode'], 'streaming_sheet_slice')
             self.assertTrue(d1['has_more'])
+            self.assertNotIn('next_cursor', d1)
+            self.assertNotIn('continuation_entrypoint', d1)
+            self.assertEqual(d1['next_arguments'].count('--cursor'), 1)
             self.assertEqual(len(d1['items']), 3)
             self.assertEqual(d1['items'][1]['cells']['A'], '001')
 
@@ -76,6 +79,9 @@ class TlXlsxPhase123Tests(unittest.TestCase):
             self.assertEqual(p2.returncode, 0, p2.stdout + p2.stderr)
             d2 = json.loads(p2.stdout)
             self.assertFalse(d2['has_more'])
+            self.assertNotIn('next_cursor', d2)
+            self.assertNotIn('continuation_entrypoint', d2)
+            self.assertIsNone(d2['next_arguments'])
             self.assertEqual(len(d2['items']), 3)
             self.assertEqual(d2['items'][-1]['row'], 6)
 

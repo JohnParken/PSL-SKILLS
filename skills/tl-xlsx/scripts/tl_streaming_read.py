@@ -157,7 +157,7 @@ def streaming_summary(data, source, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDG
             'coverage': 'overview_only_no_cell_values',
             'has_more': False,
             'truncated': False,
-            'next_cursor': None,
+            'next_arguments': None,
         }
     finally:
         wb.close()
@@ -199,7 +199,7 @@ def streaming_read_sheet_page(
     max_chars=DEFAULT_OUTPUT_BUDGET,
     max_bytes=DEFAULT_OUTPUT_BUDGET,
     cell_layout='rows',
-    continuation_args=None,
+    continuation_args,
 ):
     """Stream one bounded page from a single worksheet (supports >200k-cell workbooks)."""
     _validate_budgets(page_size, max_chars, max_bytes)
@@ -347,12 +347,9 @@ def _build_streaming_view(
         'returned_items': len(items),
         'has_more': has_more,
         'truncated': has_more,
-        'next_cursor': next_cursor,
+        'next_arguments': [*continuation_args, '--cursor', next_cursor] if has_more else None,
         'items': items,
     }
-    if continuation_args is not None:
-        view['continuation_entrypoint'] = 'stdlib_xlsx.py'
-        view['next_arguments'] = [*continuation_args, '--cursor', next_cursor] if has_more else None
     return view
 
 

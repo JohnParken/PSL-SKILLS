@@ -250,7 +250,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(page['items'][0]['kind'], 'worksheet')
             self.assertEqual(page['items'][1]['cells'], {'A': 'Budget Detail Worksheet', 'B': '1121-0329'})
             self.assertTrue(page['has_more'])
-            old = json.loads(base64.urlsafe_b64decode(page['next_cursor']))
+            old = json.loads(base64.urlsafe_b64decode(page['next_arguments'][-1]))
             old['revision'] = 4
             stale = base64.urlsafe_b64encode(json.dumps(old).encode()).decode()
             reject = _run_cli(tmp, *cmd, '--cursor', stale)
@@ -288,14 +288,16 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(page['sheets'][0]['merges'], 1)
             self.assertEqual(page['sheets'][0]['comments'], 1)
             self.assertEqual(page['sheets'][0]['hyperlinks'], 1)
-            self.assertEqual(page['continuation_entrypoint'], 'stdlib_xlsx.py')
+            self.assertNotIn('continuation_entrypoint', page)
 
             all_items = list(page['items'])
             continuation_count = 0
             while page['has_more']:
                 continuation_count += 1
                 next_args = page['next_arguments']
-                self.assertIsNotNone(next_args)
+                self.assertNotIn('next_cursor', page)
+                self.assertNotIn('continuation_entrypoint', page)
+                self.assertEqual(next_args.count('--cursor'), 1)
                 self.assertNotIn('read', next_args)
                 step = _run_cli(tmp, 'stdlib_xlsx.py', 'read', 'rich.xlsx', *next_args)
                 self.assertEqual(step.returncode, 0, step.stdout + step.stderr)
@@ -306,7 +308,8 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 self.assertNotIn('output_projection', page)
                 all_items.extend(page['items'])
             self.assertGreaterEqual(continuation_count, 1)
-            self.assertIsNone(page['next_cursor'])
+            self.assertNotIn('next_cursor', page)
+            self.assertNotIn('continuation_entrypoint', page)
             self.assertIsNone(page['next_arguments'])
             self.assertEqual(len(all_items), page['total_items'])
 

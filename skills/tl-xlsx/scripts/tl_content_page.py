@@ -333,7 +333,7 @@ def project_summary(content, data, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDGE
         coverage='overview_only_no_cell_values',
         has_more=False,
         truncated=False,
-        next_cursor=None,
+        next_arguments=None,
     )
     text = encode_compact(view) + '\n'
     if len(text) > max_chars or (max_bytes is not None and len(text.encode('utf-8')) > max_bytes):
@@ -353,7 +353,7 @@ def project_content_page(
     max_bytes=DEFAULT_OUTPUT_BUDGET,
     visible_only=False,
     cell_layout='rows',
-    continuation_args=None,
+    continuation_args,
     parse_options=None,
 ):
     """Return one complete bounded JSON page of tl_xlsx_content_v1."""
@@ -431,15 +431,8 @@ def project_content_page(
             returned_items=end - start,
             has_more=more,
             truncated=more,
-            next_cursor=next_cursor,
+            next_arguments=[*continuation_args, '--cursor', next_cursor] if more else None,
         )
-        if continuation_args is not None:
-            if more:
-                view['continuation_entrypoint'] = 'stdlib_xlsx.py'
-                view['next_arguments'] = [*continuation_args, '--cursor', next_cursor]
-            else:
-                view.pop('continuation_entrypoint', None)
-                view['next_arguments'] = None
 
     def fits():
         text = encode_compact(view) + '\n'
