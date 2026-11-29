@@ -1,5 +1,6 @@
 """ET overview fallback composed over the shared, unchanged paginated runtime."""
 from copy import deepcopy
+import re
 from et_content import cell_bounds
 from wps_access import ParseError
 from wps_read_view import encoded, project as shared_project
@@ -22,8 +23,9 @@ def _attach_summary_bounds(view, summary_meta, view_options):
 
 
 def project(result, data, options, **view_options):
-    """Keep full diagnostics normally; explicitly summarize only oversized overviews."""
-    if result.get('output_projection', {}).get('kind') == 'stored_table_content':
+    """Compact nonblocking summary diagnostics without affecting complete reads."""
+    if (not view_options.get('summary')
+            and result.get('output_projection', {}).get('kind') == 'stored_table_content'):
         # Add within the shared budget checks, never after serialization limits.
         result = dict(result)
         result['issues'] = [*result.get('issues', []), {
@@ -44,22 +46,32 @@ def project(result, data, options, **view_options):
             summary_meta[item['name']] = extra
         result['sheets'] = [{**item, 'cells': range(len(item['cells']) + item.get('stored_blank_cells', {}).get('count', 0))}
                             for item in result.get('sheets', [])]
-    try:
-        return _attach_summary_bounds(shared_project(result, data, options, **view_options), summary_meta, view_options)
-    except ParseError as exc:
-        if (not view_options.get('summary') or exc.status != 'output_view_error'
-                or not str(exc).startswith('Summary/diagnostics exceed output budget')):
-            raise
+    summary = view_options.get('summary')
+    nonblocking = (result.get('omissions_affect_cell_values') is False
+                   and result.get('cell_value_coverage') in ('complete_within_declared_sheets', 'text_table_subset')
+                   and any(result.get(key) for key in ('issues', 'diagnostics', 'reading_assessment')))
+    if not (summary and nonblocking):
+        try:
+            return _attach_summary_bounds(shared_project(result, data, options, **view_options), summary_meta, view_options)
+        except ParseError as exc:
+            if (not summary or exc.status != 'output_view_error'
+                    or not str(exc).startswith('Summary/diagnostics exceed output budget')):
+                raise
+    return _summarized(result, data, options, summary_meta, view_options, compact=nonblocking)
+
+
+def _summarized(result, data, options, summary_meta, view_options, *, compact):
+    """Fold diagnostic text only; worksheet names and content never normalize."""
     source = dict(result)
     overview = {'details_omitted': True, 'scope': 'overview_only_not_full_diagnostics',
                 'source_issues_truncated': source.get('issues_truncated'),
-                'retrieve_details': 'full read or a larger output budget', 'fields': {}}
+                'retrieve_details': '--profile full (without --summary)', 'fields': {}}
     for field in ('issues', 'diagnostics'):
         entries = source.pop(field, [])
         counts = {}
         for entry in entries:
             code = entry.get('code', 'reader_diagnostic') if isinstance(entry, dict) else 'unstructured_diagnostic'
-            code = str(code)
+            code = re.sub(r'\s+', ' ', str(code)).strip() or 'reader_diagnostic'
             counts[code] = counts.get(code, 0) + 1
         sample = list(counts.items())[:20]
         overview['fields'][field] = {
@@ -67,6 +79,15 @@ def project(result, data, options, **view_options):
             'code_samples': [{'code': code[:120], 'code_truncated': len(code) > 120, 'entries': count} for code, count in sample],
             'codes_omitted': max(0, len(counts) - len(sample)),
             'count_basis': 'diagnostic entries, not affected cells or aggregated occurrences'}
+    if compact:
+        del overview['scope']
+        overview['fields'] = {field: projection for field, projection in overview['fields'].items()
+                              if projection['source_entries']}
+        for projection in overview['fields'].values():
+            del projection['count_basis']
+            for sample in projection['code_samples']:
+                if not sample['code_truncated']:
+                    del sample['code_truncated']
     assessment = source.get('reading_assessment')
     if isinstance(assessment, dict):
         keep = ('schema_version', 'outcome', 'completeness', 'scope', 'full_format_verified', 'cell_values')

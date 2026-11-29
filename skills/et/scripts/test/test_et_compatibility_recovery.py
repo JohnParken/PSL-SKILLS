@@ -319,6 +319,22 @@ class OutputIntegrityTests(unittest.TestCase):
         self.assertEqual(view['coverage'], 'overview_only_no_values_or_text')
         self.assertEqual(source, original)
 
+    def test_nonblocking_summary_always_compacts_only_diagnostic_whitespace(self):
+        source = fixture()
+        source['status'] = 'partial'
+        source['omissions_affect_cell_values'] = False
+        source['cell_value_coverage'] = 'complete_within_declared_sheets'
+        source['sheets'][0]['name'] = '  分组  名称  '
+        source['issues'] = [{'code': 'optional   detail\t', 'message': 'MUST NOT APPEAR'}]
+        summary = project(source, b'source', {}, summary=True, max_chars=32000, max_bytes=32000)
+        self.assertEqual(summary['status'], 'partial')
+        self.assertFalse(summary['omissions_affect_cell_values'])
+        self.assertEqual(summary['sheets'][0]['name'], '  分组  名称  ')
+        self.assertEqual(summary['diagnostic_summary']['fields']['issues']['code_samples'][0]['code'], 'optional detail')
+        self.assertNotIn('MUST NOT APPEAR', json.dumps(summary))
+        ordinary = project(source, b'source', {}, summary=False, max_chars=32000, max_bytes=32000)
+        self.assertEqual(ordinary['issues'], source['issues'])
+
     def test_file_manifest_hash_and_budget_cover_actual_bytes(self):
         source = fixture()
         payload = (encode_result(source) + '\n').encode('utf-8')

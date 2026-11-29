@@ -36,7 +36,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ```
 
 - **总览定位：** 只问表名/规模/非空范围时加 `--summary`（返回各表 `stored_cells`、`non_blank_cells` 及 `non_blank_range`，便于选区）。
-- **默认紧凑内容页（`et_content_page_v1`，`projection_revision=3`）：** 首屏含概况与保存内容（默认最多 100 条记录、32768 字符与 32768 UTF-8 字节）。默认按物理行分组（`kind: "row"`，宽行 64 列切片带 `col_span`）：纯文本保留前导零直存字符串，纯布尔直存 `true/false`，数值/公式/带解释格存紧凑字典并把 `format_codes` 与 `numeric_interpretation_defaults` 提到页级去重，`merges`/`blank_ranges` 批量输出；页内不重复静态说明，保留诊断、源覆盖与首屏值质量摘要。需要逐格旧记录结构加 `--cell-items`。
+- **默认内容页**：`et_content_page_v1` rev 3；100 条、32768 字符/UTF-8 字节双上限，按物理行聚合，长行按 64 列切片；保留原值、诊断与覆盖。逐格用 `--cell-items`。
 - **直达过滤：** 指定范围加 `--sheet "表名" --range A1:H20`（自动走内容页）；单独传 `--sheet "表名"` 或 `--page-size` 等分页参数时须显式带 `--content-page`（否则走兼容旧视图）；跳过已保存隐藏表/行列加 `--visible-only`（保留 `omitted_hidden`）；按关键词查表加 `--search "关键词"`。
 
 续读只用同一文件与本页 `next_arguments`，逐元素安全追加至 `et_cli.py run input.et`（保留 `run` 与 `--sheet=VALUE`/`--search=VALUE`，禁止空格 join）。连续覆盖且 `next_arguments=null` 才取完；三类游标不互换，宿主截断先恢复完整页。单条/概况超预算不裁值，可调高双预算或用 `--output <裸文件名>`。见 `<skill-root>/references/bounded-reading.md#默认有界内容页`。
@@ -45,15 +45,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 每次调用先核对执行状态、真实退出码与宿主截断，再解析业务 JSON；保留实际可见诊断，不靠截取首尾花括号猜正文。退出码缺失或结果不明时停止依赖操作。
 
 - `status=ok`、退出 0：声明范围内成功，允许空工作表，不等于完整格式认证。
-- `status=partial`、退出 3：保留提取结果与机器诊断。若 `cell_value_coverage=complete_within_declared_sheets` 且 `omissions_affect_cell_values=false`（或首屏 `value_read_summary.metadata_only_partial=true`），继续普通读取、筛选、排序和统计并正常回复业务内容，不要向最终用户原样回显 `biff8_subset`、`partial` 或“部分元数据未完全解析”等内部解析术语（仅在用户询问格式兼容、排障或请求完整证据时展开）；若存在真实影响结论的缺口（`omissions_affect_cell_values=true`、未读声明表、缺失/错误公式缓存、文字截断、坐标未验证或涉及未提取图表），再用简明业务语言明确说明缺口。
+- `status=partial`、退出 3：保留结果和诊断。值覆盖完整且 `omissions_affect_cell_values=false`（或 `value_read_summary.metadata_only_partial=true`）时继续业务分析，不原样回显内部术语；缺声明表、公式缓存、文字、坐标或任务相关图表等影响结论时，说明实际缺口。
 - 读取失败退出 1、参数错误退出 2，停止依赖操作；无效 JSON、退出码与 status 不一致或来源改变时同样停止。
 
-**解释保存值：** 按单元格 `type` 解释 `value`，保留数字字符串精度和文本编号；`numeric_interpretation`（或页级 `format_codes` + `ni`）仅补充格式解释，不能替代原值。普通静态数值直接按实际数值与必要单位作答，不要无故附加“数值为保存值”套话（仅在底层小数精度与显示格式有差异或日期解释受限时说明）。仅当存在公式单元格（`formula`/`f` 或 `value_read_summary.formula_cells > 0`）且涉及公式结论时，结合 `cache_status`（或 `cache`）区分缺失、错误与已有保存缓存：缺失或错误必须明确报告且不当零；均为已有缓存且与统计或时效相关时，用一句简明业务话术说明“公式取文件上次保存时的计算结果，未重算”。`formula_cache_freshness=no_formula_cells` 时不要提及公式缓存。
+**解释保存值：** 按 type/value 保留精度和文本前导零，格式解释不替代原值。仅在相关公式结论中说明缓存未重算；按 `cache_status`/cache 判定，缺失或错误不当零并说明；`no_formula_cells` 时不提缓存。
 
 - 只用已解析保存值，不重算公式、不执行宏/嵌入对象、不联网或跟随外链；未知容器、加密、ZIP/XML 安全禁止项、基础分配表失败和硬资源上限仍拒绝。
 - 局部损坏保留可靠内容及 `partial`/值覆盖，默认 `issues` 为代码/次数摘要（`analyze_et.py` 同样默认 `--source-diagnostics compact` 聚合源诊断，需原始偏移证据加 `--source-diagnostics full`）；完整证据在 `--profile full`。
-- 默认图表只读 OOXML 工作表→绘图→图表引用链，不扫描孤立部件或跟外链，忽略保存为隐藏的图表；分类/数值保留源点索引和原字符串，缺失缓存不填零、不推算。详见 `<skill-root>/references/embedded-charts.md`。
-- 默认内容不等于客户端渲染：未加 `--visible-only` 时含隐藏表/行保存单元格；仅当工作表存在未提取内容（`value_read_summary.chart_gaps > 0`、`non_worksheet_sheets > 0` 或存在图片/一般绘图）且任务涉及时提示相应范围限制，不将不存在的对象或未提取内容混称为完整或不存在。不把空文本、`stored_blank_cells.count/ranges` 和未存储/未读坐标混为一谈；保留合并锚点、源坐标及覆盖缺口。
+- 仅沿 OOXML 工作表引用提取可见图表，保留保存值及点索引，不填零、不推算。细节见 `<skill-root>/references/embedded-charts.md`。
+- 内容不等于渲染；隐藏值默认纳入。不要混淆空文本、显式空格与未存储/未读坐标；保留合并锚点和来源。任务涉及未提取对象时说明缺口。
 
 ## 仅在任务需要时打开
 
@@ -71,6 +71,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 预览/分析先自检对应入口，再对同一原件和指定矩形操作；不要先遍历读取页。混合任务只取必要分支的并集；多源计算后填写 XLSX 模板交由宿主定位独立 table-workflow，ET 不写回原件。
 
-仅在文件被拒或用户询问格式支持范围时，区分 CFB/BIFF5/7 核心、BIFF8 有限子集及 OOXML 并按实际容器和失败阶段报告；不作为正常读取成功时的固定附加话术。
+仅拒读或询问兼容性时报告实际容器、阶段与支持边界。
 
 纯读取 stdout、模型中间 JSON 不归档。`--output` 不自动表示最终交付；只有明确需要文件时才测试写入并选交付分支。业务输出只传新裸文件名；拒绝子目录、绝对/父目录或覆盖。核对业务、归档与清理分别是否完成；不展示内部归档路径、任务 ID 或回执，不把 archive_output 用作交付链接。
