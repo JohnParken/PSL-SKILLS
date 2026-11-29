@@ -36,7 +36,7 @@ from tl_create_numbering import (
 )
 from tl_create_tables import build_table, validate_table as _validate_advanced_table
 from tl_create_tables import validate_table_format
-from tl_create_styles import normalize_spec, validate_format, apply_text_format, apply_table_styles, install_role_styles
+from tl_create_styles import normalize_spec, validate_format, apply_text_format, install_role_styles
 
 
 _BOOKMARK_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}\Z")
@@ -818,8 +818,7 @@ def build_document(spec: dict, read_image: Callable[[str], bytes]):
                 apply_run_format(run, theme, "body")
                 set_paragraph_numbering(paragraph, number_id, level)
         elif kind == "table":
-            build_table(document, block, theme, table_format, read_image)
-            apply_table_styles(document.tables[-1], block, spec.get("styles", {}))
+            build_table(document, block, theme, table_format, read_image, styles=spec.get("styles", {}))
         elif kind == "image":
             _add_image(document, block, theme, read_image)
         elif kind == "section_break":

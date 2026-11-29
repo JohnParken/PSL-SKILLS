@@ -552,21 +552,24 @@ def apply_text_format(paragraph, block, _styles):
                 offset += 1
 
 
-def apply_table_styles(table, block, _styles):
+def apply_table_styles(table, block, adaptive_formats):
     """Apply table typography once per physical cell, keeping merged content."""
     headers = block.get('header_rows', 1 if block.get('header', False) else 0)
     seen = set()
     for row_index, tr in enumerate(table._tbl.tr_lst):  # pylint: disable=protected-access
-        style_name = 'table_header' if row_index < headers else 'table_body'
-        local_name = 'header_format' if row_index < headers else 'body_format'
-        formatting = block.get(local_name, {})
+        role = 'header' if row_index < headers else 'body'
+        defaults = adaptive_formats.get(role, {})
+        formatting = merge_format(defaults, block.get(role + '_format', {}))
         for tc in tr.tc_lst:
             if tc in seen:
                 continue
             seen.add(tc)
             for paragraph in _Cell(tc, table).paragraphs:
                 has_drawing = paragraph._p.find(f'.//{qn("w:drawing")}') is not None  # pylint: disable=protected-access
-                use_role_style(paragraph, style_name)
+                use_role_style(paragraph, 'table_' + role)
                 apply_format(paragraph, formatting)
+                if 'size_pt' in defaults:
+                    for run in paragraph.runs:
+                        sync_complex_size(run._r.rPr)  # pylint: disable=protected-access
                 if has_drawing:
                     paragraph.paragraph_format.line_spacing = 1.0

@@ -282,6 +282,79 @@ class AdvancedTableTests(unittest.TestCase):
         merged.pop("header")
         self.assertEqual(widths(dict(spec, blocks=[merged])), auto)
 
+    @staticmethod
+    def _dense_official_table():
+        rows = [
+            ["编号", "业务类别", "实际投入", "同比变动", "预算进度", "覆盖率", "截止日期", "备注"],
+            ["R01", "重点运营项目", "3,482.50", "-0.08pp", "1.12%", "265.4%", "12月10日",
+             "按业务范围补充明细并提交复核，先核准最新指标再归档。"],
+            ["R02", "业务监测平台", "18,522.70", "+1.36pp", "1.12%", "265.4%", "12月11日",
+             "后续根据逐级报送进度核对当前结论。"],
+            ["R03", "服务渠道调整", "946.13", "0.29pp", "1.12%", "265.4%", "12月12日",
+             "等候团队回应，将逐项核准并更新报表中尚未验证的记录。"],
+        ]
+        return {"type": "table", "header_rows": 1, "rows": rows}
+
+    def test_dense_portrait_table_uses_local_compact_defaults(self):
+        block = self._dense_official_table()
+        payload = {"theme": "official", "blocks": [{"type": "paragraph", "text": "正文不变"}, block]}
+        parts = package_document(payload)
+        root = xml_part(parts, "word/document.xml")
+        table = elements(root, "tbl")[0]
+        rows = elements(table, "tr")
+        self.assertTrue(all(node.get(W + "val") == "24" for node in elements(table, "sz")))
+        self.assertEqual(len(elements(table, "sz")), 32)
+        self.assertEqual(len(elements(table, "szCs")), 32)
+        self.assertTrue(all(node.get(W + "line") == "300" for node in elements(table, "spacing")))
+        self.assertEqual([node.text for node in elements(table, "t")], [cell for row in block["rows"] for cell in row])
+        self.assertIsNotNone(rows[0].find(f"{W}trPr/{W}tblHeader"))
+        self.assertTrue(all(row.find(f"{W}trPr/{W}cantSplit").get(W + "val") == "1" for row in rows))
+        self.assertIsNone(root.find(f"{W}body/{W}p/{W}r/{W}rPr/{W}sz"))
+        for role in ("BodyText", "TableBody", "TableHeader"):
+            role_xml = next(
+                node for node in elements(xml_part(parts, "word/styles.xml"), "style")
+                if node.get(W + "styleId") == role
+            )
+            self.assertEqual(role_xml.find(f"{W}rPr/{W}sz").get(W + "val"), "32")
+
+        signed_width = int(elements(table, "gridCol")[3].get(W + "w"))
+        unsigned = self._dense_official_table()
+        for row in unsigned["rows"][1:]:
+            row[3] = row[3].lstrip("-+")
+        raw = xml_part(package_document(dict(payload, blocks=[unsigned])), "word/document.xml")
+        self.assertGreater(signed_width, int(elements(raw, "gridCol")[3].get(W + "w")))
+
+    def test_dense_layout_does_not_override_explicit_or_non_dense_tables(self):
+        block = self._dense_official_table()
+        spec = {"theme": "official", "blocks": [block]}
+
+        def table(payload):
+            return elements(xml_part(package_document(payload), "word/document.xml"), "tbl")[0]
+
+        explicit = dict(block, header_format={"size_pt": 14}, body_format={"line_spacing_pt": 22})
+        tree = table(dict(spec, styles={"table_body": {"size_pt": 13}}, blocks=[explicit]))
+        self.assertEqual({node.get(W + "val") for node in elements(tree, "sz")}, {"28"})
+        self.assertEqual({node.get(W + "line") for node in elements(tree, "spacing")}, {"440"})
+        tree = table(dict(spec, styles={"table_header": {"line_spacing_pt": 24}}))
+        header, body = elements(tree, "tr")[:2]
+        self.assertFalse(elements(header, "spacing"))  # Inherited explicit role spacing.
+        self.assertEqual({node.get(W + "line") for node in elements(body, "spacing")}, {"300"})
+        narrow = dict(block, rows=[row[:6] for row in block["rows"]])
+        terse = dict(block, rows=[block["rows"][0], ["少"] * 8])
+        equal = dict(block, format={"column_sizing": "equal"})
+        fixed = dict(block, widths_mm=[18] * 8)
+        merged_rows = [[{"text": "各项经营指标", "col_span": 8}] + [None] * 7] + block["rows"]
+        merged = dict(block, header_rows=2, rows=merged_rows)
+        with_image = dict(block, rows=[block["rows"][0], [
+            {"image": {"path": "小图.png", "width_mm": 4, "height_mm": 4, "alt": "证据"}},
+            *block["rows"][1][1:],
+        ]])
+        for item in (narrow, terse, equal, fixed, merged, with_image):
+            self.assertFalse(elements(table(dict(spec, blocks=[item])), "sz"))
+        self.assertFalse(elements(table(dict(spec, page={"orientation": "landscape"})), "sz"))
+        tight = table(dict(spec, page={"margin_left_mm": 40, "margin_right_mm": 40}))
+        self.assertEqual({node.get(W + "val") for node in elements(tight, "sz")}, {"21"})
+
     def test_zebra_fill_and_global_table_format(self):
         parts = package_document(
             {

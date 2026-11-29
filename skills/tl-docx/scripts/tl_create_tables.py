@@ -17,6 +17,7 @@ from docx.shared import Cm, Pt, Twips
 from docx.table import _Cell
 
 from tl_create_layout import THEME_DEFAULTS, apply_paragraph_defaults, apply_run_format, sync_complex_size
+from tl_create_styles import apply_table_styles
 from tl_create_table_validation import (
     _DEFAULT_EDGE,
     _EDGE_NAMES,
@@ -291,6 +292,10 @@ def _set_row_layout(row, allow_split: bool) -> None:
     cant_split.set(qn("w:val"), "0" if allow_split else "1")
 
 
+_WIDE_NUMERIC_TOKEN = re.compile(
+    r"[+−－＋-]?(?:[0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?:[%％]|pp|bps?)?",
+    re.IGNORECASE,
+)
 _COMPACT_TOKEN = re.compile(
     r"(?:[+−-]?(?:[0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\.[0-9]+)?[%％]?"
     r"|[A-Za-z]{1,3}[0-9]{1,5}|(?:[0-9]{2,4}年)?[0-9]{1,2}月[0-9]{1,2}[日号]"
@@ -342,8 +347,11 @@ def _weighted_widths(table: dict, available_mm: float, config: dict, header_em: 
             if row_index < table["header_rows"]:
                 headers[col] = max(headers[col], width)
             else:
-                body[col] = max(body[col], width)
-                compact[col] &= bool(_COMPACT_TOKEN.fullmatch(value)) or (len(lines) == 1 and width <= 3.0)
+                numeric = count >= 7 and _WIDE_NUMERIC_TOKEN.fullmatch(value) is not None
+                signed = numeric and value[0] in "+−－＋-"
+                # Reserve room for glyph fallbacks and a breakable leading ASCII minus.
+                body[col] = max(body[col], width + (1.0 if signed else 0.0))
+                compact[col] &= numeric or bool(_COMPACT_TOKEN.fullmatch(value)) or (len(lines) == 1 and width <= 3.0)
 
     desired = []
     weights = []
@@ -371,7 +379,33 @@ def _available_dimensions(section) -> tuple[float, float]:
     return float(width), float(height)
 
 
-def _table_widths(document, block: dict, layout: dict, table: dict, theme: str) -> list[float]:
+def _dense_table_defaults(section, theme: str, block: dict, layout: dict, table: dict, styles: dict) -> dict:
+    """Compact only automatically sized, text-dense official tables on narrow portrait pages."""
+    count = table["column_count"]
+    average_mm = _available_width_twips(section) * 25.4 / 1440 / count
+    if (
+        theme != "official" or count < 7 or average_mm > 23 or section.page_width >= section.page_height
+        or layout["column_sizing"] != "content" or "widths_mm" in block or "col_widths_cm" in block
+        or table["merges"]
+    ):
+        return {}
+    body_specs = (_cell_spec(cell) for row in table["rows"][table["header_rows"]:] for cell in row if cell is not None)
+    if not any(_measure_line(spec.get("text", "")) >= 8 for spec in body_specs) or any(
+        "image" in _cell_spec(cell) for row in table["rows"] for cell in row if cell is not None
+    ):
+        return {}
+    result = {}
+    for role in ("header", "body"):
+        explicit = styles.get(f"table_{role}", {}).keys() | block.get(f"{role}_format", {}).keys()
+        if "size_pt" in explicit:
+            continue
+        result[role] = {"size_pt": 10.5 if average_mm < 17 else 12}
+        if not explicit & {"line_spacing_pt", "line_spacing_multiple"}:
+            result[role]["line_spacing_multiple"] = 1.25
+    return result
+
+
+def _table_widths(document, block: dict, layout: dict, table: dict, theme: str, defaults: dict) -> list[float]:
     available_width, _ = _available_dimensions(document.sections[-1])
     column_count = table["column_count"]
     if "widths_mm" in block:
@@ -384,9 +418,9 @@ def _table_widths(document, block: dict, layout: dict, table: dict, theme: str) 
         for role in ("header", "body"):
             style = document.styles[f"Table {role.title()}"] if f"Table {role.title()}" in document.styles else None
             font_size = style.font.size if style is not None else None
-            size = block.get(f"{role}_format", {}).get(
-                "size_pt", font_size.pt if font_size is not None else THEME_DEFAULTS[theme]["size_pt"]
-            )
+            inherited_size = font_size.pt if font_size is not None else THEME_DEFAULTS[theme]["size_pt"]
+            default_size = defaults.get(role, {}).get("size_pt", inherited_size)
+            size = block.get(f"{role}_format", {}).get("size_pt", default_size)
             role_sizes.append(size * 25.4 / 72)
         widths = _weighted_widths(table, printable_mm, layout, *role_sizes)
     else:
@@ -528,6 +562,8 @@ def build_table(
     theme: str,
     global_format: dict,
     read_image: Callable[[str], bytes],
+    *,
+    styles: dict,
 ) -> None:
     """Append one validated table using native WordprocessingML properties."""
     normalized = _normalized_table(block, "table")
@@ -537,7 +573,8 @@ def build_table(
     header_rows = normalized["header_rows"]
     local_format = block.get("format", {})
     layout, edges = _format_layers(global_format, local_format, block, header_rows)
-    widths = _table_widths(document, block, layout, normalized, theme)
+    defaults = _dense_table_defaults(document.sections[-1], theme, block, layout, normalized, styles)
+    widths = _table_widths(document, block, layout, normalized, theme, defaults)
     if block.get("caption") is not None:
         _add_caption(document, block["caption"], theme)
 
@@ -622,6 +659,8 @@ def build_table(
             if coordinate in covered and coordinate not in merge_anchors:
                 continue
             _set_cell_fill(grid[row_offset + column_index], row_fill)
+
+    apply_table_styles(table, block, defaults)
 
 
 __all__ = ["build_table", "validate_table", "validate_table_format"]
