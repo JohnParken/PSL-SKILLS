@@ -21,6 +21,9 @@ PROJECTION_REVISION = 5
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 SUMMARY_OUTPUT_BUDGET = 4096
+SUMMARY_PREVIEW_COLUMNS = "ABCDEFGH"
+SUMMARY_PREVIEW_BUDGET = 1024
+SUMMARY_PREVIEW_TEXT_CHARS = 80
 MAX_OUTPUT_CHARS = 2 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_CELLS_PER_ROW_SLICE = 64
@@ -307,7 +310,37 @@ def _validate_budgets(page_size, max_chars, max_bytes):
         raise OutputViewError('max-output-bytes must be 512..67108864')
 
 
-def page_summary(view, sheets, *, cursor=None, continuation_args, max_chars, max_bytes):
+def summary_preview(sheet, row_count, cells):
+    """Project a small top-left sample; never treat formula caches as verified."""
+    preview = {'sheet': sheet, 'range': f'A1:H{row_count}', 'cells': [], 'omitted_cells': 0}
+    for ref, cell in cells:
+        value = cell['value']
+        if value is None and 'formula' not in cell:
+            continue
+        item = {'cell': ref, 'type': cell['type'], 'value': value}
+        if isinstance(value, str) and len(value) > SUMMARY_PREVIEW_TEXT_CHARS:
+            item['value'] = value[:SUMMARY_PREVIEW_TEXT_CHARS]
+            item['value_truncated'] = True
+        if 'formula' in cell:
+            item['formula_cache_status'] = cell.get('cache_status', 'unverified')
+        preview['cells'].append(item)
+        if len(encode_compact(preview).encode('utf-8')) > SUMMARY_PREVIEW_BUDGET - 2:
+            preview['cells'].pop()
+            preview['omitted_cells'] += 1
+    return preview
+
+
+def _summary_preview_from_content(selected, row_count, sheet):
+    target = next((item for item in selected if sheet is not None
+                   or item.get('hidden_state', 'visible') == 'visible'), None)
+    if target is None:
+        return None
+    refs = (f'{col}{row}' for row in range(1, row_count + 1) for col in SUMMARY_PREVIEW_COLUMNS)
+    cells = target['cells']
+    return summary_preview(target['name'], row_count, ((ref, cells[ref]) for ref in refs if ref in cells))
+
+
+def page_summary(view, sheets, *, cursor=None, continuation_args, max_chars, max_bytes, preview=None):
     """Bound the CLI sheet directory independently of verbose content pages."""
     _validate_budgets(1, max_chars, max_bytes)
     char_limit = min(max_chars, SUMMARY_OUTPUT_BUDGET)
@@ -338,10 +371,19 @@ def page_summary(view, sheets, *, cursor=None, continuation_args, max_chars, max
         text = encode_compact(value) + '\n'
         return len(text) <= char_limit and len(text.encode('utf-8')) <= byte_limit
 
+    def with_preview(page):
+        if preview is None:
+            return page
+        candidate = {**page, 'coverage': 'overview_with_top_left_sample', 'preview': preview}
+        if fits(candidate):
+            return candidate
+        note = {**page, 'preview_status': 'omitted_budget'}
+        return note if fits(note) else page
+
     # Try the terminal page first: it does not carry the continuation token.
     final = response(len(sheets)) if len(sheets) - start <= 100 else None
     if final is not None and fits(final):
-        return final
+        return with_preview(final)
     low, high = start, min(start + 100, len(sheets) - 1)
     while low < high:
         mid = (low + high + 1) // 2
@@ -351,7 +393,7 @@ def page_summary(view, sheets, *, cursor=None, continuation_args, max_chars, max
             high = mid - 1
     if low <= start:
         raise OutputViewError('Summary budget cannot hold a sheet entry; use a larger output budget up to 4096')
-    return response(low)
+    return with_preview(response(low))
 
 
 def summary_sheet(name, hidden_state, dimension, *, max_row=None, max_column=None, stored_cells=None):
@@ -372,7 +414,7 @@ def summary_sheet(name, hidden_state, dimension, *, max_row=None, max_column=Non
 
 
 def project_summary(content, data, *, sheet=None, cursor=None, continuation_args,
-                    max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET):
+                    max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET, preview_rows=None):
     """Return compact workbook/sheet inventory with scoped counts and no detailed records."""
     sheets = content.get('sheets', [])
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
@@ -394,8 +436,9 @@ def project_summary(content, data, *, sheet=None, cursor=None, continuation_args
     rows = [summary_sheet(item['name'], item.get('hidden_state'), item.get('dimension'),
                           stored_cells=len(item['cells']) + item.get('stored_blank_cells', {}).get('count', 0))
             for item in selected]
+    preview = _summary_preview_from_content(selected, preview_rows, sheet) if preview_rows and not cursor else None
     return page_summary(view, rows, cursor=cursor, continuation_args=continuation_args,
-                        max_chars=max_chars, max_bytes=max_bytes)
+                        max_chars=max_chars, max_bytes=max_bytes, preview=preview)
 
 
 def project_content_page(

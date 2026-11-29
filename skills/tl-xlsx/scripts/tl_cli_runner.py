@@ -66,6 +66,8 @@ def _handle_read(args, parser, core, cache):
         parser.error('--profile full cannot be combined with view or visibility options')
     if args.legacy_view and (args.summary or args.visible_only or args.cell_items):
         parser.error('--legacy-view cannot be combined with --summary, --visible-only or --cell-items')
+    if args.preview_rows is not None and (not args.summary or not 1 <= args.preview_rows <= 5):
+        parser.error('--preview-rows requires --summary and a row count in 1..5')
     if args.summary and (args.cell_range is not None or args.cell_items):
         parser.error('--summary cannot be combined with --range or --cell-items')
 
@@ -91,6 +93,8 @@ def _handle_read(args, parser, core, cache):
     max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
     cell_layout = 'cells' if args.cell_items else 'rows'
     summary_args = ['--summary', '--max-output-chars', str(max_chars), '--max-output-bytes', str(max_bytes)]
+    if args.preview_rows is not None:
+        summary_args.extend(['--preview-rows', str(args.preview_rows)])
     if args.sheet is not None:
         summary_args.append('--sheet=' + args.sheet)
     if args.visible_only:
@@ -103,7 +107,8 @@ def _handle_read(args, parser, core, cache):
         try:
             if args.summary:
                 return streaming_summary(data, args.input, sheet=args.sheet, cursor=args.cursor,
-                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes)
+                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes,
+                                         preview_rows=args.preview_rows, visible_only=args.visible_only)
             page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
             cont_args = build_continuation_arguments(
                 sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
@@ -149,7 +154,8 @@ def _handle_read(args, parser, core, cache):
             from tl_streaming_read import streaming_read_sheet_page, streaming_summary
             if args.summary:
                 return streaming_summary(data, args.input, sheet=args.sheet, cursor=args.cursor,
-                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes)
+                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes,
+                                         preview_rows=args.preview_rows, visible_only=args.visible_only)
             page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
             cont_args = build_continuation_arguments(
                 sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
@@ -169,7 +175,7 @@ def _handle_read(args, parser, core, cache):
     try:
         if args.summary:
             return project_summary(content, data, sheet=args.sheet, cursor=args.cursor, continuation_args=summary_args,
-                                   max_chars=max_chars, max_bytes=max_bytes)
+                                   max_chars=max_chars, max_bytes=max_bytes, preview_rows=args.preview_rows)
         page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
         cont_args = build_continuation_arguments(
             sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
@@ -222,6 +228,7 @@ def build_parser(doc):
     read.add_argument('--cell-items', action='store_true', help='Emit one item per cell instead of compact row records')
     read.add_argument('--legacy-view', action='store_true')
     read.add_argument('--summary', action='store_true')
+    read.add_argument('--preview-rows', type=int, help='With --summary, sample the first 1..5 rows from the same read')
     read.add_argument('--streaming', action='store_true', help='Use streaming read_only mode for oversized workbooks')
     read.add_argument('--sheet')
     read.add_argument('--range', dest='cell_range')

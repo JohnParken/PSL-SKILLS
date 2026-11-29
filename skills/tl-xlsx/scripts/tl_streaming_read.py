@@ -21,7 +21,8 @@ from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, address, read_csv
 from tl_content import MAX_CELLS, _interpret_number, validate_openpyxl_input
 from tl_content_page import (
     DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, MAX_CELLS_PER_ROW_SLICE,
-    OutputViewError, _compact_cell_value, _validate_budgets, encode_compact, page_summary, summary_sheet,
+    SUMMARY_PREVIEW_COLUMNS, OutputViewError, _compact_cell_value, _validate_budgets,
+    encode_compact, page_summary, summary_preview, summary_sheet,
 )
 from xlsx_read_view import bounds as parse_range_bounds, snapshot
 from xlsx_xml import parse_xml
@@ -112,9 +113,12 @@ def _cell_from_openpyxl(cell_obj, date1904):
 
 
 def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_args=None,
-                      max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET):
+                      max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET,
+                      preview_rows=None, visible_only=False):
     """Return bounded workbook/sheet overview using openpyxl read_only=True (handles >200k-cell workbooks)."""
     _validate_budgets(1, max_chars, max_bytes)
+    if preview_rows is not None and visible_only:
+        raise OutputViewError('Streaming summary previews do not support --visible-only; remove --preview-rows')
     _validate_zip_and_xml_security(data, source, check_all_sheets=True)
     digest = hashlib.sha256(data).hexdigest()
 
@@ -142,6 +146,18 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
                 'max_row': ws.max_row,
                 'max_column': ws.max_column,
             })
+        preview = None
+        if preview_rows and not cursor:
+            target = next((item['name'] for item in sheets_out if sheet is not None or item['hidden_state'] == 'visible'), None)
+            if target is not None:
+                window = wb[target].iter_rows(min_row=1, max_row=preview_rows, min_col=1, max_col=len(SUMMARY_PREVIEW_COLUMNS))
+                try:
+                    cells = ((f'{col}{row}', _cell_from_openpyxl(cell, date1904))
+                             for row, values in enumerate(window, 1)
+                             for col, cell in zip(SUMMARY_PREVIEW_COLUMNS, values) if cell.value is not None)
+                    preview = summary_preview(target, preview_rows, cells)
+                finally:
+                    window.close()
         suffix = Path(source).suffix.lower().lstrip('.') or 'xlsx'
         view = {
             'schema_version': 'tl_xlsx_content_page_v1',
@@ -166,7 +182,7 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
         rows = [summary_sheet(item['name'], item['hidden_state'], item['dimension'],
                               max_row=item['max_row'], max_column=item['max_column']) for item in view.pop('sheets')]
         return page_summary(view, rows, cursor=cursor, continuation_args=continuation_args,
-                            max_chars=max_chars, max_bytes=max_bytes)
+                            max_chars=max_chars, max_bytes=max_bytes, preview=preview)
     text = encode_compact(view) + '\n'
     if len(text) > max_chars or (max_bytes is not None and len(text.encode('utf-8')) > max_bytes):
         raise OutputViewError('Summary exceeds output budget; select one sheet or increase --max-output-chars/--max-output-bytes')

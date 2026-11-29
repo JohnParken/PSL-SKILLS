@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261130.0355.3092`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261130.0400.1932`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
@@ -35,3 +35,5 @@
 - 显式运行包白名单：[packaging/runtime-manifests/tl-xlsx.json](../../packaging/runtime-manifests/tl-xlsx.json)（排除 `scripts/test/` 与缓存，保留随包 `_artifact_runtime` 及 [lifecycle-upstream.json](../../skills/tl-xlsx/references/lifecycle-upstream.json) 来源追踪）。
 - 打包命令：`python3 -I -S -B tools/package_skills.py tl-xlsx`
 - 本地回归：`uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tl-xlsx/scripts/test`
+
+同一次读取需要表目录和首表左上角摘要时，用 `read --summary --preview-rows 5`；这不改变目录预算，也不代替完整范围读取。
