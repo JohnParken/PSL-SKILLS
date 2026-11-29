@@ -3,6 +3,7 @@
 """CLI parser and command dispatcher for tl-xlsx (stdlib_xlsx.py & xlsx_cli.py run)."""
 import argparse
 import csv
+from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -29,7 +30,7 @@ def _run_write_probe():
     return 'passed'
 
 
-def _handle_read(args, parser, core):
+def _handle_read(args, parser, core, cache):
     from tl_content import extract_csv_content, extract_workbook_content
     from tl_content_page import (
         DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, OutputViewError,
@@ -42,6 +43,15 @@ def _handle_read(args, parser, core):
         raise core.UnsupportedInputError(core.WPS_UNSUPPORTED_MESSAGE)
     if suffix not in ('.xlsx', '.xlsm', '.csv', '.tsv'):
         raise ValueError('Only .xlsx, .xlsm, .csv and .tsv files are supported')
+
+    caching = args.cache or args.cache_token is not None
+    if caching and (
+        suffix not in ('.xlsx', '.xlsm') or args.all_content or args.summary
+        or args.profile == 'full' or args.legacy_view or args.streaming
+    ):
+        parser.error('Read cache is only available for ordinary native XLSX/XLSM content pages')
+    if (args.cache and args.cursor is not None) or (args.cache_token is not None and args.cursor is None):
+        parser.error('--cache starts a new read; --cache-token requires --cursor')
 
     page_opts = any((
         args.sheet is not None, args.cell_range is not None,
@@ -99,6 +109,16 @@ def _handle_read(args, parser, core):
         except OutputViewError as exc:
             return {'status': 'failed', 'error_code': 'output_view_error', 'output_written': False, 'message': str(exc)}
 
+    cache_binding = None
+    existing = None
+    if caching:
+        cache_binding = sha256(json.dumps(
+            [sha256(data).hexdigest(), Path(args.input).as_posix(), args.visible_only],
+            ensure_ascii=False, separators=(',', ':'),
+        ).encode('utf-8')).hexdigest()
+        if args.cache_token is not None:
+            existing = cache.read(args.cache_token, binding=cache_binding)
+
     if suffix in ('.csv', '.tsv'):
         if args.visible_only:
             raise ValueError('--visible-only applies only to native XLSX/XLSM workbooks')
@@ -113,7 +133,7 @@ def _handle_read(args, parser, core):
         }
     else:
         try:
-            content = extract_workbook_content(data, args.input, visible_only=args.visible_only)
+            content = existing[1] if existing else extract_workbook_content(data, args.input, visible_only=args.visible_only)
         except ValueError as exc:
             if ('Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)) or args.all_content:
                 raise
@@ -146,14 +166,31 @@ def _handle_read(args, parser, core):
             cell_layout=cell_layout,
             encoding=args.encoding if suffix in ('.csv', '.tsv') else None,
         )
-        return project_content_page(
-            content, data, sheet=args.sheet, cell_range=args.cell_range,
-            page_size=page_size, cursor=args.cursor,
-            max_chars=max_chars, max_bytes=max_bytes,
-            visible_only=args.visible_only, cell_layout=cell_layout,
-            continuation_args=cont_args,
-            parse_options=parse_options,
-        )
+        def project(token=None):
+            replay = cont_args if token is None else [*cont_args, '--cache-token=' + token]
+            return project_content_page(
+                content, data, sheet=args.sheet, cell_range=args.cell_range,
+                page_size=page_size, cursor=args.cursor,
+                max_chars=max_chars, max_bytes=max_bytes,
+                visible_only=args.visible_only, cell_layout=cell_layout,
+                continuation_args=replay, parse_options=parse_options,
+            )
+        if existing:
+            page = project(args.cache_token)
+            if not page.get('has_more'):
+                cache.remove(existing[0])
+            return page
+
+        page = project()
+        if args.cache and page.get('has_more'):
+            token = cache.store(cache_binding, content)
+            if token is not None:
+                try:
+                    return project(token)
+                except OutputViewError:
+                    # The original stateless page still fits the requested budget.
+                    cache.discard()
+        return page
     except OutputViewError as exc:
         return {'status': 'failed', 'error_code': 'output_view_error', 'output_written': False, 'message': str(exc)}
 
@@ -179,6 +216,12 @@ def build_parser(doc):
     read.add_argument('--range', dest='cell_range')
     read.add_argument('--page-size', type=int)
     read.add_argument('--cursor')
+    read_cache = read.add_mutually_exclusive_group()
+    read_cache.add_argument('--cache', action='store_true', help='Opt in to a private task-local parsed snapshot')
+    read_cache.add_argument('--cache-token', help='Replay only the cache token from next_arguments')
+    release_cache = commands.add_parser('release-cache', help='Remove a validated task-local read snapshot')
+    release_cache.add_argument('token')
+
     read.add_argument('--max-output-chars', type=int)
     read.add_argument('--max-output-bytes', type=int)
 
@@ -225,7 +268,17 @@ def build_parser(doc):
 def run_cli(core):
     parser = build_parser(core.__doc__)
     args = parser.parse_args()
+    from tl_read_cache import ReadCache
+    cache = ReadCache()
+    try:
+        return _run_cli(core, args, parser, cache)
+    finally:
+        cache.close()
+
+
+def _run_cli(core, args, parser, cache):
     from xlsx_delivery import compact_issues, compact_write_receipt, finish_delivery, validate_cli_paths
+    from tl_read_cache import CacheError
     try:
         validate_cli_paths(args)
         if args.command == 'check':
@@ -258,7 +311,11 @@ def run_cli(core):
                 'task_write_check': write_status,
             }
         elif args.command == 'read':
-            result = _handle_read(args, parser, core)
+            result = _handle_read(args, parser, core, cache)
+        elif args.command == 'release-cache':
+            entry = cache.read(args.token, content_required=False)
+            removed = entry is not None and cache.remove(entry[0])
+            result = {'status': 'released' if removed else 'already_absent'}
         elif args.command == 'batch-summary':
             from xlsx_delivery import validate_input_path
             from tl_content_page import DEFAULT_OUTPUT_BUDGET, OutputViewError
@@ -333,6 +390,8 @@ def run_cli(core):
             print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')), flush=True)
         else:
             print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
+        # stdout accepted the continuation token; the caller now owns it.
+        cache.handoff()
         status = result.get('status')
         if status in ('failed', 'errors_found'):
             return 1
@@ -341,6 +400,9 @@ def run_cli(core):
         if status == 'partial':
             return 3
         return 0
+    except CacheError as exc:
+        print(json.dumps({'status': 'failed', 'error_code': 'read_cache_error', 'message': str(exc)}), flush=True)
+        return 1
     except core.UnsupportedInputError as exc:
         result = {'status': 'unsupported', 'output_written': False, 'message': str(exc)}
         if args.command == 'check':

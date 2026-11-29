@@ -58,6 +58,7 @@
     "scripts/tl_content_page.py",
     "scripts/tl_ooxml_charts.py",
     "scripts/tl_openpyxl_write.py",
+    "scripts/tl_read_cache.py",
     "scripts/tl_pandas_tabular.py",
     "scripts/tl_streaming_read.py",
     "scripts/tl_xlsx_preview_audit.py",

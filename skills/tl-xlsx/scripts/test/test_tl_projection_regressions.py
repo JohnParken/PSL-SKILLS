@@ -191,10 +191,10 @@ class ProjectionRegressionTests(unittest.TestCase):
                 summary=False, profile='content', legacy_view=False,
                 cell_items=False, visible_only=False, sheet=None, cell_range=None,
                 page_size=100, cursor=None, max_output_chars=None,
-                max_output_bytes=None, encoding='utf-8-sig',
+                max_output_bytes=None, encoding='utf-8-sig', cache=False, cache_token=None,
             )
             with patch('xlsx_read_view.snapshot', return_value=raw_snapshot):
-                result = tl_cli_runner._handle_read(args, argparse.ArgumentParser(), stdlib_xlsx)
+                result = tl_cli_runner._handle_read(args, argparse.ArgumentParser(), stdlib_xlsx, None)
 
             self.assertEqual(result['source_sha256'], hashlib.sha256(raw_snapshot).hexdigest())
             result_text = json.dumps(result, ensure_ascii=False)

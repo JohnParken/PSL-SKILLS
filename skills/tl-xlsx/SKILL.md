@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261129.2107.2342"
+version: "20261129.2120.0491"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -35,7 +35,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用读取、预览与公式审计（仅本入口）
 
-常用读取、概况、表头预览与静态公式审计无需预读参考。默认 `read` 返回 `tl_xlsx_content_page_v1`（每页最多 100 条，受 32768 字符/UTF-8 字节预算约束）：按物理行聚合 `kind: "row"`（保留 `"001"` 前导零，省略冗余元数据），并提取可见图表、文本框、结构表与名称；普通分页先返回工作表内容，最后返回名称，旧版普通游标须从首屏重读。看表头优先 `preview`，看分布优先 `pandas-profile`，多文件用 `batch-summary`，超过 20 万格自动切换 `streaming` 模式；`has_more=true` 时将 `next_arguments` 追加在 `xlsx_cli.py run read ./input.xlsx` 后逐参数续读同一文件，末页 `next_arguments=null`。
+常用读取、概况、表头预览与静态公式审计无需预读参考。默认 `read` 返回 `tl_xlsx_content_page_v1`（每页最多 100 条，受 32768 字符/UTF-8 字节预算约束）：按物理行聚合 `kind: "row"`（保留 `"001"` 前导零，省略冗余元数据），并提取可见图表、文本框、结构表与名称；普通分页先返回工作表内容，最后返回名称，旧版普通游标须从首屏重读。看表头优先 `preview`，看分布优先 `pandas-profile`，多文件用 `batch-summary`，超过 20 万格自动切换 `streaming` 模式；`has_more=true` 时将 `next_arguments` 追加在 `xlsx_cli.py run read ./input.xlsx` 后逐参数续读同一文件，末页 `next_arguments=null`。原生表预计连续翻页时可按`<skill-root>/references/bounded-reading.md`显式启用任务内 `--cache`，默认不写缓存。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
