@@ -9,7 +9,7 @@ class EntryRoutes(unittest.TestCase):
     def test_default_read_is_self_contained(self):
         entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
         common = entry.split('## 仅在任务需要时打开', 1)[0]
-        for marker in ('run --check', 'run ./input.et', '--summary', '不先测试写入',
+        for marker in ('run --check', 'run input.et', '--summary', '不先测试写入',
                        'next_arguments', '逐元素', 'next_cursor=null', 'et_content_page_v1',
                        'omissions_affect_cell_values=false', 'cache_status', '不重算',
                        '停止依赖操作', '未存储/未读', 'read_file',
