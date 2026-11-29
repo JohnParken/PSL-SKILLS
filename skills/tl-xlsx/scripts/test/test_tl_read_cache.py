@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from openpyxl import Workbook
+from openpyxl.worksheet.table import Table
 
 from task_directory import TaskDirectory
 
@@ -30,6 +31,14 @@ class ReadCacheTests(unittest.TestCase):
         sheet.row_dimensions[3].hidden = True
         sheet['B5'].number_format = '0.00%'
         sheet['B6'] = '=2+2'
+        target = book.create_sheet('Budget Summary')
+        target['A1'], target['A2'], target['B2'] = '预算', '0007', '=2+2'
+        target.merge_cells('A1:B1')
+        target.freeze_panes = 'A3'
+        table_sheet = book.create_sheet('Data table')
+        table_sheet.append(['Code', 'Amount'])
+        table_sheet.append(['0007', 42])
+        table_sheet.add_table(Table(displayName='Details', ref='A1:B2'))
         book.save(self.source)
         book.close()
         self.initial = ['--sheet=--数据', '--range', 'A1:C12', '--visible-only', '--page-size', '3',
@@ -136,6 +145,60 @@ class ReadCacheTests(unittest.TestCase):
         cache_file.symlink_to(self.source.name)
         self.assertEqual(self.invoke('release-cache', token, status=1)[0]['error_code'], 'read_cache_error')
         self.assertTrue(cache_file.is_symlink())
+
+    def test_preview_jumps_between_sheets_without_consuming_pagination_cache(self):
+        args = [arg for arg in self.initial if arg != '--visible-only']
+        first, _ = self.invoke('read', 'source.xlsx', *args, '--cache')
+        token = self.token(first)
+        cache_file = self.cache_file()
+        original = cache_file.read_bytes()
+        for selection in (('--sheet=Budget Summary', '--range', 'A1:C4', '--max-rows', '3'),
+                          ('--sheet=--数据', '--range', 'A2:C3'), ('--sheet=Data table',)):
+            cold, _ = self.invoke('preview', 'source.xlsx', *selection)
+            warm, _ = self.invoke('preview', 'source.xlsx', *selection, '--cache-token', token)
+            self.assertEqual(cold, warm)
+        self.assertEqual(warm['tables'][0]['ref'], 'A1:B2')
+        layout, _ = self.invoke('preview', 'source.xlsx', '--sheet=Budget Summary', '--cache-token', token)
+        self.assertEqual(layout['merges'], ['A1:B1'])
+        self.assertEqual(layout['rows'][1]['cells']['A'], '0007')
+        self.assertEqual(layout['formula_cells'][0]['cell'], 'B2')
+        self.assertEqual(layout['frozen_panes'], 'A3')
+        self.assertEqual(cache_file.read_bytes(), original)
+        second, _ = self.invoke('read', 'source.xlsx', *first['next_arguments'])
+        self.assertEqual(second['start'], first['returned_items'])
+        self.assertEqual(self.token(second), token)
+        self.assertEqual(self.invoke('release-cache', token)[0]['status'], 'released')
+        cold, _ = self.invoke('preview', 'source.xlsx')
+        missing, _ = self.invoke('preview', 'source.xlsx', '--cache-token', token)
+        self.assertEqual(cold, missing)
+        self.assertEqual(set(self.root.iterdir()), {self.source})
+
+    def test_preview_rejects_incompatible_or_tampered_cache_and_streaming_conflict(self):
+        _, filtered = self.first()
+        bad, _ = self.invoke('preview', 'source.xlsx', '--cache-token', filtered, status=1)
+        self.assertEqual(bad['error_code'], 'read_cache_error')
+        self.invoke('release-cache', filtered)
+        first, _ = self.invoke('read', 'source.xlsx', '--page-size', '2', '--cache')
+        token = self.token(first)
+        self.invoke('preview', 'source.xlsx', '--cache-token', token, '--streaming', status=2)
+        self.invoke('preview', 'source.xlsx', '--cache-token', token, '--sheet=No such worksheet', status=1)
+        self.invoke('preview', 'source.xlsx', '--cache-token', token, '--max-rows', '0', status=1)
+        other = self.root / 'same-bytes.xlsx'
+        shutil.copyfile(self.source, other)
+        for filename, supplied_token in ((other.name, token), ('source.xlsx', 'invalid')):
+            failure, _ = self.invoke('preview', filename, '--cache-token', supplied_token, status=1)
+            self.assertEqual(failure['error_code'], 'read_cache_error')
+        saved = self.source.read_bytes()
+        self.source.write_bytes(saved + b'changed')
+        changed, _ = self.invoke('preview', 'source.xlsx', '--cache-token', token, status=1)
+        self.assertEqual(changed['error_code'], 'read_cache_error')
+        self.source.write_bytes(saved)
+        cache_file = self.cache_file()
+        with cache_file.open('ab') as writable:
+            writable.write(b'tampered')
+        failure, _ = self.invoke('preview', 'source.xlsx', '--cache-token', token, status=1)
+        self.assertEqual(failure['error_code'], 'read_cache_error')
+        self.assertTrue(cache_file.exists())
 
     def test_one_page_invalid_modes_and_undelivered_cache(self):
         page, _ = self.invoke('read', 'source.xlsx', '--cache', '--page-size', '100')

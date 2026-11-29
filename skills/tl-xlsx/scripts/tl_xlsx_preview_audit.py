@@ -44,15 +44,24 @@ def _col_name(col_index):
     return name
 
 
-def preview_region(path_str, *, sheet=None, cell_range=None, max_rows=10):
+def preview_region(path_str, *, sheet=None, cell_range=None, max_rows=10, data=None):
     """Return an ET-style 2D rectangular preview for header/layout inspection."""
-    if type(max_rows) is not int or not 1 <= max_rows <= MAX_PREVIEW_ROWS:
-        raise ValueError(f'max-rows must be 1..{MAX_PREVIEW_ROWS}')
     suffix = Path(path_str).suffix.lower()
     if suffix not in ('.xlsx', '.xlsm'):
         raise ValueError('preview supports native .xlsx and .xlsm workbooks')
-    data = snapshot(path_str)
-    content = extract_workbook_content(data, path_str)
+    _check_preview_rows(max_rows)
+    content = extract_workbook_content(snapshot(path_str) if data is None else data, path_str)
+    return project_preview(content, sheet=sheet, cell_range=cell_range, max_rows=max_rows)
+
+
+def _check_preview_rows(max_rows):
+    if type(max_rows) is not int or not 1 <= max_rows <= MAX_PREVIEW_ROWS:
+        raise ValueError(f'max-rows must be 1..{MAX_PREVIEW_ROWS}')
+
+
+def project_preview(content, *, sheet=None, cell_range=None, max_rows=10):
+    """Project the same layout from a current parse or a validated read snapshot."""
+    _check_preview_rows(max_rows)
     sheets = content.get('sheets', [])
     if not sheets:
         raise ValueError('Workbook has no worksheets')

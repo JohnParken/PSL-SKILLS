@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import stat
@@ -40,6 +41,13 @@ def _private(info):
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+def workbook_binding(data, input_name, *, visible_only):
+    """Bind reusable content to source bytes, input name and parse options, not a selection."""
+    return hashlib.sha256(_json([
+        hashlib.sha256(data).hexdigest(), Path(input_name).as_posix(), visible_only,
+    ]).encode('utf-8')).hexdigest()
 
 
 class ReadCache:

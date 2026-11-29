@@ -3,7 +3,6 @@
 """CLI parser and command dispatcher for tl-xlsx (stdlib_xlsx.py & xlsx_cli.py run)."""
 import argparse
 import csv
-from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -32,6 +31,7 @@ def _run_write_probe():
 
 def _handle_read(args, parser, core, cache):
     from tl_content import extract_csv_content, extract_workbook_content
+    from tl_read_cache import workbook_binding
     from tl_content_page import (
         DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, OutputViewError,
         build_continuation_arguments, project_content_page, project_summary,
@@ -127,10 +127,7 @@ def _handle_read(args, parser, core, cache):
     cache_binding = None
     existing = None
     if caching:
-        cache_binding = sha256(json.dumps(
-            [sha256(data).hexdigest(), Path(args.input).as_posix(), args.visible_only],
-            ensure_ascii=False, separators=(',', ':'),
-        ).encode('utf-8')).hexdigest()
+        cache_binding = workbook_binding(data, args.input, visible_only=args.visible_only)
         if args.cache_token is not None:
             existing = cache.read(args.cache_token, binding=cache_binding)
 
@@ -213,6 +210,31 @@ def _handle_read(args, parser, core, cache):
         return {'status': 'failed', 'error_code': 'output_view_error', 'output_written': False, 'message': str(exc)}
 
 
+def _handle_preview(args, parser, cache):
+    from tl_read_cache import workbook_binding
+    from tl_xlsx_preview_audit import preview_region, project_preview
+    from xlsx_read_view import snapshot
+
+    options = dict(sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows)
+    data = None
+    if args.cache_token is not None:
+        if Path(args.input).suffix.lower() not in ('.xlsx', '.xlsm'):
+            parser.error('Preview cache reuse requires native XLSX/XLSM')
+        data = snapshot(args.input)
+        entry = cache.read(args.cache_token, binding=workbook_binding(data, args.input, visible_only=False))
+        if entry is not None:
+            return project_preview(entry[1], **options)
+
+    if not args.streaming:
+        try:
+            return preview_region(args.input, data=data, **options)
+        except ValueError as exc:
+            if 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc):
+                raise
+    from tl_streaming_read import streaming_preview_region
+    return streaming_preview_region(snapshot(args.input) if data is None else data, args.input, **options)
+
+
 def build_parser(doc):
     parser = argparse.ArgumentParser(description=doc)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -249,7 +271,9 @@ def build_parser(doc):
     prev.add_argument('--sheet')
     prev.add_argument('--range', dest='cell_range')
     prev.add_argument('--max-rows', type=int, default=10)
-    prev.add_argument('--streaming', action='store_true', help='Force streaming read_only preview')
+    preview_source = prev.add_mutually_exclusive_group()
+    preview_source.add_argument('--streaming', action='store_true', help='Force streaming read_only preview')
+    preview_source.add_argument('--cache-token', help='Reuse an ordinary unfiltered read snapshot without consuming it')
 
     bsum = commands.add_parser('batch-summary', help='Summarize 1..16 spreadsheet files in one bounded call')
     bsum.add_argument('inputs', nargs='+')
@@ -351,26 +375,7 @@ def _run_cli(core, args, parser, cache):
                 result = {'status': 'failed', 'error_code': 'output_view_error',
                           'output_written': False, 'message': str(exc)}
         elif args.command == 'preview':
-            from tl_xlsx_preview_audit import preview_region
-            if getattr(args, 'streaming', False):
-                from tl_streaming_read import streaming_preview_region
-                from xlsx_read_view import snapshot
-                result = streaming_preview_region(
-                    snapshot(args.input), args.input,
-                    sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows,
-                )
-            else:
-                try:
-                    result = preview_region(args.input, sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows)
-                except ValueError as exc:
-                    if 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc):
-                        raise
-                    from tl_streaming_read import streaming_preview_region
-                    from xlsx_read_view import snapshot
-                    result = streaming_preview_region(
-                        snapshot(args.input), args.input,
-                        sheet=args.sheet, cell_range=args.cell_range, max_rows=args.max_rows,
-                    )
+            result = _handle_preview(args, parser, cache)
         elif args.command == 'pandas-profile':
             from tl_pandas_tabular import profile_table
             result = profile_table(args.input, sheet=args.sheet, encoding=args.encoding, preview_rows=args.preview_rows)
