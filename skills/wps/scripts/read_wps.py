@@ -349,7 +349,7 @@ def main():
     parser.add_argument('--paragraph-range', type=str)
     parser.add_argument('--section', type=str)
     parser.add_argument('--compact-selection', action='store_true',
-                        help='Emit compact range/section JSON without the duplicate joined text field')
+                        help='Summarize diagnostics in standard overview, heading, range or section JSON')
     parser.add_argument('--section-index', type=int, help='1-based paragraph index disambiguating a matching section heading')
     parser.add_argument('--sheet')
     parser.add_argument('--page-size', type=int)
@@ -374,9 +374,9 @@ def main():
         parser.error('--binary-paragraph-sources requires --format json to retain provenance ranges')
     if args.section_index is not None and (args.section is None or args.section_index < 1):
         parser.error('--section-index requires --section and a positive paragraph index')
-    if args.compact_selection and (args.format != 'json' or
-                                   (args.paragraph_range is None and args.section is None)):
-        parser.error('--compact-selection requires --paragraph-range or --section with JSON output')
+    if args.compact_selection and (args.format != 'json' or not any(
+            (args.summary, args.heading_only, args.paragraph_range is not None, args.section is not None))):
+        parser.error('--compact-selection requires JSON summary, heading, paragraph range or section output')
     maximum_projection = any((args.summary, args.heading_only, args.paragraph_range is not None,
                               args.section is not None, args.sheet is not None))
     if args.reading_mode != 'standard' and maximum_projection:
@@ -443,7 +443,8 @@ def main():
             else:
                 result = project(result, data, options, summary=args.summary, sheet=args.sheet,
                                  page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
-                                 max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=args.max_output_bytes)
+                                 max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=args.max_output_bytes,
+                                 compact_selection=args.compact_selection)
         except (ParseError, OSError) as exc:
             result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
     elif (not selective_count and args.format == 'json' and args.profile == 'content'
@@ -475,6 +476,7 @@ def main():
         result = project_content(result)
     if selective_count and result.get('status') in ('ok', 'partial'):
         from wps_selective import project_headings, project_paragraph_range, project_section
+        source_result = result
         try:
             if args.heading_only:
                 result = project_headings(result)
@@ -483,7 +485,9 @@ def main():
             elif args.section is not None:
                 result = project_section(result, args.section, args.section_index)
             if args.compact_selection:
+                from wps_diagnostics import compact_selection_diagnostics
                 result.pop('text', None)
+                result = compact_selection_diagnostics(result, source_result)
         except ValueError as exc:
             result = failure('invalid_argument', {'stage': 'selective_reading'}, str(exc))
     if args.format == 'text' and result['status'] in ('ok', 'partial') and 'text' not in result:

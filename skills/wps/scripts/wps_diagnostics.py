@@ -347,3 +347,96 @@ def summarize(result):
             'formula_cache_policy': 'Present caches unverified; missing caches never inferred',
             'scope': 'Supported BIFF cells in declared worksheets only; not private-stream or full-format equivalence'}
     return result
+
+
+_COMPACT_DIAGNOSTIC_FIELDS = ('issues', 'diagnostics', 'container_issues', 'heading_diagnostics')
+
+
+def _compact_events(source, assessment):
+    """Group distinct recorded events by code, without counting mirrored top-level events twice."""
+    groups, seen = {}, set()
+
+    def add(event, location, origin):
+        code = event['code']
+        key = _freeze((code, location, origin))
+        if key in seen:
+            return
+        seen.add(key)
+        item = groups.setdefault(code, {'code': code, 'count': 0})
+        item['count'] += 1
+        if origin:
+            location = {**location, 'source_field': origin}
+        if location and 'sample' not in item:
+            item['sample'] = {key: _bounded_metadata(value) for key, value in location.items()}
+
+    for event in assessment['events']:
+        field = event['source_field']
+        if field not in _COMPACT_DIAGNOSTIC_FIELDS:
+            add(event, event['location'], field)
+    for field in _COMPACT_DIAGNOSTIC_FIELDS:
+        for record in _sequence(source.get(field)):
+            if not isinstance(record, dict):
+                continue
+            event = _diagnostic_event(record, field)
+            location = {**event['location']}
+            for extra in ('style', 'stream_path'):
+                if extra in record:
+                    location[extra] = record[extra]
+            # Prefer the top-level issue over its container mirror. Preserve
+            # repeated records at differing positions as independent evidence.
+            add(event, location, None)
+            message = record.get('message')
+            item = groups[event['code']]
+            if isinstance(message, str) and message and 'reason' not in item:
+                item['reason'] = message[:160]
+    return list(groups.values())
+
+
+def _compact_regions(records, keys):
+    groups = {}
+    for record in _sequence(records):
+        if not isinstance(record, dict):
+            continue
+        descriptor = {key: record[key] for key in keys if key in record}
+        item = groups.setdefault(_freeze(descriptor), {**descriptor, 'count': 0})
+        item['count'] += 1
+        if record.get('source') and 'sample' not in item:
+            item['sample'] = _bounded_metadata(record['source'])
+    return list(groups.values())
+
+
+def compact_selection_diagnostics(view, source):
+    """Project optional comparison diagnostics without changing the source or result status."""
+    assessment = source.get('reading_assessment', {})
+    if assessment.get('schema_version') != 'wps_reading_assessment_v1':
+        return view
+    compact = {key: value for key, value in view.items()
+               if key not in (*_COMPACT_DIAGNOSTIC_FIELDS, 'omitted_regions', 'visibility')}
+    report = {key: assessment[key] for key in ('outcome', 'completeness', 'scope', 'full_format_verified', 'cell_values')
+              if key in assessment}
+    report['schema_version'] = 'wps_compact_assessment_v1'
+    report['issues_summary'] = _compact_events(source, assessment)
+    if assessment['events_truncated']:
+        report['source_events_truncated'] = assessment['events_truncated']
+    omitted = _compact_regions(source.get('omitted_regions'), ('type', 'reason'))
+    regions = _compact_regions(assessment['regions'], ('type', 'status', 'empty', 'anchor_status'))
+    if omitted:
+        report['omitted_regions'] = omitted
+    if regions:
+        report['related_regions'] = regions
+    visibility = assessment['visibility']
+    if visibility['policy'] != 'not_available':
+        report['visibility'] = {key: visibility[key] for key in ('policy', 'recorded_run_decisions')}
+    coverage = []
+    for entry in assessment['coverage']:
+        locations = entry['locations']
+        item = {key: entry[key] for key in ('category', 'state', 'evidence_count')}
+        if locations:
+            item['sample'] = locations[0]
+        omitted_locations = entry['locations_truncated'] + max(0, len(locations) - 1)
+        if omitted_locations:
+            item['locations_omitted'] = omitted_locations
+        coverage.append(item)
+    report['coverage'] = coverage
+    compact['reading_assessment'] = report
+    return compact

@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261130.0259.3609"
+version: "20261130.0326.2137"
 description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
 ---
 
@@ -38,7 +38,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 读取与基础创建（仅本入口）
 
-默认 `wps_content_v1` 读正文、表格、对象文字及图表保存值；不填零、不反算、不打开外链，不做 OCR。先核对 `current_view_available` 与 `partial`。结构详查用 `--profile full`，PNG/布局证据用 `--reading-mode maximum`，概况用 standard 的 `--summary`；定向正文用 standard 的 `--paragraph-range` 或 `--section` 加 `--compact-selection`，只返回一份带编号正文。
+默认 `wps_content_v1` 读正文、表格、对象文字及图表保存值；不填零、不反算、不打开外链，不做 OCR。先核对 `current_view_available` 与 `partial`。结构详查用 `--profile full`，PNG/布局证据用 `--reading-mode maximum`，概况或定向正文用 standard 的 `--summary`、`--paragraph-range` 或 `--section`；加 `--compact-selection` 去重并汇总诊断，排障时省略。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")

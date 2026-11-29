@@ -83,7 +83,7 @@ class NextIterationTests(unittest.TestCase):
                 failed = run_task_cli(base + ['--heading-only', '--max-output-bytes', *bad], capture_output=True)
                 self.assertEqual(failed.returncode, 2)
 
-    def test_compact_selection_removes_only_the_duplicate_and_keeps_status(self):
+    def test_compact_selection_keeps_content_status_and_grouped_diagnostics(self):
         script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.rtf'
@@ -104,8 +104,14 @@ class NextIterationTests(unittest.TestCase):
                     self.assertEqual(actual.get('selection_status'), selection)
                     self.assertEqual([p['index'] for p in actual['paragraphs']], indices)
                     self.assertEqual(expected.pop('text'), '\n'.join(p['text'] for p in actual['paragraphs']))
+                    assessment = actual.pop('reading_assessment')
+                    detailed = expected.pop('reading_assessment')
+                    self.assertEqual(assessment['schema_version'], 'wps_compact_assessment_v1')
+                    self.assertEqual(assessment['outcome'], detailed['outcome'])
+                    self.assertEqual({item['code'] for item in assessment['issues_summary']},
+                                     {item['code'] for item in expected.pop('issues')})
+                    expected.pop('omitted_regions', None)
                     self.assertEqual(actual, expected)
-                    self.assertTrue(actual['issues'])
             text = run_task_cli(base + ['--paragraph-range', '1:2', '--format', 'text'], capture_output=True)
             self.assertEqual(text.returncode, 3)
             self.assertEqual(text.stdout, b'Topic\nBody')
@@ -134,10 +140,62 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual(failed.returncode, 1)
             self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
             self.assertNotIn('paragraphs', json.loads(failed.stdout))
-            for bad in (['--heading-only'], ['--summary'], ['--paragraph-range', '1:1', '--format', 'text']):
+            for bad in ([], ['--page-size', '10'], ['--paragraph-range', '1:1', '--format', 'text']):
                 rejected = run_task_cli(base + bad + ['--compact-selection'], capture_output=True)
                 self.assertEqual(rejected.returncode, 2)
                 self.assertEqual(rejected.stdout, b'')
+
+    def test_compact_summary_applies_before_budget_and_keeps_overview_only(self):
+        script = Path(__file__).parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'in.rtf'
+            source.write_bytes(br'{\rtf1{\header omitted}\pard\outlinelevel0 Topic\par\pard Body\par}')
+            base = [sys.executable, '-I', '-S', '-B', str(script), str(source), '--reading-mode', 'standard']
+            detail = run_task_cli(base + ['--summary'], capture_output=True)
+            compact_options = ['--summary', '--compact-selection']
+            compact = run_task_cli(base + compact_options, capture_output=True)
+            self.assertEqual((detail.returncode, compact.returncode), (3, 3))
+            self.assertLess(len(compact.stdout), len(detail.stdout))
+            exact = len(compact.stdout)
+            self.assertGreater(exact, 512)
+            same = run_task_cli(base + compact_options + ['--max-output-bytes', str(exact)], capture_output=True)
+            self.assertEqual(same.stdout, compact.stdout)
+            failed = run_task_cli(base + ['--summary', '--max-output-bytes', str(exact)], capture_output=True)
+            self.assertEqual(failed.returncode, 1)
+            self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
+            j = json.loads(compact.stdout)
+            self.assertEqual(j['coverage'], 'overview_only_no_values_or_text')
+            self.assertNotIn('text', j)
+            self.assertTrue(j['reading_assessment']['issues_summary'])
+            heading = run_task_cli(base + ['--heading-only', '--compact-selection'], capture_output=True)
+            self.assertEqual(heading.returncode, 3)
+            h = json.loads(heading.stdout)
+            self.assertNotIn('text', h)
+            self.assertEqual([item['text'] for item in h['headings']], ['Topic'])
+
+    def test_compact_assessment_groups_mirrors_and_bounds_location_examples(self):
+        from wps_diagnostics import compact_selection_diagnostics, summarize
+        repeated = {'code': 'related_content_not_requested', 'offset': 1, 'message': 'Related content was not read'}
+        source = summarize({'status': 'partial', 'partial': True,
+                            'issues': [repeated, {**repeated, 'offset': 2}],
+                            'container_issues': [repeated],
+                            'omitted_regions': [{'type': 'headers_footers', 'reason': 'not_requested', 'source': {'offset': n}}
+                                                for n in range(25)]})
+        source['reading_assessment']['events_truncated'] = 7
+        before = json.dumps(source)
+        view = compact_selection_diagnostics(source, source)
+        self.assertEqual(json.dumps(source), before)
+        self.assertTrue(view['partial'])
+        report = view['reading_assessment']
+        self.assertEqual(report['source_events_truncated'], 7)
+        self.assertEqual(report['issues_summary'], [{'code': repeated['code'], 'count': 2, 'sample': {'offset': 1},
+                                                     'reason': repeated['message']}])
+        self.assertEqual(report['omitted_regions'], [{'type': 'headers_footers', 'reason': 'not_requested',
+                                                      'count': 25, 'sample': {'offset': 0}}])
+        coverage = next(item for item in report['coverage'] if item['category'] == 'related_content')
+        self.assertEqual(coverage['evidence_count'], 25)
+        self.assertEqual(coverage['locations_omitted'], 24)
+        self.assertNotIn('locations', coverage)
 
     def test_summary_drops_only_pagination_scope_not_partial_diagnostics(self):
         script = Path(__file__).parents[1] / 'read_wps.py'

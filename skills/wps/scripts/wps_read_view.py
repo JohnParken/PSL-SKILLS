@@ -57,7 +57,7 @@ def position(ref):
     return int(match[2]), column
 
 
-def project(result, data, options, *, summary=False, sheet=None, page_size=200, cursor=None, max_chars=12000, max_bytes=None):
+def project(result, data, options, *, summary=False, sheet=None, page_size=200, cursor=None, max_chars=12000, max_bytes=None, compact_selection=False):
     """Project already parsed immutable bytes, without changing source completeness."""
     validate_bytes(max_bytes)
     if not 1 <= page_size <= 10000 or not 512 <= max_chars <= 2 * 1024 * 1024:
@@ -120,6 +120,9 @@ def project(result, data, options, *, summary=False, sheet=None, page_size=200, 
         # No continuation exists for an overview; keep only its effective sheet scope.
         view['scope'] = {'sheet': sheet} if sheet is not None else {}
         view.update(coverage='overview_only_no_values_or_text', total_items=total, truncated=False, has_more=False, next_cursor=None)
+        if compact_selection:
+            from wps_diagnostics import compact_selection_diagnostics
+            view = compact_selection_diagnostics(view, result)
         if not fits(view):
             fail('Summary/diagnostics exceed output budget; increase max-output-chars/max-output-bytes')
         return view
