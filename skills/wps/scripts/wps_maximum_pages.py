@@ -124,7 +124,7 @@ def project(result, data, options, *, page_size=8000, cursor=None,
         for key in ('offset_unit', 'payload_encoding', 'diagnostics_delivery'):
             view.pop(key)
 
-    def finish(count, *, replay=True):
+    def finish(count):
         end = start + count
         fragment = available[:count]
         cumulative = prefix.copy()
@@ -134,38 +134,38 @@ def project(result, data, options, *, page_size=8000, cursor=None,
                     chunk_sha256=hashlib.sha256(fragment.encode('utf-8')).hexdigest(),
                     prefix_sha256=cumulative.hexdigest(), has_more=more,
                     page_is_last=not more, single_page_complete=start == 0 and not more,
-                    truncated=more, next_cursor=None)
+                    truncated=more)
+        cursor_token = None
         if more:
-            view['next_cursor'] = _cursor_token({
+            cursor_token = _cursor_token({
                 'revision': PROJECTION_REVISION, 'source': source, 'options': binding,
                 'result': result_hash, 'next': end, 'prefix': cumulative.hexdigest(),
                 'page_size': page_size,
             })
-        view.pop('next_arguments', None)
-        if continuation_args is not None and replay:
-            view['next_arguments'] = [*continuation_args, '--cursor', view['next_cursor']] if more else None
+        if continuation_args is None:
+            view['next_cursor'] = cursor_token
+        else:
+            view['next_arguments'] = [*continuation_args, '--cursor', cursor_token] if more else None
         text = canonical(view) + '\n'
         return len(text) <= max_chars and len(text.encode('utf-8')) <= max_bytes
 
     # A terminal page has no cursor and can fit where its shorter prefix cannot.
-    if len(available) == total-start and (finish(len(available)) or finish(len(available), replay=False)):
+    if len(available) == total-start and finish(len(available)):
         return view
-    # The new replay array is a convenience, never a reason to break an
-    # existing cursor or refuse budgets that previously produced a page.
-    for replay in ((True, False) if continuation_args is not None else (False,)):
-        if not finish(1, replay=replay):
-            continue
-        low, high = 1, len(available)
-        while low < high:
-            middle = (low + high + 1) // 2
-            if finish(middle, replay=replay):
-                low = middle
-            else:
-                high = middle - 1
-        if finish(low, replay=replay):
-            return view
-    fail('No payload character fits output budget; increase character/byte budgets (e.g. --max-output-bytes >= 4000)')
-    return None
+    if not finish(0):
+        fail('Maximum page envelope exceeds output budget; increase character/byte budgets')
+    low, high = 0, len(available)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if finish(middle):
+            low = middle
+        else:
+            high = middle - 1
+    if low == 0:
+        fail('No payload character fits output budget; increase character/byte budgets (e.g. --max-output-bytes >= 4000)')
+    if not finish(low):
+        fail('Maximum page exceeds output budget')
+    return view
 
 
 def read_page(data, *, page_size=8000, cursor=None, max_output_chars=12000,
@@ -179,6 +179,21 @@ def read_page(data, *, page_size=8000, cursor=None, max_output_chars=12000,
     result = read_bytes(data, **options)
     return project(result, data, options, page_size=page_size, cursor=cursor,
                    max_chars=max_output_chars, max_bytes=max_output_bytes)
+
+
+def _continuation_token(page):
+    """Reassemble both legacy API pages and CLI argument-only pages."""
+    legacy = page.get('next_cursor')
+    args = page.get('next_arguments')
+    if args is None:
+        return legacy
+    if (not isinstance(args, list) or len(args) < 2 or not all(isinstance(arg, str) for arg in args)
+            or args[-2] != '--cursor' or args.count('--cursor') != 1):
+        fail('Invalid maximum page continuation arguments')
+    token = args[-1]
+    if legacy is not None and legacy != token:
+        fail('Maximum page continuation arguments disagree with legacy cursor')
+    return token
 
 
 def assemble_pages(pages):
@@ -224,13 +239,13 @@ def assemble_pages(pages):
         if type(page.get('has_more')) is not bool:
             fail('Maximum page continuation state missing')
         if page['has_more']:
-            token = _decode(page.get('next_cursor'))
+            token = _decode(_continuation_token(page))
             if (token['next'] != expected_start or token['prefix'] != digest.hexdigest()
                     or token['source'] != page['source_sha256'] or token['result'] != page['result_sha256']
                     or token['options'] != page['options_sha256']):
                 fail('Maximum page continuation does not match its payload')
         else:
-            if page.get('next_cursor') is not None:
+            if _continuation_token(page) is not None:
                 fail('Final maximum page cannot have a continuation cursor')
             final_seen = True
         fragments.append(text)

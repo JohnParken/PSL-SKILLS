@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261129.2037.3573"
+version: "20261129.2046.4092"
 description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
 ---
 
@@ -43,7 +43,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --page-size 8000 --max-output-bytes 12000")
 ```
 
-短结果用紧凑 JSON，不回传固定范围说明；只提取已保存内容，不验证版式、OCR、域时效或视觉系列。结果超过 32 KiB 首屏预算（或显式分页）时无损分片返回 `wps_maximum_page_v1`，优先逐参数追加 `next_arguments` 至原文件命令续读 `payload_fragment`；若预算太紧未附数组，沿用同一文件和参数，原样传 `next_cursor` 为 `--cursor` 并核对完整校验（确需一次输出全文可加 `--all-content`），详细校验规则见 `<skill-root>/references/maximum-pagination.md`；详细字段与修订语义按需读 `<skill-root>/references/content-reading.md`，普通读取不预读。
+短结果用紧凑 JSON，不回传固定范围说明；只提取已保存内容，不验证版式、OCR、域时效或视觉系列。结果超过 32 KiB 首屏预算（或显式分页）时无损分片返回 `wps_maximum_page_v1`，逐参数追加 `next_arguments` 至同一文件命令续读 `payload_fragment`，数组为 null 时结束并核对完整校验（确需一次输出全文可加 `--all-content`），详细校验规则见 `<skill-root>/references/maximum-pagination.md`；详细字段与修订语义按需读 `<skill-root>/references/content-reading.md`，普通读取不预读。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --compact-receipt <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、总体情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"table\",\"rows\":[[\"事项\",\"状态\"],[\"联调\",\"通过\"]]}\n]}\nJSON\n")

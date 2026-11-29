@@ -202,15 +202,28 @@ class MaximumPagesTests(unittest.TestCase):
         with patch("wps_maximum_pages.MAX_ASSEMBLY_PAGES", 1):
             self.assert_view_error(lambda: assemble_pages(pages))
 
-    def test_replay_arguments_are_optional_at_a_tight_budget(self):
+    def test_cli_replay_only_keeps_legacy_cursor_encoding_and_assembly(self):
         result = {"text": "甲" * 100, "status": "ok"}
-        first = project(result, b"source", {}, page_size=10)
-        limit = len((canonical(first) + "\n").encode("utf-8"))
-        tight = project(result, b"source", {}, page_size=10, max_bytes=limit,
-                        continuation_args=["--page-size", "10", "--max-output-bytes", str(limit)])
-        self.assertEqual(tight, first)
-        self.assertNotIn("next_arguments", tight)
-        self.assertTrue(tight["has_more"])
+        legacy = project(result, b"source", {}, page_size=10)
+        limit = len((canonical(legacy) + "\n").encode("utf-8"))
+        params = ["--page-size", "10", "--max-output-bytes", str(limit)]
+        pages, cursor = [], None
+        while True:
+            page = project(result, b"source", {}, page_size=10, max_bytes=limit,
+                           continuation_args=params, compact_envelope=True, cursor=cursor)
+            self.assertNotIn("next_cursor", page)
+            self.assertLessEqual(len((canonical(page) + "\n").encode("utf-8")), limit)
+            pages.append(page)
+            if not page["has_more"]:
+                self.assertIsNone(page["next_arguments"])
+                break
+            self.assertEqual(page["next_arguments"][:-2], params)
+            cursor = page["next_arguments"][-1]
+            if len(pages) == 1:
+                self.assertEqual(cursor, legacy["next_cursor"])
+        self.assertEqual(assemble_pages(pages), result)
+        conflict = {**pages[0], "next_cursor": "different"}
+        self.assert_view_error(lambda: assemble_pages([conflict, *pages[1:]]))
 
     def test_cli_continuation_in_fresh_process(self):
         script = str(Path(__file__).resolve().parents[1] / "read_wps.py")
@@ -226,8 +239,9 @@ class MaximumPagesTests(unittest.TestCase):
                 self.assertIn(process.returncode, (0, 3), process.stderr + process.stdout)
                 view = json.loads(process.stdout)
                 fragments.append(view["payload_fragment"])
-                cursor = view["next_cursor"]
+                self.assertNotIn("next_cursor", view)
                 flags = view["next_arguments"]
+                cursor = flags[-1] if flags else None
                 if cursor is None:
                     self.assertIsNone(flags)
                     break
@@ -281,8 +295,9 @@ class MaximumPagesTests(unittest.TestCase):
                 self.assertEqual(view["schema_version"], "wps_maximum_page_v1")
                 fragments.append(view["payload_fragment"])
                 self.assertNotIn("offset_unit", view)
-                cursor = view["next_cursor"]
+                self.assertNotIn("next_cursor", view)
                 flags = view["next_arguments"]
+                cursor = flags[-1] if flags else None
                 if cursor is None:
                     self.assertIsNone(flags)
                     break

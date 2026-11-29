@@ -217,7 +217,8 @@ class BudgetOracleTests(unittest.TestCase):
                     position += len(fragment)
                     self.assertEqual(page['end'], position)
                     pages.append(page)
-                    cursor = page['next_cursor']
+                    self.assertNotIn('next_cursor', page)
+                    cursor = page['next_arguments'][-1] if page['has_more'] else None
                     if cursor is None:
                         break
                 combined = ''.join(page['payload_fragment'] for page in pages)

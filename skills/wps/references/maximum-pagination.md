@@ -18,7 +18,7 @@
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --page-size 8000 --max-output-chars 12000 --max-output-bytes 12000")
 ```
 
-CLI 在预算允许时提供 `next_arguments`（只含参数，不含脚本或输入路径）；将它们逐元素安全追加到同一文件的调用，禁止用空格直接拼接。数组包括有效页长、双预算、非默认解析选项与原游标。预算太紧时可省略便利数组；此时原样传 `next_cursor` 为 `--cursor`，保持文件、解析选项和页长。无下一页时数组为 null 或因预算省略。可以调整字符/字节预算，但不能手改游标或把其他文件的游标复用。游标很长，不逐字重写；按宿主安全参数传递能力原样引用。例中省略 reading-mode 即默认 content；显式 maximum 保留高级证据。跨模式或profile续读拒绝，必须从头开始。
+CLI 的 content/maximum 分片只返回一套续读参数：将 `next_arguments` 逐元素安全追加到同一文件的调用，禁止用空格直接拼接。数组含有效页长、双预算、非默认解析选项与游标，不含脚本或输入路径，不再重复返回顶层游标。没有下一页时数组为 null。若预算放不下外壳及至少一个字符，明确失败；增大预算后重试，不能改写游标或复用其他文件的游标。跨模式或 profile 续读拒绝，必须从头开始。
 
 - `page_size` 默认8000，范围1..262144，指规范JSON的Unicode字符数，不是正文长度。
 - `max-output-chars` 默认12000，范围512..2097152。
@@ -33,17 +33,17 @@ CLI 在预算允许时提供 `next_arguments`（只含参数，不含脚本或�
 
 1. 从start=0开始，按收到顺序收集payload_fragment；后页start必须等于前页end，不能跳过、重复或排序后假装连续。
 2. 核对各页source_sha256/result_sha256/options_sha256和total长度一致；每页chunk_sha256及累计prefix_sha256对应其真实UTF-8内容。
-3. has_more=true时必须继续；has_more=false且next_cursor=null只表示流结尾，不证明此前页已收到。page_is_last与single_page_complete分别表示最后片、整份仅这一片。
+3. has_more=true时必须继续；CLI 的 has_more=false 且 next_arguments=null 只表示流结尾，不证明此前页已收到。page_is_last与single_page_complete分别表示最后片、整份仅这一片。
 4. 所有片段连接后，核对total_chars、total_utf8_bytes和result_sha256，再作为JSON解析；缺页或校验失败不能回答“已完整读取”。程序消费者优先调用下述assemble_pages，不手写不完整的校验。
 5. 顶层status/source_status保留源读取状态；partial可能同时存在完整传输。全部原始诊断在payload流中，未读到尾前不能把外壳当全部诊断。原件格式partial不会因成功分片升级成ok。
 
-宿主截断与脚本分页是两回事：外壳本身被截断时没有可信游标，按主入口的大结果读取契约处理，不从残缺输出猜next_cursor。没有得到连续片段和最终校验前，不将已见部分概括为全文件内容。
+宿主截断与脚本分页是两回事：外壳本身被截断时没有可信游标，按主入口的大结果读取契约处理，不从残缺输出猜续读参数。没有得到连续片段和最终校验前，不将已见部分概括为全文件内容。
 
 ## Python API
 
 运行模块为 `<skill-root>/scripts/wps_maximum_pages.py`；按已确认根定位，不猜相邻Skill。
 
-- `read_page(data, page_size=8000, cursor=None, max_output_chars=12000, max_output_bytes=12000, **parse_options)`：data为不可变bytes；此高级分页 API 为兼容保留默认 maximum，内容优先时显式传 reading_mode="content"；standard 会拒绝。
+- `read_page(data, page_size=8000, cursor=None, max_output_chars=12000, max_output_bytes=12000, **parse_options)`：data为不可变bytes；此高级分页 API 保留原返回游标字段及默认 maximum，内容优先时显式传 reading_mode="content"；standard 会拒绝。
 - `project(result, data, options, page_size=8000, cursor=None, max_chars=12000, max_bytes=12000)`：把已经解析的完整结果作无损传输投影。
 - `assemble_pages(pages)`：校验按顺序提供的页面，拒绝缺页、重复、乱序、混源、内容/摘要不符，返回重组后的完整JSON对象。重组最多65536页，超过时明确失败并需以更大片重新读取；需要保存所有页面或完整结果的内存，不是流式文档分析器。
 

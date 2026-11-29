@@ -98,7 +98,7 @@ class VisibleContentTests(unittest.TestCase):
             flags = ['--page-size', '200', '--max-output-bytes', '2000'] + (['--cursor', cursor] if cursor else [])
             page = self.cli(data, *flags)
             pages.append(page)
-            cursor = page.get('next_cursor')
+            cursor = page['next_arguments'][-1] if page['has_more'] else None
             if not cursor:
                 break
         self.assertEqual(assemble_pages(pages), self.cli(data, '--all-content'))
@@ -136,7 +136,7 @@ class VisibleContentTests(unittest.TestCase):
                 flags += ['--cursor', cursor]
             page = self.cli(data, *flags)
             pages.append(page)
-            cursor = page.get('next_cursor')
+            cursor = page['next_arguments'][-1] if page['has_more'] else None
             if not cursor:
                 break
         self.assertEqual(assemble_pages(pages), expected)

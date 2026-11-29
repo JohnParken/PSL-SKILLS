@@ -14,7 +14,7 @@ class PromptLoadingContractTests(unittest.TestCase):
         self.assertLess(len(entry), 8500)
         for marker in (
             'read_wps.py', 'run_wps_task.py', "<<'JSON'", 'wps_content_v1',
-            'payload_fragment', 'next_cursor',
+            'payload_fragment', 'next_arguments',
             'current_view_available', '不填零', '不打开外链', 'partial',
             'publication_uncertain', '不重跑生成', '纯stdout不新增归档',
             '普通读取、续读及基础创建用本入口',
