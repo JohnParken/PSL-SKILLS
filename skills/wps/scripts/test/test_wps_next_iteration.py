@@ -83,6 +83,62 @@ class NextIterationTests(unittest.TestCase):
                 failed = run_task_cli(base + ['--heading-only', '--max-output-bytes', *bad], capture_output=True)
                 self.assertEqual(failed.returncode, 2)
 
+    def test_compact_selection_removes_only_the_duplicate_and_keeps_status(self):
+        script = Path(__file__).parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'in.rtf'
+            source.write_bytes(br'{\rtf1{\header omitted}\pard\outlinelevel0 Topic\par\pard Body\par\outlinelevel0 Topic\par}')
+            base = [sys.executable, '-I', '-S', '-B', str(script), str(source), '--reading-mode', 'standard']
+            for options, selection, indices in (
+                (['--paragraph-range', '1:2'], None, [1, 2]),
+                (['--paragraph-range', '99:100'], None, []),
+                (['--section', 'Topic', '--section-index', '1'], 'matched', [1, 2]),
+                (['--section', 'Topic'], 'ambiguous', []),
+                (['--section', 'Missing'], 'not_found', []),
+            ):
+                with self.subTest(options=options):
+                    legacy = run_task_cli(base + options, capture_output=True)
+                    compact = run_task_cli(base + options + ['--compact-selection'], capture_output=True)
+                    expected, actual = json.loads(legacy.stdout), json.loads(compact.stdout)
+                    self.assertEqual((legacy.returncode, compact.returncode), (3, 3))
+                    self.assertEqual(actual.get('selection_status'), selection)
+                    self.assertEqual([p['index'] for p in actual['paragraphs']], indices)
+                    self.assertEqual(expected.pop('text'), '\n'.join(p['text'] for p in actual['paragraphs']))
+                    self.assertEqual(actual, expected)
+                    self.assertTrue(actual['issues'])
+            text = run_task_cli(base + ['--paragraph-range', '1:2', '--format', 'text'], capture_output=True)
+            self.assertEqual(text.returncode, 3)
+            self.assertEqual(text.stdout, b'Topic\nBody')
+
+    def test_compact_selection_respects_exact_budget_and_rejects_invalid_combinations(self):
+        script = Path(__file__).parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'in.rtf'
+            source.write_text(build_document_from_spec({'blocks': [
+                {'type': 'paragraph', 'text': '中文😀' * 300},
+            ]}).render(), encoding='ascii')
+            base = [sys.executable, '-I', '-S', '-B', str(script), str(source), '--reading-mode', 'standard']
+            options = ['--paragraph-range', '1:1', '--compact-selection']
+            compact = run_task_cli(base + options, capture_output=True)
+            self.assertEqual(compact.returncode, 0)
+            exact = len(compact.stdout)
+            self.assertGreater(exact, 512)
+            for extra, code in ((options, 0), (['--paragraph-range', '1:1'], 1)):
+                same_cap = run_task_cli(base + extra + ['--max-output-bytes', str(exact)], capture_output=True)
+                self.assertEqual(same_cap.returncode, code)
+                if code == 0:
+                    self.assertEqual(same_cap.stdout, compact.stdout)
+                else:
+                    self.assertEqual(json.loads(same_cap.stdout)['status'], 'output_view_error')
+            failed = run_task_cli(base + options + ['--max-output-bytes', str(exact - 1)], capture_output=True)
+            self.assertEqual(failed.returncode, 1)
+            self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
+            self.assertNotIn('paragraphs', json.loads(failed.stdout))
+            for bad in (['--heading-only'], ['--summary'], ['--paragraph-range', '1:1', '--format', 'text']):
+                rejected = run_task_cli(base + bad + ['--compact-selection'], capture_output=True)
+                self.assertEqual(rejected.returncode, 2)
+                self.assertEqual(rejected.stdout, b'')
+
     def test_summary_drops_only_pagination_scope_not_partial_diagnostics(self):
         script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as directory:

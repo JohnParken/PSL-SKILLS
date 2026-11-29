@@ -17,3 +17,9 @@
 ## 入口负担
 
 未假设平台已统一加载公共提示，不修改宿主配置，也不移除方案和安全边界。以 Unicode 字符计，先收敛有重复说明的 TL-XLSX（5,264 → 4,852）、WPS（4,809 → 4,494）、bank-writing（4,685 → 4,532），合计减少 880 个字符。常用入口、自检、宿主大结果读取、归档及授权等要求仍在包内。短入口、低频维护规范与安全关键归档规则不做批量搬移。没有宿主 Token 用量实测。
+
+## WPS 定向 JSON 正文去重
+
+多文件比对与定向取证推荐 `--reading-mode standard --paragraph-range 1:20 --compact-selection --max-output-bytes 8192`；按章节时改用 `--section`。精简结构化输出仅去掉可由带编号段落按换行重建的顶层 `text`；原 JSON、纯文本、普通 32 KiB 阅读及现有 Python API 保持不变。
+
+macOS 使用 Python 3.14 标准库，从只读独立包实跑[国家疾控局公开卫健装备标准](https://www.ndcpa.gov.cn/jbkzzx/c100014/common/content/content_2021485909675249664.html)的 WPS 附件（SHA-256 `3c20d7e860e695ad396765367a0c53a0d2e6c88eab9a000118bc111ce3455395`）。同一文件的 standard 摘要为 5,284 B；加 8 KiB 字节上限读取第 1–20 段，加入去重前为 7,827 B，加入去重后为 6,824 B，剩余 JSON 字段完全一致。原基线 `38e1776` 的摘要及取段合计 13,916 B；本次为 12,108 B（减少 13.0%），两条命令均保留 partial/退出 3。字节上限 6,824 时返回完整投影，6,823 时返回 `output_view_error`，不裁剪正文。未实测 openEuler、实际宿主 Token 或其他公开语料。

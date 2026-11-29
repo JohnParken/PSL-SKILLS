@@ -348,6 +348,8 @@ def main():
     parser.add_argument('--heading-only', action='store_true')
     parser.add_argument('--paragraph-range', type=str)
     parser.add_argument('--section', type=str)
+    parser.add_argument('--compact-selection', action='store_true',
+                        help='Emit compact range/section JSON without the duplicate joined text field')
     parser.add_argument('--section-index', type=int, help='1-based paragraph index disambiguating a matching section heading')
     parser.add_argument('--sheet')
     parser.add_argument('--page-size', type=int)
@@ -372,6 +374,9 @@ def main():
         parser.error('--binary-paragraph-sources requires --format json to retain provenance ranges')
     if args.section_index is not None and (args.section is None or args.section_index < 1):
         parser.error('--section-index requires --section and a positive paragraph index')
+    if args.compact_selection and (args.format != 'json' or
+                                   (args.paragraph_range is None and args.section is None)):
+        parser.error('--compact-selection requires --paragraph-range or --section with JSON output')
     maximum_projection = any((args.summary, args.heading_only, args.paragraph_range is not None,
                               args.section is not None, args.sheet is not None))
     if args.reading_mode != 'standard' and maximum_projection:
@@ -468,8 +473,7 @@ def main():
         result = read(args.input, **options)
     if not view_requested and args.profile == 'content' and result.get('schema_version') not in ('wps_content_v1', 'wps_maximum_page_v1'):
         result = project_content(result)
-    selective_requested = any((args.heading_only, args.paragraph_range is not None, args.section is not None))
-    if selective_requested and result.get('status') in ('ok', 'partial'):
+    if selective_count and result.get('status') in ('ok', 'partial'):
         from wps_selective import project_headings, project_paragraph_range, project_section
         try:
             if args.heading_only:
@@ -478,6 +482,8 @@ def main():
                 result = project_paragraph_range(result, args.paragraph_range)
             elif args.section is not None:
                 result = project_section(result, args.section, args.section_index)
+            if args.compact_selection:
+                result.pop('text', None)
         except ValueError as exc:
             result = failure('invalid_argument', {'stage': 'selective_reading'}, str(exc))
     if args.format == 'text' and result['status'] in ('ok', 'partial') and 'text' not in result:
@@ -497,6 +503,9 @@ def main():
                 except ParseError as exc:
                     raise ParseError('output_view_error', {'stage': 'output_view'},
                                      'Selective result exceeds max-output-bytes; increase the budget or narrow the selection') from exc
+            elif args.compact_selection:
+                from wps_result import encode_result as encode_compact_selection
+                encoded = encode_compact_selection(result, compact=True)
             elif result.get('schema_version') in ('wps_read_view_v1', 'wps_maximum_page_v1'):
                 from wps_read_view import encoded as encode_view
                 encoded = encode_view(result)
