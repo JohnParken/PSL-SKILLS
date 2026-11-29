@@ -5,6 +5,7 @@
 import copy
 import math
 import re
+import unicodedata
 from typing import Any, Dict
 
 from wps_rtf_builder import (
@@ -226,6 +227,116 @@ def _resolve_run_font(doc: RtfDocument, name, path: str) -> int:
     return resolve_font_index(name)
 
 
+_COMPACT_TABLE_VALUE = re.compile(
+    r"(?:[A-Za-z]{1,4}[-_]?\d{1,8}|"
+    r"[+−\-]?[¥￥$€]?(?:\d{1,3}(?:[,，]\d{3})+|\d+)(?:[.．]\d+)?[%％]?|"
+    r"(?:\d{2,4}年)?\d{1,2}月(?:\d{1,2}日)?|"
+    r"\d{2,4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?)\Z"
+)
+_COMPACT_TABLE_BLANKS = frozenset({"", "—", "–", "-", "－"})
+_TABLE_CELL_CONTENT_PADDING = 216  # RtfTableRow's \\trgaph108 on both sides.
+
+
+def _glyph_width(char: str, serif_latin: bool) -> float:
+    if char == "\t":
+        return 4.0
+    if unicodedata.category(char)[0] in "MC":
+        return 0.0
+    if unicodedata.east_asian_width(char) in "FWA":
+        return 1.0
+    # Official tables explicitly render ASCII via Times New Roman or a substitute.
+    if serif_latin:
+        if char.isascii() and char.isdigit():
+            return 0.53
+        if char in "., ":
+            return 0.31
+    return 0.62
+
+
+def _visual_line_width(text: str, serif_latin: bool) -> float:
+    """Estimate the widest logical line in em; do not mutate the source text."""
+    widths = []
+    for line in text.splitlines():
+        width = sum(_glyph_width(char, serif_latin) for char in line)
+        if serif_latin:
+            # Writer/Word can insert spacing between Latin digits and CJK glyphs.
+            width += sum(0.20 for left, right in zip(line, line[1:])
+                         if (left in "0123456789" and unicodedata.east_asian_width(right) in "WF")
+                         or (right in "0123456789" and unicodedata.east_asian_width(left) in "WF"))
+        widths.append(width)
+    return max(widths, default=0.0)
+
+
+def _allocate_widths(budget: int, weights: list[float]) -> list[int]:
+    """Largest-remainder apportionment preserves every printable twip."""
+    total = sum(weights)
+    if not total or not budget:
+        return [0] * len(weights)
+    shares = [budget * weight / total for weight in weights]
+    widths = [int(share) for share in shares]
+    order = sorted(range(len(shares)), key=lambda index: shares[index] - widths[index], reverse=True)
+    for index in order[:budget - sum(widths)]:
+        widths[index] += 1
+    return widths
+
+
+def _content_table_widths(rows: list[list], available: int, size_pt: float, has_header: bool,
+                          merge_cells: dict, *, serif_latin: bool) -> list[int]:
+    """Prioritize compact values, then distribute remaining space to wrap-prone text."""
+    columns = len(rows[0])
+    em_twips = size_pt * 20
+    floor = _TABLE_CELL_CONTENT_PADDING + math.ceil(1.5 * em_twips)
+    if available <= floor * columns:
+        # An extremely wide table remains printable, with the former equal-grid fallback.
+        quotient, extra = divmod(available, columns)
+        return [quotient + (index < extra) for index in range(columns)]
+    header_width = [0.0] * columns
+    body_width = [0.0] * columns
+    compact = [True] * columns
+    for row_index, row in enumerate(rows):
+        for col_index, value in enumerate(row):
+            horizontal, vertical = merge_cells.get((row_index, col_index), (None, None))
+            if horizontal == "continue" or vertical == "continue":
+                continue
+            if horizontal == "first":
+                # The anchor spans multiple physical columns; its title should not widen just one.
+                continue
+            cell = str(value).strip()
+            if cell in _COMPACT_TABLE_BLANKS:
+                continue
+            visual_width = _visual_line_width(cell, serif_latin)
+            if has_header and row_index == 0:
+                header_width[col_index] = visual_width
+            else:
+                body_width[col_index] = max(body_width[col_index], visual_width)
+                compact[col_index] &= bool(_COMPACT_TABLE_VALUE.fullmatch(cell))
+
+    remainder = available - floor * columns
+    short_goals = []
+    for hwidth, bwidth, is_compact in zip(header_width, body_width, compact):
+        # Headers may wrap, so a long label does not consume the amount/date column.
+        protected = max(min(hwidth, 3.0), min(bwidth * 1.05, 24.0)) if is_compact and bwidth else 0.0
+        short_goals.append(max(0, _TABLE_CELL_CONTENT_PADDING + math.ceil(protected * em_twips) - floor))
+    short_budget = min(remainder, sum(short_goals))
+    reserved = (short_goals if short_budget == sum(short_goals)
+                else _allocate_widths(short_budget, short_goals))
+    remainder -= short_budget
+    narrative = [min(18.0, max(hwidth, bwidth)) if not scalar else 0.0
+                 for hwidth, bwidth, scalar in zip(header_width, body_width, compact)]
+    # Give narrative/status columns a modest soft floor after the protected
+    # values, rather than leaving short labels as one-glyph vertical strips.
+    prose_goals = [max(0, _TABLE_CELL_CONTENT_PADDING + math.ceil(min(2.35, width) * em_twips) - floor)
+                   for width in narrative]
+    prose_budget = min(remainder, sum(prose_goals))
+    prose = prose_goals if prose_budget == sum(prose_goals) else _allocate_widths(prose_budget, prose_goals)
+    remainder -= prose_budget
+    weights = narrative if any(narrative) else [
+        max(1.0, min(18.0, max(hwidth, bwidth))) for hwidth, bwidth in zip(header_width, body_width)
+    ]
+    flex = _allocate_widths(remainder, weights)
+    return [floor + minimum + text + extra for minimum, text, extra in zip(reserved, prose, flex)]
+
+
 def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
     theme = style["theme"]
     latin_font = style["latin_font"]
@@ -254,12 +365,16 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
     if type(border_width) not in (int, float) or not math.isfinite(border_width) or not 0.05 <= border_width <= 12:
         raise ValueError("border_width_pt must be finite and between 0.05 and 12")
     merge_cells = normalized_merges(rows_data, block.get("merges", []), has_header and block.get("repeat_header", True))
+    widths = ([int(width * 20) for width in col_widths] if col_widths else _content_table_widths(
+        rows_data, available_width, style["body_size"] if theme == "official" else 10.5, has_header, merge_cells,
+        serif_latin=theme == "official",
+    ))
     for r_idx, row_values in enumerate(rows_data):
         is_hdr = has_header and (r_idx == 0)
         row = RtfTableRow(is_header=is_hdr and block.get("repeat_header", True), keep_with_next=is_hdr,
                           keep_together=block.get("row_keep_together", True if theme == "official" else is_hdr))
         for c_idx, val in enumerate(row_values):
-            c_width = int(col_widths[c_idx] * 20) if col_widths and c_idx < len(col_widths) else default_cell_w
+            c_width = widths[c_idx]
             edges = True if border_mode == "all" else []
             if border_mode == "outer":
                 edges = (["top"] if r_idx == 0 else []) + (["bottom"] if r_idx == len(rows_data) - 1 else [])

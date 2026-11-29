@@ -6,12 +6,21 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 import unittest
+import re
+from itertools import pairwise
 from wps_rtf_builder import build_document_from_spec
 from read_wps import read_bytes
 
 
 def render(blocks):
     return build_document_from_spec({'page_numbering': False, 'blocks': blocks}).render()
+
+
+def table_grid(document):
+    count = document.page_width_twips - document.margin_left_twips - document.margin_right_twips
+    rows = [[int(boundary) for boundary in re.findall(r"\\cellx(\d+)", part)]
+            for part in document.render().split(r"\trowd")[1:]]
+    return count, rows
 
 
 class StructureTests(unittest.TestCase):
@@ -42,6 +51,49 @@ class StructureTests(unittest.TestCase):
         self.assertIn(r'\qr', text)
         self.assertIn(r'\trkeepfollow', text)
         self.assertIn(r'\trkeep', text)
+
+    def test_inferred_grid_reserves_dates_and_money_and_favors_text(self):
+        rows = [
+            ["编号", "系统名称", "计划总投入（万元）", "核验状态", "到期日期", "备注"],
+            ["S01", "企业客户一体化服务系统", "128,450.00", "已核验",
+             "12月10日", "基础信息已经完成核验，附件由相关部门补充说明"],
+            ["S02", "交易明细汇总和资料归集平台", "429,950,000.50", "核验中",
+             "12月11日", "跨部门反馈情况须在报告内说明"],
+        ]
+        doc = build_document_from_spec({"blocks": [{"type": "table", "rows": rows}]})
+        available, grid = table_grid(doc)
+        self.assertTrue(all(edges == grid[0] for edges in grid))
+        self.assertEqual(grid[0][-1], available)
+        number, name, amount, status, date, remark = [b - a for a, b in pairwise([0, *grid[0]])]
+        self.assertLessEqual(number / available, 0.11)
+        self.assertGreater(name, number)
+        self.assertGreater(remark, name)
+        self.assertGreater(amount, 110 * 20)
+        self.assertGreater(date, 80 * 20)
+        self.assertGreater(status, 46 * 20)
+        actual = read_bytes(doc.render().encode("ascii"), reading_mode="standard")["tables"][0]["rows"]
+        self.assertEqual([[cell["text"] for cell in row] for row in actual], rows)
+
+    def test_inferred_grid_ignores_merged_header_for_physical_column_sizing(self):
+        rows = [["合并标题内容不应扩宽编号所在的物理列" * 5, "", ""],
+                ["S01", "系统名称很长应给更宽", "12月10日"]]
+        block = {"type": "table", "rows": rows, "merges": [[0, 0, 0, 2]]}
+        doc = build_document_from_spec({"blocks": [block]})
+        available, grid = table_grid(doc)
+        self.assertEqual(grid[0], grid[1])
+        self.assertEqual(grid[0][-1], available)
+        self.assertLess(grid[0][0], grid[0][1] - grid[0][0])
+        self.assertIn(r"\clmgf", doc.render())
+        self.assertIn(r"\clmrg", doc.render())
+
+    def test_tiny_grid_fallback_preserves_all_positive_exact_twips(self):
+        doc = build_document_from_spec({"page": {"width_pt": 120.05, "margin_left_pt": 20, "margin_right_pt": 20},
+            "blocks": [{"type": "table", "rows": [["备注内容很长需要换行", "1,000,000.00", "12月10日", "", "S01", "状态"]]}]})
+        available, grid = table_grid(doc)
+        widths = [b - a for a, b in pairwise([0, *grid[0]])]
+        self.assertTrue(all(w > 0 for w in widths))
+        self.assertLessEqual(max(widths) - min(widths), 1)
+        self.assertEqual(sum(widths), available)
 
     def test_widow_control_uses_paragraph_scope(self):
         text = render([{'type': 'paragraph', 'text': '甲', 'widow_control': True},

@@ -67,7 +67,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 生成内容为标准库RTF流，.wps只是允许的后缀，不是金山原生WPS二进制。Unicode按UTF-16有符号码元输出，非BMP字符使用代理对；固定行距为负twips，倍数行距另用slmult1。默认A4；可用page对象指定width_pt、height_pt和margin_top_pt/margin_bottom_pt/margin_left_pt/margin_right_pt，数值必须有限且留出正文区域。
 
-paragraph支持align、space_before_pt、space_after_pt、indent_chars、line_spacing_exact_pt、line_spacing_mult、keep_with_next、keep_together、page_break_before、widow_control。显式倍数行距覆盖主题默认固定值；两者均显式指定时固定值优先，可用null清除相应行距。table必须非空矩形，col_widths以磅计、长度等于列数且总宽不超过正文区域；未指定时均分，不再强制最小列宽导致宽表溢出。不会按内容猜换页或渲染测量。
+paragraph支持align、space_before_pt、space_after_pt、indent_chars、line_spacing_exact_pt、line_spacing_mult、keep_with_next、keep_together、page_break_before、widow_control。显式倍数行距覆盖主题默认固定值；两者均显式指定时固定值优先，可用null清除相应行距。table必须非空矩形，col_widths以磅计、长度等于列数且总宽不超过正文区域；未指定时按各列可见内容的最长行估算列宽，优先保留短编号、金额和日期的单行空间，剩余宽度优先给长名称和备注；不把横向合并标题的长度算到单列。宽度受正文区域限制，极窄时均分，不能保证所有数值都不换行；不会按内容猜换页或调用渲染器测量。
 
 title/subtitle/heading也接受上述段落参数和left_indent_pt/right_indent_pt/first_line_indent_pt/tabs_pt，显式值覆盖主题默认值。公文正文字符缩进同时写入cufi和等效fi回退，默认2字／32pt；显式first_line_indent_pt只使用磅数，不被字符缩进覆盖。基础公文不强制widow_control，保留阅读器默认；用户可显式设置。keep_together与keep_with_next是阅读器排版请求，不保证超长内容不分页。
 
