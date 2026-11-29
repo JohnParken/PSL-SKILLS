@@ -559,16 +559,19 @@ class RtfDocument:
             parts.append(f"\\footery{self.footer_distance_twips}")
 
         if self.official_typography:
-            for kind, text, page_number in (("header", self.header_text, False), ("footer", self.footer_text, self.page_numbering)):
-                if text is None and not page_number:
-                    continue
+            def running_text(text: str) -> str:
                 paragraph = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_exact_pt=28.0, widow_control=None)
-                paragraph.add_text((text or "") + (" " if text and page_number else ""), font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES)
-                content = paragraph.to_rtf()[:-4]
-                if page_number:
+                paragraph.add_text(text, font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES)
+                return paragraph.to_rtf()
+
+            if self.header_text is not None:
+                parts.append("{\\header " + running_text(self.header_text) + "}")
+            if self.footer_text is not None or self.page_numbering:
+                footer = running_text(self.footer_text or "") if self.footer_text or not self.page_numbering else ""
+                if self.page_numbering:
                     page_run = RtfRun("", font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES).to_rtf()
-                    content += page_run[:-1] + "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}}"
-                parts.append("{\\" + kind + " " + content + "\\par}")
+                    footer += "\\pard\\qc " + page_run[:-1] + "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}}\\par"
+                parts.append("{\\footer " + footer + "}")
         elif self.header_text:
             escaped_header = escape_rtf_text(self.header_text)
             parts.append(f"{{\\header \\pard\\qr\\fs18 {escaped_header}\\par}}")

@@ -69,6 +69,9 @@ class OfficialDefaultsTests(unittest.TestCase):
             self.assertIn(r'{\header \pard\ql\sl-560\slmult0', raw)
             self.assertIn(r'{\footer \pard\ql\sl-560\slmult0', raw)
             self.assertEqual(r'\fldinst PAGE' in raw, page_numbers)
+            if page_numbers:
+                footer = raw.split(r'{\footer ', 1)[1]
+                self.assertRegex(footer, r'\\par\\pard\\qc .*?\\fldinst PAGE')
             self.assertIn(r'\dbch\af8\loch\f5\fs32', raw)
             parsed = read_bytes(raw.encode('ascii'), reading_mode='standard')
             self.assertEqual(parsed['status'], 'partial')
@@ -77,6 +80,33 @@ class OfficialDefaultsTests(unittest.TestCase):
         self.assertIn(r'{\header ', empty)
         aliased = build_document_from_spec({'header_text': None, 'header': '保留别名', 'blocks': [{'type': 'paragraph', 'text': '正文'}]}).render()
         self.assertIn(escape_rtf_text('保留别名'), aliased)
+        number_only = build_document_from_spec({'page_numbering': True,
+            'blocks': [{'type': 'paragraph', 'text': '正文'}]}).render()
+        self.assertIn(r'{\footer \pard\qc ', number_only)
+        self.assertNotIn(r'{\footer \pard\ql', number_only)
+
+    def test_short_final_signoff_keeps_pair_and_compacts_only_adjacent_table(self):
+        table = {'type': 'table', 'rows': [['表头'], ['表格内容']]}
+        signature = {'type': 'signature', 'text': '签发办公室'}
+        date = {'type': 'date', 'text': '二〇二六年十一月二十九日'}
+        document = build_document_from_spec({'blocks': [table, table, signature, date]})
+        earlier, final, signature_para, date_para = document.elements
+        self.assertIn(r'\sl-560\slmult0', earlier.rows[1].to_rtf())
+        self.assertIn(r'\sl-500\slmult0', final.rows[1].to_rtf())
+        self.assertIn(r'\trhdr', final.rows[0].to_rtf())
+        self.assertIn(r'\keepn', signature_para.to_rtf())
+        self.assertIn(r'\sl-560\slmult0', date_para.to_rtf())
+        self.assertNotIn(r'\pagebb', document.render())
+        for blocks in ([table, {**signature, 'keep_with_next': False}, date],
+                       [table, signature, {**date, 'page_break_before': True}],
+                       [table, signature, {'type': 'page_break'}, date],
+                       [table, {**signature, 'text': '很长的签发机关' * 60}, date]):
+            with self.subTest(blocks=blocks):
+                custom = build_document_from_spec({'blocks': blocks})
+                self.assertIn(r'\sl-560\slmult0', custom.elements[0].rows[1].to_rtf())
+                self.assertNotIn(r'\keepn', custom.elements[1].to_rtf())
+                if len(blocks) == 4 or blocks[-1].get('page_break_before'):
+                    self.assertRegex(custom.render(), r'\\page(?:bb)?\b')
 
     def test_custom_measurements_fonts_and_breaks_take_precedence(self):
         spec = {'page': {'width_pt': 600, 'height_pt': 800, 'margin_left_pt': 40, 'margin_top_pt': 50}, 'blocks': [

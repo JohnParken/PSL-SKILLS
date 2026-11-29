@@ -387,7 +387,8 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
             )
             if theme == "official":
                 paragraph = RtfParagraph(align="center" if is_hdr else col_alignments[c_idx], first_line_indent_chars=0,
-                                         line_spacing_exact_pt=style["line_spacing_exact"], widow_control=None)
+                                         line_spacing_exact_pt=style.get("table_line_spacing_exact", style["line_spacing_exact"]),
+                                         widow_control=None)
                 paragraph.add_text(str(val), font=style["body_font"], size_pt=style["body_size"], bold=is_hdr, latin_font=latin_font)
                 cell.paragraphs.append(paragraph)
             else:
@@ -650,6 +651,24 @@ def _normalize_spec_quotes(spec: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
+def _official_signoff_can_stay_together(doc: RtfDocument, signature: dict, date: dict) -> bool:
+    if signature["type"] != "signature" or date["type"] != "date":
+        return False
+    if signature.get("keep_with_next") is False or any(part.get("page_break_before") for part in (signature, date)):
+        return False
+    available = doc.page_width_twips - doc.margin_left_twips - doc.margin_right_twips
+    for part in (signature, date):
+        text = part.get("text", "")
+        if not text.strip() or any(char in text for char in "\t\r\n\v\f") or len(text.splitlines()) != 1:
+            return False
+        indent = sum(max(0, part.get(key, 0)) for key in ("left_indent_pt", "right_indent_pt", "first_line_indent_pt"))
+        if "first_line_indent_pt" not in part:
+            indent += max(0, part.get("indent_chars", 0)) * 16
+        if _visual_line_width(text, True) * 320 + indent * 20 + 216 > available:
+            return False
+    return True
+
+
 def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True) -> RtfDocument:
     """Build an RtfDocument instance from a declarative document specification."""
     _validate_spec(spec)
@@ -657,9 +676,18 @@ def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = T
         spec = _normalize_spec_quotes(spec)
     doc, style = _create_themed_document(spec)
     _apply_page_spec(doc, spec)
-    for block_index, block in enumerate(spec.get("blocks", [])):
+    blocks = spec["blocks"]
+    for block_index, block in enumerate(blocks):
         _warn_unknown(doc, block, _BLOCK_OPTIONS[block["type"]], f"blocks[{block_index}].")
-        if _needs_title_gap(spec["blocks"], block_index, style):
+        if _needs_title_gap(blocks, block_index, style):
             _append_title_gap(doc, style)
-        _append_block(doc, block_index, block, style)
+        block_style = style
+        if style["theme"] == "official":
+            if block["type"] == "table" and block_index == len(blocks) - 3:
+                if _official_signoff_can_stay_together(doc, *blocks[-2:]):
+                    block_style = {**style, "table_line_spacing_exact": 25.0}
+            if block["type"] == "signature" and block_index + 1 < len(blocks):
+                if _official_signoff_can_stay_together(doc, block, blocks[block_index + 1]):
+                    block = {**block, "keep_with_next": True}
+        _append_block(doc, block_index, block, block_style)
     return doc
