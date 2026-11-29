@@ -90,10 +90,14 @@ class DefaultMaximumTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout)['reading_mode'], 'content')
             standard = subprocess.run([*base, '--reading-mode', 'standard'], cwd=directory, capture_output=True, text=True, check=False)
             self.assertNotIn('related_stories', json.loads(standard.stdout))
-            rejected = subprocess.run([*base, '--summary'], cwd=directory, capture_output=True, text=True, check=False)
+            summary = subprocess.run([*base, '--summary'], cwd=directory, capture_output=True, text=True, check=False)
+            self.assertEqual(summary.returncode, 3)
+            self.assertEqual(json.loads(summary.stdout)['schema_version'], 'wps_read_view_v1')
+            rejected = subprocess.run([*base, '--reading-mode', 'content', '--summary'],
+                                      cwd=directory, capture_output=True, text=True, check=False)
             self.assertEqual(rejected.returncode, 2)
             self.assertEqual(rejected.stdout, '')
-            self.assertIn('require explicit standard', rejected.stderr)
+            self.assertIn('--summary requires --reading-mode standard', rejected.stderr)
 
 
 if __name__ == '__main__':

@@ -19,13 +19,14 @@ def projection_context(result):
 def heading_entries(result):
     paragraphs = extract_paragraphs(result)
     metadata = result.get('paragraph_metadata', result.get('paragraphs', []))
+    table_indexes = result.get('_table_paragraph_indexes', ())
     entries = []
     for index, text in enumerate(paragraphs):
         item = metadata[index] if index < len(metadata) else None
         outline = item.get('outline_level') if isinstance(item, dict) else None
         if type(outline) is int and 0 <= outline <= 8:
             entries.append({'index': index + 1, 'level': outline + 1, 'text': text, 'basis': 'stored_outline'})
-        elif outline is None:
+        elif outline is None and index not in table_indexes:
             level, title = detect_heading(text)
             if level is not None:
                 entries.append({'index': index + 1, 'level': level, 'text': title, 'basis': 'text_heuristic'})
@@ -35,9 +36,18 @@ def heading_entries(result):
 HEADING_PATTERNS = [
     (1, re.compile(r"^(?:#\s+|[一二三四五六七八九十百]+、|第[一二三四五六七八九十百]+[章篇])\s*(.+)$")),
     (2, re.compile(r"^(?:##\s+|[（(][一二三四五六七八九十百]+[）)]|第[一二三四五六七八九十百]+[节条])\s*(.+)$")),
-    (3, re.compile(r"^(?:###\s+|\d+[\.、])\s*(.+)$")),
+    (3, re.compile(r"^(?:###\s+|\d+(?:\.(?!\d)|、))\s*(.+)$")),
     (4, re.compile(r"^(?:####\s+|[（(]\d+[）)])\s*(.+)$")),
 ]
+
+
+# A numbered list prefix alone is weak evidence, especially in an
+# unresolved legacy table. Preserve stronger heading markers and outlines.
+NUMBERED_ITEM = re.compile(r"^(?:\d+(?:\.(?!\d)|、)|[（(]\d+[）)])\s*")
+PARAMETER_PAIR = re.compile(r"^[^:：。；;，,！？!?]{1,24}[:：]")
+VALUE_OPERATOR = re.compile(r"\d\s*[℃°]?\s*[～~≥≤±×%﹪]|[≥≤±]\s*[（(+-]?\s*\d")
+STANDARD_REQUIREMENT = re.compile(r"^符合\s*[A-Z]{2,}(?:/[A-Z]+)?\s*\d")
+SENTENCE_END = re.compile(r"[。；;，,、！？!?]\s*$")
 
 
 def extract_paragraphs(result: Dict[str, Any]) -> List[str]:
@@ -60,8 +70,14 @@ def extract_paragraphs(result: Dict[str, Any]) -> List[str]:
 def detect_heading(text: str) -> Tuple[Optional[int], Optional[str]]:
     """Detect heading level and clean text if paragraph is a heading."""
     stripped = text.strip()
-    if not stripped:
+    if not stripped or '\t' in stripped:
         return None, None
+    numbered = NUMBERED_ITEM.match(stripped)
+    if numbered:
+        title = stripped[numbered.end():]
+        if (PARAMETER_PAIR.match(title) or VALUE_OPERATOR.search(title)
+                or STANDARD_REQUIREMENT.match(title) or SENTENCE_END.search(title)):
+            return None, None
     for level, pattern in HEADING_PATTERNS:
         match = pattern.match(stripped)
         if match:

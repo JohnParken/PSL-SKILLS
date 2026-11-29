@@ -31,7 +31,7 @@ import wps_binary_tables
 from wps_binary_images import BinaryImageOptions, add_binary_images
 from wps_binary_recovery import read_mapping, read_story
 from wps_binary_tables import TableScanOptions
-from wps_paragraph_sources import paragraph_cp_ranges
+from wps_paragraph_sources import paragraph_cp_ranges, table_paragraph_indexes
 
 
 @dataclass
@@ -58,6 +58,7 @@ class _DocScanState:
     include_related: bool
     hidden_text: str
     binary_paragraph_sources: bool
+    heading_selection: bool
     text_policy: str
     maximum: bool
     include_image_bytes: bool
@@ -369,6 +370,9 @@ def _render_story(state, cp_start, cp_end, story_type):
             story_result['binary_paragraph_layout']['fkp_ranges'] = table_structure['fkp_ranges']
     if table_structure is not None and has_table_marks:
         story_result['binary_table_structure'] = table_structure
+    if (state.heading_selection and story_type == 'main' and table_structure and table_structure['rows']
+            and text == stored_story_text):
+        story_result['_table_paragraph_indexes'] = table_paragraph_indexes(text, table_structure['rows'])
     if state.binary_paragraph_sources:
         if text == stored_story_text:
             sources = paragraph_cp_ranges(text, cp_start)
@@ -552,7 +556,7 @@ def _attach_paragraph_evidence(state, result):
 
 def parse_streams(streams, *, field_policy='reject', object_policy='reject', include_related=False,
                   hidden_text='include', binary_paragraph_sources=False, text_policy='strict',
-                  maximum=False, include_image_bytes=False, content_only=False):
+                  maximum=False, include_image_bytes=False, content_only=False, _heading_selection=False):
     """Parse validated CFB streams of a binary MS-DOC file into bounded story records."""
     _validate_stream_inputs(
         streams, text_policy=text_policy, field_policy=field_policy,
@@ -573,7 +577,7 @@ def parse_streams(streams, *, field_policy='reject', object_policy='reject', inc
         data_ownership=set() if maximum else None,
         field_policy=field_policy, object_policy=object_policy, include_related=include_related,
         hidden_text=hidden_text, binary_paragraph_sources=binary_paragraph_sources,
-        text_policy=text_policy, maximum=maximum, include_image_bytes=include_image_bytes,
+        heading_selection=_heading_selection, text_policy=text_policy, maximum=maximum, include_image_bytes=include_image_bytes,
         content_only=content_only,
         remaining_paragraphs=_runtime_limit('MAX_PARAGRAPHS', MAX_PARAGRAPHS),
         remaining_fields=_runtime_limit('MAX_FIELDS', MAX_FIELDS),

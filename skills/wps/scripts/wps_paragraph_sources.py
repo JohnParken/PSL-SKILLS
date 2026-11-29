@@ -31,3 +31,19 @@ def paragraph_cp_ranges(text, cp_start, *, max_paragraphs=MAX_PARAGRAPHS):
         results.append({'index': len(results), 'cp_start': start,
                         'cp_end': cursor, 'text_cp_end': cursor})
     return results
+
+
+def table_paragraph_indexes(text, rows):
+    """Return zero-based paragraph indexes wholly inside verified binary rows."""
+    spans = iter(sorted((row['source']['cp_start'], row['source']['cp_end']) for row in rows))
+    span = next(spans, None)
+    indexes = set()
+    for paragraph in paragraph_cp_ranges(text, 0):
+        start = paragraph['cp_start']
+        while span is not None and span[1] <= start:
+            span = next(spans, None)
+        if span is None:
+            break
+        if span[0] <= start and paragraph['text_cp_end'] <= span[1]:
+            indexes.add(paragraph['index'])
+    return indexes

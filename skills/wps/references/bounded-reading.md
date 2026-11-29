@@ -1,6 +1,6 @@
 # 概况与有界输出
 
-本页仅描述显式 `--reading-mode standard` 的旧主文投影；默认 content 返回完整结果，分页时使用不同的全JSON传输契约。不要对 maximum 页面读取 `text` 或 `items` 字段；按 `<skill-root>/references/maximum-pagination.md` 的 `payload_fragment` 完整重组。原有只消费 `text` 的调用方必须显式选择 standard，并承认它不覆盖附加区域和修订视图。文字只需大小时先概况，局部任务可分页读取主正文。ET/ETT 使用 et Skill 的实际入口，不使用本入口。以下均是**解析后的输出投影**，仍完整解析输入，不降低安全资源上限，不代表减少底层内存或时间。不写结果文件、不自动归档、不执行公式、宏或外链。
+本页描述 standard 的旧主文投影；`--summary` 可自动选择 standard，主文分页仍需显式指定；默认 content 返回完整结果，分页时使用不同的全JSON传输契约。不要对 maximum 页面读取 `text` 或 `items` 字段；按 `<skill-root>/references/maximum-pagination.md` 的 `payload_fragment` 完整重组。原有只消费 `text` 的调用方必须显式选择 standard，并承认它不覆盖附加区域和修订视图。文字只需大小时先概况，局部任务可分页读取主正文。ET/ETT 使用 et Skill 的实际入口，不使用本入口。以下均是**解析后的输出投影**，仍完整解析输入，不降低安全资源上限，不代表减少底层内存或时间。不写结果文件、不自动归档、不执行公式、宏或外链。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --reading-mode standard --page-size 2000 --max-output-chars 12000")

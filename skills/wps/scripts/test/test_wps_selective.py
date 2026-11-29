@@ -60,6 +60,30 @@ class TestWpsSelectiveReading(unittest.TestCase):
         self.assertEqual(res["headings"][1]["text"], "（一）基本原则")
         self.assertEqual(res["headings"][2]["text"], "二、重点任务")
 
+    def test_parameter_rows_do_not_appear_or_end_numbered_sections(self):
+        paragraphs = [
+            "1.总体要求",
+            "2.检测范围：0～99999",
+            "3.检测误差：±5%\t2台\t1台",
+            "0.001m",
+            "（1）分辨率：0.1m",
+            "4.过滤效率≥95%",
+            "5.检测范围为10℃～60℃",
+            "6.符合GB/T 12345《测量标准》",
+            "7.支持备用设备；",
+            "2.下一章",
+            "### 参数说明：单位",
+            "3.正式标题：继续核对",
+        ]
+        source = {"paragraphs": [{"text": text} for text in paragraphs]}
+        source["paragraphs"][11]["outline_level"] = 2
+        projected = project_headings(source)
+        self.assertEqual([(h["index"], h["basis"]) for h in projected["headings"]],
+                         [(1, "text_heuristic"), (10, "text_heuristic"), (11, "text_heuristic"), (12, "stored_outline")])
+        section = project_section(source, "1.总体要求")
+        self.assertEqual([item["text"] for item in section["paragraphs"]], paragraphs[:9])
+        self.assertEqual(project_paragraph_range(source, "2:4")["text"], "\n".join(paragraphs[1:4]))
+
     def test_project_paragraph_range(self):
         result = {
             "status": "ok",

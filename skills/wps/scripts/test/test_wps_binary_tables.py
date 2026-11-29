@@ -5,7 +5,10 @@ from pathlib import Path
 # Test-only bootstrap: support discovery and direct execution with -I.
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
+import json
 import struct
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -36,9 +39,10 @@ def fixture(text='甲\x07乙\x07\x07\r', compressed=False):
     cursor = 256
     previous = ''
     marks = [char for char in text if char in '\r\x07']
+    row_index = len(marks) - 1 - marks[::-1].index('\x07')
     for i, char in enumerate(marks):
-        is_row = char == '\x07' and previous == '\x07' and i == len(marks) - 2
-        if char == '\r' and i == len(marks) - 1:
+        is_row = char == '\x07' and previous == '\x07' and i == row_index
+        if i > row_index:
             props = b'\0\0'
         else:
             props = b'\0\0\x16\x24\1\x17\x24' + bytes((int(is_row),)) + b'\x49\x66\1\0\0\0'
@@ -141,6 +145,21 @@ class BinaryTableTests(unittest.TestCase):
         out = parse_streams(streams)['binary_table_structure']
         self.assertEqual([cell['text'] for cell in out['rows'][0]['cells']], ['一\n二', '三'])
         self.assertEqual(out['rows'][0]['cells'][0]['source']['cp_start'], 0)
+
+    def test_heading_cli_ignores_verified_table_cell_paragraph_without_tabs(self):
+        streams, _ = fixture('1.单元格内小节😀\r后续说明\x07乙\x07\x07\r2.正文标题\r')
+        data = synthetic_cfb({key[0]: value for key, value in streams.items()})
+        baseline = read_bytes(data, reading_mode='standard')
+        self.assertEqual(len(baseline['binary_table_structure']['rows']), 1)
+        self.assertNotIn('_table_paragraph_indexes', baseline)
+        script = Path(__file__).resolve().parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'sample.wps').write_bytes(data)
+            run = subprocess.run([sys.executable, '-I', '-S', '-B', str(script), 'sample.wps', '--heading-only'],
+                                 cwd=directory, capture_output=True, timeout=30, check=False)
+        self.assertEqual(run.returncode, 3, run.stderr)
+        headings = json.loads(run.stdout)
+        self.assertEqual([(h['index'], h['text']) for h in headings['headings']], [(3, '2.正文标题')])
 
     def test_missing_bte_never_guesses_from_tabs_or_markers(self):
         out = parse_streams(document([('甲\x07乙\x07\x07\r'.encode('utf-16le'), False)]))

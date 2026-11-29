@@ -41,7 +41,7 @@ def failure(status, location, message):
 def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
                field_policy=None, object_policy=None, revisions=None, include_related=False,
                hidden_text="include", binary_paragraph_sources=False, text_policy=None,
-               reading_mode='content', include_image_bytes=False):
+               reading_mode='content', include_image_bytes=False, _heading_selection=False):
     """Identify content first; the suffix is provenance, never a format selector."""
     require(isinstance(data, bytes) and len(data) <= MAX_FILE_BYTES,
             {'stage': 'input'}, 'Input exceeds byte budget or is not bytes', 'resource_limit')
@@ -147,7 +147,8 @@ def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
         result = parse_streams(compound.streams, field_policy=field_policy, object_policy=object_policy,
                                include_related=include_related, hidden_text=hidden_text,
                                binary_paragraph_sources=binary_paragraph_sources, text_policy=effective_text_policy,
-                               maximum=maximum, include_image_bytes=include_image_bytes, content_only=reading_mode == 'content')
+                               maximum=maximum, include_image_bytes=include_image_bytes, content_only=reading_mode == 'content',
+                               _heading_selection=_heading_selection)
         result['compatibility_mode'] = compatibility
         result['container_compatibility'] = compound.compatibility
         result['container_issues'] = compound.issues
@@ -333,7 +334,7 @@ def main():
     parser.add_argument('--profile', choices=('content', 'full'), help='Content-focused output (default); full retains machine structure')
     parser.add_argument('--format', choices=('json', 'text'), default='json')
     parser.add_argument('--reading-mode', choices=('standard', 'content', 'maximum'),
-                        help='Defaults to content, or standard when --heading-only is used')
+                        help='Defaults to content, or standard for summary, headings, paragraph range or section')
     parser.add_argument('--include-image-bytes', action='store_true', help='Include bounded base64 PNG bytes from binary MS-DOC in maximum mode')
     parser.add_argument('--compatibility', choices=('data', 'strict', 'legacy_excel_clsid', 'legacy_word_clsid'), default='data')
     parser.add_argument('--chart-policy', choices=('reject', 'opaque'), default=None)
@@ -366,10 +367,16 @@ def main():
     cache_options.add_argument('--cache-token', help='Use the cache token from next_arguments only')
     cache_options.add_argument('--release-cache', help='Remove only this verified task-local snapshot')
     args = parser.parse_args()
+    selection_flags = [
+        flag for flag, active in (
+            ('--heading-only', args.heading_only), ('--summary', args.summary),
+            ('--paragraph-range', args.paragraph_range is not None), ('--section', args.section is not None),
+        ) if active
+    ]
     if args.reading_mode is None:
-        args.reading_mode = 'standard' if args.heading_only else 'content'
-    elif args.heading_only and args.reading_mode != 'standard':
-        parser.error('--heading-only requires --reading-mode standard; omit --reading-mode to select it automatically')
+        args.reading_mode = 'standard' if selection_flags else 'content'
+    elif selection_flags and args.reading_mode != 'standard':
+        parser.error(f'{selection_flags[0]} requires --reading-mode standard; omit --reading-mode to select it automatically')
     from wps_content_view import configure, project_content
     configure(args, parser)
     if args.include_image_bytes and (args.reading_mode != 'maximum' or args.check):
@@ -383,14 +390,12 @@ def main():
     if args.section_index is not None and (args.section is None or args.section_index < 1):
         parser.error('--section-index requires --section and a positive paragraph index')
     standard_selection = (args.reading_mode == 'standard' and args.format == 'json' and not args.check
-                          and any((args.summary, args.heading_only, args.paragraph_range is not None, args.section is not None)))
+                          and bool(selection_flags))
     if (args.compact_selection or args.verbose) and not standard_selection:
         parser.error('--compact-selection and --verbose require standard JSON summary, heading, paragraph range or section output')
     compact_selection = standard_selection and not args.verbose
-    maximum_projection = any((args.summary, args.heading_only, args.paragraph_range is not None,
-                              args.section is not None, args.sheet is not None))
-    if args.reading_mode != 'standard' and maximum_projection:
-        parser.error('Full content pages preserve all regions; summary/heading/paragraph/section/sheet projections require explicit standard')
+    if args.reading_mode != 'standard' and args.sheet is not None:
+        parser.error('--sheet requires explicit --reading-mode standard')
     if args.check:
         if args.cache or args.cache_token is not None or args.release_cache is not None:
             parser.error('--check does not accept cache options')
@@ -481,7 +486,7 @@ def main():
                     result = failure(exc.status, exc.location, str(exc))
             effective_max_bytes = DEFAULT_OUTPUT_BUDGET
     else:
-        result = read(args.input, **options)
+        result = read(args.input, _heading_selection=args.heading_only or args.section is not None, **options)
     if not view_requested and args.profile == 'content' and result.get('schema_version') not in ('wps_content_v1', 'wps_maximum_page_v1'):
         result = project_content(result)
     if selective_count and result.get('status') in ('ok', 'partial'):

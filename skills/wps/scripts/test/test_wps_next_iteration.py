@@ -46,7 +46,7 @@ def styled_package(body, styles):
 
 
 class NextIterationTests(unittest.TestCase):
-    def test_heading_only_infers_standard_without_overriding_explicit_modes(self):
+    def test_selection_infers_standard_without_overriding_explicit_modes(self):
         script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / 'in.rtf').write_bytes(br'{\rtf1\pard\outlinelevel0 Topic\par\pard Body\par}')
@@ -65,15 +65,27 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual([(h['index'], h['text']) for h in overview['headings']], [(1, 'Topic')])
             self.assertNotIn('text', overview)
             self.assertEqual(json.loads(read().stdout)['schema_version'], 'wps_content_v1')
-            for mode in ('content', 'maximum'):
-                result = read('--reading-mode', mode, '--heading-only')
-                self.assertEqual(result.returncode, 2)
-                self.assertEqual(result.stdout, b'')
-                self.assertIn(b'--heading-only requires --reading-mode standard', result.stderr)
-            for options in (('--check', '--heading-only'), ('--summary', '--heading-only'), ('--paragraph-range', '1:2')):
+            selectors = (('--summary',), ('--paragraph-range', '1:2'), ('--section', 'Topic'), ('--heading-only',))
+            for selection in selectors:
+                implicit = read(*selection)
+                explicit = read('--reading-mode=standard', *selection)
+                self.assertEqual(implicit.returncode, 0, implicit.stderr)
+                self.assertEqual((implicit.stdout, implicit.stderr), (explicit.stdout, explicit.stderr))
+                for mode in ('content', 'maximum'):
+                    result = read('--reading-mode', mode, *selection)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, b'')
+                    self.assertIn(f'{selection[0]} requires --reading-mode standard'.encode(), result.stderr)
+                checked = read('--check', *selection)
+                self.assertEqual(checked.returncode, 2)
+                self.assertEqual(checked.stdout, b'')
+            for options in (('--summary', '--heading-only'), ('--summary', '--section', 'Topic'),
+                            ('--section', 'Topic', '--paragraph-range', '1:2')):
                 result = read(*options)
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, b'')
+            self.assertEqual(json.loads(read('--section', 'Topic', '--section-index', '1').stdout)['selection_status'], 'matched')
+            self.assertEqual(json.loads(read('--page-size', '1').stdout)['schema_version'], 'wps_maximum_page_v1')
 
     def test_selective_modes_reject_conflicting_views(self):
         script = (Path(__file__).parents[1] / 'read_wps.py')
