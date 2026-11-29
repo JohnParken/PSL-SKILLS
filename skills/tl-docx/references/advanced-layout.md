@@ -15,7 +15,7 @@
 ## 复杂表格
 
 - `header_rows` 指定连续前置表头行，`repeat_header` 控制跨页重复。`caption` 在表上方增加题注并设置与下段同页。
-- 列宽可用 `widths_mm` 或原有 `col_widths_cm`。`header_rows` 与旧 `header` 同传时须一致。合并覆盖格使用 `null`，可用 `merges` 或单元格对象 `row_span`、`col_span`，不要跨越表头与数据行。
+- 未显式给列宽时按内容估算：短编号收窄，尽量给整段金额、日期留足宽度，余量优先给长名称和备注；页面过窄可能仍换行，含图单元格默认等分。可显式传 `column_sizing: equal` 等分，或用 `widths_mm`／`col_widths_cm` 固定。`header_rows` 与旧 `header` 同传时须一致。合并覆盖格使用 `null`，可用 `merges` 或单元格对象 `row_span`、`col_span`，不要跨越表头与数据行。
 - 顶层 `table_format` 以及单表 `format` 接受 `preset`（`grid`、`three_line`、`zebra`）、`column_sizing`（`equal`、`content`）、`repeat_header`、`allow_row_split`、`align`、`vertical_align`、填色、留白、边框等。单表覆盖顶层。边框 `borders` 支持 `top/left/bottom/right/insideH/insideV`，每边可设 `style`、`width_pt`、`color`。
 - 单元格可使用 `{"text":"说明","image":{"path":"现成图片.png","width_mm":15,"height_mm":10,"alt":"示意图"}}`。图片在原单元格段落内，按任务相对路径读取，并核对尺寸。规则未合并表可逐格设置四边 `borders`，共享边冲突时报错。合并表可用表级边框。
 

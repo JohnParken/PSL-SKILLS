@@ -253,6 +253,35 @@ class AdvancedTableTests(unittest.TestCase):
         separator = rows[1].find(f"{W}tc/{W}tcPr/{W}tcBorders/{W}bottom")
         self.assertEqual(separator.get(W + "sz"), "6")
 
+    def test_default_widths_budgets_tokens_and_long_prose(self):
+        rows = [
+            ["序号", "系统名称", "计划总投入（万元）", "已完成投入（万元）", "截止日期", "当前核验状态与备注"],
+            ["01", "全行数字化运营基础平台", "128,450.00", "38,535.00", "12月10日", "数据汇总尚待核对三级机构报送情况"],
+            ["02", "重点项目运营监测系统", "429,950,000.50", "128,450.00", "12月11日", "后续以财务审核通过的明细为准"],
+        ]
+        block = {"type": "table", "header": True, "rows": rows}
+        spec = {"theme": "official", "blocks": [block]}
+        def widths(payload):
+            root = xml_part(package_document(payload), "word/document.xml")
+            return [int(node.get(W + "w")) for node in elements(root, "gridCol")]
+        auto = widths(spec)
+        equal = widths(dict(spec, table_format={"column_sizing": "equal"}))
+        explicit = widths(dict(spec, blocks=[dict(block, widths_mm=[20] * 6)]))
+        self.assertLessEqual(abs(sum(auto) - sum(equal)), 3)
+        self.assertLessEqual(max(equal) - min(equal), 2)
+        self.assertLess(auto[0], equal[0])
+        self.assertLess(auto[0], min(auto[1:]))
+        self.assertGreater(auto[2], equal[2])  # Preserve room for the largest amount.
+        self.assertGreater(auto[-1], auto[0])
+        self.assertEqual(explicit, [1134] * 6)
+        smaller = widths(dict(spec, styles={"table_body": {"size_pt": 10.5}}))
+        self.assertLess(smaller[2], auto[2])
+        self.assertGreater(smaller[-1], auto[-1])
+        # A wide merged heading must not enlarge the originating data column.
+        merged = dict(block, header_rows=2, rows=[[{"text": "全表总标题" * 20, "col_span": 6}] + [None] * 5] + rows)
+        merged.pop("header")
+        self.assertEqual(widths(dict(spec, blocks=[merged])), auto)
+
     def test_zebra_fill_and_global_table_format(self):
         parts = package_document(
             {

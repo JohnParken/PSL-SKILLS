@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-import math
+import re
 import unicodedata
 from collections.abc import Callable
 
@@ -16,7 +16,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, Twips
 from docx.table import _Cell
 
-from tl_create_layout import apply_paragraph_defaults, apply_run_format, sync_complex_size
+from tl_create_layout import THEME_DEFAULTS, apply_paragraph_defaults, apply_run_format, sync_complex_size
 from tl_create_table_validation import (
     _DEFAULT_EDGE,
     _EDGE_NAMES,
@@ -52,7 +52,7 @@ def _merge_edge(target: dict, override: dict) -> None:
 def _format_layers(global_format: dict, table_format: dict, block: dict, header_rows: int) -> tuple[dict, dict]:
     config = {
         "preset": "grid",
-        "column_sizing": "equal",
+        "column_sizing": "content",
         "align": "left",
         "vertical_align": "center",
         "cell_fill": "none",
@@ -291,26 +291,78 @@ def _set_row_layout(row, allow_split: bool) -> None:
     cant_split.set(qn("w:val"), "0" if allow_split else "1")
 
 
-def _weighted_widths(rows: list[list], column_count: int, available_mm: float, config: dict) -> list[float]:
-    horizontal_padding = config["cell_margin_left_mm"] + config["cell_margin_right_mm"]
-    minimum = 8 + horizontal_padding
-    if available_mm < minimum * column_count:
-        raise ValueError("available page width cannot provide 8mm of content width per table column")
+_COMPACT_TOKEN = re.compile(
+    r"(?:[+−-]?(?:[0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]+)(?:\.[0-9]+)?[%％]?"
+    r"|[A-Za-z]{1,3}[0-9]{1,5}|(?:[0-9]{2,4}年)?[0-9]{1,2}月[0-9]{1,2}[日号]"
+    r"|[0-9]{2,4}[-/][0-9]{1,2}(?:[-/][0-9]{1,2})?)"
+)
+
+
+def _measure_line(line: str) -> float:
+    units = 0.0
+    for char in line:
+        if unicodedata.category(char) in ("Mn", "Me", "Cf"):
+            continue
+        if char in ".,-: /":
+            units += 0.30
+        elif unicodedata.east_asian_width(char) in {"F", "W", "A"}:
+            units += 1.0
+        elif char.isascii() and char.isdigit():
+            units += 0.54
+        else:
+            units += 0.60
+    return units
+
+
+def _weighted_widths(table: dict, available_mm: float, config: dict, header_em: float, body_em: float) -> list[float]:
+    count = table["column_count"]
+    padding = config["cell_margin_left_mm"] + config["cell_margin_right_mm"]
+    base = 8 + padding
+    if available_mm <= base * count:
+        return [available_mm / count] * count
+    spanning = {(merge["row"], merge["col"]) for merge in table["merges"] if merge["colspan"] > 1}
+    headers = [0.0] * count
+    body = [0.0] * count
+    compact = [True] * count
+    for row_index, row in enumerate(table["rows"]):
+        for col, cell in enumerate(row):
+            if cell is None:
+                continue
+            spec = _cell_spec(cell)
+            if "image" in spec:
+                # Keep the former widths for image tables; image fitting is validated separately.
+                return [available_mm / count] * count
+            if (row_index, col) in spanning:
+                continue
+            value = spec.get("text", "").strip()
+            if not value:
+                continue
+            lines = value.splitlines()
+            width = max(map(_measure_line, lines))
+            if row_index < table["header_rows"]:
+                headers[col] = max(headers[col], width)
+            else:
+                body[col] = max(body[col], width)
+                compact[col] &= bool(_COMPACT_TOKEN.fullmatch(value)) or (len(lines) == 1 and width <= 3.0)
+
+    desired = []
     weights = []
-    for column_index in range(column_count):
-        weight = 0.0
-        for row in rows:
-            cell = row[column_index]
-            text = cell if isinstance(cell, str) else cell.get("text", "") if isinstance(cell, dict) else ""
-            character_weight = sum(
-                1.0 if unicodedata.east_asian_width(character) in {"F", "W", "A"} else 0.5
-                for character in text
-            )
-            weight += character_weight
-        weights.append(max(1.0, math.sqrt(weight)))
-    remainder = available_mm - minimum * column_count
-    total_weight = sum(weights)
-    return [minimum + remainder * weight / total_weight for weight in weights]
+    for header, value, short in zip(headers, body, compact):
+        header_floor = min(header * 1.08, 3.0)
+        # Numeric/date columns need their complete token, prose can wrap at a small floor.
+        body_floor = min(value, 18) * 1.06 if short else 2.6
+        preferred = padding + max(header_em * header_floor, body_em * body_floor)
+        desired.append(max(base, preferred))
+        weights.append(0.0 if short else max(1.0, min(24, max(header, value)) - 2))
+    remainder = available_mm - base * count
+    requested = sum(desired) - base * count
+    if requested > remainder:
+        scale = remainder / requested
+        return [base + (need - base) * scale for need in desired]
+    if not any(weights):
+        weights = [max(1.0, min(16, max(h, v))) for h, v in zip(headers, body)]
+    extra = (available_mm - sum(desired)) / sum(weights)
+    return [need + extra * weight for need, weight in zip(desired, weights)]
 
 
 def _available_dimensions(section) -> tuple[float, float]:
@@ -319,14 +371,24 @@ def _available_dimensions(section) -> tuple[float, float]:
     return float(width), float(height)
 
 
-def _table_widths(document, block: dict, layout: dict, column_count: int) -> list[float]:
+def _table_widths(document, block: dict, layout: dict, table: dict, theme: str) -> list[float]:
     available_width, _ = _available_dimensions(document.sections[-1])
+    column_count = table["column_count"]
     if "widths_mm" in block:
         widths = [float(value) for value in block["widths_mm"]]
     elif "col_widths_cm" in block:
         widths = [float(value) * 10 for value in block["col_widths_cm"]]
     elif layout["column_sizing"] == "content":
-        widths = _weighted_widths(block["rows"], column_count, available_width, layout)
+        printable_mm = min(available_width, _available_width_twips(document.sections[-1]) * 25.4 / 1440)
+        role_sizes = []
+        for role in ("header", "body"):
+            style = document.styles[f"Table {role.title()}"] if f"Table {role.title()}" in document.styles else None
+            font_size = style.font.size if style is not None else None
+            size = block.get(f"{role}_format", {}).get(
+                "size_pt", font_size.pt if font_size is not None else THEME_DEFAULTS[theme]["size_pt"]
+            )
+            role_sizes.append(size * 25.4 / 72)
+        widths = _weighted_widths(table, printable_mm, layout, *role_sizes)
     else:
         widths = [available_width / column_count for _ in range(column_count)]
     if sum(widths) > available_width + 0.1:
@@ -475,7 +537,7 @@ def build_table(
     header_rows = normalized["header_rows"]
     local_format = block.get("format", {})
     layout, edges = _format_layers(global_format, local_format, block, header_rows)
-    widths = _table_widths(document, block, layout, column_count)
+    widths = _table_widths(document, block, layout, normalized, theme)
     if block.get("caption") is not None:
         _add_caption(document, block["caption"], theme)
 
