@@ -46,8 +46,8 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [ofd](skills/ofd.md) | 20261129.2132.2945 | CLI 默认按页提取可读正文与页码，明确要求时读取结构；支持模板/页面文字筛选及长段游标续读；创建、生成和编辑服务暂不提供。 |
 | [dps](skills/dps.md) | 20261129.2132.2945 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
 | [pptx](skills/pptx.md) | 20261130.0337.0418 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 取消上限，`--allow-office-compat` 有限 Office 媒体和元数据兼容），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
-| [tl-pptx](skills/tl-pptx.md) | 20261130.0337.0418 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`、批量文本测量/SVG 预检、SVG 新建/完整 builder/导入重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
-| [table-workflow](skills/table-workflow.md) | 20261129.0338.1875 | 多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报；显式依赖 `tl-xlsx`（或 `xlsx`），ET 来源另依赖 `et`。 |
+| [tl-pptx](skills/tl-pptx.md) | 20261130.0345.3484 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`、批量文本测量/SVG 预检、SVG 新建/完整 builder/导入重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
+| [table-workflow](skills/table-workflow.md) | 20261130.0345.3484 | 多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报；显式依赖 `tl-xlsx`（或 `xlsx`），ET 来源另依赖 `et`。 |
 | [artifact-lifecycle](skills/artifact-lifecycle.md) | 20261129.0338.1875 | 显式临时清单、已验收产物归档、封存与受控清理；不生成或验收业务内容。 |
 | [skill-development-standards](skills/skill-development-standards.md) | 20261120.2315.3746 | Skill 维护规范与静态检查器；结构检查不能替代真实业务、视觉或宿主验收。 |
 

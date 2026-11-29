@@ -1,6 +1,6 @@
 ---
 name: table-workflow
-version: "20261129.0338.1875"
+version: "20261130.0345.3484"
 description: 用于将多份 XLSX、ET/ETT 来源按明确口径计算后，填入已有 XLSX 模板副本并提供溯源；支持按键汇总、受控维表补列和业务勾稽。需已有目标模板；无模板的表间核对、期间比较或新建结果表使用 tl-xlsx，不做多对多关联或 ET 写回。
 ---
 
@@ -33,7 +33,9 @@ description: 用于将多份 XLSX、ET/ETT 来源按明确口径计算后，填�
 
 ## 回执与恢复
 
-按真实退出码、业务字段、截断与 stdout/stderr 核验；工具成功不代表业务完成。退出 0 完成，3 为 partial 或收尾不完整，1 业务失败，2 参数错误；核对 `output_written`、`audit_written`、`verification`。大结果只用宿主 read_file 读准确引用并核对续读和截断，不用 Shell/Python 或猜路径。未知结果先核验已有文件，不重复 apply。
+**宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读准确引用，续读核对覆盖与截断；禁 `execute`、`cat`、Shell、Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、读取失败或不完整时报告具体缺口并停止依赖；普通业务文件和 Skill 资源保持原有的读取及路径边界。 遇到转存或截断才读 `<skill-root>/references/cli-contract.md#现场恢复预算与整批交付`。
+
+按真实退出码、业务字段、截断与 stdout/stderr 核验；工具成功不代表业务完成。退出 0 完成，3 为 partial 或收尾不完整，1 业务失败，2 参数错误；核对 `output_written`、`audit_written`、`verification`。未知结果先核验已有文件，不重复 apply。
 
 工作簿和审计都通过回读、指纹和发布检查才开始归档；必须用当次宿主 questionId，不猜、不复用历史结果。默认折叠成功细节；只有两项都核验归档成功才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。部分、失败、跳过、待交接、未知及清理未完成分别说明，保留主文件，只重试归档，不重跑生成；不在归档树放临时文件。只用宿主确认的主文件引用，不公开归档路径、任务 ID 或原日志，不虚构下载。需临时辅助文件时先定位公共 artifact-lifecycle 并在创建前登记；只清理本轮已确认项目。
 

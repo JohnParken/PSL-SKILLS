@@ -40,8 +40,8 @@
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261129.2132.2945 | CLI 默认按页提取正文和页码，明确要求时读取完整结构；支持分层筛选及续读长文本；范围不等于整份XML已验证；不提供创建、编辑、OCR、验签、转换或渲染 |
 | [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261129.2132.2945 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |
 | [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261130.0337.0418 | 受限 SVG 创建原生 PPTX（已由 `tl-pptx` 替代）；读取先 `--summary`（标题占位符优先 `heading_preview`）总览与 `--search` 全稿检索，再默认 32 KiB + `--view compact` 分页读取（`--view standard` 保留完整底层字段，`--full` 解除上限，`--within-slide` 分片、`--allow-office-compat` 容错被动 Office 媒体/字体/跳转/元数据），提取文字/备注、隐藏页、图注、外链、SmartArt、表格、图表缓存及诊断；内置 10 种 `layout`（含 `image`）/主题表图与 `layout_warnings` 溢出预警，支持 `--readback`/`--dry-run`，无任意编辑或视觉验收 |
-| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261130.0337.0418 | 离线原生 SVG/PPTX 创建、只读有界 `inspect` 提取、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
-| [table-workflow](skills/table-workflow/SKILL.md) | 独立轻量编排；通过版本化CLI显式依赖 tl-xlsx / xlsx，ET 来源另依赖 et | 20261129.0338.1875 | 多个 XLSX/ET 来源按明确口径聚合匹配，计算后填入既有 XLSX 模板副本（`--xlsx-root` 兼容 `tl-xlsx` 与 `xlsx`）；有界结构摘要、名称续读、公开批量地址解析与舍入、公式预检及逐格溯源；不支持 ET 写回或任意明细连接 |
+| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261130.0345.3484 | 离线原生 SVG/PPTX 创建、只读有界 `inspect` 提取、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
+| [table-workflow](skills/table-workflow/SKILL.md) | 独立轻量编排；通过版本化CLI显式依赖 tl-xlsx / xlsx，ET 来源另依赖 et | 20261130.0345.3484 | 多个 XLSX/ET 来源按明确口径聚合匹配，计算后填入既有 XLSX 模板副本（`--xlsx-root` 兼容 `tl-xlsx` 与 `xlsx`）；有界结构摘要、名称续读、公开批量地址解析与舍入、公式预检及逐格溯源；不支持 ET 写回或任意明细连接 |
 | [artifact-lifecycle](skills/artifact-lifecycle/SKILL.md) | DOCX已验证模块的显式自包含提取 | 20261129.0338.1875 | 本轮临时文件登记、最终交付物清单归档（无覆盖、安全幂等重试）、封存与受控清理；失败立即清理中间文件与清单；不生成或验收业务内容、不清理历史发布 ZIP |
 | [skill-development-standards](skills/skill-development-standards/SKILL.md) | 本地规范定义与质量控制工具 | 20261120.2315.3746 | Skill 新建、修改、导入、迁移、审查与发布质量规范；`<skill-root>` 资源路径与文档契约检查器、结构回归测试与环境自检基准 |
 

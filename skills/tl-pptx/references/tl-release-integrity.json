@@ -1,7 +1,7 @@
 {
   "distribution": "tl-pptx (unofficial MIT derivative)",
   "sha256": {
-    "SKILL.md": "4b03f09e375f654da99fd8759a836e2f7b801187c1053154c984846acc1cb11f",
+    "SKILL.md": "44deef51e20bc0b9fa4ff1a158a2b8e390e64f29f800fcaf860eb6571e3b6fb8",
     "assets/project-specs/scaffolds/design_spec.txt": "199ca11a9eae950a63b790090ebaf8b2942807d34f8b154cf09aa270fdb61587",
     "assets/project-specs/scaffolds/spec_lock.txt": "b04def0962247560e74eb57b26daed65aab64566c71ecc43ad9ab44fcdd80194",
     "assets/project-specs/schemas/design_spec.schema.json": "160f60b255bc326038992c150aa5a2e9400b2072b3ad0b099f60ac541e053248",
@@ -103,8 +103,8 @@
     "references/offline-assets.md": "889afb7d83a9b5ebfc9eab2c8f4e3ceb6d2ea6d004fd42439f0a9dfda44f248b",
     "references/upstream.json": "2eb0f36b5c3b8a68ea3c53dd3cde2684c72b9abb39cfb947b2f4b65c1a461cbe",
     "references/upstream.md": "e0650b0acfb9a51b98dc7d3f9c4e3bbbde705585e51dca74b2ba3b11213d9d82",
-    "references/usage.md": "71f9ec6cfb494d272233d2d4895f95ef6460ac6f43f853a5066715cfb81a0347",
-    "references/workflows.md": "2447a46ba560533390138117a0c5564cd84830927fe3853dd3bb48ba7f58ac3d",
+    "references/usage.md": "09f84698c874c699391c3c671f48a8710f52354b17b3d53f0a52d14d37a60056",
+    "references/workflows.md": "b3613c295e9a4551586c121a5e37c03e0c4be76883ccd02ea5289c7cfe081b7c",
     "requirements.txt": "52ba1be69b7d24d06942ee7ec838305b667c2df5f790731eb44605cb7f635f5b",
     "scripts/apply_template.py": "89c2508e13d080b82fed5c2da2f9cef2566f45024ca22c319fa35f8c3dab7006",
     "scripts/archive_delivery.py": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
@@ -516,7 +516,7 @@
     "scripts/tl_capabilities.py": "e269911ff563591edb06b5d5e1124e89cd04d127f8ef109a1d7d9952660dd343",
     "scripts/tl_geometry.py": "b8394714206505abd024e6c010ea75afd80bf20f0b8f68d96b00c220c5438807",
     "scripts/tl_guard.py": "b2f6e5c589a6b52fdc55840e5bda91e2441030bd1f4586f26b9513b340b13a93",
-    "scripts/tl_inspect.py": "90c9fd3d38449a5953b7d9d94606e157a834d5a8d8ad3276e8db662b838168ee",
+    "scripts/tl_inspect.py": "6e3d98c1297476bfd407211f351d4e7060288150169ae89d75c64164339a24cc",
     "scripts/tl_package_guard.py": "0f7668d92e3a7d84ad19cc2b9274161a5691809c8e1b93271bcd542755437d3c",
     "scripts/tl_payload_guard.py": "dfa75ed501a2727be94d685f8750058c02fd4be2a3cd33e9dfc18ef20055b13a",
     "scripts/tl_pptx.py": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",

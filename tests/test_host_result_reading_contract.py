@@ -1,11 +1,18 @@
 """Repository-only regression for the host-result reading instructions.
 
-This checks entry-point text, not actual host tool behavior or model routing.
+This checks independently packaged guidance and its reference routing, not actual
+host tool behavior or model routing.
 """
+import json
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+SPLIT_REFERENCES = {
+    'table-workflow': ('references/cli-contract.md', '现场恢复、预算与整批交付',
+                       ('names', 'SHA', 'apply')),
+    'tl-pptx': ('references/usage.md', '预算、回执与恢复', ('inspect', '应用游标', '重跑写入')),
+}
 
 
 def contract_issues(text, *, navigation=False, writing=False):
@@ -37,6 +44,27 @@ def contract_issues(text, *, navigation=False, writing=False):
     return [fragment for fragment in required if fragment not in value]
 
 
+def reference_issues(entry, reference, route):
+    """Require an on-demand, packaged-section route without pinning whole sentences."""
+    path, heading, specific = route
+    anchor = heading.replace('、', '')
+    token = f'`<skill-root>/{path}#{anchor}`'
+    paragraphs = [part for part in entry.split('\n\n') if '**宿主大结果读取：**' in part]
+    if not any(token in part and '转存' in part and '截断' in part and '才读' in part for part in paragraphs):
+        return ['missing conditional reference route from the host-result paragraph']
+    marker = f'## {heading}\n'
+    if marker not in reference:
+        return ['missing referenced section']
+    section = reference.split(marker, 1)[1].split('\n## ', 1)[0]
+    # Require coverage and the distinction from application projections; allow
+    # the two skills to describe the same boundary using their own vocabulary.
+    requirements = (
+        ('分段', '续读'), ('顺序',), ('覆盖',), ('结束标记',), ('预览',),
+        ('partial', '省略'), ('完整',), ('业务 JSON', '业务结果'), *[(label,) for label in specific],
+    )
+    return [choices for choices in requirements if not any(label in section for label in choices)]
+
+
 class HostResultReadingContractTests(unittest.TestCase):
     def test_all_current_entries_have_independent_contract(self):
         entries = sorted((ROOT / 'skills').glob('*/SKILL.md'))
@@ -47,6 +75,21 @@ class HostResultReadingContractTests(unittest.TestCase):
                 self.assertEqual(contract_issues(entry.read_text(encoding='utf-8'),
                                                  navigation=entry.parent.name == 'document-navigation',
                                                  writing=entry.parent.name == 'bank-writing'), [])
+
+    def test_split_guidance_routes_to_a_bundled_recovery_section(self):
+        for skill, route in SPLIT_REFERENCES.items():
+            with self.subTest(skill=skill):
+                root = ROOT / 'skills' / skill
+                manifest = ROOT / 'packaging/runtime-manifests' / f'{skill}.json'
+                self.assertIn(route[0], json.loads(manifest.read_text(encoding='utf-8'))['files'])
+                entry = (root / 'SKILL.md').read_text(encoding='utf-8')
+                reference = (root / route[0]).read_text(encoding='utf-8')
+                self.assertEqual(reference_issues(entry, reference, route), [])
+                self.assertTrue(reference_issues(entry.replace('才读', ''), reference, route))
+                self.assertTrue(reference_issues(entry, reference.replace('结束标记', ''), route))
+                self.assertTrue(reference_issues(entry, '', route))
+                self.assertTrue(contract_issues(entry.replace('缺少 `read_file`', '')))
+                self.assertTrue(contract_issues(entry.replace('停止依赖', '')))
 
     def test_missing_safety_or_scope_requirements_are_detected(self):
         source = (ROOT / 'skills/docx/SKILL.md').read_text(encoding='utf-8')
