@@ -9,6 +9,10 @@ import unittest
 from openpyxl import Workbook
 from openpyxl.workbook.defined_name import DefinedName
 
+# Isolated direct execution does not add the script directory to sys.path.
+if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from task_directory import TaskDirectory
 
 CLI = Path(__file__).resolve().parents[1] / 'xlsx_cli.py'
@@ -75,3 +79,7 @@ class SummaryBudgetTests(unittest.TestCase):
                     self.assertIsNotNone(first)
                     stale, _ = self.run_read(*first, '--sheet=' + names[0], statuses=(1,))
                     self.assertEqual(stale['error_code'], 'output_view_error')
+
+
+if __name__ == '__main__':
+    unittest.main()
