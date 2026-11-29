@@ -59,7 +59,7 @@ def _chunks(result):
 
 
 def project(result, data, options, *, page_size=8000, cursor=None,
-            max_chars=12000, max_bytes=12000):
+            max_chars=12000, max_bytes=12000, continuation_args=None, compact_envelope=False):
     """Slice canonical JSON by Unicode characters with a UTF-8 envelope budget."""
     if not isinstance(data, bytes) or not isinstance(result, dict) or not isinstance(options, dict):
         fail('Expected immutable source bytes, result object and parse-options object')
@@ -120,7 +120,11 @@ def project(result, data, options, *, page_size=8000, cursor=None,
         'cursor_integrity': 'sha256_consistency_not_authenticated',
     }
 
-    def finish(count):
+    if compact_envelope:
+        for key in ('offset_unit', 'payload_encoding', 'diagnostics_delivery'):
+            view.pop(key)
+
+    def finish(count, *, replay=True):
         end = start + count
         fragment = available[:count]
         cumulative = prefix.copy()
@@ -137,26 +141,31 @@ def project(result, data, options, *, page_size=8000, cursor=None,
                 'result': result_hash, 'next': end, 'prefix': cumulative.hexdigest(),
                 'page_size': page_size,
             })
+        view.pop('next_arguments', None)
+        if continuation_args is not None and replay:
+            view['next_arguments'] = [*continuation_args, '--cursor', view['next_cursor']] if more else None
         text = canonical(view) + '\n'
         return len(text) <= max_chars and len(text.encode('utf-8')) <= max_bytes
 
     # A terminal page has no cursor and can fit where its shorter prefix cannot.
-    if len(available) == total-start and finish(len(available)):
+    if len(available) == total-start and (finish(len(available)) or finish(len(available), replay=False)):
         return view
-    if not finish(0):
-        fail('Maximum page envelope exceeds output budget; increase character/byte budgets')
-    low, high = 0, len(available)
-    while low < high:
-        middle = (low + high + 1) // 2
-        if finish(middle):
-            low = middle
-        else:
-            high = middle - 1
-    if low == 0:
-        fail('No payload character fits output budget; increase character/byte budgets (e.g. --max-output-bytes >= 4000)')
-    if not finish(low):
-        fail('Maximum page exceeds output budget')
-    return view
+    # The new replay array is a convenience, never a reason to break an
+    # existing cursor or refuse budgets that previously produced a page.
+    for replay in ((True, False) if continuation_args is not None else (False,)):
+        if not finish(1, replay=replay):
+            continue
+        low, high = 1, len(available)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if finish(middle, replay=replay):
+                low = middle
+            else:
+                high = middle - 1
+        if finish(low, replay=replay):
+            return view
+    fail('No payload character fits output budget; increase character/byte budgets (e.g. --max-output-bytes >= 4000)')
+    return None
 
 
 def read_page(data, *, page_size=8000, cursor=None, max_output_chars=12000,

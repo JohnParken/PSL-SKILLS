@@ -227,6 +227,28 @@ def check_environment():
     return 0
 
 
+def _transport_page(result, data, options, args, *, max_chars, max_bytes):
+    """Wire-only CLI metadata; keep canonical payload and cursor binding unchanged."""
+    from wps_maximum_pages import project
+    page_size = DEFAULT_AUTO_PAGE_SIZE if args.page_size is None else args.page_size
+    replay = ['--page-size', str(page_size), '--max-output-chars', str(max_chars), '--max-output-bytes', str(max_bytes)]
+    for key in ('reading_mode', 'compatibility', 'hidden_text', 'chart_policy',
+                'object_policy', 'field_policy', 'text_policy', 'revisions'):
+        value = options.get(key)
+        if value is not None and (key, value) not in (
+                ('reading_mode', 'content'), ('compatibility', 'data'), ('hidden_text', 'include')):
+            replay.extend(['--' + key.replace('_', '-'), value])
+    for key in ('include_related', 'binary_paragraph_sources', 'include_image_bytes'):
+        if options.get(key):
+            replay.append('--' + key.replace('_', '-'))
+    default_profile = 'content' if args.reading_mode == 'content' and not args.binary_paragraph_sources else 'full'
+    if args.profile != default_profile:
+        replay.extend(['--profile', args.profile])
+    return project(result, data, {**options, 'profile': args.profile}, page_size=page_size, cursor=args.cursor,
+                   max_chars=max_chars, max_bytes=max_bytes, continuation_args=replay,
+                   compact_envelope=args.profile == args.reading_mode == 'content')
+
+
 from wps_task_paths import cli_boundary, validate_argument
 
 
@@ -304,17 +326,18 @@ def main():
     if args.include_image_bytes:
         options['include_image_bytes'] = True
     effective_max_bytes = args.max_output_bytes
+    encoded_content = None
     if view_requested:
         from wps_read_view import project
         try:
             data = read_input(args.input)
             result = read_bytes(data, source=str(args.input), **options)
             if args.reading_mode != 'standard':
-                from wps_maximum_pages import project as project_maximum
-                result = project_maximum(project_content(result) if args.profile == 'content' else result, data, {**options, 'profile': args.profile},
-                         page_size=8000 if args.page_size is None else args.page_size, cursor=args.cursor,
-                         max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
-                         max_bytes=12000 if args.max_output_bytes is None else args.max_output_bytes)
+                result = _transport_page(
+                    project_content(result) if args.profile == 'content' else result, data, options, args,
+                    max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
+                    max_bytes=12000 if args.max_output_bytes is None else args.max_output_bytes,
+                )
             else:
                 result = project(result, data, options, summary=args.summary, sheet=args.sheet,
                                  page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
@@ -331,23 +354,19 @@ def main():
             result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
         result = project_content(result)
         if data is not None and result.get('status') in ('ok', 'partial'):
-            exceeds_budget = False
+            from wps_result import encode_result as encode_content
             try:
-                encoded_preview = encode_result(result)
-                exceeds_budget = (
-                    len(encoded_preview.encode('utf-8')) > DEFAULT_OUTPUT_BUDGET
-                    or len(encoded_preview) > DEFAULT_OUTPUT_BUDGET
-                )
+                # Omit only the fixed help sentence in the inline CLI view, never
+                # from the canonical paged result or --all-content export.
+                inline = {key: value for key, value in result.items() if key != 'scope'}
+                encoded_content = encode_content(inline, limit=DEFAULT_OUTPUT_BUDGET - 1, compact=True)
             except ParseError:
-                exceeds_budget = True
-            if exceeds_budget:
-                from wps_maximum_pages import project as project_maximum
-                result = project_maximum(
-                    result, data, {**options, 'profile': args.profile},
-                    page_size=DEFAULT_AUTO_PAGE_SIZE, cursor=None,
-                    max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET,
-                )
-                effective_max_bytes = DEFAULT_OUTPUT_BUDGET
+                try:
+                    result = _transport_page(result, data, options, args,
+                                             max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET)
+                except ParseError as exc:
+                    result = failure(exc.status, exc.location, str(exc))
+            effective_max_bytes = DEFAULT_OUTPUT_BUDGET
     else:
         result = read(args.input, **options)
     if not view_requested and args.profile == 'content' and result.get('schema_version') not in ('wps_content_v1', 'wps_maximum_page_v1'):
@@ -372,7 +391,9 @@ def main():
             print(json.dumps({'status': 'partial', 'issues': result.get('issues', result.get('diagnostics', []))}, ensure_ascii=False), file=sys.stderr)
     else:
         try:
-            if result.get('schema_version') in ('wps_read_view_v1', 'wps_maximum_page_v1'):
+            if encoded_content is not None:
+                encoded = encoded_content
+            elif result.get('schema_version') in ('wps_read_view_v1', 'wps_maximum_page_v1'):
                 from wps_read_view import encoded as encode_view
                 encoded = encode_view(result)
             else:

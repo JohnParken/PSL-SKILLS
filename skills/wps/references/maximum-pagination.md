@@ -2,13 +2,13 @@
 
 ## 何时使用
 
-默认 content 不加输出参数返回完整内容投影 JSON；原详细结构用 `--profile full`，保留16 MiB单次序列化上限。结果太长或需要分次回传时，使用 content 或 maximum 的 `--page-size` / `--cursor` / 输出预算；它覆盖所选 profile 的完整结果；content 包含正文、表格、图表和附加区域/归并遗漏，full另含详细修订、来源和诊断，不降级成仅主文投影。
+默认 content 的短结果以紧凑 JSON 返回业务内容，省略固定的 `scope` 说明；指定 `--all-content` 保留完整内容投影；原详细结构用 `--profile full`，保留16 MiB单次序列化上限。结果太长或需要分次回传时，使用 content 或 maximum 的 `--page-size` / `--cursor` / 输出预算；它覆盖所选 profile 的完整结果；content 包含正文、表格、图表和附加区域/归并遗漏，full另含详细修订、来源和诊断，不降级成仅主文投影。
 
 这是规范化 JSON 的字符分片，不是文档物理页、段落页或流式文档解析。每次续读仍完整解析同一份输入；没有缓存、没有新建状态文件，不降低解析内存上限。显式 standard 的旧主文分页保持不变，其游标与本接口互不兼容。
 
 ## 消费方迁移
 
-按 `schema_version` 选择解码器，不假设全部分页都有 `text` 字段。`wps_maximum_page_v1` 必须读取 `payload_fragment` 并完整校验重组；旧主文 `wps_read_view_v1` 的消费者必须显式传 `--reading-mode standard`。禁止为了兼容旧消费者把最大结果降级成主文字符串，也不要混用两种游标。CLI/API 未指定输出参数时仍返回完整业务JSON，而不是分页外壳。
+按 `schema_version` 选择解码器，不假设全部分页都有 `text` 字段。`wps_maximum_page_v1` 必须读取 `payload_fragment` 并完整校验重组；旧主文 `wps_read_view_v1` 的消费者必须显式传 `--reading-mode standard`。禁止为了兼容旧消费者把最大结果降级成主文字符串，也不要混用两种游标。默认短结果仍是业务 JSON，不是分页外壳；较大默认内容自动分片。
 
 ## CLI
 
@@ -18,7 +18,7 @@
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --page-size 8000 --max-output-chars 12000 --max-output-bytes 12000")
 ```
 
-读取返回的 `next_cursor`，下一次原样传入 `--cursor`，保持输入、读取选项与 page-size 相同。可以调整字符/字节预算，但不能手改游标或把其他文件的游标复用。游标很长，不逐字重写；按宿主安全参数传递能力原样引用。例中省略 reading-mode 即默认 content；显式 maximum 保留高级证据。跨模式或profile续读拒绝，必须从头开始。
+CLI 在预算允许时提供 `next_arguments`（只含参数，不含脚本或输入路径）；将它们逐元素安全追加到同一文件的调用，禁止用空格直接拼接。数组包括有效页长、双预算、非默认解析选项与原游标。预算太紧时可省略便利数组；此时原样传 `next_cursor` 为 `--cursor`，保持文件、解析选项和页长。无下一页时数组为 null 或因预算省略。可以调整字符/字节预算，但不能手改游标或把其他文件的游标复用。游标很长，不逐字重写；按宿主安全参数传递能力原样引用。例中省略 reading-mode 即默认 content；显式 maximum 保留高级证据。跨模式或profile续读拒绝，必须从头开始。
 
 - `page_size` 默认8000，范围1..262144，指规范JSON的Unicode字符数，不是正文长度。
 - `max-output-chars` 默认12000，范围512..2097152。
@@ -29,7 +29,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 读取和完整性判断
 
-两模式沿用同一分片 schema；外壳 reading_mode 区分模式，coverage 分别为 complete_content_result_json_transport 或 complete_maximum_result_json_transport。每次返回一个合法JSON外壳，`schema_version=wps_maximum_page_v1`。其中 `payload_fragment` 是完整结果JSON的一段字符串，可能截在字段或字符串内部，不能把单个片段当完整业务JSON解析，也不能靠首尾括号猜测边界。
+两模式沿用同一分片 schema；外壳 reading_mode 区分模式，coverage 分别为 complete_content_result_json_transport 或 complete_maximum_result_json_transport。每次返回一个合法JSON外壳，`schema_version=wps_maximum_page_v1`。默认 content CLI 的外层省略固定的 `offset_unit`、`payload_encoding`、`diagnostics_delivery` 说明，不改含义或校验字段；API、显式 maximum 和 full 的原固定说明仍保留。其中 `payload_fragment` 是完整结果JSON的一段字符串，可能截在字段或字符串内部，不能把单个片段当完整业务JSON解析，也不能靠首尾括号猜测边界。
 
 1. 从start=0开始，按收到顺序收集payload_fragment；后页start必须等于前页end，不能跳过、重复或排序后假装连续。
 2. 核对各页source_sha256/result_sha256/options_sha256和total长度一致；每页chunk_sha256及累计prefix_sha256对应其真实UTF-8内容。

@@ -221,7 +221,14 @@ class BudgetOracleTests(unittest.TestCase):
                     if cursor is None:
                         break
                 combined = ''.join(page['payload_fragment'] for page in pages)
-                self.assertEqual(json.loads(combined), expected)
+                assembled = json.loads(combined)
+                if profile:
+                    self.assertEqual(assembled, expected)
+                else:
+                    # Inline content omits only fixed guidance. The complete paged
+                    # payload retains it for compatibility with deployed cursors.
+                    self.assertIn('scope', assembled)
+                    self.assertEqual({k: v for k, v in assembled.items() if k != 'scope'}, expected)
                 self.assertEqual(hashlib.sha256(combined.encode()).hexdigest(), pages[-1]['result_sha256'])
                 self.assertFalse(pages[-1]['has_more'])
                 self.assertEqual((task / 'input.wps').read_bytes(), payload)

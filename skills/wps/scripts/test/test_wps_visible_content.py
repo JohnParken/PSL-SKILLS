@@ -101,7 +101,7 @@ class VisibleContentTests(unittest.TestCase):
             cursor = page.get('next_cursor')
             if not cursor:
                 break
-        self.assertEqual(assemble_pages(pages), result)
+        self.assertEqual(assemble_pages(pages), self.cli(data, '--all-content'))
 
     def test_ooxml_nested_table_and_header_each_keep_order_and_ownership_once(self):
         def paragraph(text):
@@ -127,7 +127,7 @@ class VisibleContentTests(unittest.TestCase):
 
     def test_content_pages_reassemble_same_projection_and_bind_profile(self):
         data = native_package()
-        expected = self.cli(data)
+        expected = self.cli(data, '--all-content')
         pages = []
         cursor = None
         while True:

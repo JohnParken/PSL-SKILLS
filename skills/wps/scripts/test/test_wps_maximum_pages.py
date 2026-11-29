@@ -202,26 +202,40 @@ class MaximumPagesTests(unittest.TestCase):
         with patch("wps_maximum_pages.MAX_ASSEMBLY_PAGES", 1):
             self.assert_view_error(lambda: assemble_pages(pages))
 
+    def test_replay_arguments_are_optional_at_a_tight_budget(self):
+        result = {"text": "甲" * 100, "status": "ok"}
+        first = project(result, b"source", {}, page_size=10)
+        limit = len((canonical(first) + "\n").encode("utf-8"))
+        tight = project(result, b"source", {}, page_size=10, max_bytes=limit,
+                        continuation_args=["--page-size", "10", "--max-output-bytes", str(limit)])
+        self.assertEqual(tight, first)
+        self.assertNotIn("next_arguments", tight)
+        self.assertTrue(tight["has_more"])
+
     def test_cli_continuation_in_fresh_process(self):
         script = str(Path(__file__).resolve().parents[1] / "read_wps.py")
         data = b"{\\rtf1 " + b"hello " * 40 + b"}"
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, "sample.wps").write_bytes(data)
-            fragments, cursor = [], None
+            fragments = []
+            flags = ["--reading-mode", "maximum", "--page-size", "512", "--revisions", "all"]
             for _ in range(100):
                 command = [sys.executable, "-I", "-S", "-B", script, "sample.wps",
-                           "--reading-mode", "maximum", "--page-size", "512"]
-                if cursor:
-                    command.extend(["--cursor", cursor])
+                           *flags]
                 process = subprocess.run(command, cwd=directory, capture_output=True, text=True, check=False)
                 self.assertIn(process.returncode, (0, 3), process.stderr + process.stdout)
                 view = json.loads(process.stdout)
                 fragments.append(view["payload_fragment"])
                 cursor = view["next_cursor"]
+                flags = view["next_arguments"]
                 if cursor is None:
+                    self.assertIsNone(flags)
                     break
+                self.assertIn("--revisions", flags)
+                self.assertNotIn("sample.wps", flags)
+                self.assertEqual(flags[-2:], ["--cursor", cursor])
             self.assertIsNone(cursor)
-            self.assertEqual(json.loads("".join(fragments)), read_bytes(data, reading_mode="maximum"))
+            self.assertEqual(json.loads("".join(fragments)), read_bytes(data, reading_mode="maximum", revisions="all"))
             self.assertEqual(Path(directory, "sample.wps").read_bytes(), data)
             self.assertEqual([p.name for p in Path(directory).iterdir()], ["sample.wps"])
 
@@ -238,6 +252,13 @@ class MaximumPagesTests(unittest.TestCase):
             self.assertIn(small_proc.returncode, (0, 3), small_proc.stderr + small_proc.stdout)
             small_json = json.loads(small_proc.stdout)
             self.assertEqual(small_json["schema_version"], "wps_content_v1")
+            old_wire = subprocess.run([sys.executable, "-I", "-S", "-B", script, "small.wps", "--all-content"],
+                                      cwd=directory, capture_output=True, check=False)
+            verbose_json = json.loads(old_wire.stdout)
+            self.assertIn("scope", verbose_json)
+            self.assertNotIn("scope", small_json)
+            self.assertEqual({k: v for k, v in verbose_json.items() if k != "scope"}, small_json)
+            self.assertLess(len(small_proc.stdout.encode("utf-8")), len(old_wire.stdout))
 
             Path(directory, "large.wps").write_bytes(large_data)
             full_proc = subprocess.run(
@@ -249,11 +270,9 @@ class MaximumPagesTests(unittest.TestCase):
             full_json = json.loads(full_proc.stdout)
             self.assertEqual(full_json["schema_version"], "wps_content_v1")
 
-            fragments, cursor = [], None
+            fragments, flags = [], []
             for _ in range(100):
-                command = [sys.executable, "-I", "-S", "-B", script, "large.wps"]
-                if cursor:
-                    command.extend(["--cursor", cursor])
+                command = [sys.executable, "-I", "-S", "-B", script, "large.wps", *flags]
                 proc = subprocess.run(command, cwd=directory, capture_output=True, text=True, check=False)
                 self.assertIn(proc.returncode, (0, 3), proc.stderr + proc.stdout)
                 self.assertLessEqual(len(proc.stdout.encode("utf-8")), 32768)
@@ -261,9 +280,13 @@ class MaximumPagesTests(unittest.TestCase):
                 view = json.loads(proc.stdout)
                 self.assertEqual(view["schema_version"], "wps_maximum_page_v1")
                 fragments.append(view["payload_fragment"])
+                self.assertNotIn("offset_unit", view)
                 cursor = view["next_cursor"]
+                flags = view["next_arguments"]
                 if cursor is None:
+                    self.assertIsNone(flags)
                     break
+                self.assertIn("32768", flags)
             self.assertIsNone(cursor)
             self.assertEqual(json.loads("".join(fragments)), full_json)
 
