@@ -21,7 +21,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 
 映射源数据时逐项核对以下边界：
 - **卡片排版**：`two_column`、`cards`、`timeline` 和 `metrics` 按换行后的内容计算卡片高度，并在页眉和页脚之间居中；`metrics` 逐行分配高度、单独给要点留位。若内容超过版面，按 `layout_warnings` 拆页或精简，不当作已完整展示。
-- **图表版式**：`layout: "chart"` 的 `chart.series` 包含两个或更多系列时默认在底部显示原生图例（不覆盖绘图区）；可用 `chart.show_legend: false` 关闭，或用 `chart.legend_position: "top"` 移到顶部。适用图表可选 `chart.data_labels: {"show_value": true}` 显示数值；普通图表默认不显示；饼图默认显示分类图例及扇区外侧的百分比标签，可用 `chart.data_labels: false` 隐藏标签。
+- **图表版式**：`layout: "chart"` 的 `chart.series` 包含两个或更多系列时默认在底部显示原生图例（不覆盖绘图区）；可用 `chart.show_legend: false` 关闭，或用 `chart.legend_position: "top"` 移到顶部。适用图表可选 `chart.data_labels: {"show_value": true}` 显示数值；普通图表默认不显示；饼图默认显示分类图例及扇区外侧的百分比标签；默认文字跟随页面主题，显式不透明图表底色时改用高对比黑/白，显式文字颜色仍优先，可用 `chart.data_labels: false` 隐藏标签。
 - **表格与图表**：自定义 SVG 原生表格使用 `ppt-master.semantic-table.v2`，合并覆盖格留空正文；图表仅支持 7 种经典类型且字段用 `type`（非 `chart_type`），均须带 `data-pptx-native-authority="json"` 且每个标记仅限**一个** JSON 载体。
 - **公式与图片**：`inspect` 读出的 OMML 文本已扁平有损，不得作精确 LaTeX 回填；`inspect` 不导出原 PPTX 媒体字节，配图只用任务 `./` 内真实存在的 PNG/JPEG。
 - **命名、定位与清理**：输出必须是尚不存在的 `.pptx` 裸文件名（不与源文档重名、不带 `./`）。多页校验失败会聚合报告 `Slide N:`（最多 10 条及码点/XML 行列定位）。若编排过程确需额外中间脚本或临时 JSON，创建前须登记任务根目录裸文件名、保护用户输入与主文件，进程退出后按原清单清理（归档目录及子目录禁建临时文件；无法控制外部工具临时文件时不宣称已清理）。

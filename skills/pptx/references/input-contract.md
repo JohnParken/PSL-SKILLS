@@ -27,6 +27,6 @@
 
 - **图片**：仅限 PNG/JPEG（任务相对路径或 base64 data URI），保留原字节生成原生图片，`meet`/`slice` 用 DrawingML 尺寸/裁剪，不重压缩/重编码。每图 ≤32 MiB、单边 ≤32768 px、总像素 ≤6400 万、PNG 展开扫描线 ≤128 MiB（校验 PNG 块/CRC/扫描线与 JPEG 帧头，不做像素全解码）。拒绝 APNG、GIF、WebP、SVG/EMF 及 EXIF orientation ≠ 1 的 JPEG。
 - **原生对象载体**：在元素标记 `data-pptx-replace-with`（`chart` / `table` / `formula`，禁止嵌套），且仅用一个 JSON 载体（≤1 MiB）：`data-pptx-json`、`data-pptx-data` 或直接子级 `<metadata type="application/json">` 三选一，具体语法见四页示例。
-- **图表**：须带 `data-pptx-native-authority="json"`，仅用 `"type"`（`column`/`bar`/`line`/`area`/`pie`/`doughnut`/`scatter`，拒 `chart_type`）；最多 50 系列、每系列 ≤2000 点、总 ≤10000 点（散点用 `x`/`y`），数据存于内嵌工作簿。部件名全稿统一分配。
+- **图表**：须带 `data-pptx-native-authority="json"`，仅用 `"type"`（`column`/`bar`/`line`/`area`/`pie`/`doughnut`/`scatter`，拒 `chart_type`）；最多 50 系列、每系列 ≤2000 点、总 ≤10000 点（散点用 `x`/`y`），数据存于内嵌工作簿。部件名全稿统一分配。原生饼图默认加分类图例和外侧百分比；可用 `show_legend: false`、`data_labels: false` 分别关闭。图表底色优先，若饼图直接紧跟根级纯色全页矩形，默认文字也能适配该背景；复杂背景请显式设置 `style.text_color`。
 - **表格**：须带 `data-pptx-native-authority="json"` 且 `schema: "ppt-master.semantic-table.v2"`，上限 100 行、50 列、5000 单元格。合并被覆盖格可设填色/边框/内边距/对齐，但**必须留空正文**（非空即失败，不丢弃）。
 - **公式**：LaTeX ≤8192 字符（仅支持有限语法），转原生 Office 数学对象；未知命令须报告而非擅自改写。块公式可附 SVG 预览子节点生成 `mc:Fallback`；行内公式用 `<tspan data-pptx-inline-formula="x^2">x²</tspan>` 保留备用显示（预览仍受相同 SVG/图片/链接边界限制）。

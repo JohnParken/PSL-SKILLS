@@ -359,6 +359,11 @@ def _chart_part_owner(elem: ET.Element, ctx: ConvertContext) -> str:
 
 def _build_native_chart(elem: ET.Element, ctx: ConvertContext, payload: dict[str, Any]) -> ShapeResult:
     source_package = _decode_source_chart_package(payload)
+    kind = payload.get("type") or payload.get("chart_type")
+    if source_package is None and native_json_is_authoritative(elem) and str(kind).strip().lower() == "pie":
+        from .chart_style_text import direct_svg_pie_background, native_pie_defaults
+
+        payload = native_pie_defaults(payload, direct_svg_pie_background(elem, ctx))
     chart_data = None if source_package is not None else _chart_data(payload)
     text_sizes = _chart_text_sizes(payload, elem, ctx.inherited_styles)
     off_x, off_y, ext_cx, ext_cy = _grow_chart_frame_for_axis_labels(

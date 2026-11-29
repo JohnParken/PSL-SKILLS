@@ -107,6 +107,24 @@ class NativeV680Tests(unittest.TestCase):
         self.assertEqual([node.text for node in chart.findall(".//c:xVal/c:numRef/c:numCache/c:pt/c:v", NS)], ["1", "2"])
         self.assertEqual([node.text for node in chart.findall(".//c:yVal/c:numRef/c:numCache/c:pt/c:v", NS)], ["3", "8"])
 
+    def test_svg_native_pie_missing_options_uses_readable_defaults(self) -> None:
+        payload = chart_payload()
+        payload.update(type="pie", title="Chart title")
+        background = '<rect x="0" y="0" width="1280" height="720" fill="#0F172A"/>'
+        defaults = svg_page(background + native_marker("chart", payload))
+        payload.update(show_legend=False, data_labels=False, style={"textColor": "#ADCDEF"})
+        overrides = svg_page(background + native_marker("chart", payload))
+        parts = self.create(defaults, overrides)
+        chart = ET.fromstring(parts["ppt/charts/chart101.xml"])
+        self.assertEqual(chart.find(".//c:legend/c:legendPos", NS).get("val"), "b")
+        self.assertEqual(chart.find(".//c:pieChart/c:dLbls/c:showPercent", NS).get("val"), "1")
+        for section in ("title", "legend", "dLbls"):
+            self.assertEqual(chart.find(f".//c:{section}//a:srgbClr", NS).get("val"), "FFFFFF")
+        explicit = ET.fromstring(parts["ppt/charts/chart201.xml"])
+        self.assertIsNone(explicit.find(".//c:legend", NS))
+        self.assertIsNone(explicit.find(".//c:dLbls", NS))
+        self.assertEqual(explicit.find(".//c:title//a:srgbClr", NS).get("val"), "ADCDEF")
+
     def test_chart_theme_font_slots_and_explicit_layout(self) -> None:
         payload = chart_payload()
         payload.update({

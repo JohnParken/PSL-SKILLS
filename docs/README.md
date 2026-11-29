@@ -45,7 +45,7 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [et](skills/et.md) | 20261129.2209.3795 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
 | [ofd](skills/ofd.md) | 20261129.2132.2945 | CLI 默认按页提取可读正文与页码，明确要求时读取结构；支持模板/页面文字筛选及长段游标续读；创建、生成和编辑服务暂不提供。 |
 | [dps](skills/dps.md) | 20261129.2132.2945 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
-| [pptx](skills/pptx.md) | 20261129.2132.2945 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 取消上限，`--allow-office-compat` 有限 Office 媒体和元数据兼容），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
+| [pptx](skills/pptx.md) | 20261129.2214.0609 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 取消上限，`--allow-office-compat` 有限 Office 媒体和元数据兼容），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
 | [tl-pptx](skills/tl-pptx.md) | 20261129.2132.2945 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`、批量文本测量/SVG 预检、SVG 新建/完整 builder/导入重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
 | [table-workflow](skills/table-workflow.md) | 20261129.0338.1875 | 多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报；显式依赖 `tl-xlsx`（或 `xlsx`），ET 来源另依赖 `et`。 |
 | [artifact-lifecycle](skills/artifact-lifecycle.md) | 20261129.0338.1875 | 显式临时清单、已验收产物归档、封存与受控清理；不生成或验收业务内容。 |

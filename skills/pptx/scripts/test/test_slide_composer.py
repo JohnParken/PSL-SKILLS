@@ -177,6 +177,26 @@ class SlideComposerTests(unittest.TestCase):
                     rgb = labels.find(".//a:srgbClr", NAMESPACES)
                     self.assertEqual(rgb.get("val"), "F8FAFC")
 
+    def test_pie_ink_contrasts_with_explicit_area_fill_and_preserves_style(self) -> None:
+        for name, theme, style, ink in (
+            ("dark", "business_blue", {"chartAreaFill": "#0F172A"}, "FFFFFF"),
+            ("light", "slate_dark", {"chart_fill": "#FFFFFF"}, "000000"),
+            ("explicit", "business_blue", {"chart_fill": "#0F172A", "textColor": "#FEDCBA"}, "FEDCBA"),
+        ):
+            with self.subTest(name=name):
+                chart = {"type": "pie", "title": "原生图表标题", "categories": ["结算", "投融资", "授信", "资金", "其他"],
+                         "series": [{"name": "占比", "values": [35, 26, 19, 13, 7]}], "style": style}
+                payload = {"schema": "psl.pptx.v1", "theme": theme,
+                           "slides": [{"layout": "chart", "title": "业务占比", "chart": chart}]}
+                proc, result = self.invoke("create", "-", name + ".pptx", payload=payload)
+                self.assertEqual(proc.returncode, 0, result)
+                archive = parts((self.root / (name + ".pptx")).read_bytes())
+                chart_path, = [key for key in archive if key.startswith("ppt/charts/chart") and key.endswith(".xml")]
+                tree = ET.fromstring(archive[chart_path])
+                for section in ("title", "legend", "dLbls"):
+                    rgb = tree.find(f".//c:{section}//a:srgbClr", NAMESPACES)
+                    self.assertEqual(rgb.get("val"), ink, section)
+
     def test_chart_layout_defaults_to_legend_only_for_multiple_series(self) -> None:
         single = {"name": "读取解析量", "values": [95, 110]}
         multi = [single, {"name": "新建编辑量", "values": [52, 60]}]

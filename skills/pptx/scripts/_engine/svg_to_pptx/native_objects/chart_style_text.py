@@ -50,6 +50,73 @@ def _chart_style_color(
     return _hex_or_none(raw) or default
 
 
+_CHART_TEXT_COLOR_KEYS = ("text_color", "textColor", "label_color", "labelColor", "font_color", "fontColor")
+_CHART_FILL_KEYS = ("chart_area_fill", "chartAreaFill", "chart_fill", "chartFill", "background",
+                    "background_color", "backgroundColor", "fill")
+
+
+def _pie_contrast_text(fill: str | None, default: str) -> str:
+    if not fill:
+        return default
+    channels = [int(fill[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    luminance = sum(weight * c for weight, c in zip((0.2126, 0.7152, 0.0722), linear))
+    # Compare black and white contrast ratios; equal at sqrt(1.05 * 0.05) - 0.05.
+    return "FFFFFF" if luminance < 0.1791287847 else "000000"
+
+
+def apply_pie_text_default(payload: dict[str, Any], style: dict[str, Any], default: str) -> None:
+    """Apply the slide text color unless an opaque chart fill or explicit ink takes priority."""
+    if _chart_style_value(payload, *_CHART_TEXT_COLOR_KEYS) is None:
+        style["text_color"] = _pie_contrast_text(_chart_style_color(payload, _CHART_FILL_KEYS, None), default)
+
+
+def native_pie_defaults(payload: dict[str, Any], outer_fill: str | None = None) -> dict[str, Any]:
+    """Offer pie reading aids in JSON-authoritative native charts unless explicitly configured."""
+    result = dict(payload)
+    style = dict(payload["style"]) if isinstance(payload.get("style"), dict) else {}
+    result["style"] = style
+    style.setdefault("show_legend", True)
+    series = result.get("series")
+    labels = {"data_labels", "dataLabels"}
+    per_series = isinstance(series, list) and any(isinstance(item, dict) and labels & item.keys() for item in series)
+    if not per_series and not labels & result.keys():
+        result["data_labels"] = {
+            "show_percent": True, "show_value": False, "position": "outside_end",
+            "number_format": "0%", "show_leader_lines": True,
+        }
+    if outer_fill:
+        apply_pie_text_default(result, style, _pie_contrast_text(outer_fill, "404040"))
+    return result
+
+
+def direct_svg_pie_background(elem: ET.Element, ctx: Any) -> str | None:
+    """Recognize a provable solid backing rectangle, not arbitrary SVG composites."""
+    root = ctx.parent_by_id.get(id(elem))
+    if root is None or _local_tag(root) != "svg" or not len(root) or root[0] is elem:
+        return None
+    rect = root[0]
+    # A later drawing may lie between the full-canvas background and the chart. In
+    # that case use the documented explicit chart fill/text rather than guess.
+    if len(root) < 2 or root[1] is not elem or _local_tag(rect) != "rect":
+        return None
+    if any(key not in {"id", "x", "y", "width", "height", "fill"} for key in rect.attrib):
+        return None
+    attrs = root.attrib
+    if any(key not in {"viewBox", "width", "height", "version", "id"} for key in attrs):
+        return None
+    try:
+        view_box = attrs.get("viewBox", "").replace(",", " ").split()
+        if len(view_box) != 4 or tuple(map(float, view_box[:2])) != (0.0, 0.0):
+            return None
+        covers = (float(rect.get("x", 0)) == 0 and float(rect.get("y", 0)) == 0
+                  and float(rect.get("width", 0)) == ctx.viewport_width
+                  and float(rect.get("height", 0)) == ctx.viewport_height)
+    except (ValueError, TypeError):
+        return None
+    return _hex_or_none(rect.get("fill")) if covers else None
+
+
 def _fallback_text_attr_values(
     elem: ET.Element,
     attr: str,
@@ -175,18 +242,12 @@ def _classic_chart_style(
     grid_color = fallback_colors["grid_color"] or "D9DED8"
     chart_fill = _chart_style_color(
         payload,
-        (
-            "chart_area_fill",
-            "chartAreaFill",
-            "chart_fill",
-            "chartFill",
-            "background",
-            "background_color",
-            "backgroundColor",
-            "fill",
-        ),
+        _CHART_FILL_KEYS,
         fallback_background,
     )
+    if str(payload.get("type") or payload.get("chart_type") or "").strip().lower() == "pie":
+        if _chart_style_value(payload, *_CHART_FILL_KEYS) is not None:
+            text_color = _pie_contrast_text(chart_fill, text_color)
     return {
         "axis_color": _chart_style_color(
             payload,
@@ -206,7 +267,7 @@ def _classic_chart_style(
         ),
         "text_color": _chart_style_color(
             payload,
-            ("text_color", "textColor", "label_color", "labelColor", "font_color", "fontColor"),
+            _CHART_TEXT_COLOR_KEYS,
             text_color,
         ),
         "font_face": font_face or None,

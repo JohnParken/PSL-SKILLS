@@ -683,22 +683,16 @@ def compose_layout_slide(
         chart_payload.setdefault("height", round(max(140.0, max_y - top_y), 2))
         chart_style = dict(chart_payload.get("style")) if isinstance(chart_payload.get("style"), dict) else {}
         chart_style.setdefault("colors", list(THEME_CHART_COLORS[theme]))
-        chart_style.setdefault("text_color", palette["text"])
         chart_style.setdefault("axis_color", palette["muted"])
         chart_style.setdefault("grid_color", palette["border"])
         chart_type = chart_payload.get("type") or chart_payload.get("chart_type")
         chart_series = chart_payload.get("series")
         if isinstance(chart_type, str) and chart_type.strip().lower() == "pie":
-            chart_style.setdefault("show_legend", True)
-            label_keys = {"data_labels", "dataLabels"}
-            series_labels = isinstance(chart_series, list) and any(
-                isinstance(item, dict) and label_keys & item.keys() for item in chart_series
-            )
-            if not series_labels and not label_keys & chart_payload.keys():
-                chart_payload["data_labels"] = {
-                    "show_percent": True, "show_value": False, "position": "outside_end",
-                    "number_format": "0%", "show_leader_lines": True,
-                }
+            from svg_to_pptx.native_objects.chart_style_text import apply_pie_text_default
+
+            apply_pie_text_default(chart_payload, chart_style, palette["text"])
+        else:
+            chart_style.setdefault("text_color", palette["text"])
         if isinstance(chart_series, list) and len(chart_series) >= 2:
             # Native legend defaults to bottom and takes no space over the plot.
             chart_style.setdefault("show_legend", True)
