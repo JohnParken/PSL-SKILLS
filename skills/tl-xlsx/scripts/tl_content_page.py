@@ -20,6 +20,7 @@ from xlsx_read_view import bounds as parse_range_bounds
 PROJECTION_REVISION = 5
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
+SUMMARY_OUTPUT_BUDGET = 4096
 MAX_OUTPUT_CHARS = 2 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_CELLS_PER_ROW_SLICE = 64
@@ -306,39 +307,95 @@ def _validate_budgets(page_size, max_chars, max_bytes):
         raise OutputViewError('max-output-bytes must be 512..67108864')
 
 
-def project_summary(content, data, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET):
-    """Return a bounded workbook/sheet overview with no cell values."""
+def page_summary(view, sheets, *, cursor=None, continuation_args, max_chars, max_bytes):
+    """Bound the CLI sheet directory independently of verbose content pages."""
     _validate_budgets(1, max_chars, max_bytes)
+    char_limit = min(max_chars, SUMMARY_OUTPUT_BUDGET)
+    byte_limit = min(max_bytes, SUMMARY_OUTPUT_BUDGET) if max_bytes is not None else SUMMARY_OUTPUT_BUDGET
+    binding = hashlib.sha256(encode_compact({
+        'mode': 'summary', 'options': continuation_args,
+    }).encode('utf-8')).hexdigest()
+    digest = view['source_sha256']
+    try:
+        start = _read_cursor(cursor, digest, binding)
+        if cursor is not None and not 0 < start < len(sheets):
+            raise ValueError('Invalid sheet directory offset')
+    except ValueError as exc:
+        raise OutputViewError('Invalid summary cursor or source/options changed; restart with --summary') from exc
+
+    def response(end):
+        more = end < len(sheets)
+        replay = None
+        if more:
+            token = {'schema': 'tl_xlsx_content_page_v1', 'revision': PROJECTION_REVISION,
+                     'source': digest, 'scope': binding, 'next': end}
+            encoded = base64.urlsafe_b64encode(encode_compact(token).encode('utf-8')).decode('ascii')
+            replay = [*continuation_args, '--cursor', encoded]
+        return {**view, 'sheets': sheets[start:end], 'sheet_count': len(sheets), 'sheet_start': start,
+                'has_more': more, 'truncated': more, 'next_arguments': replay}
+
+    def fits(value):
+        text = encode_compact(value) + '\n'
+        return len(text) <= char_limit and len(text.encode('utf-8')) <= byte_limit
+
+    # Try the terminal page first: it does not carry the continuation token.
+    final = response(len(sheets)) if len(sheets) - start <= 100 else None
+    if final is not None and fits(final):
+        return final
+    low, high = start, min(start + 100, len(sheets) - 1)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if fits(response(mid)):
+            low = mid
+        else:
+            high = mid - 1
+    if low <= start:
+        raise OutputViewError('Summary budget cannot hold a sheet entry; use a larger output budget up to 4096')
+    return response(low)
+
+
+def summary_sheet(name, hidden_state, dimension, *, max_row=None, max_column=None, stored_cells=None):
+    """Keep exact names and compact dimensions; no cell values or object payloads."""
+    if dimension and (max_row is None or max_column is None):
+        try:
+            _, _, max_row, max_column = parse_range_bounds(dimension)
+        except (ValueError, TypeError):
+            dimension = None
+    row = {'name': name, 'max_row': max_row, 'max_column': max_column}
+    if hidden_state not in (None, 'visible'):
+        row['hidden_state'] = hidden_state
+    if dimension:
+        row['dimension'] = dimension
+    if stored_cells is not None:
+        row['stored_cells'] = stored_cells
+    return row
+
+
+def project_summary(content, data, *, sheet=None, cursor=None, continuation_args,
+                    max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET):
+    """Return compact workbook/sheet inventory with scoped counts and no detailed records."""
     sheets = content.get('sheets', [])
-    if sheet is not None and not any(item['name'] == sheet for item in sheets):
-        raise OutputViewError('Unknown worksheet: ' + sheet)
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
-    digest = hashlib.sha256(data).hexdigest()
+    if sheet is not None and not selected:
+        raise OutputViewError('Unknown worksheet: ' + sheet)
+    names = content.get('defined_names', [])
+    issue_count = sum(issue.get('count', 1) for issue in content.get('issues', []))
     view = {
-        key: value for key, value in content.items()
-        if key not in ('schema_version', 'sheets', 'content_scope', 'output_projection')
+        'schema_version': 'tl_xlsx_content_page_v1', 'mode': 'summary',
+        'status': content.get('status', 'ok'), 'partial': content.get('partial', False),
+        'format': content['format'], 'date_system': content['date_system'],
+        'source_sha256': hashlib.sha256(data).hexdigest(), 'projection_revision': PROJECTION_REVISION,
+        'scope': {'sheet': sheet}, 'coverage': 'overview_only_no_cell_values',
+        'defined_name_count': sum(sheet is None or item.get('scope') in ('workbook', sheet) for item in names),
+        'issue_count': issue_count,
     }
-    if sheet is not None and 'defined_names' in view:
-        view['defined_names'] = [
-            dn for dn in view['defined_names']
-            if dn.get('scope') in ('workbook', sheet)
-        ]
-    view.update(
-        schema_version='tl_xlsx_content_page_v1',
-        mode='summary',
-        source_sha256=digest,
-        projection_revision=PROJECTION_REVISION,
-        scope={'sheet': sheet},
-        sheets=[sheet_overview(item, compact=False) for item in selected],
-        coverage='overview_only_no_cell_values',
-        has_more=False,
-        truncated=False,
-        next_arguments=None,
-    )
-    text = encode_compact(view) + '\n'
-    if len(text) > max_chars or (max_bytes is not None and len(text.encode('utf-8')) > max_bytes):
-        raise OutputViewError('Summary exceeds output budget; select one sheet or increase --max-output-chars/--max-output-bytes')
-    return view
+    if 'omitted_hidden' in content:
+        view['omitted_hidden'] = content['omitted_hidden']
+    rows = [summary_sheet(item['name'], item.get('hidden_state'), item.get('dimension'),
+                          stored_cells=len(item['cells']) + item.get('stored_blank_cells', {}).get('count', 0))
+            for item in selected]
+    return page_summary(view, rows, cursor=cursor, continuation_args=continuation_args,
+                        max_chars=max_chars, max_bytes=max_bytes)
 
 
 def project_content_page(

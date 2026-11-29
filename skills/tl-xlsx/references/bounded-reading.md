@@ -22,9 +22,13 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 - **续读规则**：普通与流式内容页只使用 `next_arguments`（末页为 null），不返回独立游标或入口名称。当 `has_more=true` 时，该字段返回纯选项参数列表（不含 `read` 子命令和输入路径），可直接追加在 `xlsx_cli.py run read ./input.xlsx`（或 `<skill-root>/scripts/stdlib_xlsx.py` 的 `read ./input.xlsx`）之后逐元素续读同一输入。游标绑定文件字节 SHA-256、选区（`sheet`/`range`）、`page-size`、`visible-only`、行/格模式与投影修订号；CSV/TSV 还绑定解码方式和分隔符；旧投影游标、源文件变更或切换这些参数时必须从首页重读。`start > 0` 的续读页自动省略静态 `content_scope`、`output_projection` 与 `sheets[]` 中的 0 值计数键以减少重复上下文。
-- **预算与辅助模式**：`--max-output-chars`（512..2097152，默认 32768）与 `--max-output-bytes`（512..67108864，默认 32768）可按宿主单次返回上限下调；首条记录即超预算时返回 `output_view_error`（退出 1），不输出残缺 JSON。仅看工作簿结构用 `--summary`（不含单元格值）；多文件（1..16 份 `.xlsx`/`.xlsm`/`.csv`/`.tsv`）一次性盘点用 `batch-summary ./a.xlsx ./b.xlsx`（返回 `tl_xlsx_batch_summary_v1`，单文件损坏隔离报告为 `partial`/退出 3）；小工作簿一次取完所有可见内容用 `--all-content`（返回 `tl_xlsx_content_v1`）；旧版原始 `Workbook.inspect()` 兼容视图用 `--profile full`。
+- **预算与辅助模式**：`--max-output-chars`（512..2097152，默认 32768）与 `--max-output-bytes`（512..67108864，默认 32768）可按宿主单次返回上限下调；首条记录即超预算时返回 `output_view_error`（退出 1），不输出残缺 JSON。仅看工作簿结构用 `--summary`（独立目录预算 ≤ 4 KiB，不含单元格值；按 `next_arguments` 续读全部表名）；多文件（1..16 份 `.xlsx`/`.xlsm`/`.csv`/`.tsv`）一次性盘点用 `batch-summary ./a.xlsx ./b.xlsx`（返回 `tl_xlsx_batch_summary_v1`，单文件损坏隔离报告为 `partial`/退出 3）；小工作簿一次取完所有可见内容用 `--all-content`（返回 `tl_xlsx_content_v1`）；旧版原始 `Workbook.inspect()` 兼容视图用 `--profile full`。
 - **超大表流式只读（`--streaming`）**：当工作簿超过 200,000 存储单元格（或显式传入 `--streaming`）时，`read --summary`、`preview` 与 `read --sheet <表名> [--range A1:Z200]` 自动切换为经 Expat 安全校验后的 `openpyxl(read_only=True)` 流式分支（`parse_mode="streaming_readonly"` / `"streaming_sheet_slice"`），仅解码目标表和目标窗口；`--all-content` 对超限大表仍拒绝以防止静默截断。
 - **以连字符开头的工作表名**：如表名为 `--Summary`，必须使用等号形式 `--sheet=--Summary`。
+
+## 4 KiB 概况目录
+
+`read --summary` 返回表名、已知行列规模和可用计数，不回传命名区域记录、诊断明细或单元格正文；完整详情仍从内容入口查。流式概况不遍历内容以补算计数，未知规模为 null。每页上限 4,096 UTF-8 字节和 4,096 字符，仍可显式收紧；普通正文 32 KiB 不变。若名称列表太长，`sheet_count` 为筛选后的总表数，`sheet_start` 为零基页起点。追加原 `next_arguments` 到同一 CLI 和输入；末页为 null。游标绑定源文件和概况参数，不与正文游标混用。带 partial 的概况可以继续定位，但不代表解析全部成功。
 
 ## 连续阅读缓存（可选）
 

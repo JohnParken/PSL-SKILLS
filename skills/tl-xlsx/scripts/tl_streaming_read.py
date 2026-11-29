@@ -21,7 +21,7 @@ from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, address, read_csv
 from tl_content import MAX_CELLS, _interpret_number, validate_openpyxl_input
 from tl_content_page import (
     DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, MAX_CELLS_PER_ROW_SLICE,
-    OutputViewError, _compact_cell_value, _validate_budgets, encode_compact,
+    OutputViewError, _compact_cell_value, _validate_budgets, encode_compact, page_summary, summary_sheet,
 )
 from xlsx_read_view import bounds as parse_range_bounds, snapshot
 from xlsx_xml import parse_xml
@@ -111,7 +111,8 @@ def _cell_from_openpyxl(cell_obj, date1904):
     return item
 
 
-def streaming_summary(data, source, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET):
+def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_args=None,
+                      max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET):
     """Return bounded workbook/sheet overview using openpyxl read_only=True (handles >200k-cell workbooks)."""
     _validate_budgets(1, max_chars, max_bytes)
     _validate_zip_and_xml_security(data, source, check_all_sheets=True)
@@ -161,6 +162,11 @@ def streaming_summary(data, source, *, sheet=None, max_chars=DEFAULT_OUTPUT_BUDG
         }
     finally:
         wb.close()
+    if continuation_args is not None:
+        rows = [summary_sheet(item['name'], item['hidden_state'], item['dimension'],
+                              max_row=item['max_row'], max_column=item['max_column']) for item in view.pop('sheets')]
+        return page_summary(view, rows, cursor=cursor, continuation_args=continuation_args,
+                            max_chars=max_chars, max_bytes=max_bytes)
     text = encode_compact(view) + '\n'
     if len(text) > max_chars or (max_bytes is not None and len(text.encode('utf-8')) > max_bytes):
         raise OutputViewError('Summary exceeds output budget; select one sheet or increase --max-output-chars/--max-output-bytes')

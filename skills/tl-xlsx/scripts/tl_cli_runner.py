@@ -66,8 +66,8 @@ def _handle_read(args, parser, core, cache):
         parser.error('--profile full cannot be combined with view or visibility options')
     if args.legacy_view and (args.summary or args.visible_only or args.cell_items):
         parser.error('--legacy-view cannot be combined with --summary, --visible-only or --cell-items')
-    if args.summary and (args.cell_range is not None or args.cursor is not None or args.cell_items):
-        parser.error('--summary cannot be combined with --range, --cursor or --cell-items')
+    if args.summary and (args.cell_range is not None or args.cell_items):
+        parser.error('--summary cannot be combined with --range or --cell-items')
 
     if args.profile == 'full':
         if suffix in ('.csv', '.tsv'):
@@ -90,11 +90,20 @@ def _handle_read(args, parser, core, cache):
     max_chars = DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars
     max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
     cell_layout = 'cells' if args.cell_items else 'rows'
+    summary_args = ['--summary', '--max-output-chars', str(max_chars), '--max-output-bytes', str(max_bytes)]
+    if args.sheet is not None:
+        summary_args.append('--sheet=' + args.sheet)
+    if args.visible_only:
+        summary_args.append('--visible-only')
+    if suffix in ('.csv', '.tsv'):
+        summary_args.extend(['--encoding', args.encoding])
+
     if suffix in ('.xlsx', '.xlsm') and getattr(args, 'streaming', False):
         from tl_streaming_read import streaming_read_sheet_page, streaming_summary
         try:
             if args.summary:
-                return streaming_summary(data, args.input, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
+                return streaming_summary(data, args.input, sheet=args.sheet, cursor=args.cursor,
+                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes)
             page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
             cont_args = build_continuation_arguments(
                 sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
@@ -139,7 +148,8 @@ def _handle_read(args, parser, core, cache):
                 raise
             from tl_streaming_read import streaming_read_sheet_page, streaming_summary
             if args.summary:
-                return streaming_summary(data, args.input, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
+                return streaming_summary(data, args.input, sheet=args.sheet, cursor=args.cursor,
+                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes)
             page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
             cont_args = build_continuation_arguments(
                 sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
@@ -158,7 +168,8 @@ def _handle_read(args, parser, core, cache):
 
     try:
         if args.summary:
-            return project_summary(content, data, sheet=args.sheet, max_chars=max_chars, max_bytes=max_bytes)
+            return project_summary(content, data, sheet=args.sheet, cursor=args.cursor, continuation_args=summary_args,
+                                   max_chars=max_chars, max_bytes=max_bytes)
         page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
         cont_args = build_continuation_arguments(
             sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,

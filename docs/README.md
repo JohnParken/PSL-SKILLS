@@ -40,7 +40,7 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [docx](skills/docx.md) | 20261129.0338.1875 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
 | [tl-docx](skills/tl-docx.md) | 20261129.2132.2945 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，`--full` 获取完整记录；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [xlsx](skills/xlsx.md) | 20261129.1906.3675 | 电子表格读取、创建、受控编辑、公式子集及分析（已由 `tl-xlsx` 替代）；不直接读取 ET/ETT。 |
-| [tl-xlsx](skills/tl-xlsx.md) | 20261129.2132.2945 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记、`next_arguments` 为纯选项参数列表）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
+| [tl-xlsx](skills/tl-xlsx.md) | 20261129.2208.2606 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记、`next_arguments` 为纯选项参数列表）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
 | [wps](skills/wps.md) | 20261129.2132.2945 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
 | [et](skills/et.md) | 20261129.2132.2945 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
 | [ofd](skills/ofd.md) | 20261129.2132.2945 | CLI 默认按页提取可读正文与页码，明确要求时读取结构；支持模板/页面文字筛选及长段游标续读；创建、生成和编辑服务暂不提供。 |
