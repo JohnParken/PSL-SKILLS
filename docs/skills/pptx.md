@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期：2026-11-28；本轮基于 `24fd87a` 加工作区变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.0832.0223`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期：2026-11-29；卡片排版基于 `1ad7160` 加本轮变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261129.1320.3215`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 用户上传文件和待查交付物只在任务目录顶层发现；配置明确引用的 SVG 和图片可使用安全的任务相对路径。执行器可直接访问主入口真实路径时无需臆造路径映射；文件名含空格或中文须作为完整参数引用。
 
@@ -208,7 +208,7 @@ flowchart TD
 ## 2026-11-25 读后生成链路稳定性与提速优化
 
 为稳定并加速“先读取文档（如 `wps`/`et`/`pptx`）、再生成新演示文稿”的混合链路，在保持现有安全边界、标准库 `-I -S -B` 隔离与公开子命令集（`check`/`create`/`inspect`/`validate`）不变的前提下，新增以下能力与指引：
-- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。
+- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。`two_column`、`cards`、`timeline`、`metrics` 依据文字换行和要点计算卡片高度；超量内容仍通过 `layout_warnings` 报告。
 - **可选控制符清洗与一步回读/预检**：`sanitize_control_chars: true`（默认关闭）将 JSON 字符串中的 XML 1.0 非法控制符替换为空格并在回执报告 `sanitized_control_chars`；`--readback` 在写出并归档后于同次命令内从磁盘独立回读产物、比对 `sha256` 并返回紧凑 `readback` 摘要，减少单独 `inspect` 轮次；`--dry-run` 完成内存全检与组包但不写盘、不归档（二者互斥）。
 - **多页与底层精准定位**：`load_deck()` 在多页非安全/非资源超限错误时聚合最多 10 条 `Slide N:` 诊断；`render_deck()` 为转换异常补充页码前缀；`_text()` 在严格模式下报告 XML 1.0 非法字符码点与偏移；`safe_xml()` 报告 `line`/`column`；`prepare_svg()` 补充 `viewBox` 期望与实际尺寸、重复 `id`、不支持的命名空间/CSS 属性名；`_load_package()` 对可启用 `--allow-png-zero-padding` 的尾随零 PNG 与不支持媒体给出具体部件与提示。
 - **入口精简与大表直通路径**：精简 `SKILL.md` 冗余表述，补充 `wps`（`--format text`/`--heading-only`/`--section`）与 `et`（`--summary`/表头预览/基础统计）速取指引；为常规汇报和 `wps`/`et` 转演示提供“无需额外读取创建参考”的 `layout` + `--readback` 闭环，并在 `creation.md` 补充标准库大表数据直通管道示例。

@@ -90,6 +90,64 @@ class SlideComposerTests(unittest.TestCase):
             ],
         }
 
+    def test_card_layouts_fit_actual_content_and_dense_metrics_read_back(self) -> None:
+        from pptx_core.slide_composer import compose_layout_slide
+
+        sparse = [
+            {"layout": "two_column", "title": "双栏",
+             "left": {"heading": "亮点", "bullets": ["稳定运行", "服务升级"]},
+             "right": {"heading": "展望", "bullets": ["扩大覆盖"]}},
+            {"layout": "cards", "title": "卡片", "cards": [
+                {"heading": "进展", "body": "现有功能保持可用"},
+                {"heading": "计划", "body": "后续功能分批验证"},
+            ]},
+            {"layout": "timeline", "title": "路线", "steps": [
+                {"title": "启动", "detail": "确定实施路径"}, {"title": "执行", "detail": "按批次回归"},
+            ]},
+            {"layout": "metrics", "title": "指标", "metrics": [
+                {"label": "样本量", "value": 286}, {"label": "覆盖率", "value": "98.6%"},
+            ]},
+        ]
+        dense = {
+            "layout": "metrics", "title": "全量指标验证\n高密度场景第二行",
+            "subtitle": "必须保留业务版式\n支持两行副标题", "summary": "结论：保留总结与页脚安全边距",
+            "bullets": ["单独核对下排指标明细不与此条要点相交"],
+            "metrics": [{"label": f"指标{i}", "value": f"{i},460.00", "delta": "+9%",
+                         "note": f"上半段{i}\n下半段{i}"} for i in range(1, 7)],
+        }
+        dense_warnings = []
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        for index, slide in enumerate([*sparse, dense], 1):
+            svg = compose_layout_slide(slide, width=1280, height=720, theme="business_blue",
+                                       slide_index=index, slide_count=5, native_objects=True,
+                                       text_validator=lambda text, label, maximum: text, warnings_out=dense_warnings)
+            tree = ET.fromstring(svg)
+            rects = [r for r in tree.findall("s:rect", ns)
+                     if r.get("stroke") and float(r.get("height")) > 60]
+            if slide is not dense:
+                self.assertTrue(rects)
+                self.assertTrue(all(float(r.get("height")) < 220 for r in rects))
+                self.assertTrue(all(float(r.get("y")) > 200 for r in rects))
+            else:
+                self.assertEqual(len(rects), 6)
+                text = {span.text: float(span.get("y")) for span in tree.findall(".//s:tspan", ns)}
+                for idx, card in enumerate(rects, 1):
+                    self.assertLess(text[f"下半段{idx}"] + 7, float(card.get("y")) + float(card.get("height")))
+                lower_edge = max(float(card.get("y")) + float(card.get("height")) for card in rects)
+                self.assertLess(lower_edge, text[dense["bullets"][0]])
+                self.assertLess(text[dense["bullets"][0]], text[dense["summary"]])
+        self.assertEqual(dense_warnings, [])
+        proc, result = self.invoke("create", "-", "adaptive.pptx", "--readback",
+                                   payload={"schema": "psl.pptx.v1", "slides": [*sparse, dense]})
+        self.assertEqual(proc.returncode, 0, result)
+        self.assertEqual(result["readback"]["slide_count"], 5)
+        self.assertFalse(result.get("layout_warnings"))
+        proc, inspected = self.invoke("inspect", "adaptive.pptx", "--slides", "5")
+        self.assertEqual(proc.returncode, 0, inspected)
+        joined = "\n".join(inspected["slides"][0]["text"])
+        self.assertIn("下半段6", joined)
+        self.assertIn(dense["bullets"][0], joined)
+
     def test_chart_layout_defaults_to_legend_only_for_multiple_series(self) -> None:
         single = {"name": "读取解析量", "values": [95, 110]}
         multi = [single, {"name": "新建编辑量", "values": [52, 60]}]

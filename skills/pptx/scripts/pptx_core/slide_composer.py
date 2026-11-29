@@ -266,6 +266,44 @@ def _render_bullets(
         ) + 8 * scale_min
 
 
+def _text_height(text: str, width: float, size: float, spacing: float, maximum: int) -> float:
+    return min(len(_wrap_text(text, width, size)), maximum) * size * spacing if text else 0
+
+
+def _bullets_height(items: list[str], width: float, size: float, scale: float) -> float:
+    return sum(len(_wrap_text(item, width - 24 * scale, size)) * size * 1.35 + 10 * scale
+               for item in items)
+
+
+def _centered_body(top: float, bottom: float, preferred: float) -> tuple[float, float]:
+    height = min(max(0, bottom - top), preferred)
+    return top + max(0, (bottom - top - height) / 2), height
+
+
+def _fit_lines(baseline: float, bottom: float, size: float, spacing: float, maximum: int) -> int:
+    # Baseline plus a quarter em accommodates descenders before the card edge.
+    remainder = bottom - baseline - size * 0.25
+    return max(0, min(maximum, 1 + int(remainder // (size * spacing)))) if remainder >= 0 else 0
+
+
+def _bounded_card_text(
+    out: list[str], x: float, baseline: float, width: float, bottom: float, text: str, *,
+    size: float, fill: str, spacing: float, maximum: int, field: str,
+    warnings_out: list[dict] | None, slide_index: int, weight: str = "normal",
+) -> float:
+    if not text:
+        return baseline
+    limit = _fit_lines(baseline, bottom, size, spacing, maximum)
+    if not limit:
+        if warnings_out is not None:
+            warnings_out.append({"slide": slide_index, "field": field, "code": "text_truncated",
+                                 "kept_lines": 0, "total_lines": len(_wrap_text(text, width, size))})
+        return baseline
+    return _text_block(out, x, baseline, width, text, font_size=size, fill=fill, weight=weight,
+                       line_height=spacing, max_lines=limit, warnings_out=warnings_out,
+                       slide_index=slide_index, field=field)
+
+
 def _chrome(
     out: list[str], w: float, h: float, sx: float, sy: float, smin: float,
     palette: dict[str, str], title: str, subtitle: str, summary: str, idx: int, total: int,
@@ -361,24 +399,33 @@ def compose_layout_slide(
     elif layout == "two_column":
         top_y, max_y = _chrome(out, width, height, sx, sy, smin, palette, title, subtitle, summary, slide_index, slide_count, warnings_out=warnings_out)
         col_w = (width - 156 * sx) / 2.0
-        col_h = max(80.0, max_y - top_y)
-        for col_idx, side_key in enumerate(("left", "right")):
+        text_w = col_w - 48 * sx
+        sides = []
+        for side_key in ("left", "right"):
             side = slide.get(side_key)
             if not isinstance(side, dict) or set(side) - {"heading", "bullets"}:
                 raise ValueError(f"Slide {slide_index} {side_key} must be an object with heading/bullets")
+            heading = _str_field(side.get("heading"), f"Slide {slide_index} {side_key}.heading", text_validator, maximum=256)
+            bullets = _str_list(side.get("bullets"), f"Slide {slide_index} {side_key}.bullets", text_validator, required=True)
+            sides.append((side_key, heading, bullets))
+        preferred = max(100 * sy, *(
+            (52 if heading else 38) * sy + _text_height(heading, text_w, 20 * smin, 1.25, 2)
+            + _bullets_height(bullets, text_w, 17 * smin, smin) + 18 * sy
+            for _, heading, bullets in sides
+        ))
+        top_y, col_h = _centered_body(top_y, max_y, preferred)
+        for col_idx, (side_key, heading, bullets) in enumerate(sides):
             cx = 64 * sx + col_idx * (col_w + 28 * sx)
             out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(top_y)}" width="{_fmt(col_w)}" height="{_fmt(col_h)}" '
                        f'rx="{_fmt(12 * smin)}" fill="{palette["card"]}" stroke="{palette["border"]}" stroke-width="1"/>')
             out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(top_y)}" width="{_fmt(col_w)}" height="{_fmt(6 * sy)}" '
                        f'rx="{_fmt(3 * smin)}" fill="{palette["primary"] if col_idx == 0 else palette["accent"]}"/>')
-            heading = _str_field(side.get("heading"), f"Slide {slide_index} {side_key}.heading", text_validator, maximum=256)
-            bullets = _str_list(side.get("bullets"), f"Slide {slide_index} {side_key}.bullets", text_validator, required=True)
             body_y = top_y + 38 * sy
             if heading:
                 body_y = _text_block(out, cx + 24 * sx, top_y + 40 * sy, col_w - 48 * sx, heading,
                                      font_size=20 * smin, fill=palette["primary"], weight="bold", line_height=1.25, max_lines=2,
                                      warnings_out=warnings_out, slide_index=slide_index, field=f"{side_key}.heading") + 12 * sy
-            _render_bullets(out, bullets, cx + 24 * sx, body_y, col_w - 48 * sx, max_y - 16 * sy,
+            _render_bullets(out, bullets, cx + 24 * sx, body_y, text_w, top_y + col_h - 16 * sy,
                             base_size=17 * smin, palette=palette, scale_min=smin,
                             warnings_out=warnings_out, slide_index=slide_index, field=f"{side_key}.bullets")
     elif layout == "cards":
@@ -388,19 +435,30 @@ def compose_layout_slide(
         top_y, max_y = _chrome(out, width, height, sx, sy, smin, palette, title, subtitle, summary, slide_index, slide_count, warnings_out=warnings_out)
         gap_x = 18 * sx
         card_w = (width - 128 * sx - gap_x * (len(cards) - 1)) / len(cards)
-        card_h = max(100.0, max_y - top_y)
+        card_items = []
+        text_w = card_w - 36 * sx
         for idx_c, card in enumerate(cards):
             if not isinstance(card, dict) or set(card) - {"heading", "badge", "body", "bullets"}:
                 raise ValueError(f"Slide {slide_index} cards[{idx_c + 1}] contains unsupported fields")
+            badge = _str_field(card.get("badge"), f"Slide {slide_index} cards[{idx_c + 1}].badge", text_validator, maximum=64)
+            heading = _str_field(card.get("heading"), f"Slide {slide_index} cards[{idx_c + 1}].heading", text_validator, maximum=256, required=True)
+            body = _str_field(card.get("body"), f"Slide {slide_index} cards[{idx_c + 1}].body", text_validator, maximum=2000)
+            bullets = _str_list(card.get("bullets"), f"Slide {slide_index} cards[{idx_c + 1}].bullets", text_validator, max_items=10)
+            card_items.append((badge, heading, body, bullets))
+        preferred = max(100 * sy, *(
+            ((66 if badge else 38) + 8 + (8 if body else 0) + 16) * sy
+            + _text_height(heading, text_w, 19 * smin, 1.25, 2)
+            + _text_height(body, text_w, 15 * smin, 1.35, 6)
+            + _bullets_height(bullets, text_w, 15 * smin, smin)
+            for badge, heading, body, bullets in card_items
+        ))
+        top_y, card_h = _centered_body(top_y, max_y, preferred)
+        for idx_c, (badge, heading, body, bullets) in enumerate(card_items):
             cx = 64 * sx + idx_c * (card_w + gap_x)
             out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(top_y)}" width="{_fmt(card_w)}" height="{_fmt(card_h)}" '
                        f'rx="{_fmt(12 * smin)}" fill="{palette["card"]}" stroke="{palette["border"]}" stroke-width="1"/>')
             out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(top_y)}" width="{_fmt(card_w)}" height="{_fmt(6 * sy)}" '
                        f'rx="{_fmt(3 * smin)}" fill="{palette["accent"]}"/>')
-            badge = _str_field(card.get("badge"), f"Slide {slide_index} cards[{idx_c + 1}].badge", text_validator, maximum=64)
-            heading = _str_field(card.get("heading"), f"Slide {slide_index} cards[{idx_c + 1}].heading", text_validator, maximum=256, required=True)
-            body = _str_field(card.get("body"), f"Slide {slide_index} cards[{idx_c + 1}].body", text_validator, maximum=2000)
-            bullets = _str_list(card.get("bullets"), f"Slide {slide_index} cards[{idx_c + 1}].bullets", text_validator, max_items=10)
             cy = top_y + 24 * sy
             if badge:
                 out.append(f'<rect x="{_fmt(cx + 18 * sx)}" y="{_fmt(cy)}" width="{_fmt(min(card_w - 36 * sx, 110 * sx))}" '
@@ -415,11 +473,11 @@ def compose_layout_slide(
                              font_size=19 * smin, fill=palette["primary"], weight="bold", line_height=1.25, max_lines=2,
                              warnings_out=warnings_out, slide_index=slide_index, field=f"cards[{idx_c + 1}].heading") + 8 * sy
             if body:
-                cy = _text_block(out, cx + 18 * sx, cy, card_w - 36 * sx, body,
-                                 font_size=15 * smin, fill=palette["text"], line_height=1.35, max_lines=6,
+                cy = _bounded_card_text(out, cx + 18 * sx, cy, text_w, top_y + card_h - 12 * sy, body,
+                                 size=15 * smin, fill=palette["text"], spacing=1.35, maximum=6,
                                  warnings_out=warnings_out, slide_index=slide_index, field=f"cards[{idx_c + 1}].body") + 8 * sy
             if bullets:
-                _render_bullets(out, bullets, cx + 18 * sx, cy, card_w - 36 * sx, max_y - 14 * sy,
+                _render_bullets(out, bullets, cx + 18 * sx, cy, text_w, top_y + card_h - 14 * sy,
                                 base_size=15 * smin, palette=palette, scale_min=smin,
                                 warnings_out=warnings_out, slide_index=slide_index, field=f"cards[{idx_c + 1}].bullets")
     elif layout == "timeline":
@@ -429,22 +487,33 @@ def compose_layout_slide(
         top_y, max_y = _chrome(out, width, height, sx, sy, smin, palette, title, subtitle, summary, slide_index, slide_count, warnings_out=warnings_out)
         gap_x = 14 * sx
         col_w = (width - 128 * sx - gap_x * (len(steps) - 1)) / len(steps)
+        step_items = []
+        text_w = col_w - 28 * sx
+        for idx_s, item in enumerate(steps):
+            if not isinstance(item, dict) or set(item) - {"step", "title", "detail"}:
+                raise ValueError(f"Slide {slide_index} steps[{idx_s + 1}] contains unsupported fields")
+            step_label = _str_field(item.get("step"), f"Slide {slide_index} steps[{idx_s + 1}].step", text_validator, maximum=32) or f"{idx_s + 1:02d}"
+            step_title = _str_field(item.get("title"), f"Slide {slide_index} steps[{idx_s + 1}].title", text_validator, maximum=256, required=True)
+            detail = _str_field(item.get("detail"), f"Slide {slide_index} steps[{idx_s + 1}].detail", text_validator, maximum=1000)
+            step_items.append((step_label, step_title, detail))
+        preferred = max(100 * sy, *(
+            (48 + (8 if detail else 0)) * sy
+            + _text_height(step_title, text_w, 17 * smin, 1.25, 3)
+            + _text_height(detail, text_w, 14 * smin, 1.35, 8)
+            for _, step_title, detail in step_items
+        ))
+        top_y, body_h = _centered_body(top_y, max_y, preferred + 68 * sy)
+        card_h = max(0, body_h - 68 * sy)
         node_cy = top_y + 30 * sy
         first_cx = 64 * sx + col_w / 2.0
         last_cx = 64 * sx + (len(steps) - 1) * (col_w + gap_x) + col_w / 2.0
         out.append(f'<line x1="{_fmt(first_cx)}" y1="{_fmt(node_cy)}" x2="{_fmt(last_cx)}" '
                    f'y2="{_fmt(node_cy)}" stroke="{palette["accent"]}" stroke-width="3"/>')
         card_y = top_y + 68 * sy
-        card_h = max(90.0, max_y - card_y)
         pill_w = min(col_w - 8 * sx, 78 * sx)
-        for idx_s, item in enumerate(steps):
-            if not isinstance(item, dict) or set(item) - {"step", "title", "detail"}:
-                raise ValueError(f"Slide {slide_index} steps[{idx_s + 1}] contains unsupported fields")
+        for idx_s, (step_label, step_title, detail) in enumerate(step_items):
             cx = 64 * sx + idx_s * (col_w + gap_x)
             center_x = cx + col_w / 2.0
-            step_label = _str_field(item.get("step"), f"Slide {slide_index} steps[{idx_s + 1}].step", text_validator, maximum=32) or f"{idx_s + 1:02d}"
-            step_title = _str_field(item.get("title"), f"Slide {slide_index} steps[{idx_s + 1}].title", text_validator, maximum=256, required=True)
-            detail = _str_field(item.get("detail"), f"Slide {slide_index} steps[{idx_s + 1}].detail", text_validator, maximum=1000)
             out.append(f'<rect x="{_fmt(center_x - pill_w / 2.0)}" y="{_fmt(node_cy - 17 * sy)}" width="{_fmt(pill_w)}" '
                        f'height="{_fmt(34 * sy)}" rx="{_fmt(17 * smin)}" fill="{palette["primary"]}"/>')
             _text_block(out, center_x, node_cy + 6 * sy, pill_w - 10 * sx, step_label,
@@ -452,12 +521,12 @@ def compose_layout_slide(
                         warnings_out=warnings_out, slide_index=slide_index, field=f"steps[{idx_s + 1}].step")
             out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(card_y)}" width="{_fmt(col_w)}" height="{_fmt(card_h)}" '
                        f'rx="{_fmt(10 * smin)}" fill="{palette["card"]}" stroke="{palette["border"]}" stroke-width="1"/>')
-            ty = _text_block(out, cx + 14 * sx, card_y + 32 * sy, col_w - 28 * sx, step_title,
-                             font_size=17 * smin, fill=palette["primary"], weight="bold", line_height=1.25, max_lines=3,
+            ty = _bounded_card_text(out, cx + 14 * sx, card_y + 32 * sy, text_w, card_y + card_h - 12 * sy, step_title,
+                             size=17 * smin, fill=palette["primary"], weight="bold", spacing=1.25, maximum=3,
                              warnings_out=warnings_out, slide_index=slide_index, field=f"steps[{idx_s + 1}].title")
             if detail:
-                _text_block(out, cx + 14 * sx, ty + 8 * sy, col_w - 28 * sx, detail,
-                            font_size=14 * smin, fill=palette["muted"], line_height=1.35, max_lines=8,
+                _bounded_card_text(out, cx + 14 * sx, ty + 8 * sy, text_w, card_y + card_h - 12 * sy, detail,
+                            size=14 * smin, fill=palette["muted"], spacing=1.35, maximum=8,
                             warnings_out=warnings_out, slide_index=slide_index, field=f"steps[{idx_s + 1}].detail")
     elif layout == "metrics":
         metrics = slide.get("metrics")
@@ -467,37 +536,67 @@ def compose_layout_slide(
         top_y, max_y = _chrome(out, width, height, sx, sy, smin, palette, title, subtitle, summary, slide_index, slide_count, warnings_out=warnings_out)
         cols = min(len(metrics), 3)
         rows_cnt = (len(metrics) + cols - 1) // cols
-        avail_h = max(100.0, max_y - top_y)
-        cards_h = avail_h * (0.52 if bullets else 0.96)
-        gap_x, gap_y = 20 * sx, 16 * sy
+        gap_x, gap_y = 20 * sx, 12 * sy
         card_w = (width - 128 * sx - gap_x * (cols - 1)) / cols
-        card_h = (cards_h - gap_y * (rows_cnt - 1)) / rows_cnt
+        text_w = card_w - 40 * sx
+        bullet_w = width - 152 * sx
+        preferred_bullets = _bullets_height(bullets, bullet_w, 17 * smin, smin)
+        entries = []
         for idx_m, card in enumerate(metrics):
             if not isinstance(card, dict) or set(card) - {"label", "value", "delta", "note"}:
                 raise ValueError(f"Slide {slide_index} metrics[{idx_m + 1}] contains unsupported fields")
-            r_idx, c_idx = divmod(idx_m, cols)
-            cx = 64 * sx + c_idx * (card_w + gap_x)
-            cy = top_y + r_idx * (card_h + gap_y)
-            out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(cy)}" width="{_fmt(card_w)}" height="{_fmt(card_h)}" '
-                       f'rx="{_fmt(10 * smin)}" fill="{palette["card"]}" stroke="{palette["border"]}" stroke-width="1"/>')
             label = _str_field(card.get("label"), f"Slide {slide_index} metrics[{idx_m + 1}].label", text_validator, maximum=128, required=True)
             if "value" not in card or card["value"] is None:
                 raise ValueError(f"Slide {slide_index} metrics[{idx_m + 1}].value is required")
             val = _cell_str(card.get("value"), f"Slide {slide_index} metrics[{idx_m + 1}].value", text_validator)
             delta = _str_field(card.get("delta"), f"Slide {slide_index} metrics[{idx_m + 1}].delta", text_validator, maximum=128)
             note = _str_field(card.get("note"), f"Slide {slide_index} metrics[{idx_m + 1}].note", text_validator, maximum=256)
-            ny = _text_block(out, cx + 20 * sx, cy + 32 * sy, card_w - 40 * sx, label,
-                             font_size=15 * smin, fill=palette["muted"], weight="bold", line_height=1.2, max_lines=1,
-                             warnings_out=warnings_out, slide_index=slide_index, field=f"metrics[{idx_m + 1}].label")
-            ny = _text_block(out, cx + 20 * sx, ny + 14 * sy, card_w - 40 * sx, val,
-                             font_size=(30 if rows_cnt == 1 else 24) * smin, fill=palette["primary"], weight="bold", line_height=1.15, max_lines=1,
-                             warnings_out=warnings_out, slide_index=slide_index, field=f"metrics[{idx_m + 1}].value")
-            if delta or note:
-                _text_block(out, cx + 20 * sx, ny + 8 * sy, card_w - 40 * sx, " · ".join(p for p in (delta, note) if p),
-                            font_size=14 * smin, fill=palette["accent"] if delta else palette["muted"], line_height=1.25, max_lines=2,
-                            warnings_out=warnings_out, slide_index=slide_index, field=f"metrics[{idx_m + 1}].detail")
+            entries.append((label, val, delta, " · ".join(p for p in (delta, note) if p)))
+        label_y = (29 if rows_cnt == 1 else 24) * sy
+        value_y = label_y + (44 if rows_cnt == 1 else 32) * sy
+        detail_y = value_y + (31 if rows_cnt == 1 else 24) * sy
+        value_size = (32 if rows_cnt == 1 else 24) * smin
+        detail_size = 14 * smin
+        row_heights = [
+            max((110 if rows_cnt == 1 else 90) * sy, *(
+                (detail_y + 14 * sy + max(0, min(len(_wrap_text(detail, text_w, detail_size)), 2) - 1)
+                 * detail_size * 1.25) if detail else (value_y + 18 * sy)
+                for _, _, _, detail in entries[row * cols:(row + 1) * cols]
+            ))
+            for row in range(rows_cnt)
+        ]
+        available = max(0, max_y - top_y)
+        bullet_separation = 16 * sy if bullets else 0
+        # Reserve measured bullet space, but on crowded slides leave enough room to retain KPI values.
+        base_cards = rows_cnt * (value_y + 14 * sy) + (rows_cnt - 1) * gap_y
+        bullet_budget = min(preferred_bullets, max(0, available - base_cards - bullet_separation))
+        inner_available = max(0, available - (rows_cnt - 1) * gap_y - bullet_separation - bullet_budget)
+        if sum(row_heights) > inner_available:
+            row_floor = min(value_y + 14 * sy, inner_available / rows_cnt)
+            wanted_extras = [max(0, row_height - row_floor) for row_height in row_heights]
+            spare = max(0, inner_available - row_floor * rows_cnt)
+            row_heights = [row_floor + spare * extra / sum(wanted_extras) for extra in wanted_extras]
+        cards_h = sum(row_heights) + (rows_cnt - 1) * gap_y
+        top_y, _ = _centered_body(top_y, max_y, cards_h + bullet_separation + bullet_budget)
+        for idx_m, (label, val, delta, detail) in enumerate(entries):
+            r_idx, c_idx = divmod(idx_m, cols)
+            cx = 64 * sx + c_idx * (card_w + gap_x)
+            cy = top_y + sum(row_heights[:r_idx]) + r_idx * gap_y
+            card_h = row_heights[r_idx]
+            out.append(f'<rect x="{_fmt(cx)}" y="{_fmt(cy)}" width="{_fmt(card_w)}" height="{_fmt(card_h)}" '
+                       f'rx="{_fmt(10 * smin)}" fill="{palette["card"]}" stroke="{palette["border"]}" stroke-width="1"/>')
+            fields = (
+                ("label", label, label_y, 15 * smin, palette["muted"], 1.2, 1, "bold"),
+                ("value", val, value_y, value_size, palette["primary"], 1.15, 1, "bold"),
+                ("detail", detail, detail_y, detail_size, palette["accent"] if delta else palette["muted"], 1.25, 2, "normal"),
+            )
+            for field, content, position, size, fill, spacing, maximum, weight in fields:
+                _bounded_card_text(out, cx + 20 * sx, cy + position, text_w, cy + card_h - 7 * sy, content,
+                                   size=size, fill=fill, spacing=spacing, maximum=maximum, weight=weight,
+                                   warnings_out=warnings_out, slide_index=slide_index, field=f"metrics[{idx_m + 1}].{field}")
         if bullets:
-            _render_bullets(out, bullets, 76 * sx, top_y + cards_h + 26 * sy, width - 152 * sx, max_y - 8 * sy,
+            _render_bullets(out, bullets, 76 * sx, top_y + cards_h + bullet_separation,
+                            bullet_w, top_y + cards_h + bullet_separation + bullet_budget,
                             base_size=17 * smin, palette=palette, scale_min=smin,
                             warnings_out=warnings_out, slide_index=slide_index, field="bullets")
     elif layout == "table":
