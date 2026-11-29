@@ -157,7 +157,9 @@ def _run_task(specification):
             result.update(manifest=manifest, output_may_exist=output.exists())
             return code, result
         delivery = result.get('delivery')
-        if code == 0 and output.is_file() and isinstance(delivery, dict):
+        verified_edit = (code == 3 and result.get('status') == 'partial' and result.get('output_written') is True
+                         and result.get('retained_special_formulas_unverified') is True)
+        if (code == 0 or verified_edit) and output.is_file() and isinstance(delivery, dict):
             primary_complete = True
             with TaskFiles() as task:
                 expected = task.inspect(output.as_posix(), contents=True)
@@ -181,7 +183,7 @@ def _run_task(specification):
                     cleanup.update(manifest_retained=None, manifest_removed=True)
                     cleanup['deleted'].append({'path':manifest,'reason':'removed'})
                     result['manifest'] = None
-                return (0 if cleanup['cleanup_complete'] else 3), result
+                return (code if cleanup['cleanup_complete'] else 3), result
         seal_cleanup(manifest, outcome='retry')
         result.update(task_status='retained_for_review', manifest=manifest,
                       next_action='inspect_original_task',

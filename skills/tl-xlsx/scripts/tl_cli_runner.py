@@ -382,6 +382,10 @@ def _run_cli(core, args, parser, cache):
                 book.save(args.output)
                 result['output_written'] = True
                 result['output'] = args.output
+                if (args.command == 'edit' and args.allow_shared_formulas and result['status'] == 'incomplete'
+                        and result['issues'] and all(issue['code'] == 'unsupported'
+                        and issue['message'] == core.SPECIAL_FORMULA_NOT_EVALUATED for issue in result['issues'])):
+                    result.update(status='partial', retained_special_formulas_unverified=True)
         if args.command in ('create', 'edit', 'calculate') and result.get('issues') and not getattr(args, 'verbose', False):
             sampled, summary, omitted = compact_issues(result['issues'])
             result['issues_summary'] = summary

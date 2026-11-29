@@ -40,6 +40,7 @@ MAX_MEMBERS = 10000
 MAX_CELLS = 200000
 MAX_CSV_BYTES = 16 * 1024 * 1024
 MAX_CSV_FIELD = 131072
+SPECIAL_FORMULA_NOT_EVALUATED = "Shared/array/special formulas are not evaluated"
 
 
 def xml(data):
@@ -234,7 +235,15 @@ class Workbook:
                 "Id": "s%d" % index, "Type": REL + "/worksheet", "Target": "worksheets/sheet%d.xml" % index})
             ET.SubElement(types, "{" + CT + "}Override", {
                 "PartName": "/" + part, "ContentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"})
-            parts[part] = ('<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="%s"><sheetData/></worksheet>' % MAIN).encode()
+            worksheet = ET.Element(NS + "worksheet")
+            properties = ET.SubElement(worksheet, NS + "sheetPr")
+            ET.SubElement(properties, NS + "pageSetUpPr", {"fitToPage": "1"})
+            ET.SubElement(worksheet, NS + "sheetData")
+            print_setup = {"fitToWidth": "1", "fitToHeight": "0"}
+            if sheet.get("charts"):
+                print_setup.update(paperSize="9", orientation="landscape")
+            ET.SubElement(worksheet, NS + "pageSetup", print_setup)
+            parts[part] = encoded_xml(worksheet)
         for name, kind in (("styles", "styles"), ("sharedStrings", "sharedStrings")):
             ET.SubElement(rels, "{" + PKG + "}Relationship", {
                 "Id": name, "Type": REL + "/" + kind, "Target": name + ".xml"})
@@ -544,7 +553,7 @@ class Workbook:
                 if not self.full_precision:
                     raise FormulaError("unsupported", "Precision-as-displayed calculation is unsupported")
                 if cell["formula_attributes"]:
-                    raise FormulaError("unsupported", "Shared/array/special formulas are not evaluated")
+                    raise FormulaError("unsupported", SPECIAL_FORMULA_NOT_EVALUATED)
                 result = evaluate(cell["formula"], name, resolve)
                 if result is None:
                     result = Decimal(0)
@@ -711,6 +720,9 @@ def _expand_sheet_rows(sheet):
             ref = _col_letters(col_num) + str(start_row + r_off)
             if ref in expanded or ref.lower() in {k.lower() for k in expanded}:
                 raise ValueError("Duplicate cell address from rows and cells: " + ref)
+            if isinstance(item, str) and item.startswith("="):
+                raise ValueError(f"Ambiguous formula-like string at {sheet['name']}!{ref}; "
+                                 'use {"formula": "..."} for a formula or {"value": "..."} for literal text')
             expanded[ref] = item if isinstance(item, dict) else {"value": item}
     return expanded
 
