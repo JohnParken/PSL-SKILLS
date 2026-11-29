@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261129.2214.0609"
+version: "20261130.0337.0418"
 description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；也可先读总览再默认分页读取现有 PPTX 的文字、备注、结构化表格与图表保存值。适用于受支持格式子集的制作、内容分析与结构检查；不做任意旧稿编辑、页面渲染或精确公式转录。
 ---
 
@@ -36,29 +36,13 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 最短任务路径
 
-按任务直达，不递归预读；混合任务取必要参考并集。
-
-| 任务 | 操作与必需参考 |
-| --- | --- |
-| **快速结构化创建（推荐）** | **无需读任何参考**：`check --write-probe` 后，用下方 `layout` JSON 经 stdin 执行 `create - "<新裸文件名.pptx>" --readback` 一步建稿并回读 |
-| **读取他档再建稿 / 大表直通 / `--dry-run`** | 读 `<skill-root>/references/creation.md`（若源为 `wps` 先 `--format text`/`--heading-only`/`--section`，`et` 先 `--summary`/表头预览/统计，再切回本 `<skill-root>` 用 `-I -S -B` 管道直通） |
-| **自定义 SVG、图片、合并格或 LaTeX 公式** | 读 `<skill-root>/references/input-contract.md`；缺原生 JSON 外壳示例再读 `<skill-root>/assets/example.json` |
-| **读取现有 PPTX / 结构检查** | **先总览再分页**：`check` 后先 `inspect <file.pptx> --summary` 把握全稿架构（优先标题占位符的 `heading_preview`、隐藏页 `hidden`、对象/段落/SmartArt 计数与诊断；定位主题加 `--search "<关键词>"`），再按需用默认 `inspect <file.pptx>`（32 KiB 分页 + `compact` 精简视图）续读或 `--slides` 选页；仅验结构用 `validate` |
-| **大结果预算、页内分片、读取边界或字段缺口** | 读 `<skill-root>/references/bounded-reading.md`；表格/图表字段读 `<skill-root>/references/reading-content.md` |
-| **来源/许可证审查** | 仅此时读 `<skill-root>/references/provenance.md` |
+- **创建：** 自检 `check --write-probe` 后，默认用 `layout` JSON 经 stdin 创建并回读。更多版式、大表或已有配置的 `--dry-run` 见 `<skill-root>/references/creation.md`。自定义 SVG、图片、合并格、公式先看 `<skill-root>/references/input-contract.md`，需要示例再读 `<skill-root>/assets/example.json`。
+- **读取：** 自检 `check` 后，先 `inspect report.pptx --summary` 总览；再默认 32 KiB 整页分页与 `compact` 视图按需读。可用 `--slides` 精读、`--search` 定位、`validate` 仅验结构。范围、分页、分片及显式只读兼容见 `<skill-root>/references/bounded-reading.md`；表图字段查 `<skill-root>/references/reading-content.md`。仅做来源审查才读 `<skill-root>/references/provenance.md`。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - \"deck.pptx\" --readback <<'JSON'\n{\"schema\":\"psl.pptx.v1\",\"title\":\"汇报\",\"theme\":\"business_blue\",\"sanitize_control_chars\":true,\"slides\":[{\"layout\":\"cover\",\"title\":\"季度经营汇报\",\"subtitle\":\"核心指标与行动建议\"},{\"layout\":\"bullets\",\"title\":\"主要结论\",\"bullets\":[\"结论一\",\"结论二\"]}]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - deck.pptx --readback <<'JSON'\n{\"schema\":\"psl.pptx.v1\",\"slides\":[{\"layout\":\"bullets\",\"title\":\"季度结论\",\"bullets\":[\"跟进核心指标\"]}]}\nJSON\n")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" inspect report.pptx --summary")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" inspect report.pptx")
 ```
-
-常用参数：`inspect` 默认启用 32 KiB 整页分页与 `--view compact`（去重表格正文并精简表图字段；需完整底层字段加 `--view standard`），还提取隐藏页 `hidden`、图片 `image_descriptions`、外链 `links` 与 SmartArt 文本（附 `smartart_structure_flattened`）。可加 `--search "<关键词>"`、`--cursor "<next_cursor>"`、`--slides 1-3,5`、`--notes omit`、`--max-output-bytes N`、`--within-slide`、`--full`（与前三者互斥）、`--allow-png-zero-padding` 或 `--allow-office-compat`（仅 `inspect`，有限容错被动媒体/字体/切页动作及打印设置、封面缩略图尾部填充和自定义 XML 惰性指令；报 partial/退出 3，三类元数据仅按类型和范围计数）；`validate` 仅验结构；`create config.json out.pptx --dry-run` 仅内存预检已有配置（勿对 stdin 创建先跑 `--dry-run`）。多页 `create` 校验/转换报错最多聚合 10 条 `Slide N:`，触发文字截断、要点溢出或表格拥挤时回执附 `layout_warnings`。
-
-**内置 `layout` 速览（自动排版+英文按词折行+转义+主题表/图）：** 顶层可选 `"theme"`（`business_blue` 默认 / `slate_dark` / `executive_light` / `emerald_clean`）与 `"sanitize_control_chars": true`。各版式与 `svg`/`svg_path` 互斥，均可选 `subtitle`、`notes`（除 `cover`/`section` 外还可选 `summary`）：
-- `cover`（`title, meta?`）、`section`（`title, section_number?`）、`bullets`（`title, bullets[]`）、`two_column`（`title, left/right:{heading?,bullets[]}`）
-- `cards`（`title, cards[{heading,badge?,body?,bullets?}]`，2–4 项）、`timeline`（`title, steps[{step?,title,detail?}]`，2–6 项）
-- `metrics`（`title, metrics[{label,value,delta?,note?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`；多系列默认显示底部图例，可选数值标签）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
 
 ## 结果消费与交付（每次操作后）
 

@@ -2,6 +2,13 @@
 
 使用 `<skill-root>/SKILL.md` 的 `<skill-root>`、自检与 `./` 安全边界。仅当需要**从已读文档映射生成 / Python 管道直通大表**或**基于已有配置文件预检**时读取本文；若需编写自定义 SVG、图片、合并格或 LaTeX 公式，再按需读 `<skill-root>/references/input-contract.md`（缺原生 JSON 载体示例时读 `<skill-root>/assets/example.json`）。
 
+## 内置版式速览
+
+**内置 `layout` 速览（自动排版+英文按词折行+转义+主题表/图）：** 顶层可选 `"theme"`（`business_blue` 默认 / `slate_dark` / `executive_light` / `emerald_clean`）与 `"sanitize_control_chars": true`。各版式与 `svg`/`svg_path` 互斥，均可选 `subtitle`、`notes`（除 `cover`/`section` 外还可选 `summary`）：
+- `cover`（`title, meta?`）、`section`（`title, section_number?`）、`bullets`（`title, bullets[]`）、`two_column`（`title, left/right:{heading?,bullets[]}`）
+- `cards`（`title, cards[{heading,badge?,body?,bullets?}]`，2–4 项）、`timeline`（`title, steps[{step?,title,detail?}]`，2–6 项）
+- `metrics`（`title, metrics[{label,value,delta?,note?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`；多系列默认显示底部图例，可选数值标签）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
+
 ## 已有配置文件创建与预检
 
 已有可复用的 `.json` 配置文件时用文件名模式；常规 stdin 声明式建稿直接按主入口 `create - "<新裸文件名.pptx>" --readback`，**不要对 stdin JSON 先跑 `--dry-run`**，避免重复生成与输出整份配置。
