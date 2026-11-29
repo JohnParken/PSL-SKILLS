@@ -106,6 +106,16 @@ class CurrentSelectionCasesTests(unittest.TestCase):
             self.assertIn(name, cases)
             self.assertTrue(cases[name]['expected_exclude'])
 
+    def test_comparison_routes_work_without_a_navigation_install(self):
+        cases = {case['id']: case for case in self.data['cases']}
+        for task, readers in {
+            'compare-two-xlsx': {'tl-xlsx'},
+            'compare-docx-version-complete': {'tl-docx'},
+            'compare-mixed-report-table': {'tl-docx', 'tl-xlsx'},
+        }.items():
+            self.assertEqual(set(cases[task]['expected_include']), readers, task)
+        self.assertIn('document-navigation', cases['compare-columns-within-one-xlsx']['expected_exclude'])
+
     def test_navigation_prefers_tl_skills_for_standard_docx_and_pptx(self):
         cases = {case['id']: case for case in self.data['cases']}
         for case in self.data['cases']:

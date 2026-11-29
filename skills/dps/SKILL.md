@@ -1,10 +1,12 @@
 ---
 name: dps
-version: "20261128.2134.3283"
+version: "20261129.2132.2945"
 description: 只读查看金山 WPS 演示文稿和模板（.dps、.dpt）及旧版 PowerPoint（.ppt、.pot），按当前页序提取标题、正文、文本框、备注、可辨识的表格和图表保存值，支持按页查阅和全文检索，并指出读取缺口。原生 PPTX 交给 tl-pptx。
 ---
 
 # 读取 WPS 演示与旧版 PowerPoint
+
+多文件比对（含混合格式）只按需读 `<skill-root>/references/bounded-reading.md` 的“多文件比对”小节；普通单文件跳过。
 
 ## 执行环境约束与首步自检
 

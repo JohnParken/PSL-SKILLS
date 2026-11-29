@@ -1,10 +1,12 @@
 ---
 name: wps
-version: "20261129.2046.4092"
+version: "20261129.2132.2945"
 description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
 ---
 
 # WPS 文字读取、RTF 创建与受控重排
+
+多文件比对（含混合格式）只按需读 `<skill-root>/references/selective-reading.md` 的“多文件比对”小节；普通单文件跳过。
 
 ## 执行环境约束与首步自检
 

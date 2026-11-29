@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261129.2120.0491"
+version: "20261129.2132.2945"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -9,6 +9,8 @@ dependency:
 ---
 
 # TL XLSX — openpyxl + pandas 电子表格读写与分析
+
+多文件比对（含混合格式）只按需读 `<skill-root>/references/bounded-reading.md` 的“多文件比对”小节；普通单文件跳过。
 
 ## 执行环境约束与首步自检
 

@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261128.2134.3283"
+version: "20261129.2132.2945"
 description: 创建可编辑的 PPTX 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、按模板制作、图片页重建及版式美化，支持图表、表格、公式、演讲者备注与受控动画；不支持联网检索、旁白字幕或视频导出；.dps/.dpt 与旧版 .ppt/.pot 交 dps。
 dependency:
   python:
@@ -16,6 +16,8 @@ dependency:
 <!-- SKILL_DEFINITION_START -->
 <!-- DO_NOT_MODIFY: Change only for authorized maintenance. -->
 # TL PPTX
+
+多文件比对（含混合格式）只按需读 `<skill-root>/references/usage.md` 的“多文件比对”小节；普通单文件跳过。
 
 本技能是 PPT Master 的非官方 MIT 衍生发行版，不代表上游官方发行。
 

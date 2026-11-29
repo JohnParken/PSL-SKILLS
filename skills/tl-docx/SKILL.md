@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261129.2049.3174"
+version: "20261129.2132.2945"
 description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
 dependency:
   python:
@@ -10,6 +10,8 @@ dependency:
 <!-- SKILL_DEFINITION_START -->
 <!-- DO_NOT_MODIFY: Change only for authorized maintenance. -->
 # TL DOCX
+
+多文件比对（含混合格式）只按需读 `<skill-root>/references/read-basic.md` 的“多文件比对”小节；普通单文件跳过。
 
 ## 执行环境约束与首步自检
 
