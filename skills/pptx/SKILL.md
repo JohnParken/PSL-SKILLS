@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261129.1902.4203"
+version: "20261129.1906.3675"
 description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；也可先读总览再默认分页读取现有 PPTX 的文字、备注、结构化表格与图表保存值。适用于受支持格式子集的制作、内容分析与结构检查；不做任意旧稿编辑、页面渲染或精确公式转录。
 ---
 
@@ -14,7 +14,7 @@ description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；�
 
 **最小必要检查：** 顶层输入可读且自检通过即读，不先探测写入；仅实际写文件时验证写入，不省安全及解析检查。禁主动用 `mount`/`findmnt`/`df`/`env` 或 `/proc/mounts` 侦察，不由根挂载只读推断任务权限；失败只做有界定位，不倾倒日志或无变化重试。
 
-**宿主大结果读取：** `/large_tool_results/` 仅用宿主 `read_file` 按真实 schema 读取准确引用，核对续读覆盖与截断；不走 Shell/Python、不猜映射或替代路径。无法读完整则停止依赖并报告。
+**宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读准确引用，续读核对覆盖与截断；禁 `execute`、`cat`、Shell、Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、失败或不完整时报告具体缺口并停止依赖；普通业务文件和 Skill 资源保留原有的读取及路径边界。
 
 上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录；目标不明先澄清，不猜路径。工作目录固定 `./`（禁止绝对/父目录、Windows 路径、符号链接或写安装目录）；需 Linux POSIX `O_NOFOLLOW`/`O_DIRECTORY`、Python ≥3.10、zlib、Expat ≥2.6.0（见 `<skill-root>/requirements.txt`，不支持 Windows）。
 
