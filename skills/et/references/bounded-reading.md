@@ -35,19 +35,25 @@
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run input.et")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run input.et --sheet \"Data\" --range A1:H20 --visible-only")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run input.et --search \"关键词\"")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run input.et --content-page --cursor \"完整next_cursor\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run input.et --content-page --cursor \"数组末尾的游标值\"")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run input.et --all-content")
 ```
 
-CLI 页内 `continuation_entrypoint=read_et.py` 和 `next_arguments` 数组给出完整续读参数，末页数组为 null；参数含 content-page/profile/sheet/range/visible-only/search/cell-items/page-size/双预算和 cursor，不含输入路径、不拼 Shell 命令，字段本身计入预算。逐参数安全传给已定位的 read_et.py 及同一 input；使用 et_cli.py 时保留 run 前缀。若漏开关/高预算，按原完整数组补齐即可续读；scope 或数组已丢失则重取必要结果，不猜参数。三个结果族（内容页、旧单元格视图、预览/分析）的游标不能混用，preview 与 analysis 模式也不可互换。宿主截断 JSON 先恢复完整页，partial3 有可靠数据可继续，不能用 &&/check=True 无条件截断链路。
+CLI 内容页以 `next_arguments` 数组提供完整续读参数，不重复返回游标或入口名，末页为 null；参数含 content-page/profile/sheet/range/visible-only/search/cell-items/page-size/双预算和 cursor，不含输入路径、不拼 Shell 命令，字段本身计入预算。逐参数安全传给已定位的 read_et.py 及同一 input；使用 et_cli.py 时保留 run 前缀。若漏开关/高预算，按原完整数组补齐即可续读；scope 或数组已丢失则重取必要结果，不猜参数。三个结果族（内容页、旧单元格视图、预览/分析）的游标不能混用，preview 与 analysis 模式也不可互换。宿主截断 JSON 先恢复完整页，partial3 有可靠数据可继续，不能用 &&/check=True 无条件截断链路。
 
-手动续读显式带 `--content-page`，保持输入、sheet、range、过滤、布局、page-size、解析参数不变，允许调整预算；page-size 为 1..10000，字符 512..2097152，字节 512..67108864。游标绑定输入 SHA256、选择条件和独立投影版本（projection_revision=3），旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 next_cursor=null，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
+手动续读显式带 `--content-page`，保持输入、sheet、range、过滤、布局、page-size、解析参数不变，允许调整预算；page-size 为 1..10000，字符 512..2097152，字节 512..67108864。游标绑定输入 SHA256、选择条件和独立投影版本（projection_revision=3），旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 `next_arguments=null`，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
 
 固定的全部工作表概况和全部源诊断也受同一预算约束，不能保证任意输入都能成功返回首屏。单记录或共同概况/诊断放不下时明确 `output_view_error`，不裁字段、不返回不前进的空续页。提高字符与字节预算，或改用 `--output <裸文件名>` 完整文件；不能把失败当空表。完整读取仍受独立 JSON/输入/解析预算约束。源 ok/partial 分别退出 0/3，视图失败退出 1，参数错误退出 2；宿主截断仍另行核对。
 
 **兼容分流：** `--all-content` 恢复完整 `et_content_v1` stdout；`--output` 依旧写完整 content（或显式 full）。`--profile full`、Python `read/read_bytes` 和公开 read/metadata 协议不变。为保护旧接口，仅传 `--summary/--sheet/--page-size/--cursor/--max-output-*` 且不带 `--content-page`、`--range`、`--visible-only`、`--search` 或 `--cell-items` 时仍选择下节 `wps_read_view_v1`；其中 `--summary` 会附带各表 `non_blank_cells` 与 `non_blank_range`（预算允许时）。完整 JSON 预算/compact 不能隐式取消默认页，应配合 `--all-content`、full 或 output；新内容页不可同时 summary/full/output。
 
-**资源口径：** `parse_mode=full_parse_then_output_page`，先完整解析再分页；每次续读重扫输入，无跨调用缓存，不宣称恒定内存、解析加速或毫秒概况。首屏字节减少不等于总体token节省，小文件包装可能比原内容更大。全量统计直接用区域分析器，不遍历所有页。
+**资源口径：** `parse_mode=full_parse_then_output_page`，先完整解析再分页；默认每次续读重扫输入，不宣称恒定内存或毫秒概况。首屏字节减少不等于总体token节省，小文件包装可能比原内容更大。全量统计直接用区域分析器，不遍历所有页。
+
+### 显式任务内续读缓存
+
+需要连续翻页时，给首读显式加 `--cache`（可与选区、搜索、page-size 和双预算搭配，不能与已有游标、summary/full/output 混用）。只有首屏确需续页时才尝试保存至本任务目录的 0600 私有临时快照；不改源文件、不写安装目录、不归档。快照只保存已验证的内容投影，限 16 MiB。平台缺少安全文件操作、目录不可写、快照超限或首屏预算容不下时，正常返回不带缓存的续读参数。
+
+原样重放 `next_arguments`；快照命中时，数组含 `--cache-token=...`，不另返字段。每次仍重读并核对源字节，缓存命中只跳过源解析，页选区保持由游标校验。快照缺失时正常重解析；快照完整性、目录身份、源或解析选项不匹配时拒绝复用并保留原快照供处理。缓存不是任务沙箱隔离的替代品。到末页自动释放；提前结束时，取续读数组内 `--cache-token=` 后的值作为 `et_cli.py run --release-cache TOKEN` 的参数；强制中止后的残留由宿主按任务目录清理。不修改 32 KiB 的默认页预算。
 
 ## 原概况与单元格视图
 

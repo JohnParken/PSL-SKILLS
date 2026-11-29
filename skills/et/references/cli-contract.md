@@ -22,7 +22,7 @@ BIFF content 在解析阶段不生成一般元数据 payload_hex，Font 仍供�
 
 ## CLI 连续执行提示
 
-默认内容页及analyze_et的字节分页CLI在原schema上新增 `continuation_entrypoint` 和 `next_arguments` 数组；原Python API/非分页不变。数组完整保留本次模式、sheet/range/query/header-rows、页长及预算等适用参数，附原next_cursor，末页为null；字段在序列化预算内。数组不是Shell命令且不含input/source路径，必须安全逐参数传给已确认入口及同一输入；保留 `--sheet=VALUE` / `--query=VALUE` 单元素形式，不能拆开以--开头的合法值。优先argv；宿主只收命令字符串时逐元素引用，禁止空格join后执行，et_cli另保留run前缀。查询内容和源SHA不得变化，预算可提高但不要遗漏而回落默认。无持久化会话/快照；上下文缺失时重读必要信息，不猜scope或游标。三类游标不能混用，预览和分析模式也不能混用。可靠partial3应保留JSON和缺口，不用&&/check=True机械中止；未知退出/宿主截断须先恢复完整可信结果。
+默认内容页 CLI 只返回 `next_arguments`；analyze_et 的字节分页 CLI 保留 `continuation_entrypoint`、`next_cursor` 及 `next_arguments`。原 Python API、旧视图及非分页不变。数组完整保留本次模式、sheet/range/query/header-rows、页长及预算等适用参数，附 `--cursor` 和游标值，末页为 null；字段在序列化预算内。数组不是Shell命令且不含input/source路径，必须安全逐参数传给已确认入口及同一输入；保留 `--sheet=VALUE` / `--query=VALUE` 单元素形式，不能拆开以--开头的合法值。优先argv；宿主只收命令字符串时逐元素引用，禁止空格join后执行，et_cli另保留run前缀。查询内容和源SHA不得变化，预算可提高但不要遗漏而回落默认。默认无持久化会话/快照；仅默认内容页可显式启用任务内缓存（见 `<skill-root>/references/bounded-reading.md`）；上下文缺失时重读必要信息，不猜scope或游标。三类游标不能混用，预览和分析模式也不能混用。可靠partial3应保留JSON和缺口，不用&&/check=True机械中止；未知退出/宿主截断须先恢复完整可信结果。
 
 ## read 输入输出
 

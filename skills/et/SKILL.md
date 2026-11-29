@@ -39,7 +39,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - **默认紧凑内容页（`et_content_page_v1`，`projection_revision=3`）：** 首屏含概况与保存内容（默认最多 100 条记录、32768 字符与 32768 UTF-8 字节）。默认按物理行分组（`kind: "row"`，宽行 64 列切片带 `col_span`）：纯文本保留前导零直存字符串，纯布尔直存 `true/false`，数值/公式/带解释格存紧凑字典并把 `format_codes` 与 `numeric_interpretation_defaults` 提到页级去重，`merges`/`blank_ranges` 批量输出；页内不重复静态说明，保留诊断、源覆盖与首屏值质量摘要。需要逐格旧记录结构加 `--cell-items`。
 - **直达过滤：** 指定范围加 `--sheet "表名" --range A1:H20`（自动走内容页）；单独传 `--sheet "表名"` 或 `--page-size` 等分页参数时须显式带 `--content-page`（否则走兼容旧视图）；跳过已保存隐藏表/行列加 `--visible-only`（保留 `omitted_hidden`）；按关键词查表加 `--search "关键词"`。
 
-续读只用同一文件与本页 `next_arguments`，逐元素安全追加至 `et_cli.py run input.et`（保留 `run` 与 `--sheet=VALUE`/`--search=VALUE`，禁止空格 join）；手动续读用 `--content-page --cursor <完整next_cursor>` 并保持选区、过滤、页长及解析选项不变。连续覆盖且 `next_cursor=null` 才取完；三类游标不互换，宿主截断先恢复完整页。单条/概况超预算不裁值，可调高双预算或用 `--output <裸文件名>`。见 `<skill-root>/references/bounded-reading.md#默认有界内容页`。
+续读只用同一文件与本页 `next_arguments`，逐元素安全追加至 `et_cli.py run input.et`（保留 `run` 与 `--sheet=VALUE`/`--search=VALUE`，禁止空格 join）。连续覆盖且 `next_arguments=null` 才取完；三类游标不互换，宿主截断先恢复完整页。单条/概况超预算不裁值，可调高双预算或用 `--output <裸文件名>`。见 `<skill-root>/references/bounded-reading.md#默认有界内容页`。
+同一任务需要多次续读时，可在默认内容页首读显式加 `--cache`；仅为分页加速，默认不写缓存，说明见 `<skill-root>/references/bounded-reading.md`。
 
 每次调用先核对执行状态、真实退出码与宿主截断，再解析业务 JSON；保留实际可见诊断，不靠截取首尾花括号猜正文。退出码缺失或结果不明时停止依赖操作。
 

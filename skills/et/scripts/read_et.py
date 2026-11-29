@@ -294,6 +294,75 @@ def _continuation_arguments(args):
     return values
 
 
+def _bounded_read(args, options, content_page, cache):
+    """Read one content/legacy view; a cache only changes how content is obtained."""
+    from et_read_view import project
+    if content_page:
+        from et_content_page import project as project_content_page, DEFAULT_PAGE_SIZE, DEFAULT_OUTPUT_BUDGET
+        args.max_output_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+    try:
+        data = read_input(args.input)
+        existing = None
+        binding = None
+        if cache is not None:
+            parse_identity = json.dumps([hashlib.sha256(data).hexdigest(), args.input, options],
+                                        sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+            binding = hashlib.sha256(parse_identity.encode('utf-8')).hexdigest()
+            if args.cache_token is not None:
+                existing = cache.read(args.cache_token, binding=binding)
+        source = existing[1] if existing is not None else read_bytes(data, source=str(args.input), **options)
+        if content_page:
+            def content_view(token=None):
+                flags = _continuation_arguments(args)
+                if token is not None:
+                    flags.append('--cache-token=' + token)
+                return project_content_page(
+                    source, data, options, sheet=args.sheet, cell_range=args.cell_range,
+                    page_size=DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size, cursor=args.cursor,
+                    max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
+                    max_bytes=args.max_output_bytes, visible_only=args.visible_only, search=args.search,
+                    cell_layout='cells' if args.cell_items else 'rows', continuation_args=flags)
+            result = content_view(args.cache_token if existing else None)
+            if existing is not None and not result.get('has_more'):
+                cache.remove(existing[0])
+            elif args.cache and result.get('has_more'):
+                token = cache.store(binding, source)
+                if token is not None:
+                    try:
+                        result = content_view(token)
+                    except ParseError as exc:
+                        if exc.status != 'output_view_error':
+                            raise
+                        cache.discard()
+        else:
+            result = project(source, data, options, summary=args.summary, sheet=args.sheet,
+                             page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
+                             max_chars=65536 if args.max_output_chars is None else args.max_output_chars,
+                             max_bytes=args.max_output_bytes)
+    except (ParseError, OSError) as exc:
+        result = failure(getattr(exc, 'status', 'io_error'),
+                         getattr(exc, 'location', {'stage': 'input'}), str(exc))
+    except ValueError as exc:
+        # Only explicitly named cache validation failures become cache errors.
+        from et_read_cache import CacheError
+        if not isinstance(exc, CacheError):
+            raise
+        result = failure('read_cache_error', {'stage': 'read_cache'}, str(exc))
+    from wps_read_view import check_serialized_bytes, encoded as encode_view, print_json_record
+    encoded = encode_view(result)
+    if args.max_output_bytes is not None and args.max_output_bytes >= 512:
+        try:
+            check_serialized_bytes(encoded, args.max_output_bytes)
+        except ParseError as exc:
+            result = failure(exc.status, exc.location, str(exc))
+            encoded = json.dumps(result, ensure_ascii=False)
+    print_json_record(encoded, max_bytes=args.max_output_bytes)
+    if cache is not None and result.get('has_more'):
+        sys.stdout.flush()
+        cache.handoff()
+    return 0 if result.get('status') == 'ok' else 3 if result.get('status') == 'partial' else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', nargs='?')
@@ -318,6 +387,10 @@ def main():
     parser.add_argument('--cell-items', action='store_true', help='Emit one record per cell instead of compact row records')
     parser.add_argument('--page-size', type=int)
     parser.add_argument('--cursor')
+    cache_flags = parser.add_mutually_exclusive_group()
+    cache_flags.add_argument('--cache', action='store_true', help='Opt in to a private task-local content paging cache')
+    cache_flags.add_argument('--cache-token', help='Reuse the cache carried by next_arguments')
+    cache_flags.add_argument('--release-cache', help='Release a task-local cache by exact token')
     parser.add_argument('--max-output-chars', type=int)
     parser.add_argument('--max-output-bytes', type=int)
     parser.add_argument('--max-json-bytes', type=int,
@@ -329,7 +402,25 @@ def main():
                         help='Treat --output as a final user deliverable and archive it; requires Python >=3.10')
     args = parser.parse_args()
 
-    content_only_flags = any((args.cell_range is not None, args.visible_only, args.search is not None, args.cell_items))
+    if args.release_cache is not None:
+        if sys.argv[1:] not in (['--release-cache', args.release_cache], ['--release-cache=' + args.release_cache]):
+            parser.error('--release-cache TOKEN takes no other arguments')
+        from et_read_cache import CacheError, ReadCache
+        cache = ReadCache()
+        try:
+            existing = cache.read(args.release_cache, content_required=False)
+            released = existing is not None and cache.remove(existing[0])
+            print(json.dumps({'status': 'ok', 'cache_released': released}, separators=(',', ':')), flush=True)
+            return 0
+        except (CacheError, OSError) as exc:
+            print(json.dumps(failure('read_cache_error', {'stage': 'read_cache'}, str(exc)), ensure_ascii=False), flush=True)
+            return 1
+        finally:
+            cache.close()
+    if (args.cache and args.cursor is not None) or (args.cache_token is not None and args.cursor is None):
+        parser.error('--cache starts a new read; --cache-token requires --cursor')
+    caching = args.cache or args.cache_token is not None
+    content_only_flags = any((caching, args.cell_range is not None, args.visible_only, args.search is not None, args.cell_items))
     if args.check:
         if any((args.summary, args.sheet is not None, args.page_size is not None,
                 args.cursor is not None, args.max_output_chars is not None, args.max_output_bytes is not None,
@@ -375,42 +466,14 @@ def main():
                    salvage_unknown_metadata=args.salvage_unknown_metadata)
 
     if view_requested or content_page:
-        from et_read_view import project
-        if content_page:
-            from et_content_page import project as project_content_page, DEFAULT_PAGE_SIZE, DEFAULT_OUTPUT_BUDGET
-            args.max_output_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+        if not caching:
+            return _bounded_read(args, options, content_page, None)
+        from et_read_cache import ReadCache
+        cache = ReadCache()
         try:
-            data = read_input(args.input)
-            result = read_bytes(data, source=str(args.input), **options)
-            if content_page:
-                result = project_content_page(
-                    result, data, options, sheet=args.sheet, cell_range=args.cell_range,
-                    page_size=DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size, cursor=args.cursor,
-                    max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
-                    max_bytes=args.max_output_bytes, visible_only=args.visible_only, search=args.search,
-                    cell_layout='cells' if args.cell_items else 'rows',
-                    continuation_args=_continuation_arguments(args),
-                )
-            else:
-                result = project(result, data, options, summary=args.summary, sheet=args.sheet,
-                                 page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
-                                 max_chars=65536 if args.max_output_chars is None else args.max_output_chars,
-                                 max_bytes=args.max_output_bytes)
-        except (ParseError, OSError) as exc:
-            result = failure(getattr(exc, 'status', 'io_error'),
-                             getattr(exc, 'location', {'stage': 'input'}), str(exc))
-        from wps_read_view import encoded as encode_view
-        encoded = encode_view(result)
-        if args.max_output_bytes is not None and args.max_output_bytes >= 512:
-            from wps_read_view import check_serialized_bytes
-            try:
-                check_serialized_bytes(encoded, args.max_output_bytes)
-            except ParseError as exc:
-                result = failure(exc.status, exc.location, str(exc))
-                encoded = json.dumps(result, ensure_ascii=False)
-        from wps_read_view import print_json_record
-        print_json_record(encoded, max_bytes=args.max_output_bytes)
-        return 0 if result.get('status') == 'ok' else 3 if result.get('status') == 'partial' else 1
+            return _bounded_read(args, options, content_page, cache)
+        finally:
+            cache.close()
 
     try:
         result = read(args.input, **options)

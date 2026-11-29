@@ -48,11 +48,13 @@ class ReadChainTests(unittest.TestCase):
         _, content = run_cli(self.task, 'et_cli.py', 'run', 'source.et', '--content-page', '--page-size', '2')
         _, preview = self.table(True)
         _, analysis = self.table(False)
-        for value in (content, preview, analysis):
+        self.assertTrue(content['has_more'])
+        self.assertNotIn('next_cursor', content)
+        for value in (preview, analysis):
             self.assertTrue(value['has_more'])
             self.assertIsNotNone(value['next_cursor'])
         for is_preview, foreign in ((True, content), (True, analysis), (False, content), (False, preview)):
-            process, rejected = self.table(is_preview, '--cursor', foreign['next_cursor'])
+            process, rejected = self.table(is_preview, '--cursor', foreign['next_arguments'][-1] if foreign is content else foreign['next_cursor'])
             self.assertEqual(process.returncode, 1)
             self.assertEqual(rejected['status'], 'output_view_error')
         for foreign in (preview, analysis):
@@ -61,12 +63,10 @@ class ReadChainTests(unittest.TestCase):
             self.assertEqual(rejected['status'], 'output_view_error')
 
     def test_each_cursor_continues_all_rows_and_analysis_remains_global(self):
-        cursor = None
+        replay = ['--content-page', '--page-size', '2']
         values = []
         for _ in range(20):
-            arguments = ['run', 'source.et', '--content-page', '--page-size', '2']
-            if cursor is not None:
-                arguments.extend(['--cursor', cursor])
+            arguments = ['run', 'source.et', *replay]
             process, result = run_cli(self.task, 'et_cli.py', *arguments)
             self.assertIn(process.returncode, (0, 3))
             for item in result['items']:
@@ -74,7 +74,7 @@ class ReadChainTests(unittest.TestCase):
                     values.extend(cell['v'] if isinstance(cell, dict) else cell for cell in item['cells'].values())
             if not result['has_more']:
                 break
-            cursor = result['next_cursor']
+            replay = result['next_arguments']
         self.assertEqual(values, [str(value) for value in range(1, 21)])
         for is_preview in (True, False):
             cursor = None
@@ -117,12 +117,14 @@ class ReadChainTests(unittest.TestCase):
                 self.assertIn(process.returncode, (0, 3), process.stdout)
                 self.assertEqual(process.stderr, b'')
                 self.assertLessEqual(len(process.stdout), 32768)
-                self.assertEqual(result['continuation_entrypoint'], script)
                 if script == 'read_et.py':
+                    self.assertNotIn('continuation_entrypoint', result)
+                    self.assertNotIn('next_cursor', result)
                     for item in result['items']:
                         if item['kind'] == 'row':
                             observed.extend(int(cell['v'] if isinstance(cell, dict) else cell) for cell in item['cells'].values())
                 else:
+                    self.assertEqual(result['continuation_entrypoint'], script)
                     observed.extend(row['source_row'] for row in result['rows'])
                     if '--preview' not in initial:
                         self.assertEqual(result['profiles']['A']['sum'], '209')
@@ -148,7 +150,7 @@ class ReadChainTests(unittest.TestCase):
         _, preview = self.table(True)
         _, analysis = self.table(False)
         (self.task / 'source.et').write_bytes(package('<c r="A1"><v>999</v></c>'))
-        calls = [run_cli(self.task, 'et_cli.py', 'run', 'source.et', '--content-page', '--page-size', '2', '--cursor', content['next_cursor']),
+        calls = [run_cli(self.task, 'et_cli.py', 'run', 'source.et', '--content-page', '--page-size', '2', *content['next_arguments']),
                  self.table(True, '--cursor', preview['next_cursor']), self.table(False, '--cursor', analysis['next_cursor'])]
         for process, result in calls:
             self.assertEqual(process.returncode, 1)

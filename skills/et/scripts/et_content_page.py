@@ -593,11 +593,12 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
             view.pop('format_codes', None)
         more = end < total
         token = {'source': digest, 'scope': binding, 'next': end, 'revision': PROJECTION_REVISION, 'schema': 'et_content_page_v1'}
-        view.update(returned_items=end - start, has_more=more, truncated=more,
-                    next_cursor=base64.urlsafe_b64encode(encoded(token).encode('utf-8')).decode('ascii') if more else None)
-        if continuation_args is not None:
-            view['continuation_entrypoint'] = 'read_et.py'
-            view['next_arguments'] = [*continuation_args, '--cursor', view['next_cursor']] if more else None
+        next_cursor = base64.urlsafe_b64encode(encoded(token).encode('utf-8')).decode('ascii') if more else None
+        view.update(returned_items=end - start, has_more=more, truncated=more)
+        if continuation_args is None:
+            view['next_cursor'] = next_cursor  # Internal Python API retains its projection contract.
+        else:
+            view['next_arguments'] = [*continuation_args, '--cursor', next_cursor] if more else None
 
     def fits():
         text = encoded(view) + '\n'
