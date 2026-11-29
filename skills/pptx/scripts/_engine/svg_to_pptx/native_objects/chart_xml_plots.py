@@ -290,7 +290,7 @@ def _chart_plot_xml(
             default_font_face=chart_style.get("font_face"),
             language=chart_style.get("primary_language"),
         )
-        if chart_type in {"area", "bar", "column", "line"}
+        if chart_type in {"area", "bar", "column", "line", "pie"}
         and not _series_scoped_data_labels(chart_data.get("data_labels"))
         else ""
     )
@@ -394,4 +394,4 @@ def _chart_plot_xml(
             "</c:radarChart>"
             f"{axes_xml}"
         )
-    return f'<c:pieChart><c:varyColors val="1"/>{ser_xml}<c:firstSliceAng val="0"/></c:pieChart>'
+    return f'<c:pieChart><c:varyColors val="1"/>{ser_xml}{data_labels_xml}<c:firstSliceAng val="0"/></c:pieChart>'

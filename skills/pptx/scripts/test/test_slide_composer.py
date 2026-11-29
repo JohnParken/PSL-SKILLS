@@ -148,6 +148,35 @@ class SlideComposerTests(unittest.TestCase):
         self.assertIn("下半段6", joined)
         self.assertIn(dense["bullets"][0], joined)
 
+    def test_dark_pie_defaults_to_category_legend_and_percent_labels(self) -> None:
+        for name, options, legend, label_flag in (
+            ("default", {}, "b", "showPercent"),
+            ("none", {"show_legend": False, "data_labels": False}, None, None),
+            ("custom", {"legend_position": "top", "dataLabels": {"show_value": True}}, "t", "showVal"),
+        ):
+            with self.subTest(name=name):
+                chart = {"type": "pie", "categories": ["结算", "投融资", "授信", "资金", "其他"],
+                         "series": [{"name": "占比", "values": [35, 26, 19, 13, 7]}], **options}
+                payload = {"schema": "psl.pptx.v1", "theme": "slate_dark",
+                           "slides": [{"layout": "chart", "title": "五类业务占比", "chart": chart}]}
+                proc, result = self.invoke("create", "-", name + ".pptx", payload=payload)
+                self.assertEqual(proc.returncode, 0, result)
+                archive = parts((self.root / (name + ".pptx")).read_bytes())
+                chart_path, = [key for key in archive if key.startswith("ppt/charts/chart") and key.endswith(".xml")]
+                tree = ET.fromstring(archive[chart_path])
+                pos = tree.find(".//c:legend/c:legendPos", NAMESPACES)
+                self.assertEqual(pos.get("val") if pos is not None else None, legend)
+                labels = tree.find(".//c:pieChart/c:dLbls", NAMESPACES)
+                if not label_flag:
+                    self.assertIsNone(labels)
+                    continue
+                self.assertEqual(labels.find("c:" + label_flag, NAMESPACES).get("val"), "1")
+                if label_flag == "showPercent":
+                    self.assertEqual(labels.find("c:showVal", NAMESPACES).get("val"), "0")
+                    self.assertEqual(labels.find("c:dLblPos", NAMESPACES).get("val"), "outEnd")
+                    rgb = labels.find(".//a:srgbClr", NAMESPACES)
+                    self.assertEqual(rgb.get("val"), "F8FAFC")
+
     def test_chart_layout_defaults_to_legend_only_for_multiple_series(self) -> None:
         single = {"name": "读取解析量", "values": [95, 110]}
         multi = [single, {"name": "新建编辑量", "values": [52, 60]}]

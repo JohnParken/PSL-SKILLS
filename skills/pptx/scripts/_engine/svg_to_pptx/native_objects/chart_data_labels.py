@@ -107,7 +107,7 @@ def _chart_data_labels(
     config = _data_labels_config(payload)
     if config is None:
         return None
-    if chart_type not in {"area", "bar", "column", "line"}:
+    if chart_type not in {"area", "bar", "column", "line", "pie"}:
         raise RuntimeError(
             f"Native PPTX {chart_type} chart data labels are outside current support"
         )

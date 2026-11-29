@@ -190,7 +190,7 @@ def _series_xml(
                 item_data_labels is not None
                 or _series_scoped_data_labels(data_labels)
             )
-            and chart_type in {"area", "bar", "column", "line"}
+            and chart_type in {"area", "bar", "column", "line", "pie"}
             else ""
         )
         parts.append(
