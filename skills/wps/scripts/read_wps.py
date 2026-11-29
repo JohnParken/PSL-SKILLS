@@ -1,5 +1,6 @@
 """Bounded, content-identified WPS-family document and spreadsheet extraction."""
 import argparse
+import hashlib
 import json
 import zipfile
 import zlib
@@ -227,7 +228,7 @@ def check_environment():
     return 0
 
 
-def _transport_page(result, data, options, args, *, max_chars, max_bytes):
+def _transport_page(result, data, options, args, *, max_chars, max_bytes, cache_token=None):
     """Wire-only CLI metadata; keep canonical payload and cursor binding unchanged."""
     from wps_maximum_pages import project
     page_size = DEFAULT_AUTO_PAGE_SIZE if args.page_size is None else args.page_size
@@ -244,9 +245,82 @@ def _transport_page(result, data, options, args, *, max_chars, max_bytes):
     default_profile = 'content' if args.reading_mode == 'content' and not args.binary_paragraph_sources else 'full'
     if args.profile != default_profile:
         replay.extend(['--profile', args.profile])
+    if cache_token is not None:
+        replay.append('--cache-token=' + cache_token)
     return project(result, data, {**options, 'profile': args.profile}, page_size=page_size, cursor=args.cursor,
                    max_chars=max_chars, max_bytes=max_bytes, continuation_args=replay,
                    compact_envelope=args.profile == args.reading_mode == 'content')
+
+
+
+def _cached_content_cli(args, options, *, explicit_page):
+    """Reuse only a verified content projection; ordinary cursor checks still run."""
+    from wps_content_view import project_content
+    from wps_maximum_pages import canonical
+    from wps_read_cache import CacheError, ReadCache
+    from wps_read_view import encoded, print_json_record
+    from wps_result import encode_result as encode_content
+
+    cache = ReadCache()
+    entry = token = None
+    default_budget = 12000 if explicit_page else DEFAULT_OUTPUT_BUDGET
+    max_chars = default_budget if args.max_output_chars is None else args.max_output_chars
+    max_bytes = default_budget if args.max_output_bytes is None else args.max_output_bytes
+    try:
+        try:
+            if args.release_cache is not None:
+                snapshot = cache.read(args.release_cache, content_required=False)
+                result = {'status': 'ok', 'cache_removed': bool(snapshot and cache.remove(snapshot[0]))}
+                output = encoded(result)
+            else:
+                data = read_input(args.input)
+                identity = [args.input, hashlib.sha256(data).hexdigest(), options, args.profile]
+                binding = hashlib.sha256(canonical(identity).encode('utf-8')).hexdigest()
+                snapshot = cache.read(args.cache_token, binding=binding) if args.cache_token is not None else None
+                if snapshot is None:
+                    result = project_content(read_bytes(data, source=args.input, **options))
+                else:
+                    entry, result = snapshot
+                    token = args.cache_token
+                output = None
+                if result.get('status') in ('ok', 'partial') and not explicit_page:
+                    try:
+                        inline = {key: value for key, value in result.items() if key != 'scope'}
+                        output = encode_content(inline, limit=max_bytes - 1, compact=True)
+                    except ParseError:
+                        pass
+                if result.get('status') in ('ok', 'partial') and output is None:
+                    # Store only pages which actually need a continuation. A cache
+                    # token consumes the same fixed envelope budget as any option.
+                    projection = result
+                    result = _transport_page(projection, data, options, args, max_chars=max_chars,
+                                             max_bytes=max_bytes, cache_token=token)
+                    if args.cache and result['has_more']:
+                        token = cache.store(binding, projection)
+                        if token is not None:
+                            try:
+                                result = _transport_page(projection, data, options, args, max_chars=max_chars,
+                                                         max_bytes=max_bytes, cache_token=token)
+                            except ParseError:
+                                cache.discard()  # The original uncached page still fits.
+                    if entry is not None and not result['has_more']:
+                        cache.remove(entry)
+                if output is None:
+                    output = encoded(result)
+        except (CacheError, ParseError, OSError) as exc:
+            result = failure(getattr(exc, 'status', 'read_cache_error'), {'stage': 'read_cache'}, str(exc))
+            output = encoded(result)
+            cache.discard()
+        if 512 <= max_bytes and len(output.encode('utf-8')) + 1 > max_bytes:
+            result = {'status': 'output_view_error', 'message': 'Result exceeds max-output-bytes'}
+            output = encoded(result)
+            cache.discard()
+        print_json_record(output, max_bytes=max_bytes)
+        sys.stdout.flush()
+        cache.handoff()
+        return 0 if result['status'] == 'ok' else 3 if result['status'] == 'partial' else 1
+    finally:
+        cache.close()
 
 
 from wps_task_paths import cli_boundary, validate_argument
@@ -281,6 +355,10 @@ def main():
     parser.add_argument('--max-output-chars', type=int)
     parser.add_argument('--max-output-bytes', type=int)
     parser.add_argument('--all-content', action='store_true', help='Disable default 32 KiB first-screen pagination in content mode')
+    cache_options = parser.add_mutually_exclusive_group()
+    cache_options.add_argument('--cache', action='store_true', help='Opt into task-local content pagination snapshots')
+    cache_options.add_argument('--cache-token', help='Use the cache token from next_arguments only')
+    cache_options.add_argument('--release-cache', help='Remove only this verified task-local snapshot')
     args = parser.parse_args()
     from wps_content_view import configure, project_content
     configure(args, parser)
@@ -299,6 +377,8 @@ def main():
     if args.reading_mode != 'standard' and maximum_projection:
         parser.error('Full content pages preserve all regions; summary/heading/paragraph/section/sheet projections require explicit standard')
     if args.check:
+        if args.cache or args.cache_token is not None or args.release_cache is not None:
+            parser.error('--check does not accept cache options')
         if any((args.summary, args.heading_only, args.paragraph_range is not None, args.section is not None,
                 args.sheet is not None, args.page_size is not None, args.cursor is not None,
                 args.max_output_chars is not None, args.max_output_bytes is not None, args.all_content)):
@@ -306,9 +386,10 @@ def main():
         return check_environment()
     if sys.version_info < (3, 10):
         parser.error('Python >=3.10 required')
-    if not args.input:
-        parser.error('input required')
-    validate_argument(args.input)
+    if args.release_cache is None:
+        if not args.input:
+            parser.error('input required')
+        validate_argument(args.input)
     view_requested = any((args.summary, args.sheet is not None, args.page_size is not None, args.cursor is not None, args.max_output_chars is not None))
     selective_count = sum((args.heading_only, args.paragraph_range is not None, args.section is not None))
     if selective_count > 1 or (selective_count and view_requested):
@@ -329,6 +410,18 @@ def main():
     options['reading_mode'] = args.reading_mode
     if args.include_image_bytes:
         options['include_image_bytes'] = True
+    if args.cache or args.cache_token is not None or args.release_cache is not None:
+        if (args.format != 'json' or args.profile != 'content' or args.reading_mode != 'content'
+                or selective_count or args.all_content or args.include_related
+                or args.binary_paragraph_sources or args.include_image_bytes):
+            parser.error('Cache requires ordinary JSON content pagination')
+        if args.release_cache is not None and (args.input or view_requested):
+            parser.error('--release-cache is standalone')
+        if (args.cache_token is not None) != (args.cursor is not None):
+            parser.error('A resumed cache token must accompany its cursor; --cache starts on the first page')
+        if args.max_output_bytes is not None and not 512 <= args.max_output_bytes <= MAX_JSON_OUTPUT_BYTES:
+            parser.error('max-output-bytes must be 512..16777216')
+        return _cached_content_cli(args, options, explicit_page=view_requested)
     effective_max_bytes = args.max_output_bytes
     encoded_content = None
     if view_requested:

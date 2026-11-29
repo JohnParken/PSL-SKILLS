@@ -83,6 +83,7 @@
     "scripts/wps_output_contract.py",
     "scripts/wps_paragraph_evidence.py",
     "scripts/wps_paragraph_sources.py",
+    "scripts/wps_read_cache.py",
     "scripts/wps_read_view.py",
     "scripts/wps_result.py",
     "scripts/wps_rtf_builder.py",
