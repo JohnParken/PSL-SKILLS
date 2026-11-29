@@ -56,6 +56,47 @@ class NextIterationTests(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2, result.stdout)
 
+    def test_selective_byte_budget_is_atomic_and_counts_utf8_newline(self):
+        script = Path(__file__).parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'in.rtf'
+            source.write_text(build_document_from_spec({'blocks': [
+                {'type': 'heading', 'level': 1, 'text': '标题' * 20},
+                {'type': 'paragraph', 'text': '正文' * 900},
+            ]}).render(), encoding='ascii')
+            base = [sys.executable, '-I', '-S', '-B', str(script), str(source), '--reading-mode', 'standard']
+            for mode in (['--heading-only'], ['--section', '标题' * 20], ['--paragraph-range', '1:2']):
+                plain = run_task_cli(base + mode, capture_output=True)
+                fitting = run_task_cli(base + mode + ['--max-output-bytes', '64000'], capture_output=True)
+                self.assertEqual(fitting.returncode, plain.returncode)
+                self.assertEqual(json.loads(fitting.stdout), json.loads(plain.stdout))
+                exact = len(fitting.stdout)
+                self.assertGreater(exact, 512)
+                same = run_task_cli(base + mode + ['--max-output-bytes', str(exact)], capture_output=True)
+                self.assertEqual(same.stdout, fitting.stdout)
+                failed = run_task_cli(base + mode + ['--max-output-bytes', str(exact - 1)], capture_output=True)
+                self.assertEqual(failed.returncode, 1)
+                self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
+                self.assertLessEqual(len(failed.stdout), exact - 1)
+                self.assertNotIn('正文'.encode(), failed.stdout)
+            for bad in (['511'], ['64000', '--format', 'text']):
+                failed = run_task_cli(base + ['--heading-only', '--max-output-bytes', *bad], capture_output=True)
+                self.assertEqual(failed.returncode, 2)
+
+    def test_summary_drops_only_pagination_scope_not_partial_diagnostics(self):
+        script = Path(__file__).parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'in.rtf'
+            source.write_bytes(br'{\rtf1{\header omitted}\pard Body\par}')
+            result = run_task_cli([sys.executable, '-I', '-S', '-B', str(script), str(source),
+                                   '--reading-mode', 'standard', '--summary'], capture_output=True)
+            payload = json.loads(result.stdout)
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(payload['scope'], {})
+            self.assertEqual(payload['coverage'], 'overview_only_no_values_or_text')
+            self.assertTrue(payload['issues'])
+            self.assertNotIn('text', payload)
+
     def test_partial_duplicate_section_cli_retains_selection_diagnostics(self):
         script = (Path(__file__).parents[1] / 'read_wps.py')
         with tempfile.TemporaryDirectory() as directory:

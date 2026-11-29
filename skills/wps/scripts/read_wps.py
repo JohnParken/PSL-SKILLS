@@ -309,10 +309,14 @@ def main():
     if not args.input:
         parser.error('input required')
     validate_argument(args.input)
-    view_requested = any((args.summary, args.sheet is not None, args.page_size is not None, args.cursor is not None, args.max_output_chars is not None, args.max_output_bytes is not None))
+    view_requested = any((args.summary, args.sheet is not None, args.page_size is not None, args.cursor is not None, args.max_output_chars is not None))
     selective_count = sum((args.heading_only, args.paragraph_range is not None, args.section is not None))
     if selective_count > 1 or (selective_count and view_requested):
         parser.error('Choose one selective mode; do not combine selective reading with summary or paged read views')
+    selective_budget = args.max_output_bytes if selective_count else None
+    if selective_budget is not None and (args.format != 'json' or not 512 <= selective_budget <= MAX_JSON_OUTPUT_BYTES):
+        parser.error('Selective max-output-bytes requires JSON and must be 512..16777216')
+    view_requested = view_requested or (not selective_count and args.max_output_bytes is not None)
     if args.all_content and (view_requested or selective_count or args.format != 'json'
                              or args.profile != 'content' or args.reading_mode != 'content'):
         parser.error('--all-content requires default JSON content reading without view or selective options')
@@ -393,6 +397,13 @@ def main():
         try:
             if encoded_content is not None:
                 encoded = encoded_content
+            elif selective_budget is not None:
+                from wps_result import encode_result as encode_selective
+                try:
+                    encoded = encode_selective(result, limit=selective_budget - 1, compact=True)
+                except ParseError as exc:
+                    raise ParseError('output_view_error', {'stage': 'output_view'},
+                                     'Selective result exceeds max-output-bytes; increase the budget or narrow the selection') from exc
             elif result.get('schema_version') in ('wps_read_view_v1', 'wps_maximum_page_v1'):
                 from wps_read_view import encoded as encode_view
                 encoded = encode_view(result)

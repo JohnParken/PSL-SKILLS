@@ -44,3 +44,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 分页新增 `has_more`，与本页 `next_cursor != null` 一致；旧 `truncated`、`coverage` 和所有来源诊断保留。概况的 `has_more=false` 只表示概况无后续页，不表示已经返回值或全文。续读可调整字符/字节预算，文件、选择和解析参数仍必须保持不变。末页移除游标后可能比前一候选页更小，实现会单独核对整个不超 page-size 的尾页。
 
 单格或不可省略的诊断/元数据放不下时返回 `output_view_error`，不裁剪值或诊断；有效字节预算同时约束失败 JSON。提高预算或改用原完整读取；不要把错误当空结果。参数用法错误仍使用 stderr/退出2，不提供结果 JSON。来源追踪见 `<skill-root>/references/read-view-runtime.json`，它是维护信息，普通读取无需预读。
+
+`--summary` 不支持续读；其 `scope` 仅保留显式工作表选择（未指定时为空对象），不回显分页大小或完整解析参数。诊断、覆盖范围、来源与有名省略字段不变。

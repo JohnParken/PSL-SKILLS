@@ -117,6 +117,8 @@ def project(result, data, options, *, summary=False, sheet=None, page_size=200, 
             fail('Parsed document has no supported main-text string')
         total = len(text)
     if summary:
+        # No continuation exists for an overview; keep only its effective sheet scope.
+        view['scope'] = {'sheet': sheet} if sheet is not None else {}
         view.update(coverage='overview_only_no_values_or_text', total_items=total, truncated=False, has_more=False, next_cursor=None)
         if not fits(view):
             fail('Summary/diagnostics exceed output budget; increase max-output-chars/max-output-bytes')

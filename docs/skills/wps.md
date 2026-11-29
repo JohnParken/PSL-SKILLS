@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261129.2132.2945`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261129.2208.4248`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -295,3 +295,5 @@ Pylint 模块缺失，未安装、未执行，不能宣称 Pylint Error 为零�
 ## 中文双引号与东亚字体绑定
 
 RTF 复合字体模式下将中文引号 `“”‘’` 包裹至对应东亚字体组（`\loch\af<font>\hich\af<font>\dbch\f<font>`），避免退回西文字体显示；声明式创建含中文内容的文档时，可见正文、标题、列表、表格、提示框与页眉页脚中的成对英文双引号 `"` 会自动规范化为中文双引号 `“”`（跳过纯非 CJK 文档、JSON 键值、XML/CLI 属性、英寸标记、转义 `\"`、空 `""` 与未闭合引号，不自动转换单引号 `'`），重排编辑保持原有引号不改写。实际客户端视觉渲染仍待 WPS Office / Microsoft Word 实机验收。
+
+选择性正文/大纲/章节的 standard JSON 可显式加 `--max-output-bytes`；塞不下完整投影时失败并建议缩小范围，不截断正文。默认读页预算不变。
