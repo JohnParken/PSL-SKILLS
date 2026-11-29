@@ -1,6 +1,7 @@
 """Regression tests for default new-workbook readability."""
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,6 +33,50 @@ class DefaultLayoutTests(unittest.TestCase):
         body = styles.find(NS + 'cellXfs')[int(book.cells['Data']['A2']['style'])]
         self.assertEqual(body.find(NS + 'alignment').get('wrapText'), '1')
         self.assertNotEqual(body.get('borderId'), '0')
+
+    def _total_spec(self, blank=None):
+        cells = {f'{col}1': {'value': val} for col, val in zip(
+            'ABCDEF', ('编号', '项目', '日期', '状态', '金额', '备注'),
+        )}
+        cells.update({
+            'H1': {'value': '旁边说明'}, 'H2': {'value': '不属于正文表'},
+            'A2': {'value': '01'}, 'E2': {'value': 429950000.50},
+            'A5': {'value': ' 合计： '}, 'E5': {'formula': 'SUM(E2:E4)', 'number_format': '#,##0.00'},
+            'A6': {'value': '小计说明'}, 'E6': {'value': 25},
+        })
+        if blank is not None:
+            cells['F5'] = blank
+        return {'sheets': [{'name': 'Data', 'cells': cells}]}
+
+    def test_total_row_border_reaches_header_without_consuming_outside_note(self):
+        for blank in (None, {'value': None}, {'value': None, 'number_format': '0.00%'}):
+            with self.subTest(blank=blank):
+                book = Workbook.create(self._total_spec(blank))
+                styles = xml(book.parts['xl/styles.xml'])
+                cells = book.cells['Data']
+                for ref in ('B5', 'E5', 'F5'):
+                    style = styles.find(NS + 'cellXfs')[int(cells[ref]['style'])]
+                    border = styles.find(NS + 'borders')[int(style.get('borderId'))]
+                    self.assertEqual(border.find(NS + 'bottom').get('style'), 'thin')
+                self.assertIsNone(cells['F5']['value'])
+                self.assertIsNone(cells['F5']['formula'])
+                self.assertEqual(cells['E5']['formula'], 'SUM(E2:E4)')
+                self.assertEqual(cells['E5']['cache_status'], 'missing')
+                formats = {node.get('numFmtId'): node.get('formatCode') for node in styles.find(NS + 'numFmts')}
+                e5 = styles.find(NS + 'cellXfs')[int(cells['E5']['style'])]
+                self.assertEqual(formats[e5.get('numFmtId')], '#,##0.00')
+                if blank and 'number_format' in blank:
+                    f5 = styles.find(NS + 'cellXfs')[int(cells['F5']['style'])]
+                    self.assertEqual(formats[f5.get('numFmtId')], '0.00%')
+                self.assertTrue({'F6', 'G5', 'H5'}.isdisjoint(cells))
+
+    def test_total_tail_respects_explicit_style_and_remaining_budget(self):
+        book = Workbook.create(self._total_spec({'value': None, 'style': 0}))
+        self.assertEqual(book.cells['Data']['F5']['style'], '0')
+        with patch('xlsx_default_layout.MAX_CELLS', len(book.cells['Data']) - 1):
+            constrained = Workbook.create(self._total_spec())
+        self.assertNotIn('F5', constrained.cells['Data'])
+        self.assertIn('B5', constrained.cells['Data'])
 
     def test_explicit_appearance_and_merges_remain_separate(self):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Title'}, 'A2': {'value': 'value'}}}]}

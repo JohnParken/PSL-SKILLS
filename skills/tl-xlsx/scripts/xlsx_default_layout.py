@@ -5,7 +5,7 @@ import re
 import unicodedata
 from xml.etree import ElementTree as ET
 
-from stdlib_xlsx import NS, address, encoded_xml, xml
+from stdlib_xlsx import MAX_CELLS, NS, address, encoded_xml, xml
 from xlsx_appearance import HEADER_COLOR, ROW_COLORS, StyleRegistry
 
 
@@ -97,20 +97,73 @@ def _is_percentage_format(number_format):
     return '%' in stripped
 
 
+_TOTAL_LABELS = frozenset({
+    '合计', '总计', '小计', '累计', 'total', 'grand total', 'subtotal', 'sub total',
+})
+
+
+def _header_bands(columns):
+    """Index the start and end of each contiguous run of first-row labels."""
+    start = end = None
+    bands = {}
+    for col in sorted(columns):
+        if end is not None and col != end + 1:
+            bands[start] = end
+            start = None
+        if start is None:
+            start = col
+        end = col
+    if start is not None:
+        bands[start] = end
+    return bands
+
+
+def _style_total_tails(pending, remaining):
+    """Close recognized totals within the remaining workbook cell budget."""
+    for row, start, end, gap_style, explicit in pending:
+        row_number = int(row.get('r'))
+        existing_cols = {address(c.get('r'))[1]: c for c in row if c.get('r')}
+        if end - start + 1 - len(existing_cols) > remaining:
+            continue
+        targets = [
+            (col, f'{_col_name(col)}{row_number}') for col in range(start, end + 1)
+        ]
+        missing = sum(col not in existing_cols for col, _ in targets)
+        if missing > remaining:
+            continue
+        for col, ref in targets:
+            if ref in explicit:
+                continue
+            if col in existing_cols:
+                existing_cols[col].set('s', gap_style)
+            else:
+                existing_cols[col] = ET.Element(NS + 'c', {'r': ref, 's': gap_style})
+        if missing:
+            row[:] = [existing_cols[c] for c in sorted(existing_cols)]
+            remaining -= missing
+
+
 def apply_default_layout(book, spec):
-    """Style populated cells and interior row gaps; never change explicit cell styles."""
+    """Style populated cells, interior gaps, and bounded total-row tails."""
     book.flush()
     book.documents.clear()
     styles = xml(book.parts['xl/styles.xml'])
     registry = StyleRegistry(styles)
+    cell_count = sum(len(sheet_cells) for sheet_cells in book.cells.values())
+    pending = []
+    deferred_sheets = {}
     for sheet in spec['sheets']:
         name = sheet['name']
         cells = book.cells[name]
         explicit = {ref.upper() for ref, entry in sheet['cells'].items() if 'style' in entry}
         cell_fmts = {ref.upper(): entry.get('number_format') for ref, entry in sheet['cells'].items()}
         populated = [(ref, item) for ref, item in cells.items() if item['value'] is not None or item['formula'] is not None]
-        first = [item for ref, item in populated if address(ref)[0] == 1]
-        header = len(first) >= 2 and all(isinstance(item['value'], str) and item['value'] and item['formula'] is None for item in first)
+        first = {col: item for ref, item in populated for row, col in (address(ref),) if row == 1}
+        header = len(first) >= 2 and all(
+            isinstance(item['value'], str) and item['value'] and item['formula'] is None
+            for item in first.values()
+        )
+        bands = _header_bands(col for col, item in first.items() if item['value'].strip()) if header else {}
         widths = {}
         pct_cols = set()
         for ref, item in populated:
@@ -130,16 +183,17 @@ def apply_default_layout(book, spec):
             for col, width in sorted(widths.items()):
                 ET.SubElement(cols, NS + 'col', {'min': str(col), 'max': str(col), 'width': str(width), 'customWidth': '1'})
             tree.insert(list(tree).index(data), cols)
+        pending_before = len(pending)
         for row in data:
             height_lines = 1
-            row_pop_cols = []
+            row_values = {}
             for cell in row:
                 ref = cell.get('r')
                 item = cells[ref]
                 if item['value'] is None and item['formula'] is None:
                     continue
                 row_number, col = address(ref)
-                row_pop_cols.append(col)
+                row_values[col] = item
                 if ref in explicit:
                     continue
                 is_header = header and row_number == 1
@@ -154,9 +208,9 @@ def apply_default_layout(book, spec):
                 if wrap:
                     capacity = max(1, widths.get(col, 10) - 2)
                     height_lines = max(height_lines, sum(max(1, math.ceil(text_width(line) / capacity)) for line in lines))
-            if len(row_pop_cols) >= 2:
+            if len(row_values) >= 2:
                 row_num = int(row.get('r') or 0)
-                min_col, max_col = min(row_pop_cols), max(row_pop_cols)
+                min_col, max_col = min(row_values), max(row_values)
                 is_hdr_row = header and row_num == 1
                 gap_style = str(registry.style(
                     HEADER_COLOR if is_hdr_row else ROW_COLORS[0], is_hdr_row,
@@ -174,12 +228,25 @@ def apply_default_layout(book, spec):
                             existing_cols[col].set('s', gap_style)
                     else:
                         existing_cols[col] = ET.Element(NS + 'c', {'r': gap_ref, 's': gap_style})
+                        cell_count += 1
                         added = True
                 if added:
                     row[:] = [existing_cols[c] for c in sorted(existing_cols)]
+                head_end = bands.get(min_col, 0)
+                label = row_values[min_col]
+                if (not is_hdr_row and max_col < head_end and label['formula'] is None
+                        and isinstance(label['value'], str)
+                        and label['value'].strip().rstrip(':：').strip().casefold() in _TOTAL_LABELS):
+                    pending.append((row, max_col + 1, head_end, gap_style, explicit))
             if height_lines > 1:
                 row.set('ht', str(min(120, height_lines * 15 + 4)))
                 row.set('customHeight', '1')
-        book.parts[book.sheets[name]] = encoded_xml(tree)
+        if len(pending) != pending_before:
+            deferred_sheets[book.sheets[name]] = tree
+        else:
+            book.parts[book.sheets[name]] = encoded_xml(tree)
+    _style_total_tails(pending, max(0, MAX_CELLS - cell_count))
+    for part, tree in deferred_sheets.items():
+        book.parts[part] = encoded_xml(tree)
     book.parts['xl/styles.xml'] = encoded_xml(styles)
     book._index()
