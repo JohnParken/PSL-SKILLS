@@ -72,8 +72,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## inspect 只读提取与分页
 
+默认预算为 32 KiB。续读沿用原预算；仍需 64 KiB 或接续旧版默认预算的游标时，显式传 `--max-output-bytes 65536`。
+
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" inspect \"原稿.pptx\" --slides 1-5 --notes include --max-output-bytes 65536")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" inspect \"原稿.pptx\" --slides 1-5 --notes include --max-output-bytes 32768")
 ```
 
 `inspect` 只向 stdout 输出 JSON，不写探针、文件或归档，不受 SVG 转换的 50 页限制。按演示文稿声明顺序编号（从 1 开始），失效或重复的页引用拒绝读取，即使指定范围不含坏页。支持 `--summary`、`--slides 1-3,5`、`--notes include|omit`。预算计完整 UTF-8 stdout 及末尾换行，默认 65,536 字节，可选 512..67,108,864；预算太小明确报错，不截断。结构、媒体关系与图片不等于客户端显示，图片不做 OCR。

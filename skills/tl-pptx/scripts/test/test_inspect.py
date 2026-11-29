@@ -326,6 +326,36 @@ class InspectTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 tl_inspect.inspect_pptx('large.pptx', slides='1-5', max_output_bytes=700, cursor='0.' + 'a' * 64)
 
+    def test_cli_default_output_is_32_kib_and_cursor_resumes(self):
+        with task_directory() as work:
+            notes = {i: '业务记录' * 70 for i in range(1, 46)}
+            (work / 'default-budget.pptx').write_bytes(_minimal_pptx(45, notes_by_slide=notes))
+            command = ['inspect', 'default-budget.pptx', '--notes', 'include']
+
+            def invoke(args):
+                out = io.StringIO()
+                with patch.object(tl_pptx, 'environment_check'), contextlib.redirect_stdout(out):
+                    self.assertEqual(tl_pptx.main(command + args), 0, out.getvalue())
+                return out.getvalue().encode('utf-8')
+
+            seen = []
+            cursor = None
+            for _ in range(4):
+                args = [] if cursor is None else ['--cursor', cursor]
+                response = invoke(args)
+                self.assertLessEqual(len(response), 32768)
+                result = json.loads(response)
+                seen.extend(slide['number'] for slide in result['slides'])
+                cursor = result['pagination']['next_cursor']
+                if not cursor:
+                    break
+            self.assertIsNone(cursor)
+            self.assertEqual(seen, list(range(1, 46)))
+            explicit = invoke(['--max-output-bytes', '65536'])
+            self.assertGreater(len(explicit), 32768)
+            self.assertLessEqual(len(explicit), 65536)
+            self.assertTrue(json.loads(explicit)['pagination']['complete'])
+
     def test_long_unicode_note_fits_default_or_advances_under_4_kib(self):
         note = ('长备注🙂"\\&<> ' * 1500) + '尾标'
         with task_directory() as work:

@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261129.2132.2945"
+version: "20261130.0337.0418"
 description: 创建可编辑的 PPTX 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、按模板制作、图片页重建及版式美化，支持图表、表格、公式、演讲者备注与受控动画；不支持联网检索、旁白字幕或视频导出；.dps/.dpt 与旧版 .ppt/.pot 交 dps。
 dependency:
   python:
@@ -62,5 +62,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 备注、主题或原生往返按需读 `<skill-root>/references/usage.md`；图表/表格/公式读 `<skill-root>/references/native-objects.md`；仅已提供离线资源包时读 `<skill-root>/references/offline-assets.md`。高级门禁、归档和异常恢复读 `<skill-root>/references/workflows.md`。受保护入口须通过清单、来源与 SHA-256 验证，不得绕过或调用内部实现。固定依赖和许可见 `<skill-root>/references/dependency-groups.json` 和 `<skill-root>/references/upstream.md`。不联网、不自动渲染。
 
-核对写入 `status=verified`、`publication.published=true`、结构结果和实际主文件；结构不等于视觉，不把整页图片当原生可编辑。inspect 默认 64 KiB，按原参数与游标续读，必要时使用分片；退出 3 不当全文。SVG 检查另看 `validation.passed`，不能仅凭退出 0。归档只用宿主本次 questionId；清洁成功回执折叠细节，排障用 `--verbose`，但不为补回执重跑写入。只有完整归档成功才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”；失败、部分、跳过、未知及清理未完成分别说明。保留已验收主文件，只重试归档，不公开归档位置或 ID；链接仅用宿主确认的实际主文件。禁止在普通演示任务中改写 Skill。
+核对写入 `status=verified`、`publication.published=true`、结构结果和实际主文件；结构不等于视觉，不把整页图片当原生可编辑。inspect 默认 32 KiB，按原参数与游标续读，必要时使用分片；退出 3 不当全文。SVG 检查另看 `validation.passed`，不能仅凭退出 0。归档只用宿主本次 questionId；清洁成功回执折叠细节，排障用 `--verbose`，但不为补回执重跑写入。只有完整归档成功才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”；失败、部分、跳过、未知及清理未完成分别说明。保留已验收主文件，只重试归档，不公开归档位置或 ID；链接仅用宿主确认的实际主文件。禁止在普通演示任务中改写 Skill。
 <!-- SKILL_DEFINITION_END -->
