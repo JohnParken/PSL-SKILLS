@@ -97,8 +97,9 @@ class NextIterationTests(unittest.TestCase):
                 (['--section', 'Missing'], 'not_found', []),
             ):
                 with self.subTest(options=options):
-                    legacy = run_task_cli(base + options, capture_output=True)
-                    compact = run_task_cli(base + options + ['--compact-selection'], capture_output=True)
+                    legacy = run_task_cli(base + options + ['--verbose'], capture_output=True)
+                    compact = run_task_cli(base + options, capture_output=True)
+                    self.assertEqual(run_task_cli(base + options + ['--compact-selection'], capture_output=True).stdout, compact.stdout)
                     expected, actual = json.loads(legacy.stdout), json.loads(compact.stdout)
                     self.assertEqual((legacy.returncode, compact.returncode), (3, 3))
                     self.assertEqual(actual.get('selection_status'), selection)
@@ -129,7 +130,7 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual(compact.returncode, 0)
             exact = len(compact.stdout)
             self.assertGreater(exact, 512)
-            for extra, code in ((options, 0), (['--paragraph-range', '1:1'], 1)):
+            for extra, code in ((options, 0), (['--paragraph-range', '1:1', '--verbose'], 1)):
                 same_cap = run_task_cli(base + extra + ['--max-output-bytes', str(exact)], capture_output=True)
                 self.assertEqual(same_cap.returncode, code)
                 if code == 0:
@@ -144,6 +145,10 @@ class NextIterationTests(unittest.TestCase):
                 rejected = run_task_cli(base + bad + ['--compact-selection'], capture_output=True)
                 self.assertEqual(rejected.returncode, 2)
                 self.assertEqual(rejected.stdout, b'')
+                rejected_verbose = run_task_cli(base + bad + ['--verbose'], capture_output=True)
+                self.assertEqual(rejected_verbose.returncode, 2)
+            conflicting = run_task_cli(base + options + ['--verbose'], capture_output=True)
+            self.assertEqual(conflicting.returncode, 2)
 
     def test_compact_summary_applies_before_budget_and_keeps_overview_only(self):
         script = Path(__file__).parents[1] / 'read_wps.py'
@@ -151,8 +156,8 @@ class NextIterationTests(unittest.TestCase):
             source = Path(directory) / 'in.rtf'
             source.write_bytes(br'{\rtf1{\header omitted}\pard\outlinelevel0 Topic\par\pard Body\par}')
             base = [sys.executable, '-I', '-S', '-B', str(script), str(source), '--reading-mode', 'standard']
-            detail = run_task_cli(base + ['--summary'], capture_output=True)
-            compact_options = ['--summary', '--compact-selection']
+            detail = run_task_cli(base + ['--summary', '--verbose'], capture_output=True)
+            compact_options = ['--summary']
             compact = run_task_cli(base + compact_options, capture_output=True)
             self.assertEqual((detail.returncode, compact.returncode), (3, 3))
             self.assertLess(len(compact.stdout), len(detail.stdout))
@@ -160,7 +165,7 @@ class NextIterationTests(unittest.TestCase):
             self.assertGreater(exact, 512)
             same = run_task_cli(base + compact_options + ['--max-output-bytes', str(exact)], capture_output=True)
             self.assertEqual(same.stdout, compact.stdout)
-            failed = run_task_cli(base + ['--summary', '--max-output-bytes', str(exact)], capture_output=True)
+            failed = run_task_cli(base + ['--summary', '--verbose', '--max-output-bytes', str(exact)], capture_output=True)
             self.assertEqual(failed.returncode, 1)
             self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
             j = json.loads(compact.stdout)
@@ -208,7 +213,7 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 3)
             self.assertEqual(payload['scope'], {})
             self.assertEqual(payload['coverage'], 'overview_only_no_values_or_text')
-            self.assertTrue(payload['issues'])
+            self.assertTrue(payload['reading_assessment']['issues_summary'])
             self.assertNotIn('text', payload)
 
     def test_partial_duplicate_section_cli_retains_selection_diagnostics(self):
@@ -222,7 +227,7 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 3)
             self.assertEqual(data['selection_status'], 'ambiguous')
             self.assertEqual([item['index'] for item in data['candidates']], [1, 3])
-            self.assertTrue(data['issues'])
+            self.assertTrue(data['reading_assessment']['issues_summary'])
 
     def test_simple_field_cache_and_carriage_return_are_preserved(self):
         body = ('<w:p><w:hyperlink><w:ins><w:r><w:t>A</w:t><w:cr/><w:t>B</w:t></w:r></w:ins></w:hyperlink>'

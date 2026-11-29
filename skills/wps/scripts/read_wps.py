@@ -348,8 +348,11 @@ def main():
     parser.add_argument('--heading-only', action='store_true')
     parser.add_argument('--paragraph-range', type=str)
     parser.add_argument('--section', type=str)
-    parser.add_argument('--compact-selection', action='store_true',
-                        help='Summarize diagnostics in standard overview, heading, range or section JSON')
+    selection_options = parser.add_mutually_exclusive_group()
+    selection_options.add_argument('--compact-selection', action='store_true',
+                                   help='Compatibility alias for default compact standard selection JSON')
+    selection_options.add_argument('--verbose', action='store_true',
+                                   help='Return detailed diagnostics and fields for standard selection JSON')
     parser.add_argument('--section-index', type=int, help='1-based paragraph index disambiguating a matching section heading')
     parser.add_argument('--sheet')
     parser.add_argument('--page-size', type=int)
@@ -374,9 +377,11 @@ def main():
         parser.error('--binary-paragraph-sources requires --format json to retain provenance ranges')
     if args.section_index is not None and (args.section is None or args.section_index < 1):
         parser.error('--section-index requires --section and a positive paragraph index')
-    if args.compact_selection and (args.format != 'json' or not any(
-            (args.summary, args.heading_only, args.paragraph_range is not None, args.section is not None))):
-        parser.error('--compact-selection requires JSON summary, heading, paragraph range or section output')
+    standard_selection = (args.reading_mode == 'standard' and args.format == 'json' and not args.check
+                          and any((args.summary, args.heading_only, args.paragraph_range is not None, args.section is not None)))
+    if (args.compact_selection or args.verbose) and not standard_selection:
+        parser.error('--compact-selection and --verbose require standard JSON summary, heading, paragraph range or section output')
+    compact_selection = standard_selection and not args.verbose
     maximum_projection = any((args.summary, args.heading_only, args.paragraph_range is not None,
                               args.section is not None, args.sheet is not None))
     if args.reading_mode != 'standard' and maximum_projection:
@@ -444,7 +449,7 @@ def main():
                 result = project(result, data, options, summary=args.summary, sheet=args.sheet,
                                  page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
                                  max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=args.max_output_bytes,
-                                 compact_selection=args.compact_selection)
+                                 compact_selection=compact_selection)
         except (ParseError, OSError) as exc:
             result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
     elif (not selective_count and args.format == 'json' and args.profile == 'content'
@@ -484,7 +489,7 @@ def main():
                 result = project_paragraph_range(result, args.paragraph_range)
             elif args.section is not None:
                 result = project_section(result, args.section, args.section_index)
-            if args.compact_selection:
+            if compact_selection:
                 from wps_diagnostics import compact_selection_diagnostics
                 result.pop('text', None)
                 result = compact_selection_diagnostics(result, source_result)
@@ -507,7 +512,7 @@ def main():
                 except ParseError as exc:
                     raise ParseError('output_view_error', {'stage': 'output_view'},
                                      'Selective result exceeds max-output-bytes; increase the budget or narrow the selection') from exc
-            elif args.compact_selection:
+            elif compact_selection:
                 from wps_result import encode_result as encode_compact_selection
                 encoded = encode_compact_selection(result, compact=True)
             elif result.get('schema_version') in ('wps_read_view_v1', 'wps_maximum_page_v1'):
