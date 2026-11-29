@@ -90,6 +90,41 @@ class SlideComposerTests(unittest.TestCase):
             ],
         }
 
+    def test_chart_layout_defaults_to_legend_only_for_multiple_series(self) -> None:
+        single = {"name": "读取解析量", "values": [95, 110]}
+        multi = [single, {"name": "新建编辑量", "values": [52, 60]}]
+        cases = (
+            ("single", [single], {}, None, False),
+            ("multi", multi, {}, "b", False),
+            ("hide", multi, {"show_legend": False}, None, False),
+            ("styleno", multi, {"style": {"show_legend": False}}, None, False),
+            ("options", multi, {"legend_position": "top", "data_labels": {"show_value": True}}, "t", True),
+        )
+        for name, series, options, legend_position, labels_enabled in cases:
+            with self.subTest(name=name):
+                deck = {
+                    "schema": "psl.pptx.v1",
+                    "slides": [{
+                        "layout": "chart",
+                        "title": "季度业务量",
+                        "chart": {"type": "column", "categories": ["第一季度", "第二季度"], "series": series, **options},
+                    }],
+                }
+                _, result = self.invoke("create", "-", name + ".pptx", payload=deck)
+                self.assertTrue(result["ok"], result)
+                archive = parts((self.root / (name + ".pptx")).read_bytes())
+                chart_path, = [key for key in archive if key.startswith("ppt/charts/chart") and key.endswith(".xml")]
+                chart = ET.fromstring(archive[chart_path])
+                legend = chart.find(".//c:legend", NAMESPACES)
+                if legend_position is None:
+                    self.assertIsNone(legend)
+                else:
+                    self.assertIsNotNone(legend)
+                    self.assertEqual(legend.find("c:legendPos", NAMESPACES).get("val"), legend_position)
+                    self.assertEqual(legend.find("c:overlay", NAMESPACES).get("val"), "0")
+                labels = chart.findall(".//c:dLbls/c:showVal", NAMESPACES)
+                self.assertEqual(any(node.get("val") == "1" for node in labels), labels_enabled)
+
     def test_all_layouts_and_readback_roundtrip(self) -> None:
         process, result = self.invoke("create", "-", "composed.pptx", "--readback", payload=self._deck())
         self.assertEqual(process.returncode, 0, result)

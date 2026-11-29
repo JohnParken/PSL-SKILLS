@@ -587,6 +587,10 @@ def compose_layout_slide(
         chart_style.setdefault("text_color", palette["text"])
         chart_style.setdefault("axis_color", palette["muted"])
         chart_style.setdefault("grid_color", palette["border"])
+        chart_series = chart_payload.get("series")
+        if isinstance(chart_series, list) and len(chart_series) >= 2:
+            # Native legend defaults to bottom and takes no space over the plot.
+            chart_style.setdefault("show_legend", True)
         chart_payload["style"] = chart_style
         out.append('<g data-pptx-replace-with="chart" data-pptx-native-authority="json">'
                    f'<metadata type="application/json">{escape(json.dumps(chart_payload, ensure_ascii=False))}</metadata></g>')

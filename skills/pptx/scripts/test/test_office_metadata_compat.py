@@ -129,7 +129,19 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         decorate_thumbnail(members, padding=b"\0" * 1024)
         proc, _ = self.invoke("inspect", self.save(members), "--allow-office-compat")
         self.assertEqual(proc.returncode, 3)
-        for bad in (b"not-jpeg", JPEG_BASELINE[:-2], JPEG_BASELINE + b"\0" * 1025):
+        for size in (1025, 5305, 32768):
+            with self.subTest(allowed_zero_padding=size):
+                members[THUMBNAIL] = JPEG_BASELINE + b"\0" * size
+                self.assert_failure("inspect", self.save(members))
+                proc, result = self.invoke("inspect", self.save(members), "--allow-office-compat")
+                self.assertEqual(proc.returncode, 3)
+                self.assertEqual(result["diagnostics"], [
+                    {"code": "thumbnail_jpeg_padding_skipped", "scope": "presentation", "count": 1},
+                ])
+        for bad in (b"not-jpeg", JPEG_BASELINE[:-2],
+                    JPEG_BASELINE + b"\0" * 32769,
+                    JPEG_BASELINE + b"x" + b"\0" * 5304,
+                    JPEG_BASELINE + b"\0" * 5304 + b"x"):
             with self.subTest(size=len(bad)):
                 invalid = dict(members, **{THUMBNAIL: bad})
                 self.assert_failure("inspect", self.save(invalid), "--allow-office-compat")

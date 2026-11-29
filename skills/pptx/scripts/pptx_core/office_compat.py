@@ -20,6 +20,7 @@ OFFICE_PASSIVE_ACTIONS = frozenset({
 })
 
 PADDING_LIMIT = 1024
+THUMBNAIL_ZERO_PADDING_LIMIT = 32 * 1024
 PRINTER = "printer_settings_skipped"
 THUMBNAIL = "thumbnail_jpeg_padding_skipped"
 CUSTOM_XML = "custom_xml_pi_skipped"
@@ -52,14 +53,22 @@ def allowed_metadata_target(role: str, kind: str, owner: str, relationship_base:
 
 
 def jpeg_thumbnail_has_bounded_padding(payload: bytes) -> bool:
-    """Require a valid JPEG prefix and at most 1 KiB of unused trailing data."""
+    """Allow legacy short padding or up to 32 KiB of zeros after a valid JPEG."""
     if len(payload) > MAX_IMAGE_BYTES:
         return False
-    marker = payload.rfind(b"\xff\xd9", max(0, len(payload) - PADDING_LIMIT - 2), len(payload) - 1)
-    if marker < 0 or not 1 <= len(payload) - marker - 2 <= PADDING_LIMIT:
+    marker = payload.rfind(
+        b"\xff\xd9", max(0, len(payload) - THUMBNAIL_ZERO_PADDING_LIMIT - 2), len(payload) - 1,
+    )
+    if marker < 0:
+        return False
+    end = marker + 2
+    padding_size = len(payload) - end
+    if not 1 <= padding_size <= THUMBNAIL_ZERO_PADDING_LIMIT:
+        return False
+    if padding_size > PADDING_LIMIT and any(payload[end:]):
         return False
     try:
-        inspect_image(payload[:marker + 2], "jpg")
+        inspect_image(payload[:end], "jpg")
     except ImageValidationError:
         return False
     return True

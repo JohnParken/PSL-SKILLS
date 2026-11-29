@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261129.0508.5803"
+version: "20261129.0832.0223"
 description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；也可先读总览再默认分页读取现有 PPTX 的文字、备注、结构化表格与图表保存值。适用于受支持格式子集的制作、内容分析与结构检查；不做任意旧稿编辑、页面渲染或精确公式转录。
 ---
 
@@ -56,7 +56,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 **内置 `layout` 速览（自动排版+英文按词折行+转义+主题表/图）：** 顶层可选 `"theme"`（`business_blue` 默认 / `slate_dark` / `executive_light` / `emerald_clean`）与 `"sanitize_control_chars": true`。各版式与 `svg`/`svg_path` 互斥，均可选 `subtitle`、`notes`（除 `cover`/`section` 外还可选 `summary`）：
 - `cover`（`title, meta?`）、`section`（`title, section_number?`）、`bullets`（`title, bullets[]`）、`two_column`（`title, left/right:{heading?,bullets[]}`）
 - `cards`（`title, cards[{heading,badge?,body?,bullets?}]`，2–4 项）、`timeline`（`title, steps[{step?,title,detail?}]`，2–6 项）
-- `metrics`（`title, metrics[{label,value,delta?,note?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
+- `metrics`（`title, metrics[{label,value,delta?,note?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`；多系列默认显示底部图例，可选数值标签）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
 
 ## 结果消费与交付（每次操作后）
 
