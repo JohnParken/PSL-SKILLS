@@ -46,6 +46,35 @@ def styled_package(body, styles):
 
 
 class NextIterationTests(unittest.TestCase):
+    def test_heading_only_infers_standard_without_overriding_explicit_modes(self):
+        script = Path(__file__).parents[1] / 'read_wps.py'
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / 'in.rtf').write_bytes(br'{\rtf1\pard\outlinelevel0 Topic\par\pard Body\par}')
+            base = [sys.executable, '-I', '-S', '-B', str(script), 'in.rtf']
+
+            def read(*options):
+                return subprocess.run([*base, *options], cwd=directory, capture_output=True, timeout=30, check=False)
+
+            for options in ((), ('--format', 'text'), ('--verbose',), ('--max-output-bytes', '8192')):
+                with self.subTest(options=options):
+                    implicit = read('--heading-only', *options)
+                    explicit = read('--reading-mode=standard', '--heading-only', *options)
+                    self.assertEqual(implicit.returncode, 0, implicit.stderr)
+                    self.assertEqual((implicit.stdout, implicit.stderr), (explicit.stdout, explicit.stderr))
+            overview = json.loads(read('--heading-only').stdout)
+            self.assertEqual([(h['index'], h['text']) for h in overview['headings']], [(1, 'Topic')])
+            self.assertNotIn('text', overview)
+            self.assertEqual(json.loads(read().stdout)['schema_version'], 'wps_content_v1')
+            for mode in ('content', 'maximum'):
+                result = read('--reading-mode', mode, '--heading-only')
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b'')
+                self.assertIn(b'--heading-only requires --reading-mode standard', result.stderr)
+            for options in (('--check', '--heading-only'), ('--summary', '--heading-only'), ('--paragraph-range', '1:2')):
+                result = read(*options)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b'')
+
     def test_selective_modes_reject_conflicting_views(self):
         script = (Path(__file__).parents[1] / 'read_wps.py')
         with tempfile.TemporaryDirectory() as directory:

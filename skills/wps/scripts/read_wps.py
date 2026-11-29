@@ -332,7 +332,8 @@ def main():
     parser.add_argument('input', nargs='?')
     parser.add_argument('--profile', choices=('content', 'full'), help='Content-focused output (default); full retains machine structure')
     parser.add_argument('--format', choices=('json', 'text'), default='json')
-    parser.add_argument('--reading-mode', choices=('standard', 'content', 'maximum'), default='content')
+    parser.add_argument('--reading-mode', choices=('standard', 'content', 'maximum'),
+                        help='Defaults to content, or standard when --heading-only is used')
     parser.add_argument('--include-image-bytes', action='store_true', help='Include bounded base64 PNG bytes from binary MS-DOC in maximum mode')
     parser.add_argument('--compatibility', choices=('data', 'strict', 'legacy_excel_clsid', 'legacy_word_clsid'), default='data')
     parser.add_argument('--chart-policy', choices=('reject', 'opaque'), default=None)
@@ -345,7 +346,7 @@ def main():
     parser.add_argument('--hidden-text', choices=('include','exclude','annotate'), default='include')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--summary', action='store_true')
-    parser.add_argument('--heading-only', action='store_true')
+    parser.add_argument('--heading-only', action='store_true', help='Extract headings; implies standard unless a mode is specified')
     parser.add_argument('--paragraph-range', type=str)
     parser.add_argument('--section', type=str)
     selection_options = parser.add_mutually_exclusive_group()
@@ -365,6 +366,10 @@ def main():
     cache_options.add_argument('--cache-token', help='Use the cache token from next_arguments only')
     cache_options.add_argument('--release-cache', help='Remove only this verified task-local snapshot')
     args = parser.parse_args()
+    if args.reading_mode is None:
+        args.reading_mode = 'standard' if args.heading_only else 'content'
+    elif args.heading_only and args.reading_mode != 'standard':
+        parser.error('--heading-only requires --reading-mode standard; omit --reading-mode to select it automatically')
     from wps_content_view import configure, project_content
     configure(args, parser)
     if args.include_image_bytes and (args.reading_mode != 'maximum' or args.check):
