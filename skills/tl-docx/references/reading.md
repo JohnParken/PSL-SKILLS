@@ -111,6 +111,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 `content-v2` 省略可恢复的重复默认值：普通正文记录省略 `story_kind=main`，单元格省略 `colspan=1`/`vmerge=null`，行省略零网格偏移和 `repeat_header=false`。合并关系仍由单元格 `origin`/`row_span`/非默认 `colspan` 表示，不再复制表级和逐行分组标签；表头保留范围、确定性和诊断，实际文字只在原行。图表原值不变的 raw/missing 显示副本省略，格式近似与不支持状态保留；全局 OCR/渲染提示不逐图片重复。高级编辑定位需 `--details` 或 `--full`，不得以默认视图寻找内部图片部件路径。
 
+编辑定位先用 `read --details` 缩到目标范围。可精确定位的正文直属段落、正文顶层表格的直属单元格段落、以及页眉页脚直属段落，会提供 `edit_locator` 和物理 `runs`（每项 `run_index`、`text`；空 run 也计数）。`--paragraph-range` 和 XML `path` 从 1 开始，编辑的 `paragraph_index`、`run_index`、`table_index`、`row_index`、`cell_index` 从 0 开始；`cell_index` 数物理单元格，不是显示网格列。选择范围后索引仍相对原文档。编辑以 `edit_locator.expected_text` 和选中 run 的 `text`（传作 `expected_run_text`）作明文保护，不用可能含修订投影的展示正文，不把 `scope` 传给编辑。定位不等于获准编辑；合并单元格、复杂字段、修订、嵌套结构或共享页眉页脚仍按 `<skill-root>/references/edit-copy.md` 核对限制。默认读取不输出这些信息。升级前的 details 游标从首批重读。
+
 默认内容顶层不回显源 SHA-256 或完整内部选项清单，源摘要仍参与游标绑定；需校验摘要用 `--details`/`--full`。仅显式影响内容范围的 options 保留。`api_version`、覆盖/分页字段用于公开契约和完整性核对；`cache` 仅在主动启用缓存时出现，token 是续页和释放所必需，不属于普通默认输出。
 
 ## 结构化续读与稳定错误

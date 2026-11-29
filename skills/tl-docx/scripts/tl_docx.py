@@ -153,7 +153,9 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         issues = selected_issues(issues, records, package.main)
         coverage = scoped_coverage(coverage, records, issues, selection)
     if getattr(args, 'content', False):
-        from tl_read_content import content_records  # pylint: disable=import-outside-toplevel
+        from tl_read_content import add_run_details, content_records  # pylint: disable=import-outside-toplevel
+        if args.details:
+            add_run_details(package, records)
         records = content_records(records, details=args.details)
     counts = dict(Counter(record['type'] for record in records))
     meta = {'status': 'partial' if issues else 'ok', 'api_version': API_VERSION, 'sha256': package.sha256,
@@ -190,6 +192,8 @@ def read_result(package, args, raw_report=None, cache_meta=None):
                 meta['document_issues'] = diagnostic_summary(meta['document_issues'])
             meta['diagnostics'] = {'mode': 'counts_by_code', 'full_details_option': '--content --details'}
         binding_fields.extend(['content-v2', args.details])
+        if args.details:
+            binding_fields.append('run-details-v1')
     if args.format == 'structure':
         meta['view'] = 'structure'
     elif enhanced and not getattr(args, 'content', False):

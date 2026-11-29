@@ -1,9 +1,59 @@
 """Content-first projection of complete records; no new document parsing."""
 from copy import deepcopy
+import re
 
 STRUCTURAL_TYPES = {'style', 'style_definition', 'numbering_definition', 'section'}
 LAYOUT_KEYS = {'style_id', 'style_name', 'style_type', 'style_based_on', 'outline_level',
                'paragraph_count', 'text_format', 'relationship_type', 'relationship_id', 'anchor'}
+
+
+_EDIT_PATH = re.compile(
+    r'/w:document\[1\]/w:body\[1\]'
+    r'(?:/w:tbl\[(\d+)\]/w:tr\[(\d+)\]/w:tc\[(\d+)\])?/w:p\[(\d+)\]')
+_STORY_PATH = re.compile(r'/w:(hdr|ftr)\[1\]/w:p\[(\d+)\]')
+
+
+def add_run_details(package, records):
+    """Attach physical edit locators, not editable guarantees, to direct paragraphs."""
+    from docx.oxml.ns import qn  # pylint: disable=import-outside-toplevel
+    from docx.text.paragraph import Paragraph  # pylint: disable=import-outside-toplevel
+    children = {}
+
+    def select(node, tag, index):
+        key = (node, tag)
+        if key not in children:
+            children[key] = node.findall(qn('w:' + tag))
+        return children[key][index]
+
+    for item in records:
+        if item['type'] != 'paragraph' or not item.get('part') or not item.get('path'):
+            continue
+        part = item['part']
+        body = _EDIT_PATH.fullmatch(item['path']) if part == package.main else None
+        story = _STORY_PATH.fullmatch(item['path']) if part != package.main else None
+        if body:
+            table, row, cell, para = body.groups()
+            paragraph_index = int(para) - 1
+            node = package.xml(part).find(qn('w:body'))
+            locator = {'scope': 'body', 'paragraph_index': paragraph_index}
+            if table:
+                for tag, position, name in (('tbl', table, 'table_index'), ('tr', row, 'row_index'),
+                                            ('tc', cell, 'cell_index')):
+                    locator[name] = int(position) - 1
+                    node = select(node, tag, locator[name])
+                locator['scope'] = 'table_cell'
+        elif story:
+            kind, para = story.groups()
+            paragraph_index = int(para) - 1
+            node = package.xml(part)
+            locator = {'scope': 'header' if kind == 'hdr' else 'footer',
+                       'part': part, 'paragraph_index': paragraph_index}
+        else:
+            continue
+        paragraph = Paragraph(select(node, 'p', paragraph_index), None)
+        locator['expected_text'] = paragraph.text
+        item['edit_locator'] = locator
+        item['runs'] = [{'run_index': index, 'text': run.text} for index, run in enumerate(paragraph.runs)]
 
 
 def content_records(records, *, details=False):
@@ -35,7 +85,8 @@ def content_records(records, *, details=False):
         if cell.get('text', '') in (''.join(texts), '\n'.join(texts)):
             # Revision details or field provenance need to survive in the cell.
             duplicate_paragraphs.update(id(item) for item in values if not any(
-                item.get(field) for field in ('revisions', 'fields', 'deleted_text', 'numbering')))
+                item.get(field) for field in ('revisions', 'fields', 'deleted_text', 'numbering'))
+                and not (details and 'edit_locator' in item))
     result = []
     for item in records:
         kind = item['type']
