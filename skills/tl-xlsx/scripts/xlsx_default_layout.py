@@ -118,6 +118,33 @@ def _header_bands(columns):
     return bands
 
 
+def _literal_label(item):
+    return (isinstance(item['value'], str) and bool(item['value'].strip())
+            and item['formula'] is None)
+
+
+def _total_header_bands(first, second, header):
+    if header:
+        return _header_bands(col for col, item in first.items() if _literal_label(item))
+    # The optional simple title does not change header styling. Only a single
+    # contiguous literal row directly below it is accepted for total-row tails.
+    if (len(first) == 1 and _literal_label(next(iter(first.values())))
+            and len(second) >= 2 and all(_literal_label(item) for item in second.values())):
+        start, end = min(second), max(second)
+        if start == min(first) and end - start + 1 == len(second):
+            return {start: end}
+    return {}
+
+
+def _is_total_label(item):
+    if not _literal_label(item):
+        return False
+    label = item['value'].strip().rstrip(':：').strip().casefold()
+    return label in _TOTAL_LABELS or (
+        any(ord(ch) > 127 for ch in label) and ''.join(label.split()) in _TOTAL_LABELS
+    )
+
+
 def _style_total_tails(pending, remaining):
     """Close recognized totals within the remaining workbook cell budget."""
     for row, start, end, gap_style, explicit in pending:
@@ -158,12 +185,19 @@ def apply_default_layout(book, spec):
         explicit = {ref.upper() for ref, entry in sheet['cells'].items() if 'style' in entry}
         cell_fmts = {ref.upper(): entry.get('number_format') for ref, entry in sheet['cells'].items()}
         populated = [(ref, item) for ref, item in cells.items() if item['value'] is not None or item['formula'] is not None]
-        first = {col: item for ref, item in populated for row, col in (address(ref),) if row == 1}
+        first, second = {}, {}
+        for ref, item in populated:
+            row_index, col = address(ref)
+            if row_index == 1:
+                first[col] = item
+            elif row_index == 2:
+                second[col] = item
         header = len(first) >= 2 and all(
             isinstance(item['value'], str) and item['value'] and item['formula'] is None
             for item in first.values()
         )
-        bands = _header_bands(col for col, item in first.items() if item['value'].strip()) if header else {}
+        bands = _total_header_bands(first, second, header)
+        total_start_row = 2 if header else 3
         widths = {}
         pct_cols = set()
         for ref, item in populated:
@@ -234,9 +268,7 @@ def apply_default_layout(book, spec):
                     row[:] = [existing_cols[c] for c in sorted(existing_cols)]
                 head_end = bands.get(min_col, 0)
                 label = row_values[min_col]
-                if (not is_hdr_row and max_col < head_end and label['formula'] is None
-                        and isinstance(label['value'], str)
-                        and label['value'].strip().rstrip(':：').strip().casefold() in _TOTAL_LABELS):
+                if row_num >= total_start_row and max_col < head_end and _is_total_label(label):
                     pending.append((row, max_col + 1, head_end, gap_style, explicit))
             if height_lines > 1:
                 row.set('ht', str(min(120, height_lines * 15 + 4)))

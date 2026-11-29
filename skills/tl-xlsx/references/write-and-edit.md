@@ -18,6 +18,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
   - `type`（必填）：`"bar"`（水平条形）、`"column"`（簇状柱形）、`"line"`（折线）、`"pie"`（饼图）、`"area"`（面积）、`"scatter"`（散点）；
   - `data`（必填）：单表或多列数值数据范围（如 `"B1:B3"` 或 `"汇总!B1:C3"`）；
   - 可选 `categories`（分类轴或 `scatter` X 轴范围，如 `"汇总!A2:A3"`，`scatter` 时必填）、`titles_from_data`（布尔，默认 `true`）、`anchor`（左上锚点单元格，默认 `"E2"`）、`title`、`x_title`、`y_title`。
+  - 同行锚点较近的图表默认把图例放在底部；如果左图与下一锚点间预计至少能容纳 240 像素，则收窄左图并预留间隙。保留输入锚点、原有图高和原生图表数据。默认尺寸无法排开时，请分开锚点或改为上下排列；不自动移动已指定的锚点，不保证各客户端测出的宽度完全相同。
   - 生成器在公式子集计算完成后使用 `openpyxl` 挂载原生 DrawingML 图表，并将当前已计算数值与分类文本同步写入 `<c:numCache>`/`<c:strCache>`，使下游只读解析器与预览工具无需启动 Excel 即可读回图表系列数据。
 
 ## 编辑既有工作簿与共享公式边界

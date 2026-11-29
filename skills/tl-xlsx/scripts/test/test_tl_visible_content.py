@@ -661,6 +661,48 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(len(charts), 1)
             self.assertEqual(fragments, [])
 
+    def test_nearby_native_charts_keep_origins_and_fit_left_lane(self):
+        with TaskDirectory() as tmp:
+            from openpyxl import load_workbook
+            from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor
+            chart = {'type': 'line', 'data': 'B1:C4', 'categories': 'A2:A4'}
+            spec = {'sheets': [{
+                'name': 'Report',
+                'rows': [['条线', '营业收入（万元）', '成本'],
+                         ['业务一', 500, 90], ['业务二', 620, -95], ['业务三', 700, 110]],
+                'charts': [
+                    {**chart, 'anchor': 'A9'},
+                    {**chart, 'anchor': 'F9', 'type': 'pie', 'data': 'B1:B4'},
+                    {**chart, 'anchor': 'Q9'},
+                    {**chart, 'anchor': 'A27'},
+                ],
+            }]}
+            path = Path(tmp)
+            (path / 'chart_spec.json').write_text(json.dumps(spec), encoding='utf-8')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'chart_spec.json', 'lanes.xlsx')
+            self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
+            with zipfile.ZipFile(path / 'lanes.xlsx') as zf:
+                self.assertIn('numCache', zf.read('xl/charts/chart1.xml').decode('utf-8'))
+            wb = load_workbook(path / 'lanes.xlsx')
+            try:
+                by_origin = {(c.anchor._from.row, c.anchor._from.col): c for c in wb['Report']._charts}
+                self.assertEqual(set(by_origin), {(8, 0), (8, 5), (8, 16), (26, 0)})
+                left, right = by_origin[8, 0], by_origin[8, 5]
+                self.assertIsInstance(left.anchor, OneCellAnchor)
+                self.assertLess(left.anchor.ext.cx, right.anchor.ext.cx)
+                self.assertEqual(left.anchor.ext.cy, right.anchor.ext.cy)
+                self.assertEqual([(c.anchor._from.row, c.anchor._from.col) for c in wb['Report']._charts],
+                                 [(8, 0), (8, 5), (8, 16), (26, 0)])
+                for member in (left, right):
+                    self.assertEqual(member.legend.position, 'b')
+                    self.assertEqual(member.legend.overlay, False)
+                for position in ((8, 16), (26, 0)):
+                    isolated = by_origin[position]
+                    self.assertIsInstance(isolated.anchor, OneCellAnchor)
+                    self.assertEqual(isolated.legend.position, 'r')
+            finally:
+                wb.close()
+
     def test_bar_invert_if_negative_false_and_scatter_markers(self):
         with TaskDirectory() as tmp:
             spec = {

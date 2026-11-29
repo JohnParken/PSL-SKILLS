@@ -208,6 +208,43 @@ def _populate_chart_caches(chart_xml_bytes, book):
     return b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding='utf-8')
 
 
+def _nearby_chart_columns(ws, charts, default_width_px):
+    """Estimate same-row chart lanes using sheet columns without moving anchors."""
+    from openpyxl.utils.cell import column_index_from_string
+
+    if len(charts) < 2:
+        return {}, set()
+    lanes = {}
+    for chart in charts:
+        row, col = address(chart.get('anchor', 'E2'))
+        lanes.setdefault(row, set()).add(col)
+
+    rightmost = max(max(cols) for cols in lanes.values())
+    default_chars = ws.sheet_format.defaultColWidth or 8.43
+    widths = [default_chars] * rightmost
+    for key, dim in ws.column_dimensions.items():
+        left = dim.min or column_index_from_string(key)
+        stop = min(dim.max or left, rightmost)
+        if left <= stop:
+            widths[left-1:stop] = [0 if dim.hidden else dim.width] * (stop-left+1)
+    for col in range(1, rightmost):
+        widths[col] += widths[col-1]
+
+    width_limits, nearby = {}, set()
+    for row, cols in lanes.items():
+        ordered = sorted(cols)
+        for left, right in zip(ordered, ordered[1:]):
+            chars = widths[right-2] - (widths[left-2] if left > 1 else 0)
+            # Excel's column units are based on the standard font digit width.
+            # Keep a gutter to absorb font/rounding differences between viewers.
+            available_px = int(chars * 7) - 12
+            if available_px < default_width_px:
+                nearby.update(((row, left), (row, right)))
+                if available_px >= 240:
+                    width_limits[row, left] = available_px
+    return width_limits, nearby
+
+
 def attach_charts_to_created_book(book, spec):
     """Build native editable OOXML charts via openpyxl and merge drawing/chart parts into book."""
     has_charts = any(sheet.get('charts') for sheet in spec['sheets'])
@@ -216,6 +253,9 @@ def attach_charts_to_created_book(book, spec):
 
     import openpyxl
     from openpyxl.chart import AreaChart, BarChart, LineChart, PieChart, Reference, ScatterChart, Series
+    from openpyxl.utils.units import cm_to_EMU, EMU_to_pixels, pixels_to_EMU
+    from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
+    from openpyxl.drawing.xdr import XDRPositiveSize2D
 
     from tl_content import validate_openpyxl_input
     validate_openpyxl_input(book)
@@ -237,6 +277,7 @@ def attach_charts_to_created_book(book, spec):
             continue
         sheet_name = sheet_spec['name']
         ws = wb[sheet_name]
+        width_limits, nearby = _nearby_chart_columns(ws, charts, EMU_to_pixels(cm_to_EMU(LineChart.width)))
         for chart_def in charts:
             kind = chart_def['type']
             if kind in ('bar', 'column'):
@@ -301,7 +342,20 @@ def attach_charts_to_created_book(book, spec):
                     cats_ref = Reference(wb[c_sheet], min_col=cc1, min_row=cr1, max_col=cc2, max_row=cr2)
                     chart_obj.set_categories(cats_ref)
 
-            ws.add_chart(chart_obj, chart_def.get('anchor', 'E2').upper())
+            origin = chart_def.get('anchor', 'E2').upper()
+            row, col = address(origin)
+            if (row, col) in nearby and chart_obj.legend is not None:
+                chart_obj.legend.position = 'b'
+                chart_obj.legend.overlay = False
+            width_px = width_limits.get((row, col))
+            if width_px is not None:
+                chart_obj.anchor = OneCellAnchor(
+                    _from=AnchorMarker(row=row-1, col=col-1),
+                    ext=XDRPositiveSize2D(cx=pixels_to_EMU(width_px), cy=cm_to_EMU(chart_obj.height)),
+                )
+                ws.add_chart(chart_obj)
+            else:
+                ws.add_chart(chart_obj, origin)
 
     out_buf = io.BytesIO()
     wb.save(out_buf)

@@ -78,6 +78,25 @@ class DefaultLayoutTests(unittest.TestCase):
         self.assertNotIn('F5', constrained.cells['Data'])
         self.assertIn('B5', constrained.cells['Data'])
 
+    def test_eight_column_total_plain_or_after_a_single_title(self):
+        for title_rows in (0, 1):
+            with self.subTest(title_rows=title_rows):
+                hrow, trow = 1 + title_rows, 6 + title_rows
+                cells = {f'{c}{hrow}': {'value': f'表头{c}'} for c in 'ABCDEFGH'}
+                if title_rows:
+                    cells['A1'] = {'value': '经营分析表'}
+                cells[f'A{trow}'] = {'value': '合 计'}
+                cells[f'G{trow}'] = {'formula': f'SUM(G{hrow+1}:G{trow-1})'}
+                cells['J4'] = {'value': '与表无关'}
+                book = Workbook.create({'sheets': [{'name': 'Data', 'cells': cells}]})
+                all_cells = book.cells['Data']
+                tail = all_cells[f'H{trow}']
+                self.assertIsNone(tail['value'])
+                styles = xml(book.parts['xl/styles.xml'])
+                xf = styles.find(NS + 'cellXfs')[int(tail['style'])]
+                self.assertEqual(styles.find(NS + 'borders')[int(xf.get('borderId'))].find(NS + 'bottom').get('style'), 'thin')
+                self.assertNotIn(f'I{trow}', all_cells)
+
     def test_explicit_appearance_and_merges_remain_separate(self):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Title'}, 'A2': {'value': 'value'}}}]}
         appearance = {'preset': 'readable', 'sheets': {'Data': {'range': 'A1:B2', 'merges': ['A1:B1'], 'column_widths': {'A': 18}}}}
