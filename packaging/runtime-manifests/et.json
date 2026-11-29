@@ -47,6 +47,7 @@
     "scripts/et_ooxml_charts.py",
     "scripts/et_output_page.py",
     "scripts/et_parse_page.py",
+    "scripts/et_read_cache.py",
     "scripts/et_read_view.py",
     "scripts/et_table_analysis.py",
     "scripts/et_table_data.py",
