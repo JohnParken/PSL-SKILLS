@@ -17,7 +17,7 @@ import re
 from stdlib_xlsx import address
 from xlsx_read_view import bounds as parse_range_bounds
 
-PROJECTION_REVISION = 4
+PROJECTION_REVISION = 5
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 MAX_OUTPUT_CHARS = 2 * 1024 * 1024
@@ -180,9 +180,6 @@ def expand_row_cells(row_record):
 
 
 def _records(sheets, defined_names=(), area=None, cell_layout='rows'):
-    if area is None:
-        for index, dn in enumerate(defined_names):
-            yield {'kind': 'defined_name', 'index': index, 'data': dn}
     list_keys = (
         'cells', 'charts', 'textboxes', 'images', 'tables',
         'conditional_formats', 'data_validations', 'merges',
@@ -255,6 +252,10 @@ def _records(sheets, defined_names=(), area=None, cell_layout='rows'):
                 row_items.append((col_str, _compact_cell_value(sheet['cells'][ref])))
             if row_items:
                 yield from _emit_row_slices(name, current_row, row_items)
+
+    if area is None:
+        for index, dn in enumerate(defined_names):
+            yield {'kind': 'defined_name', 'index': index, 'data': dn}
 
 
 def _emit_row_slices(sheet_name, row_num, row_items):

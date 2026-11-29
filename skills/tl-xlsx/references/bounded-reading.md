@@ -4,7 +4,7 @@
 
 ## 紧凑行分页读取与续读
 
-默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（`projection_revision=4`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
+默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（`projection_revision=5`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
@@ -20,15 +20,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 可见对象记录结构
 
-`items[]` 按工作表顺序依次输出以下 `kind`：
-1. `defined_name`（工作簿级与选定工作表级名称均列在工作表记录之前）：包含 `name`、`scope`、`value`（引用表达式或常量），跳过 `_xlnm._FilterDatabase` 等纯内部隐藏名称或标记 `hidden=true`。
-2. `worksheet`：`hidden_state`（`visible`/`hidden`/`veryHidden`）、`dimension`、`frozen_panes`、`auto_filter`、`hidden_rows`、`hidden_columns`（连续区间压缩如 `"4:6"`）。
-3. `chart` / `chart_fragment`：仅提取 `worksheet -> rels -> drawing -> chart` 引用链可达且未标记 `cNvPr@hidden=1` 的可见图表。紧凑编码 ≤ 4096 字符的图表直接输出单条 `kind="chart"`；超大图表按语义路径 `path` 无损分片输出 `chart_fragment`，保留标题、坐标轴标题、系列名称、引用公式与保存的 `strCache`/`numCache` 点（保留显式 `idx`，稀疏缓存不补零）。隐藏图表或缺失缓存返回 `status="partial"`（退出 3）并在 `issues` 说明。
-4. `textbox` / `image`：`textbox` 提取可见 DrawingML 形状/文本框段落纯文本；`image` 提取可见内嵌图片（`<xdr:pic>`）的 `position`、`anchor_cell`、`name` 与 `description` 元数据（不输出二进制图片字节），跳过隐藏对象。
-5. `table` / `conditional_format` / `data_validation`：`table` 输出 Excel 结构化表（`xl/tables/table*.xml`）的 `name`、`display_name`、`ref`、`header_row_count`、`totals_row_count` 与 `columns`；`conditional_format` 输出条件格式 `sqref` 与规则列表；`data_validation` 输出数据验证 `sqref`、`type`、`formula1` 与 `allow_blank`。
-6. `merge`、`comment`、`hyperlink`：合并区域范围、批注（单元格、作者、正文）、超链接（单元格、目标地址/内部 `location`、`followed=false`）；`--visible-only` 同时过滤隐藏行列中的批注和链接。
-7. `blank_range`：存储有纯样式空白格时压缩为矩形区间，存储空格总数见工作表概况中的 `stored_blank_cells`，不逐格刷屏。
-8. `row`（默认）或 `cell`（`--cell-items`）：
+`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通内容页升级为修订 5 后，修订 4 的普通页游标须从首屏重读；独立流式读取路径不改。
+1. `worksheet`：`hidden_state`（`visible`/`hidden`/`veryHidden`）、`dimension`、`frozen_panes`、`auto_filter`、`hidden_rows`、`hidden_columns`（连续区间压缩如 `"4:6"`）。
+2. `chart` / `chart_fragment`：仅提取 `worksheet -> rels -> drawing -> chart` 引用链可达且未标记 `cNvPr@hidden=1` 的可见图表。紧凑编码 ≤ 4096 字符的图表直接输出单条 `kind="chart"`；超大图表按语义路径 `path` 无损分片输出 `chart_fragment`，保留标题、坐标轴标题、系列名称、引用公式与保存的 `strCache`/`numCache` 点（保留显式 `idx`，稀疏缓存不补零）。隐藏图表或缺失缓存返回 `status="partial"`（退出 3）并在 `issues` 说明。
+3. `textbox` / `image`：`textbox` 提取可见 DrawingML 形状/文本框段落纯文本；`image` 提取可见内嵌图片（`<xdr:pic>`）的 `position`、`anchor_cell`、`name` 与 `description` 元数据（不输出二进制图片字节），跳过隐藏对象。
+4. `table` / `conditional_format` / `data_validation`：`table` 输出 Excel 结构化表（`xl/tables/table*.xml`）的 `name`、`display_name`、`ref`、`header_row_count`、`totals_row_count` 与 `columns`；`conditional_format` 输出条件格式 `sqref` 与规则列表；`data_validation` 输出数据验证 `sqref`、`type`、`formula1` 与 `allow_blank`。
+5. `merge`、`comment`、`hyperlink`：合并区域范围、批注（单元格、作者、正文）、超链接（单元格、目标地址/内部 `location`、`followed=false`）；`--visible-only` 同时过滤隐藏行列中的批注和链接。
+6. `blank_range`：存储有纯样式空白格时压缩为矩形区间，存储空格总数见工作表概况中的 `stored_blank_cells`，不逐格刷屏。
+7. `row`（默认）或 `cell`（`--cell-items`）：
    - `row` 记录结构：`{"kind": "row", "sheet": "Sheet1", "row": 2, "cells": {"A": "001", "B": {"t": "n", "v": "100.5", "fmt": "#,##0.00"}, "C": {"t": "n", "v": "201", "f": "B2*2", "cache": "unverified"}}}`。其中纯文本格直接为 JSON 字符串，纯布尔格直接为 JSON 布尔值；其他单元格使用紧凑字典（`t` 为 `n`/`inlineStr`/`s`/`str`/`b`/`e`/`blank`，`v` 为保存值，`f` 为保存的公式文本，`cache` 为 `unverified` 或 `missing`，`fmt` 为非 General 数字格式，`pct`/`iso`/`time`/`dur` 分别为百分比、ISO 日期时间、时刻与累计时长解释，`leap=true`/`neg_date=true` 仅在特殊日期时标注，`hidden` 标记隐藏行或列中的单元格）。宽行超过 64 个非空存储格时稳定切片并标注 `col_span`。
    - 需要调用侧辅助展开为标准单元格字典时，Python 内部可调用 `tl_content_page.expand_row_cells(item)`，或直接在 CLI 加 `--cell-items` 获取逐格 `{"kind": "cell", "sheet": ..., "cell": "A2", "data": {...}}`。
 

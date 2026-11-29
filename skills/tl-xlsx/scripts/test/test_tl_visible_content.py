@@ -228,6 +228,46 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'openpyxl >='):
                 tl_pandas_tabular.check_tl_dependencies()
 
+    def test_many_defined_names_follow_content_without_loss_on_continuation(self):
+        import base64
+        from openpyxl import Workbook
+        from openpyxl.workbook.defined_name import DefinedName
+
+        with TaskDirectory() as tmp:
+            book = Workbook()
+            sheet = book.active
+            sheet.title = 'Budget'
+            sheet.append(['Budget Detail Worksheet', '1121-0329'])
+            for index in range(105):
+                name = f'BudgetRef_{index:03}'
+                book.defined_names.add(DefinedName(name, attr_text='#REF!' if index < 104 else "'Budget'!$A$1"))
+            book.save(Path(tmp) / 'budget.xlsx')
+            cmd = ('xlsx_cli.py', 'run', 'read', 'budget.xlsx')
+            first = _run_cli(tmp, *cmd)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertLessEqual(len(first.stdout.encode('utf-8')), 32768)
+            page = json.loads(first.stdout)
+            self.assertEqual(page['items'][0]['kind'], 'worksheet')
+            self.assertEqual(page['items'][1]['cells'], {'A': 'Budget Detail Worksheet', 'B': '1121-0329'})
+            self.assertTrue(page['has_more'])
+            old = json.loads(base64.urlsafe_b64decode(page['next_cursor']))
+            old['revision'] = 4
+            stale = base64.urlsafe_b64encode(json.dumps(old).encode()).decode()
+            reject = _run_cli(tmp, *cmd, '--cursor', stale)
+            self.assertEqual(reject.returncode, 1)
+            self.assertEqual(json.loads(reject.stdout)['error_code'], 'output_view_error')
+            step = _run_cli(tmp, *cmd, *page['next_arguments'])
+            self.assertEqual(step.returncode, 0, step.stderr)
+            self.assertLessEqual(len(step.stdout.encode('utf-8')), 32768)
+            tail = json.loads(step.stdout)
+            self.assertEqual(tail['start'], page['returned_items'])
+            self.assertFalse(tail['has_more'])
+            names = page['items'][2:] + tail['items']
+            self.assertEqual([entry['index'] for entry in names], list(range(105)))
+            self.assertEqual([entry['data']['name'] for entry in names], [f'BudgetRef_{i:03}' for i in range(105)])
+            self.assertEqual([entry['data']['value'] for entry in names[:-1]], ['#REF!'] * 104)
+            self.assertEqual(names[-1]['data']['value'], "'Budget'!$A$1")
+
     def test_default_compact_row_read_and_continuation_and_objects(self):
         with TaskDirectory() as tmp:
             book_path = Path(tmp) / 'rich.xlsx'
@@ -236,7 +276,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             page = json.loads(first.stdout)
             self.assertEqual(page['schema_version'], 'tl_xlsx_content_page_v1')
-            self.assertEqual(page['projection_revision'], 4)
+            self.assertEqual(page['projection_revision'], 5)
             self.assertEqual(page['scope']['cell_layout'], 'rows')
             self.assertTrue(page['has_more'])
             self.assertNotIn('content_scope', page)
