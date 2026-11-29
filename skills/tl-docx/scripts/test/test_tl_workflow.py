@@ -232,16 +232,16 @@ class WorkflowTests(unittest.TestCase):
         page = first
         while page['has_more']:
             self.assertLessEqual(len(result.stdout), 4500)
-            page, result = self.invoke('read', 'source.docx', '--max-output-bytes', '4500', '--cursor', page['next_cursor'])
+            page, result = self.invoke('read', 'source.docx', '--max-output-bytes', '4500', '--cursor', page['next_arguments'][-1])
             self.assertEqual(len(gathered), page['start'])
             gathered.extend(page['records'])
         self.assertLessEqual(len(result.stdout), 4500)
         self.assertEqual(full['records'], gathered)
-        self.invoke('read', 'source.docx', '--headings', '--cursor', first['next_cursor'], expected=1)
+        self.invoke('read', 'source.docx', '--headings', '--cursor', first['next_arguments'][-1], expected=1)
         doc = Document(self.task / 'source.docx')
         doc.add_paragraph('新段')
         doc.save(self.task / 'changed.docx')
-        self.invoke('read', 'changed.docx', '--cursor', first['next_cursor'], expected=1)
+        self.invoke('read', 'changed.docx', '--cursor', first['next_arguments'][-1], expected=1)
 
     def test_select_heading_section_and_direct_paragraph_range(self):
         self.create([{'type': 'heading', 'level': 1, 'text': '第一章'}, {'type': 'paragraph', 'text': '范围内'},

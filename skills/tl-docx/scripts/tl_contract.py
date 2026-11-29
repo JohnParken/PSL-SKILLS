@@ -1,7 +1,7 @@
 """Stable CLI failure categories and replayable read continuations.
 
-Continuation values are data, never shell syntax. The source is the validated
-caller-supplied task-relative input, not a cache or installation path.
+Continuation values are argument data, never shell syntax. Replay against the
+same validated caller-supplied task-relative input.
 """
 
 import argparse
@@ -81,29 +81,19 @@ def failure(exc, action):
 
 
 def read_continuation(args, budget, cache=None):
-    """Capture all effective read selectors without output/publication effects.
-
-    Omitted options use the CLI's documented defaults. Cursor is filled by the
-    page frame. Cache continuation always uses the current token, never --cache.
-    """
-    parameters = {'max_output_bytes': budget}
-    for name in ('format', 'revisions', 'include_related', 'section', 'section_occurrence',
-                 'paragraph_range', 'tables'):
+    """Capture all effective read flags without output/publication effects."""
+    flags = [f'--max-output-bytes={budget}'] if budget is not None else []
+    for name in ('format', 'revisions', 'section', 'section_occurrence', 'paragraph_range', 'tables'):
         value = getattr(args, name, None)
         if value is not None and not (name == 'format' and value == 'json'):
-            parameters[name] = value
+            flags.append(f"--{name.replace('_', '-')}={value}")
+    if getattr(args, 'include_related', None) is not None:
+        flags.append('--include-related' if args.include_related else '--body-only')
     for name in ('content', 'full', 'details', 'headings', 'summary', 'report', 'compact_json', 'fragment_records'):
         if getattr(args, name, False):
-            parameters[name] = True
+            flags.append('--' + name.replace('_', '-'))
     for name in ('xml_part', 'table_header'):
-        value = getattr(args, name, None)
-        if value:
-            parameters[name] = list(value)
+        flags.extend(f"--{name.replace('_', '-')}={value}" for value in (getattr(args, name, None) or ()))
     if cache is not None and 'token' in cache:
-        parameters['cache_token'] = cache['token']
-    return {'action': 'read', 'source': args.source, 'parameters': parameters}
-
-
-def continuation_frame(request, cursor):
-    """Fill one page's cursor without mutating the shared request template."""
-    return {**request, 'parameters': {**request['parameters'], 'cursor': cursor}}
+        flags.append(f"--cache-token={cache['token']}")
+    return flags

@@ -92,10 +92,11 @@ class ReadParityTests(unittest.TestCase):
     def test_summary_paging_is_complete_and_binds_view(self):
         package = fixture()
         short = read(package, '--summary')
-        # The continuation itself is charged: saving one short record may not
-        # leave enough room for its complete next request.
+        # This can fit the first record in a terminal frame, but not a page
+        # with the actual continuation arguments instead of the second record.
+        tight_budget = len(encode(short)) - len(encode(short['records'][-1]))
         with self.assertRaises(ContractError) as caught:
-            read(package, '--summary', '--max-output-bytes', str(len(encode(short)) - 1))
+            read(package, '--summary', '--max-output-bytes', str(tight_budget))
         self.assertEqual('output_budget_exceeded', caught.exception.code)
         package._parts['word/document.xml'] = package._parts['word/document.xml'].replace(
             b'>Second</w:t>', b'>' + b'S' * 500 + b'</w:t>')
@@ -105,13 +106,13 @@ class ReadParityTests(unittest.TestCase):
         first = read(package, '--summary', '--max-output-bytes', str(budget))
         self.assertTrue(first['has_more'])
         self.assertLessEqual(len(encode(first)), budget)
-        self.assertIn('continuation', first)
-        last = read(package, '--summary', '--cursor', first['next_cursor'], '--max-output-bytes', str(budget))
+        self.assertIn('next_arguments', first)
+        last = read(package, *first['next_arguments'])
         self.assertLessEqual(len(encode(last)), budget)
         self.assertEqual(full['records'], first['records'] + last['records'])
         self.assertFalse(last['has_more'])
         with self.assertRaisesRegex(ValueError, 'another document or view'):
-            read(package, '--headings', '--cursor', first['next_cursor'])
+            read(package, '--headings', '--cursor', first['next_arguments'][-1])
 
     def test_last_section_does_not_include_related_chart_series(self):
         main = 'word/document.xml'

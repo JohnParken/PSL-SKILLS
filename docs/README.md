@@ -38,7 +38,7 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [document-navigation](skills/document-navigation.md) | 20261128.2018.4904 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
 | [bank-writing](skills/bank-writing.md) | 20261128.2134.3283 | 银行材料写作与错别字核稿，党建表述按原文、主体和时点审校。覆盖月报与跨期经营分析、讲话、客户投诉、公关及邮件。默认交付文本，表格计算按需交接，DOCX 交接至 `tl-docx`。 |
 | [docx](skills/docx.md) | 20261129.0338.1875 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
-| [tl-docx](skills/tl-docx.md) | 20261129.1815.5095 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，`--full` 获取完整记录；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
+| [tl-docx](skills/tl-docx.md) | 20261129.2049.3174 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，`--full` 获取完整记录；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [xlsx](skills/xlsx.md) | 20261129.1906.3675 | 电子表格读取、创建、受控编辑、公式子集及分析（已由 `tl-xlsx` 替代）；不直接读取 ET/ETT。 |
 | [tl-xlsx](skills/tl-xlsx.md) | 20261129.2020.0824 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记、`next_arguments` 为纯选项参数列表）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
 | [wps](skills/wps.md) | 20261129.2046.4092 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |

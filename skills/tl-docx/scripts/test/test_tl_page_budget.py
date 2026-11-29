@@ -19,9 +19,7 @@ def exhaustive_page(meta, records, budget, start, binding, request):
         more = end < len(records)
         token = base64.urlsafe_b64encode(tl_docx.encode([binding, end])).decode('ascii') if more else None
         candidate = dict(meta, start=start, end=end, total=len(records), has_more=more,
-                         next_cursor=token, records=records[start:end])
-        if more and request is not None:
-            candidate['continuation'] = dict(request, parameters=dict(request['parameters'], cursor=token))
+                         next_arguments=[*(request or ()), '--cursor', token] if more else None, records=records[start:end])
         if budget is None or len(tl_docx.encode(candidate)) <= budget:
             best = candidate
     return best
@@ -49,7 +47,7 @@ class PageBudgetTests(unittest.TestCase):
     def test_random_unicode_records_and_cursors(self):
         """Exercise escapes, UTF-8 width, nested arrays and cursor digit changes."""
         generator = random.Random(20261117)
-        request = {'action': 'read', 'source': "测试 'x'.docx", 'parameters': {'content': True, 'max_output_bytes': 12000}}
+        request = ['--content', '--max-output-bytes=12000']
         for case in range(60):
             records = [{'text': ''.join(generator.choices('中😀é\\\n\t"abc', k=generator.randrange(1, 80))),
                         'values': [index, None, True, {'label': 'α'}]} for index in range(generator.randrange(1, 30))]
@@ -60,7 +58,7 @@ class PageBudgetTests(unittest.TestCase):
 
     def test_terminal_page_can_fit_when_first_candidate_does_not(self):
         """A large continuation must not force premature failure."""
-        request = {'action': 'read', 'source': 'x.docx', 'parameters': {'section': 'x' * 1000}}
+        request = ['--section=' + 'x' * 1000]
         records = [{'text': 'a'}, {'text': 'b'}]
         expected = exhaustive_page({}, records, None, 0, 'source-view-binding', request)
         budget = len(tl_docx.encode(expected))

@@ -91,15 +91,15 @@ class ContentTests(unittest.TestCase):
         first = read_result(package, args)
         self.assertTrue(first['has_more'])
         collected = list(first['records'])
-        cursor = first['next_cursor']
+        cursor = first['next_arguments'][-1]
         while cursor:
             args.cursor = cursor
             result = read_result(package, args)
             collected.extend(result['records'])
-            cursor = result['next_cursor']
+            cursor = result['next_arguments'][-1] if result['has_more'] else None
         self.assertEqual(full['records'], collected)
         for options in (['--full'], ['--content', '--details']):
-            other = arguments(['read', 'sample.docx', *options, '--cursor', first['next_cursor']])
+            other = arguments(['read', 'sample.docx', *options, '--cursor', first['next_arguments'][-1]])
             with self.assertRaisesRegex(ValueError, 'another document or view'):
                 read_result(package, other)
 
@@ -198,7 +198,7 @@ class ContentBoundaryTests(unittest.TestCase):
             records = list(result['records'])
             while result['has_more']:
                 args = arguments(['read', 'sample.docx', '--content', '--cache-token', token,
-                                  '--max-output-bytes', '4500', '--cursor', result['next_cursor']])
+                                  '--max-output-bytes', '4500', '--cursor', result['next_arguments'][-1]])
                 result = cached_read(root, package, args)
                 records.extend(result['records'])
             self.assertEqual(full['records'], records)

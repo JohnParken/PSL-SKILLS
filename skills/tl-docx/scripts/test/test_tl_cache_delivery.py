@@ -112,7 +112,7 @@ class CacheDeliveryTests(unittest.TestCase):
         sink = OutputSink()
         result, errors = self.invoke(sink, [
             'read', 'synthetic.docx', '--cache-token', page['cache']['token'],
-            '--cursor', page['next_cursor'], '--max-output-bytes', '1000000',
+            '--cursor', page['next_arguments'][-1], '--max-output-bytes', '1000000',
         ])
         terminal = json.loads(sink.data)
         self.assertEqual((result, errors), (0, ''))
@@ -125,7 +125,7 @@ class CacheDeliveryTests(unittest.TestCase):
         page = self.first_page()
         before = {path: path.read_bytes() for path in self.cache_files()}
         argv = ['read', 'synthetic.docx', '--cache-token', page['cache']['token'],
-                '--cursor', page['next_cursor'], '--max-output-bytes', '2500']
+                '--cursor', page['next_arguments'][-1], '--max-output-bytes', '2500']
         for mode in ('write', 'flush'):
             result, errors = self.invoke(OutputSink(mode), argv)
             self.assertEqual(result, 1)
@@ -141,7 +141,7 @@ class CacheDeliveryTests(unittest.TestCase):
         release(self.root, page['cache']['token'])
         result, _ = self.invoke(OutputSink('flush'), [
             'read', 'synthetic.docx', '--cache-token', page['cache']['token'],
-            '--cursor', page['next_cursor'], '--max-output-bytes', '2500',
+            '--cursor', page['next_arguments'][-1], '--max-output-bytes', '2500',
         ])
         self.assertEqual(result, 1)
         self.assertEqual(self.cache_files(), set())

@@ -19,18 +19,9 @@ from tl_contract import failure, read_continuation
 from tl_package import Package
 
 
-def replay(request):
-    """Independent consumer: argument vector only, never shell interpolation."""
-    argv = [request['action']]
-    for name, value in request['parameters'].items():
-        if name == 'include_related':
-            argv.append('--include-related' if value else '--body-only')
-        elif value is True:
-            argv.append('--' + name.replace('_', '-'))
-        elif value is not None and value is not False:
-            for item in value if isinstance(value, list) else [value]:
-                argv.append('--' + name.replace('_', '-') + '=' + str(item))
-    return argv + ['--', request['source']]
+def replay(flags, source):
+    """Use the public argument vector verbatim, protecting the original source."""
+    return ['read', *flags, '--', source]
 
 
 def package_data(long=False):
@@ -81,8 +72,8 @@ class ContinuationTests(unittest.TestCase):
             next_start = page['end']
             if not page['has_more']:
                 break
-            self.assertEqual(page['continuation']['parameters']['max_output_bytes'], 12000)
-            page, process = self.invoke(replay(page['continuation']))
+            self.assertIn('--max-output-bytes=12000', page['next_arguments'])
+            page, process = self.invoke(replay(page['next_arguments'], self.source))
         self.assertEqual(collected, expected['records'])
         self.assertEqual(next_start, expected['total'])
 
@@ -93,15 +84,16 @@ class ContinuationTests(unittest.TestCase):
         while True:
             self.assertLessEqual(len(process.stdout), 3500)
             records.extend(page['records'])
+            self.assertNotIn('continuation', page)
+            self.assertNotIn('next_cursor', page)
             if not page['has_more']:
-                self.assertNotIn('continuation', page)
-                self.assertIsNone(page['next_cursor'])
+                self.assertIsNone(page['next_arguments'])
                 break
-            request = page['continuation']
-            self.assertEqual(request['source'], self.source)
-            self.assertEqual(request['parameters']['cursor'], page['next_cursor'])
+            request = page['next_arguments']
+            self.assertEqual(request[-2], '--cursor')
+            self.assertNotIn(self.source, request)
             self.assertNotIn(str(self.task), json.dumps(request))
-            page, process = self.invoke(replay(request))
+            page, process = self.invoke(replay(request, self.source))
         self.assertEqual(records, expected['records'])
         self.assertEqual((self.task / self.source).read_bytes(), self.data)
         self.assertEqual([self.source], [item.name for item in self.task.iterdir()])
@@ -115,7 +107,7 @@ class ContinuationTests(unittest.TestCase):
                 records = list(page['records'])
                 self.assertTrue(page['has_more'])
                 while page['has_more']:
-                    page, process = self.invoke(replay(page['continuation']))
+                    page, process = self.invoke(replay(page['next_arguments'], self.source))
                     self.assertLessEqual(len(process.stdout), 6500)
                     records.extend(page['records'])
                 self.assertEqual(expected['records'], records)
@@ -123,18 +115,17 @@ class ContinuationTests(unittest.TestCase):
     def test_cache_missing_rebuild_current_token_and_terminal_release(self):
         page, _ = self.first(['--cache'])
         first_token = page['cache']['token']
-        self.assertEqual(page['continuation']['parameters']['cache_token'], first_token)
+        self.assertIn('--cache-token=' + first_token, page['next_arguments'])
         # Remove only the explicitly registered test cache via the public API.
         self.invoke(['release-cache', first_token])
-        page, _ = self.invoke(replay(page['continuation']))
+        page, _ = self.invoke(replay(page['next_arguments'], self.source))
         self.assertEqual(page['cache']['status'], 'rebuilt_missing')
         self.assertNotEqual(page['cache']['token'], first_token)
-        self.assertEqual(page['continuation']['parameters']['cache_token'], page['cache']['token'])
-        request = page['continuation']
-        request['parameters']['max_output_bytes'] = 1000000
-        terminal, _ = self.invoke(replay(request))
+        self.assertIn('--cache-token=' + page['cache']['token'], page['next_arguments'])
+        request = [flag for flag in page['next_arguments'] if not flag.startswith('--max-output-bytes=')]
+        terminal, _ = self.invoke(replay(['--max-output-bytes=1000000', *request], self.source))
         self.assertFalse(terminal['has_more'])
-        self.assertNotIn('continuation', terminal)
+        self.assertIsNone(terminal['next_arguments'])
         self.assertEqual(terminal['cache']['status'], 'released')
         self.assertEqual([self.source], [item.name for item in self.task.iterdir()])
 
@@ -154,12 +145,13 @@ class ContinuationTests(unittest.TestCase):
         page, process = self.invoke(['read', '--', self.source])
         self.assertLessEqual(len(process.stdout), 32768)
         self.assertTrue(page['has_more'])
-        self.assertIsInstance(page['next_cursor'], str)
-        self.assertEqual(page['continuation']['parameters']['max_output_bytes'], 32768)
+        self.assertNotIn('next_cursor', page)
+        self.assertNotIn('continuation', page)
+        self.assertIn('--max-output-bytes=32768', page['next_arguments'])
 
         collected = list(page['records'])
         while page['has_more']:
-            page, process = self.invoke(replay(page['continuation']))
+            page, process = self.invoke(replay(page['next_arguments'], self.source))
             self.assertLessEqual(len(process.stdout), 32768)
             collected.extend(page['records'])
         self.assertEqual(collected, expected['records'])
@@ -188,13 +180,15 @@ class ContinuationTests(unittest.TestCase):
             pieces.extend(page['records'])
             if not page['has_more']:
                 break
-            request = page['continuation']
+            request = list(page['next_arguments'])
             # Rebuild missing cache, then switch to stateless parsing and back.
-            if pages == 1 and 'cache_token' in request['parameters']:
-                self.invoke(['release-cache', request['parameters'].pop('cache_token')])
+            cache_flag = next((flag for flag in request if flag.startswith('--cache-token=')), None)
+            if pages == 1 and cache_flag:
+                self.invoke(['release-cache', cache_flag.split('=', 1)[1]])
+                request.remove(cache_flag)
             if pages == 2:
-                request['parameters']['cache'] = True
-            page, process = self.invoke(replay(request))
+                request.append('--cache')
+            page, process = self.invoke(replay(request, self.source))
             pages += 1
         self.assertGreater(pages, 3)
         rebuilt, pending = [], ''
@@ -215,16 +209,14 @@ class ContinuationTests(unittest.TestCase):
 
     def test_source_and_option_mismatch_remain_rejected(self):
         page, _ = self.first()
-        request = page['continuation']
-        request['parameters']['details'] = True
-        result, _ = self.invoke(replay(request), status=1)
+        request = page['next_arguments']
+        result, _ = self.invoke(replay(['--details', *request], self.source), status=1)
         self.assertEqual(result['error_code'], 'cursor_mismatch')
         self.assertFalse(result['retryable'])
-        request['parameters'].pop('details')
         document = Document()
         document.add_paragraph('Different source')
         document.save(self.task / self.source)
-        result, _ = self.invoke(replay(request), status=1)
+        result, _ = self.invoke(replay(request, self.source), status=1)
         self.assertEqual(result['error_code'], 'cursor_mismatch')
 
     def test_tiny_budget_returns_bounded_actionable_error(self):
@@ -276,23 +268,22 @@ class ContractUnitTests(unittest.TestCase):
         for options in variants:
             args = tl_docx.arguments(['read', *options, '--', "-a ' ; $.docx"])
             request = read_continuation(args, args.max_output_bytes or 12000)
-            request['parameters']['cursor'] = 'cursor-value'
-            restored = tl_docx.arguments(replay(request))
+            restored = tl_docx.arguments(replay([*request, '--cursor', 'cursor-value'], args.source))
             for key, value in vars(args).items():
                 if key not in ('cursor', 'max_output_bytes'):
                     self.assertEqual(value, getattr(restored, key), (key, options))
 
     def test_every_page_counts_continuation_and_terminal_omits_it(self):
-        request = {'action': 'read', 'source': 'a.docx', 'parameters': {'max_output_bytes': 512}}
+        request = ['--max-output-bytes=512']
         records = [{'text': str(i) * 60} for i in range(20)]
         result = tl_docx.page({'status': 'ok'}, records, 512, None, 'bind', request)
         self.assertLessEqual(len(tl_docx.encode(result)), 512)
         self.assertGreater(result['end'], result['start'])
-        terminal = tl_docx.page({'status': 'ok'}, records, 100000, result['next_cursor'], 'bind', request)
-        self.assertNotIn('continuation', terminal)
+        terminal = tl_docx.page({'status': 'ok'}, records, 100000, result['next_arguments'][-1], 'bind', request)
+        self.assertIsNone(terminal['next_arguments'])
         self.assertEqual(result['records'] + terminal['records'], records)
         exact = len(tl_docx.encode(terminal))
-        self.assertEqual(terminal, tl_docx.page({'status': 'ok'}, records, exact, result['next_cursor'], 'bind', request))
+        self.assertEqual(terminal, tl_docx.page({'status': 'ok'}, records, exact, result['next_arguments'][-1], 'bind', request))
 
     def test_partial_is_usable_not_a_failure(self):
         package = Package(package_data())
@@ -337,11 +328,12 @@ class ContractUnitTests(unittest.TestCase):
         self.assertTrue(current['has_more'])
         old_fields = bindings[-1][:-2]
         self.assertEqual(old_fields[-2:], ['json-record-v1', 6500])
-        old_binding = sha256(encoder(old_fields)).hexdigest()
-        args.cursor = tl_docx.base64.urlsafe_b64encode(encoder([old_binding, 1])).decode('ascii')
-        with self.assertRaises(ValueError) as rejected:
-            tl_docx.read_result(package, args)
-        self.assertEqual(failure(rejected.exception, 'read')['error_code'], 'cursor_mismatch')
+        for legacy in (old_fields, [*old_fields, 'continuation-v1', args.source]):
+            old_binding = sha256(encoder(legacy)).hexdigest()
+            args.cursor = tl_docx.base64.urlsafe_b64encode(encoder([old_binding, 1])).decode('ascii')
+            with self.assertRaises(ValueError) as rejected:
+                tl_docx.read_result(package, args)
+            self.assertEqual(failure(rejected.exception, 'read')['error_code'], 'cursor_mismatch')
 
     def test_unpaired_surrogate_diagnostics_are_safe_utf8(self):
         result = failure(ValueError('Invalid \ud800 request'), 'read')
@@ -377,7 +369,7 @@ class ContractUnitTests(unittest.TestCase):
         self.assertEqual(failure(bad.exception, 'read')['error_code'], 'invalid_cursor')
         first = tl_docx.page({}, [{'a': 'x' * 80}] * 10, 512, None, 'binding')
         with self.assertRaises(ValueError) as outside:
-            tl_docx.page({}, [], 512, first['next_cursor'], 'binding')
+            tl_docx.page({}, [], 512, first['next_arguments'][-1], 'binding')
         self.assertEqual(failure(outside.exception, 'read')['error_code'], 'cursor_out_of_range')
 
 

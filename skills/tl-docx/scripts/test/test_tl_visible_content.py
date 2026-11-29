@@ -39,7 +39,7 @@ class VisibleContentTests(unittest.TestCase):
         first = read_result(package, args, raw_report=raw)
         self.assertTrue(first['has_more'])
         self.assertNotIn('sha256', first)
-        args.cursor = first['next_cursor']
+        args.cursor = first['next_arguments'][-1]
         package.sha256 = 'different-source'
         with self.assertRaisesRegex(ValueError, 'another document or view'):
             read_result(package, args, raw_report=raw)

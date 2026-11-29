@@ -2,7 +2,7 @@
 
 本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制；当前实际依赖仍以下方说明及 `requirements.txt` 为准。本次政策调整未新增组件，不扩大已实现能力，路径、安全与归档清理约束不变。
 
-当前 Skill 版本 `20261129.1815.5095`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261129.2049.3174`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
@@ -77,13 +77,13 @@
 
 读取定位在单次只读解析中缓存原始兄弟序号，避免大量同级段落反复扫描；记录路径与内容契约不变。合成 report API 基准见上述维护记录，不承诺端到端或固定 token 降幅。
 
-分页下一步提供结构化 `continuation`，包含实际任务相对源文件名、全部有效视图/预算/游标及当前缓存token，末页不返回。异常新增稳定 `error_code` / `retryable` / `next_action`，保留API1及原有状态/退出码；读取partial仍是可用结果而非失败。分片JSON按键规范化以保证冷读/缓存复用/重建的一致切分，旧分片游标须从首批重新读取，不能混拼；普通非分片游标保持原绑定。
+分页只提供 `next_arguments` 数组，包含有效视图、预算、游标及当前缓存 token，不重复返回文件名或游标。末页为 null。逐参数调用 `read <next_arguments 的各元素> -- <原文件名>`。异常新增稳定 `error_code` / `retryable` / `next_action`，保留API1及原有状态/退出码；读取partial仍是可用结果而非失败。分片JSON按键规范化以保证冷读/缓存复用/重建的一致切分，旧分片游标须从首批重新读取，不能混拼；普通非分片游标保持原绑定。
 
 本轮新增解析前XML节点/深度/字符累计预算、report构建与投影/缓存复核，以及内容投影去冗余拷贝和嵌套路径索引。资源限制不是流式解析或进程RSS保证；完整预算与收紧的Expat前提见[读取参考](../../skills/tl-docx/references/reading.md)。本轮验收另见[优化记录](../maintenance/tl-docx/resource-optimization-20261116.md)。
 
 ## 有界普通读取与指导文档
 
-推荐命令显式传入 12000 字节预算；无预算 CLI/API 的完整首读默认行为保持兼容。按返回的完整 continuation 参数续读并核对连续覆盖，首批、局部范围和摘要不能冒充全文。预算分页不再先序列化全部剩余记录，但局部读取仍先生成全文报告，不是流式解析、整体加速或 token 成本保证。
+推荐命令显式传入 12000 字节预算；无预算 CLI/API 的完整首读默认行为保持兼容。按返回的 `next_arguments` 续读并核对连续覆盖，首批、局部范围和摘要不能冒充全文。预算分页不再先序列化全部剩余记录，但局部读取仍先生成全文报告，不是流式解析、整体加速或 token 成本保证。
 
 读取支持 DOCX/DOTX；创建和通用 edit 输出 DOCX，模板替换与批注按各自契约支持 DOTX。新建参数与已有文档受控编辑分开选路，不把创建样式参数当作任意现存文档格式编辑能力。详见[指导与有界读取验收清单](../maintenance/tl-docx/acceptance-bounded-read-20261117.md)。
 

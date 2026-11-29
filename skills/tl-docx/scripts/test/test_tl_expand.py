@@ -75,7 +75,7 @@ class AdvancedWorkflows(unittest.TestCase):
         self.assertEqual('success', receipt['archive_status'])
         self.assertEqual(stdout, (self.task / 'report.json').read_bytes())
         self.assertEqual(stdout, (self.task / 'output/adv/report.json').read_bytes())
-        self.assertEqual(json.loads(stdout)['next_cursor'], receipt['result']['next_cursor'])
+        self.assertEqual(json.loads(stdout)['next_arguments'], receipt['result']['next_arguments'])
         retry = json.loads(self.invoke('archive', 'report.json', '--sha256', receipt['sha256']))
         self.assertEqual('already_archived', retry['files'][0]['archive_status'])
         self.invoke('read', 'fixture.docx', '-o', 'report.json', status=1)

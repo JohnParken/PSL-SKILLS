@@ -33,7 +33,7 @@ class FragmentTests(unittest.TestCase):
             returned.extend(result['records'])
             if not result['has_more']:
                 break
-            cursor = result['next_cursor']
+            cursor = result['next_arguments'][-1] if result['has_more'] else None
         self.assertEqual(records, returned)
 
     def test_cache_status_does_not_change_fragment_boundaries(self):

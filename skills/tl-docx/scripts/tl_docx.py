@@ -16,7 +16,7 @@ from zipfile import BadZipFile
 if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from tl_contract import ContractError, ContractParser, UsageError, continuation_frame, failure, read_continuation
+from tl_contract import ContractError, ContractParser, UsageError, failure, read_continuation
 
 API_VERSION = 1
 MAX_SPEC = 16 * 1024 * 1024
@@ -82,11 +82,9 @@ def page(meta, records, budget, cursor, binding, continuation=None):
     def frame(end, include_records=True):
         more = end < len(records)
         token = base64.urlsafe_b64encode(encode([binding, end])).decode('ascii') if more else None
-        result = {**meta, 'start': start, 'end': end, 'total': len(records), 'has_more': more,
-                  'next_cursor': token, 'records': records[start:end] if include_records else []}
-        if continuation is not None and more:
-            result['continuation'] = continuation_frame(continuation, token)
-        return result
+        return {**meta, 'start': start, 'end': end, 'total': len(records), 'has_more': more,
+                'next_arguments': [*(continuation or ()), '--cursor', token] if more else None,
+                'records': records[start:end] if include_records else []}
 
     if budget is None:
         return frame(len(records))
@@ -107,7 +105,7 @@ def page(meta, records, budget, cursor, binding, continuation=None):
         if len(encode(frame(end, include_records=False))) + record_bytes <= budget:
             best_end = end
         # Do not stop at the first non-fitting frame: the terminal frame removes
-        # the cursor/continuation and can be smaller despite one more record.
+        # the continuation arguments and can be smaller despite one more record.
     if best_end is None:
         raise ContractError(
             'output_budget_exceeded',
@@ -222,11 +220,11 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         meta.update(fragment_mode='json-record-v1', source_record_total=len(records))
         # Account for the extra request in every page; exclude changing cache
         # status, while keeping the fixed-size token so rebuilt caches stay bound.
-        fragment_request = continuation_frame(continuation, 'x' * 256)
         # Reserve the same token width without caching as with it. Cursors can
         # switch between stateless and cached reads without shifting fragments.
-        fragment_request['parameters']['cache_token'] = 'x' * 232
-        fragment_meta = {**meta, 'continuation': fragment_request}
+        fragment_flags = [flag for flag in continuation if not flag.startswith('--cache-token=')]
+        fragment_flags.extend(['--cache-token=' + 'x' * 232, '--cursor', 'x' * 256])
+        fragment_meta = {**meta, 'next_arguments': fragment_flags}
         try:
             records, _ = fragment_records(records, fragment_meta, args.max_output_bytes)
         except ContractError:
@@ -234,7 +232,7 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         except ValueError as exc:
             raise ContractError('output_budget_exceeded', 'Byte budget cannot hold fragment metadata.',
                                 {'action': 'increase_budget', 'restart_required': True}, retryable=True) from exc
-        binding_fields.extend(['json-record-v1', args.max_output_bytes, 'continuation-v1', args.source])
+        binding_fields.extend(['json-record-v1', args.max_output_bytes, 'continuation-v2', args.source])
     if getattr(args, 'fragment_records', False):
         validate_report((records, issues, coverage))
     binding = sha256(encode(binding_fields)).hexdigest()
@@ -469,7 +467,7 @@ def export_report(root, args, result):
     if len(payload) > MAX_INPUT:
         raise ValueError('Report export exceeds the 64 MiB limit; use a narrower view or paging')
     details = {'read_status': result['status'], 'bytes': len(payload), 'issues': result.get('issues', [])}
-    for field in ('start', 'end', 'total', 'has_more', 'next_cursor', 'view', 'part'):
+    for field in ('start', 'end', 'total', 'has_more', 'next_arguments', 'view', 'part'):
         if field in result:
             details[field] = result[field]
     return finish(root, payload, details, name=name, protected=[args.source], status='exported', exact_name=True, archive_requested=args.delivery)

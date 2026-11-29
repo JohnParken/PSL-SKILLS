@@ -16,7 +16,7 @@ def fragment_records(records, metadata, budget):
     """
     stable_metadata = {key: value for key, value in metadata.items() if key != 'cache'}
     frame = {**stable_metadata, 'start': 10**12, 'end': 10**12, 'total': 10**12, 'has_more': True,
-             'next_cursor': 'x' * 256, 'records': []}
+             'records': []}
     allowance = budget - len(_encode(frame)) - 1024
     if allowance <= 0:
         raise ValueError('Byte budget cannot hold response metadata; increase --max-output-bytes')

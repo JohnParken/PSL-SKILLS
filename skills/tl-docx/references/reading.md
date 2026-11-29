@@ -22,7 +22,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --full --max-output-bytes 12000")
 ```
 
-默认 JSON 内容视图 stdout 自动应用 32,768 字节（32 KiB）首屏预算，超限自动分页并返回 `next_cursor`；普通任务推荐显式传 `--max-output-bytes 12000`，确需一次输出全部内容 JSON 时使用 `--all-content`（`-o` 导出与 `--full` 默认不设首屏上限）。预算是 UTF-8 字节，不是 token 或输入解析内存上限。
+默认 JSON 内容视图 stdout 自动应用 32,768 字节（32 KiB）首屏预算，超限自动分页并返回 `next_arguments`；普通任务推荐显式传 `--max-output-bytes 12000`，确需一次输出全部内容 JSON 时使用 `--all-content`（`-o` 导出与 `--full` 默认不设首屏上限）。预算是 UTF-8 字节，不是 token 或输入解析内存上限。
 
 普通 `read` 默认返回内容优先 JSON，`--content` 是显式同义选项；`--full` 才返回原完整记录。内容视图不输出纯样式、编号和分节定义，只按可核对的来源身份去除重复表示，不按相同文字跨位置去重。表格保留所有行；嵌套表格父格的 `text` 留空并标记 `content_in_following_records=true`，其直属段落与内表按原顺序在后续记录呈现，不能把该空串理解成没有内容。图片是否 OCR 由 `coverage.drawing_content.image_ocr` 统一说明。
 
@@ -68,7 +68,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 用 `-o` 保存本次输出到新文件，JSON 用 `.json`、纯文字用 `.txt`、原始 XML 用 `.xml`。排版检查也可导出 JSON。文件与同参数 stdout 内容一致，保存时 stdout 返回回执，含 `result.read_status` 和可用分页信息；分页输出仅保存当前一批。`--delivery` 与 `-o` 合用，独立报告归档状态。报告导出最多 64 MiB，不覆盖已有文件；归档失败按回执摘要重试。文件和报告均保留缺失诊断。
 
-`read` 退出 0 时，`status=ok` 或 `partial`，后者带 `issues`，保留已读记录。分页时每批都带全局覆盖、`start`、`end`、`total`、`has_more`。`end` 为排他索引。默认返回整个选定视图；加 `--max-output-bytes 12000` 限制 JSON UTF-8 字节数（含末尾换行）。升级前用原版本和原 token 释放已有缓存。本轮游标视图更新为 `read-view-v7`，缓存解析版本为 `tl-report-7`；旧游标须从首批重新开始，旧缓存不可混用。`next_cursor` 与源文件 SHA-256、API 版本及视图绑定，单传游标时预算为 12,000 字节。预算放不下下一完整记录时退出 1，增加预算再读取；不拼接被截断的工具文本。
+`read` 退出 0 时，`status=ok` 或 `partial`，后者带 `issues`，保留已读记录。分页时每批都带全局覆盖、`start`、`end`、`total`、`has_more`。`end` 为排他索引。普通内容默认按 32 KiB 分页；加 `--max-output-bytes 12000` 可收紧 JSON UTF-8 字节数（含末尾换行）。普通游标视图版本为 `read-view-v7`，缓存解析版本为 `tl-report-7`；更早的不同版本游标和缓存不可混用，升级解析版本前用原版本和原 token 释放已有缓存。续读只用 `next_arguments`（按元素传入，末页为 null）；游标与源文件 SHA-256、API 版本及视图绑定。预算放不下下一完整记录时退出 1，增加预算再读取；不拼接被截断的工具文本。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"月报.docx\" --max-output-bytes 12000")
@@ -79,7 +79,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 显式解析缓存
 
-默认读取不写缓存。多次分页可在首次 JSON stdout 读取加 `--cache`；回执 `cache.token` 与 `next_cursor` 分开保存，续页使用 `--cache-token TOKEN --cursor CURSOR` 并保持读取选项不变。末页自动释放；中途结束执行 `release-cache TOKEN`。缓存不支持原始 XML、结构视图、纯文本或 `-o` 导出。
+默认读取不写缓存。多次分页可在首次 JSON stdout 读取加 `--cache`；续页只使用 `next_arguments`，其中已包含当前缓存 token、游标与读取选项；`cache.token` 可用于主动释放。末页自动释放；中途结束执行 `release-cache TOKEN`。缓存不支持原始 XML、结构视图、纯文本或 `-o` 导出。
 
 缓存是任务目录顶层的私有 JSON 文件，绑定原文件摘要、解析版本、读取选项及文件身份，上限 64 MiB；不归档、不向用户展示缓存路径。首次预算失败清理本次新缓存；复用缓存预算失败保留供重试。缺失缓存明确报告重建，损坏、源变更或身份不符保留并报错。stdout 的完整 write 与 flush 成功后才交接本轮新建或重建缓存。输出短写、broken pipe、flush 错误或中断时，仅按原 token 和固定任务目录身份清理本轮新缓存；已复用缓存保留供重试，其他缓存及身份变化文件不删除，清理失败写入 stderr 并返回非零。末页仍在输出前释放，末页交接失败可从原件重新读取。部分 stdout 不再追加错误 JSON，不能当作完整结果。强杀可能残留，使用原 token 释放，不扫描认领。版本变更后的 token 不支持跨版本复用或释放。跨次仍读取源文件、做包预检；复用跳过内容 ReportReader，不保证完全不解析 XML。
 
@@ -103,7 +103,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 `--fragment-records --max-output-bytes 12000` 是显式 JSON/结构续读协议，默认行为不变。超过单批预算的记录变为 `record_fragment`，含 source_record_index、source_type、source_sha256、fragment_index、character_start/end、total_characters、final_fragment 和 json_fragment。按同源记录顺序拼接 json_fragment，核对字符偏移、末片和 SHA-256，再解析 JSON 得到原记录。字符偏移指序列化 JSON 字符，不是原文位置；不要直接向用户展示 JSON 片段。
 
-续读保持全部视图选项、分片开关及相同预算，并传 next_cursor；预算变化拒绝旧游标。source_record_total 是原记录数，分页 total 是含片段的输出单元数。小记录保持原结构。此功能不减少解析输入内存，不绕过总量限制；覆盖/诊断等元信息本身超预算仍须增大预算或缩小视图。当前读取和缓存版本已升级，旧游标及旧缓存不可混用。
+按原序重放 `next_arguments`，保留视图选项、分片开关及原预算；预算变化拒绝旧游标。source_record_total 是原记录数，分页 total 是含片段的输出单元数。小记录保持原结构。此功能不减少解析输入内存，不绕过总量限制；覆盖/诊断等元信息本身超预算仍须增大预算或缩小视图。分片封装升级前取得的分片游标须从首批重启。
 
 图形读取仅提取支持的存储文字和关联信息，不进行视觉渲染或 OCR。未还原的形状几何、无可读内容的绘图和未知图形内容通过诊断标记 partial；`coverage.drawing_content` 说明未支持的位置及渲染/OCR 未执行，不能从正文可读推断图形已完整读取。
 

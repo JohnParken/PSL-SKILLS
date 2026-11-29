@@ -27,11 +27,9 @@ def baseline_page(module, meta, records, budget, cursor, binding, continuation=N
     def frame(end):
         more = end < len(records)
         token = base64.urlsafe_b64encode(module.encode([binding, end])).decode('ascii') if more else None
-        result = {**meta, 'start': start, 'end': end, 'total': len(records), 'has_more': more,
-                  'next_cursor': token, 'records': records[start:end]}
-        if continuation is not None and more:
-            result['continuation'] = module.continuation_frame(continuation, token)
-        return result
+        return {**meta, 'start': start, 'end': end, 'total': len(records), 'has_more': more,
+                'next_arguments': [*(continuation or ()), '--cursor', token] if more else None,
+                'records': records[start:end]}
 
     complete = frame(len(records))
     if budget is None or len(module.encode(complete)) <= budget:

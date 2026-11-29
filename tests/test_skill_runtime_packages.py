@@ -789,22 +789,16 @@ class SkillRuntimePackages(unittest.TestCase):
             self.assertLessEqual(len(response.stdout.encode('utf-8')), 2500)
             page = json.loads(response.stdout)
             collected.extend(record['text'] for record in page['records'] if record['type'] == 'paragraph')
+            self.assertNotIn('continuation', page)
+            self.assertNotIn('next_cursor', page)
+            options = page['next_arguments']
             if not page['has_more']:
-                self.assertNotIn('continuation', page)
+                self.assertIsNone(options)
                 self.assertEqual('released', page['cache']['status'])
                 break
-            request = page['continuation']
-            argv = [request['action']]
-            for key, value in request['parameters'].items():
-                if key == 'include_related':
-                    argv.append('--include-related' if value else '--body-only')
-                elif isinstance(value, bool):
-                    if value:
-                        argv.append('--' + key.replace('_', '-'))
-                else:
-                    for item in value if isinstance(value, list) else [value]:
-                        argv.append('--' + key.replace('_', '-') + '=' + str(item))
-            response = self.invoke('tl-docx', entry, *argv, '--', request['source'], site_packages=True)
+            self.assertIsInstance(options, list)
+            self.assertNotIn('paged report.docx', options)
+            response = self.invoke('tl-docx', entry, 'read', *options, '--', 'paged report.docx', site_packages=True)
         else:
             self.fail('Continuation did not terminate')
         self.assertEqual(paragraphs, collected)

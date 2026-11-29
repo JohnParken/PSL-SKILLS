@@ -39,7 +39,7 @@ class AdvancedCliTests(unittest.TestCase):
         first = self.invoke('read', 'source.docx', '--cache', '--max-output-bytes', '3500')
         self.assertTrue(first['has_more'])
         token = first['cache']['token']
-        last = self.invoke('read', 'source.docx', '--cache-token', token, '--cursor', first['next_cursor'],
+        last = self.invoke('read', 'source.docx', '--cache-token', token, '--cursor', first['next_arguments'][-1],
                            '--max-output-bytes', '100000')
         self.assertFalse(last['has_more'])
         self.assertEqual('released', last['cache']['status'])
@@ -83,7 +83,7 @@ class AdvancedCliTests(unittest.TestCase):
             output.extend(result['records'])
             if not result['has_more']:
                 break
-            cursor = result['next_cursor']
+            cursor = result['next_arguments'][-1] if result['has_more'] else None
         reconstructed = []
         current = ''
         for record in output:
