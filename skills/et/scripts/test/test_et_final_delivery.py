@@ -47,6 +47,7 @@ class FinalDeliveryTests(unittest.TestCase):
         receipt = json.loads(final.stdout)
         self.assertEqual(receipt['status'], 'partial')
         self.assertEqual(receipt['final_deliverables'], ['final.json'])
+        self.assertTrue(receipt['archive_attempted'])
         self.assertEqual(receipt['delivery']['archive_status'], 'success')
         self.assertTrue(receipt['delivery']['files'][0]['archive_verified'])
         self.assertEqual((self.task / 'final.json').read_bytes(), (self.task / 'output/one/final.json').read_bytes())
@@ -74,7 +75,9 @@ class FinalDeliveryTests(unittest.TestCase):
                 with patch.object(read_et, '_verify_exported_json', side_effect=ValueError('injected verification failure')):
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertIn(read_et.main(), (0, 3))
-            result = json.loads(stdout.getvalue())['delivery']
+            receipt = json.loads(stdout.getvalue())
+            result = receipt['delivery']
+            self.assertFalse(receipt['archive_attempted'])
             self.assertEqual(result['archive_status'], 'failed')
             self.assertEqual(result['files'][0]['output'], 'final.json')
             self.assertFalse(result['files'][0]['archive_verified'])
@@ -94,7 +97,9 @@ class FinalDeliveryTests(unittest.TestCase):
                 with patch('archive_delivery.finalize_delivery', return_value=receipt):
                     with redirect_stdout(io.StringIO()) as stdout:
                         self.assertIn(read_et.main(), (0, 3))
-            result = json.loads(stdout.getvalue())['delivery']
+            receipt = json.loads(stdout.getvalue())
+            result = receipt['delivery']
+            self.assertTrue(receipt['archive_attempted'])
             self.assertEqual(result['archive_status'], 'failed')
             self.assertEqual(result['files'][0]['archive_output'], 'output/current/final.json')
             self.assertEqual(result['files'][0]['archive_status'], 'failed')

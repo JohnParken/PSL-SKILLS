@@ -335,26 +335,76 @@ class InspectTests(unittest.TestCase):
             def invoke(args):
                 out = io.StringIO()
                 with patch.object(tl_pptx, 'environment_check'), contextlib.redirect_stdout(out):
-                    self.assertEqual(tl_pptx.main(command + args), 0, out.getvalue())
-                return out.getvalue().encode('utf-8')
+                    code = tl_pptx.main(command + args)
+                response = out.getvalue().encode('utf-8')
+                return code, response, json.loads(response)
 
             seen = []
             cursor = None
             for _ in range(4):
                 args = [] if cursor is None else ['--cursor', cursor]
-                response = invoke(args)
+                code, response, result = invoke(args)
+                self.assertEqual(code, 0, result)
                 self.assertLessEqual(len(response), 32768)
-                result = json.loads(response)
                 seen.extend(slide['number'] for slide in result['slides'])
                 cursor = result['pagination']['next_cursor']
                 if not cursor:
                     break
             self.assertIsNone(cursor)
             self.assertEqual(seen, list(range(1, 46)))
-            explicit = invoke(['--max-output-bytes', '65536'])
-            self.assertGreater(len(explicit), 32768)
-            self.assertLessEqual(len(explicit), 65536)
-            self.assertTrue(json.loads(explicit)['pagination']['complete'])
+            code, explicit, error = invoke(['--max-output-bytes', '65536'])
+            self.assertEqual(code, 2)
+            self.assertLessEqual(len(explicit), 32768)
+            self.assertEqual(error['status'], 'error')
+            self.assertIn('--max-output-bytes must not exceed 32768', error['message'])
+
+    def test_cli_automatically_fragments_large_middle_slide_and_resumes_whole_slides(self):
+        note = ('大段文本🙂"\\\\\n&<>' * 5000) + '终点'
+        with task_directory() as work:
+            (work / 'mixed.pptx').write_bytes(_minimal_pptx(3, notes_by_slide={2: note}))
+            command = ['inspect', 'mixed.pptx', '--notes', 'include']
+
+            def invoke(args):
+                out = io.StringIO()
+                with patch.object(tl_pptx, 'environment_check'), contextlib.redirect_stdout(out):
+                    code = tl_pptx.main(command + args)
+                response = out.getvalue().encode('utf-8')
+                return code, response, json.loads(response)
+
+            code, response, first = invoke([])
+            self.assertEqual(code, 0, first)
+            self.assertLessEqual(len(response), 32768)
+            self.assertEqual([slide['number'] for slide in first['slides']], [1])
+            cursor = first['pagination']['next_cursor']
+            self.assertIsNotNone(cursor)
+
+            fragments = []
+            prior = 0
+            for _ in range(30):
+                code, response, page = invoke(['--cursor', cursor])
+                self.assertEqual(code, 0, page)
+                self.assertLessEqual(len(response), 32768)
+                self.assertEqual(page['fragment_schema'], 'psl.tl_pptx.slide_json_text.v1')
+                fragment, = page['fragments']
+                self.assertEqual(fragment['source_slide'], 2)
+                self.assertEqual(fragment['start'], prior)
+                prior = fragment['end']
+                fragments.append(fragment['text'])
+                cursor = page['pagination']['next_cursor']
+                if fragment['end'] == fragment['total']:
+                    break
+            self.assertTrue(cursor.startswith('auto-v1.2.0.'))
+            self.assertEqual(json.loads(''.join(fragments))['notes'], [note])
+
+            code, _, error = invoke(['--notes', 'omit', '--cursor', cursor])
+            self.assertNotEqual(code, 0)
+            self.assertEqual(error['status'], 'error')
+            code, response, last = invoke(['--cursor', cursor])
+            self.assertEqual(code, 0, last)
+            self.assertLessEqual(len(response), 32768)
+            self.assertEqual(last['pagination']['mode'], 'whole_slide')
+            self.assertEqual([slide['number'] for slide in last['slides']], [3])
+            self.assertTrue(last['pagination']['complete'])
 
     def test_long_unicode_note_fits_default_or_advances_under_4_kib(self):
         note = ('长备注🙂"\\&<> ' * 1500) + '尾标'

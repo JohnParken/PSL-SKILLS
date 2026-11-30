@@ -2,7 +2,7 @@
 
 ## 何时使用
 
-默认 content 的短结果以紧凑 JSON 返回业务内容，省略固定的 `scope` 说明；指定 `--all-content` 保留完整内容投影；原详细结构用 `--profile full`，保留16 MiB单次序列化上限。结果太长或需要分次回传时，使用 content 或 maximum 的 `--page-size` / `--cursor` / 输出预算；它覆盖所选 profile 的完整结果；content 包含正文、表格、图表和附加区域/归并遗漏，full另含详细修订、来源和诊断，不降级成仅主文投影。
+默认 content 的短结果以紧凑 JSON 返回业务内容，省略固定的 `scope` 说明；完整内容投影可显式请求 `--all-content`，原详细结构用 `--profile full`。stdout 受 32 KiB 限制。`--all-content` 超限返回 `output_view_error`、退出 1，此时移除该参数，从首屏起按 `next_arguments` 续读。结果太长或需要分次回传时，使用 content 或 maximum 的 `--page-size` / `--cursor` / 输出预算；它覆盖所选 profile 的完整结果；content 包含正文、表格、图表和附加区域/归并遗漏，full另含详细修订、来源和诊断，不降级成仅主文投影。
 
 这是规范化 JSON 的字符分片，不是文档物理页、段落页或流式文档解析。每次续读仍完整解析同一份输入；没有缓存、没有新建状态文件，不降低解析内存上限。显式 standard 的旧主文分页保持不变，其游标与本接口互不兼容。
 
@@ -22,7 +22,7 @@ CLI 的 content/maximum 分片只返回一套续读参数：将 `next_arguments`
 
 - `page_size` 默认8000，范围1..262144，指规范JSON的Unicode字符数，不是正文长度。
 - `max-output-chars` 默认12000，范围512..2097152。
-- `max-output-bytes` 默认12000，范围512..16777216，包含完整外层JSON与最终换行的真实UTF-8字节。
+- `max-output-bytes` 默认12000，范围512..32768，包含完整外层JSON与最终换行的真实UTF-8字节。
 - 上限同时生效，实际片段可能小于page-size。预算小到放不下外壳或一个字符时明确失败，不返回空转游标。
 - 单条超长正文、表格单元格、修订或诊断可以跨片，不因它大于单页预算而丢弃。
 - 全部规范JSON另受256 MiB传输上限保护；输入、解压、XML、文本与其他原资源检查照常执行。此限额不是承诺可以解析任意大文件。

@@ -172,3 +172,22 @@ python -I -S -B -m unittest discover -s "skills/wps/scripts/test" -p "test_*.py"
 版本 20261105.1536.1792。公文主标题小标宋 22pt 居中，正文一至四级标题左对齐、16pt，依次黑体、楷体、仿宋、仿宋。显式段落对齐仍优先。标准参照 GB/T 9704—2012 第 7.3.1、7.3.3 条，正文标题左对齐属项目约定。保留字体声明及自然分页策略。既有 DOCX 转 RTF 样式解析器经回归验证可保留继承居中与显式右对齐。
 
 macOS、Python 3.12.14、-I -S -B。DOCX 全量 399 项、WPS 全量 435 项通过，随后补强断言的 DOCX 生成 16 项和 WPS 转换 9 项通过。DOCX 严格检查通过。WPS 严格检查发现本轮前已有的忽略缓存，不清理历史文件。未运行专用 Pylint、Linux/Windows 或 Word/WPS 实机视觉验收。description 人工复核仍符合能力范围，无新依赖。Main-agent work：实现、说明同步及验收。Subagent execution record：本轮未调用子代理。
+
+## 交付物新增硬链接后的归档
+
+WPS 版本 `20261130.1704.4138`。测试用 WPS 创建入口生成合成 RTF 文档，并在归档复制前或复制完成后实际调用 `os.link`。两个场景均验证归档成功、主文件保留和副本逐字节一致。硬链接输入、软链接替换、同内容不同 inode 的替换、以另一个硬链接名重复交付和受保护输入别名均被拒绝。副本摘要不一致时，回执报告归档失败。
+
+- openEuler 25.09 aarch64，非 root，Python 3.11.13 / Expat 2.7.1。WPS 交付回归 29 项和任务路径回归 14 项通过，严格结构检查通过，无失败或跳过。
+- macOS arm64，默认 Python 3.9.6 未达到最低版本。项目 Python 3.12.12 / Expat 2.6.3 的 WPS 全量 829 项、独立包 24 项、归档回执 3 项和 WPS 运行时一致性 1 项通过，无失败或跳过。严格结构检查、项目文档和 diff 空白检查通过。
+
+从仓库根目录执行 `python3 -I -S -B tools/run_skill_tests.py skills/wps/scripts/test -p test_wps_delivery.py`；任务路径套件改用 `-p test_wps_task_paths.py`。macOS 项目环境使用 `.venv/bin/python`，独立包套件使用 `-I -B tools/run_skill_tests.py tests -p test_skill_runtime_packages.py`。
+
+两端未安装 Pylint。未验证线上 DeepAgents、云空间呈现、Windows 或 WPS 客户端渲染。本轮复核了原有 description 所述能力范围。
+
+## 公文长标题与段距复验
+
+WPS 版本 `20261130.2103.3618`。原样本 `test_workspace/real_render_check_20261130/pboc_icbc_tsinghua_memo.wps` 的 SHA-256 为 `d888934da75fc072e26ade4478962353dc12db0f0dd0b528eb93f890492950f3`。macOS arm64 使用 LibreOfficeDev 26.8.0.0.alpha0 的 Writer 导出 PDF 并用 Poppler 逐页查看。两份样本使用相同字体回退。原件两个正文段的 RTF 对齐控制均为 `qj`，完整正文段非末行的右缘最大差约 0.37 pt，首行缩进约 32 pt。
+
+Writer 复现了主标题“况的专报”短尾行。仅在该样本的长标题中按语义加换行，并对“二、归档与渲染核验说明”显式设置 8 pt 段前距。复渲页面保持两行标题居中、正文可读，上一段末行至标题的基线距离由 28 pt 增至 36 pt。原件与修订样本的正文一致。当前公文默认格式用现有对齐、引号和新增局部覆写用例核对。本轮未验证金山 WPS 或 Microsoft Word 的渲染。
+
+macOS 项目解释器 Python 3.12.12 通过 WPS 全量 839 项及独立运行包写入和回读用例。openEuler 25.09 aarch64 的 Python 3.11.13 与 Expat 2.7.1 通过公文默认格式 13 项和跨 Skill 对照 2 项。

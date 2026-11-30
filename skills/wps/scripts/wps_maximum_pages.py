@@ -109,7 +109,8 @@ def project(result, data, options, *, page_size=8000, cursor=None,
         'status': result.get('status', 'invalid_or_unsupported'),
         'source_status': result.get('status', 'invalid_or_unsupported'),
         'partial': result.get('partial', False),
-        'coverage': ('complete_content_result_json_transport' if result.get('reading_mode') == 'content'
+        'coverage': ('selected_result_json_transport' if options.get('selection') else
+                     'complete_content_result_json_transport' if result.get('reading_mode') == 'content'
                      else 'complete_maximum_result_json_transport'),
         'reading_mode': result.get('reading_mode', 'maximum'),
         'source_sha256': source, 'result_sha256': result_hash, 'options_sha256': binding,

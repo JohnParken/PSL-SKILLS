@@ -283,8 +283,29 @@ class SlideComposerTests(unittest.TestCase):
         bad_layout = {"schema": "psl.pptx.v1", "slides": [{"layout": "carousel", "title": "T"}]}
         self.assertEqual(self.assert_failure("create", "-", "bad2.pptx", payload=bad_layout)["error"]["code"], "invalid_input")
 
+        old_title_layout = {"schema": "psl.pptx.v1", "slides": [{"layout": "title", "title": "T"}]}
+        title_error = self.assert_failure("create", "-", "bad-title-layout.pptx", payload=old_title_layout)
+        self.assertEqual(title_error["error"]["code"], "invalid_input")
+        self.assertIn("layout 'cover'", title_error["error"]["message"])
+        self.assertIn("'title' field", title_error["error"]["message"])
+
         bad_field = {"schema": "psl.pptx.v1", "slides": [{"layout": "cover", "title": "T", "bullets": ["x"]}]}
         self.assertEqual(self.assert_failure("create", "-", "bad3.pptx", payload=bad_field)["error"]["code"], "invalid_input")
+
+        for invalid_table_field in ("table", "headers"):
+            table_error = self.assert_failure(
+                "create", "-", f"bad-table-{invalid_table_field}.pptx",
+                payload={
+                    "schema": "psl.pptx.v1",
+                    "slides": [{
+                        "layout": "table", "title": "T", invalid_table_field: ["A"],
+                        "columns": ["A"], "rows": [["value"]],
+                    }],
+                },
+            )
+            self.assertEqual(table_error["error"]["code"], "invalid_input")
+            self.assertIn("unsupported fields", table_error["error"]["message"])
+            self.assertIn("slide-level 'columns' and 'rows'", table_error["error"]["message"])
 
         mixed = {"schema": "psl.pptx.v1", "slides": [{"layout": "cover", "title": "T", "svg": "<svg/>"}]}
         self.assertEqual(self.assert_failure("create", "-", "bad4.pptx", payload=mixed)["error"]["code"], "invalid_input")
@@ -314,6 +335,29 @@ class SlideComposerTests(unittest.TestCase):
         ):
             self.assertEqual(self.assert_failure("create", "-", "bad8.pptx", payload=bad_payload)["error"]["code"], "invalid_input")
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_cover_and_table_layouts_accept_slide_level_fields(self) -> None:
+        deck = {
+            "schema": "psl.pptx.v1",
+            "slides": [
+                {"layout": "cover", "title": "季度汇报"},
+                {
+                    "layout": "table",
+                    "title": "项目进度",
+                    "columns": ["项目", "状态"],
+                    "rows": [["示例项目", "已完成"]],
+                },
+            ],
+        }
+        process, result = self.invoke("create", "-", "valid-layouts.pptx", "--readback", payload=deck)
+        self.assertEqual(process.returncode, 0, result)
+        self.assertTrue(result["readback"]["verified"])
+        archive_parts = parts((self.root / "valid-layouts.pptx").read_bytes())
+        first_slide = ET.fromstring(archive_parts["ppt/slides/slide1.xml"])
+        table_slide = ET.fromstring(archive_parts["ppt/slides/slide2.xml"])
+        self.assertIn("季度汇报", [node.text for node in first_slide.findall(".//a:t", NAMESPACES)])
+        self.assertIn("项目", [node.text for node in table_slide.findall(".//a:t", NAMESPACES)])
+        self.assertIn("示例项目", [node.text for node in table_slide.findall(".//a:t", NAMESPACES)])
 
     def test_cards_timeline_table_bullets_and_theme_styling(self) -> None:
         deck = {

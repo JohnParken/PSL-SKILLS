@@ -13,12 +13,16 @@
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用），创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
 2. **输出防覆盖与自动版本递增**：`output` 与 `arguments` 中的输出文件名必须一致且为任务根 `./` 下的裸文件名。若主目录或本轮归档目录已存在同名文件，自动递增为 `报告_第2版.xlsx`、`报告_第3版.xlsx`（最多尝试 1000 个候选），绝不覆盖旧文件；后续回读验收与交付均以回执返回的实际 `output` 为准。
-3. **自动收尾与精简回执**：子进程退出后无论业务成功、部分计算（退出 2）、失败（退出 1）还是 120 秒超时，均立即封存并删除本次登记的临时配置与清单（成功删除后 `manifest=null`、`cleanup.cleanup_complete=true`）。正常写文件完成（退出 0）默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice` 及非空 `warnings`/`issues_summary`，`issues` 超过 12 条时按 `(code, sheet)` 分组聚合并附 `omitted_count`）；排障或需 `child_execution`/`cleanup` 细项与完整 `issues` 时传 `--verbose`（或在 stdin JSON 中设置 `"verbose": true`）。
+3. **自动收尾与精简回执**：子进程退出后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
+
+当公式计算为 `incomplete`、主文件已写入且收尾状态确定时，直接写入命令与任务运行器默认输出精简回执，仍退出 2。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。需要全部逐格诊断或清理明细时用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果；归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。如果清理异常或发布结果不明，检查原回执和原清理清单。
+
+创建与编辑的精简和详细回执均保留输入告警 `input_warnings`。其中 `formula_like_literal` 表示本次规格以 `value` 写入了以 `=` 开头的文本。记录包含受影响的总数 `count`、至多五个 `cells` 示例（`sheet` 和 `cell`）和改用 `formula` 的提示。计算结果状态与归档状态仍按各自回执判断。
 
 ## 归档状态核验与标准用户话术
 
 归档读取本轮环境 `ROUTER_CONFIG_VARIABLES` 中的 `questionId`，核对源与目标 SHA-256。保留回执中的机器字段 `archive_message` 供内部核验，面向用户仅按完整核验后的状态采用 `archive_user_notice` 或等义话术：
-- 汇总 `archive_status="success"` 且非空清单全部条目为 `copied`/`already_archived`（`archive_verified=true`）：“🎉 文件归档成功，请到云空间查看。 ☁️✨”（无需等待宿主映射确认，不宣称云端上传或展示时效已验证）。
+- 默认回执 `archive_status="success"` 且 `archive_verified=true` 表示非空完整清单的每项均已复制或为已核验同内容副本。完整回执在 `delivery.files` 中逐项核对。此时采用“🎉 文件归档成功，请到云空间查看。 ☁️✨”。
 - 汇总 `partial`（部分文件成功、部分未完成）：“部分文件归档成功，请到云空间查看已归档文件；其余文件归档未完成。”
 - 汇总 `failed`：“🥺 本次归档未完成，请先核对文件结果。 📄”（保留已生成主文件，绝不回滚或重跑业务生成）。
 - `not_required`：“本次未执行归档，请先核对文件结果。”
@@ -34,10 +38,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root
 
 ## 自定义临时文件登记 `xlsx_lifecycle.py` 与单独归档重试
 
-1. **单独归档重试**：主文件已生成并验收通过、仅归档因环境原因失败时，修复环境后直接调用归档入口重试，不重跑计算：
+1. **单独归档重试**。环境恢复后，使用回执中的实际文件名和原发布 SHA-256，只重试归档。摘要不符时报告 `archive_digest_mismatch` 并保留现有文件。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" 报告.xlsx --protect-input 原件.xlsx")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" 报告.xlsx --sha256 回执中的SHA256 --protect-input 原件.xlsx")
 ```
 
 2. **自定义中间文件生命周期**：若特殊场景确需在 `./` 下自建临时脚本或中间文件，必须在创建前先用 `xlsx_lifecycle.py plan` 登记尚不存在的相对路径，并在子进程退出后无论成败执行 `seal` 与 `clean`（禁止把清理写在仅成功才执行的 `&&` 链末尾，禁止按扩展名扫描删除未知文件）：
@@ -51,4 +55,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## 子进程执行诊断、超时恢复与受追踪公共副本
 
 - **工具回传与子进程诊断**：核对宿主工具真实退出码、截断标记与 `child_execution`（`exited` / `signaled` / `timeout` / `not_started`）。若子进程超时、被信号终止或 `output_may_exist=true`，先在 `./` 顶层核实已生成文件与原清单状态，禁止盲目重跑有写入副作用的命令。宿主转存 `/large_tool_results/` 时仅用宿主 `read_file` 分段核对全文。
-- **受控公共生命周期副本**：本包 `<skill-root>/scripts/_artifact_runtime/` 源自公共 `artifact-lifecycle` 技能的受追踪副本，来源版本与转换后 SHA-256 记录于 `<skill-root>/references/lifecycle-upstream.json`，由仓库 `tests/test_xlsx_lifecycle_parity.py` 强制校验一致性，保持单包独立部署且无相邻目录隐式耦合。运行时要求平台支持 `dir_fd`、`O_NOFOLLOW`、`O_DIRECTORY` 安全目录操作，缺失时明确停止而不降级删除。
+- **受控生命周期副本**。来源版本、转换后 SHA-256 及 TL-XLSX 的摘要绑定差异记录于 `<skill-root>/references/lifecycle-upstream.json`，由仓库一致性测试核对。运行时使用本包自带实现，要求 `dir_fd`、`O_NOFOLLOW`、`O_DIRECTORY` 安全目录操作。

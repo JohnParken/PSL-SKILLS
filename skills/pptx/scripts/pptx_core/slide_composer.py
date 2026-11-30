@@ -341,10 +341,16 @@ def compose_layout_slide(
     """Compose a declarative layout slide into an allowlisted self-contained SVG."""
     layout = slide.get("layout")
     if not isinstance(layout, str) or layout not in SUPPORTED_LAYOUTS:
-        raise ValueError(f"Unsupported slide layout: {layout!r}")
+        message = f"Unsupported slide layout: {layout!r}"
+        if layout == "title":
+            message += "; use layout 'cover' and put the title text in the slide's 'title' field"
+        raise ValueError(message)
     extra = set(slide) - LAYOUT_FIELDS[layout]
     if extra:
-        raise ValueError(f"Layout {layout!r} contains unsupported fields: {', '.join(sorted(extra))}")
+        message = f"Layout {layout!r} contains unsupported fields: {', '.join(sorted(extra))}"
+        if layout == "table" and extra.intersection({"table", "headers"}):
+            message += "; provide table data in the slide-level 'columns' and 'rows' fields"
+        raise ValueError(message)
     palette = THEMES[theme]
     sx, sy = width / 1280.0, height / 720.0
     smin = min(sx, sy)

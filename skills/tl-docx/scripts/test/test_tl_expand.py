@@ -98,8 +98,13 @@ class AdvancedWorkflows(unittest.TestCase):
         member = 'word/styles.xml'
         with ZipFile(self.task / 'fixture.docx') as archive:
             original = archive.read(member)
+            small = archive.read('word/document.xml')
+        self.assertEqual(small, self.invoke('read', 'fixture.docx', '--format', 'xml', '--xml-part', 'word/document.xml'))
+        self.assertGreater(len(original), 32768)
         flags = ('--format', 'xml', '--xml-part', member)
-        self.assertEqual(original, self.invoke('read', 'fixture.docx', *flags))
+        failure = self.invoke('read', 'fixture.docx', *flags, status=1)
+        self.assertLessEqual(len(failure), 32768)
+        self.assertEqual('output_budget_exceeded', json.loads(failure)['error_code'])
         receipt = json.loads(self.invoke('read', 'fixture.docx', *flags, '-o', 'styles.xml'))
         self.assertEqual(member, receipt['result']['part'])
         self.assertEqual(original, (self.task / 'styles.xml').read_bytes())

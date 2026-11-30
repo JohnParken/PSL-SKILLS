@@ -8,7 +8,7 @@ import sys
 from wps_access import ParseError
 
 # Bump when projection ordering or interpretation changes; legacy cursors fail closed.
-PROJECTION_REVISION = 2
+PROJECTION_REVISION = 3
 
 
 def encoded(result):
@@ -81,7 +81,7 @@ def project(result, data, options, *, summary=False, sheet=None, page_size=200, 
     if sheet is not None and (not is_sheet or not any(item['name'] == sheet for item in sheets)):
         fail('Unknown worksheet or text document has no worksheets')
     digest = hashlib.sha256(data).hexdigest()
-    scope = {'sheet': sheet, 'page_size': page_size, 'parse_options': options}
+    scope = {'sheet': sheet, 'page_size': page_size, 'max_bytes': max_bytes, 'parse_options': options}
     binding = hashlib.sha256(encoded(scope).encode()).hexdigest()
     start = 0
     if cursor is not None:

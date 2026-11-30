@@ -1,5 +1,6 @@
 """Public CLI compatibility, typed transport and independent template verification."""
 from decimal import Decimal
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,7 @@ from task_directory import TaskDirectory
 from stdlib_xlsx import Workbook
 from formula_engine import FormulaError
 from xlsx_cli import Session, capabilities, verify
+from _artifact_runtime import archive_delivery as archive_runtime
 
 
 class ContractTests(unittest.TestCase):
@@ -36,6 +38,8 @@ class ContractTests(unittest.TestCase):
             published = session.execute('publish', {'handle': created['handle'], 'output': 'final.xlsx'})
             self.assertTrue(published['delivery_required'])
             self.assertFalse(published['archive_attempted'])
+            self.assertEqual(published['archive_status'], 'not_attempted')
+            self.assertEqual(published['final_deliverables'], ['final.xlsx'])
             self.assertFalse(Path('output').exists())
             before = Path('final.xlsx').read_bytes()
             failed = session.execute('delivery', {'output': 'final.xlsx', 'protected_inputs': []})
@@ -43,10 +47,45 @@ class ContractTests(unittest.TestCase):
             for question in ('current', 'current', 'latest'):
                 os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [
                     {'name': 'questionId', 'value': question}]})
-                delivered = session.execute('delivery', {'output': 'final.xlsx', 'protected_inputs': []})
+                delivered = session.execute('delivery', {'output': 'final.xlsx', 'protected_inputs': [],
+                                                          'expected_sha256': published['sha256']})
                 self.assertEqual(delivered['delivery']['archive_status'], 'success')
+                self.assertTrue(delivered['archive_attempted'])
             self.assertEqual(Path('final.xlsx').read_bytes(), before)
             self.assertEqual(Path('output/latest/final.xlsx').read_bytes(), before)
+
+    def test_digest_bound_delivery_refuses_replacement_before_and_during_copy(self):
+        session = Session()
+        original = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'final'}}}]}
+        replacement = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'replacement'}}}]}
+        current = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'current'}]})
+        with TaskDirectory(), patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': current}):
+            created = session.execute('create', {'spec': original})
+            published = session.execute('publish', {'handle': created['handle'], 'output': 'final.xlsx'})
+            original_bytes = Path('final.xlsx').read_bytes()
+            self.assertEqual(published['sha256'], hashlib.sha256(original_bytes).hexdigest())
+            Workbook.create(replacement).save('replacement.xlsx')
+            other = Path('replacement.xlsx').read_bytes()
+            request = {'output': 'final.xlsx', 'protected_inputs': [], 'expected_sha256': published['sha256']}
+            Path('final.xlsx').write_bytes(other)
+            failed = Session().execute('delivery', request)['delivery']
+            self.assertEqual(failed['files'][0]['reason_code'], 'archive_digest_mismatch')
+            self.assertFalse(Path('output').exists())
+            self.assertEqual(Path('final.xlsx').read_bytes(), other)
+
+            Path('final.xlsx').write_bytes(original_bytes)
+            copy_archive = archive_runtime._copy_main_to_archive
+
+            def change_after_snapshot(*args, **kwargs):
+                Path('final.xlsx').write_bytes(other)
+                return copy_archive(*args, **kwargs)
+
+            with patch.object(archive_runtime, '_copy_main_to_archive', side_effect=change_after_snapshot):
+                failed = Session().execute('delivery', request)['delivery']
+            self.assertEqual(failed['archive_status'], 'failed')
+            self.assertEqual(failed['files'][0]['reason_code'], 'archive_digest_mismatch')
+            self.assertFalse(Path('output/current/final.xlsx').exists())
+            self.assertFalse(list(Path('.').glob('.archive-*.tmp')))
 
     def test_address_many_reuses_scalar_validation_and_order(self):
         session = Session()

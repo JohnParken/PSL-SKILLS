@@ -71,6 +71,8 @@ paragraph支持align、space_before_pt、space_after_pt、indent_chars、line_sp
 
 title/subtitle/heading也接受上述段落参数和left_indent_pt/right_indent_pt/first_line_indent_pt/tabs_pt，显式值覆盖主题默认值。公文正文字符缩进同时写入cufi和等效fi回退，默认2字／32pt；显式first_line_indent_pt只使用磅数，不被字符缩进覆盖。基础公文不强制widow_control，保留阅读器默认；用户可显式设置。keep_together与keep_with_next是阅读器排版请求，不保证超长内容不分页。
 
+公文长标题在目标阅读器中出现短尾行时，可在原 `title.text` 的语义停顿处加 `\n`，保留标题内容、字体和居中。单个标题与上一段视觉过紧时，可为该块显式设置 `space_before_pt: 8`。例如按一级章节写成 `{"type":"heading","level":1,"text":"二、归档与渲染核验说明","space_before_pt":8}`。正文仍按公文预设两端对齐，段末行自然收尾；核验对齐时查看同一长段的非末行。
+
 公文表格使用仿宋_GB2312／Times New Roman 16pt、默认固定28pt行距、无首行缩进、零段前段后；表头居中加粗、无默认灰底，数据行默认左对齐，默认请求行内不拆分，可由row_keep_together覆盖。列表使用16pt、固定28pt行距、零段前段后与悬挂缩进，但仍是字面编号；自动续号、列表细节、表格内边距及callout不宣称与DOCX等价。RTF生成成功和回读成功不证明字体可用或视觉分页一致。
 
 编辑为content_reflow_not_lossless：保留可获得的段落/表格顺序，重新排版，原字体、页眉页脚、字段、对象、修订和页面布局不保证保留。必须输出新文件；默认对partial输入或缺少表格顺序拒绝自动重建。用户明确接受潜在损失时，可加--allow-lossy-reflow（API: allow_lossy_reflow=True），只发布到未占用的新文件：保留已读内容、原始issues/diagnostics/omitted_regions及assessment，未知顺序明确采用正文段落后接表格，不声称恢复原位置。副本正文增加部分内容重排提示，回执partial=true、losses列明损失，CLI退出3；不据此跳过危险格式或资源检查，原件保持不变。创建/编辑先验证临时候选再发布；候选失败不覆盖目标。回执partial/源诊断与layout_verification=not_run分别核对，success不等于实机视觉验收。

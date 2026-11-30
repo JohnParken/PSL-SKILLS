@@ -87,17 +87,21 @@ class RtfPolicyOutputTests(unittest.TestCase):
             self.assertEqual(process.returncode, 1)
             self.assertEqual(json.loads(process.stdout)['status'], 'unsupported')
 
-    def test_cli_paragraph_limit_reports_partial(self):
+    def test_paragraph_limit_reports_partial_and_large_text_is_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'many.rtf'
-            path.write_bytes(b'{\\rtf1 ' + b'x\\par ' * 100000 + b'last}')
+            data = b'{\\rtf1 ' + b'x\\par ' * 100000 + b'last}'
+            path.write_bytes(data)
             process = run_task_cli([sys.executable, '-I', '-S', '-B',
                                     str(Path(__file__).resolve().parents[1] / 'read_wps.py'),
                                     str(path), '--format', 'text', '--reading-mode', 'standard'], capture_output=True, text=True, timeout=60)
-        self.assertEqual(process.returncode, 3)
-        self.assertEqual(len(process.stdout.splitlines()), 100000)
-        diagnostic = json.loads(process.stderr)
-        issue = next(item for item in diagnostic['issues'] if item['code'] == 'rtf_resource_limit_exceeded')
+        self.assertEqual(process.returncode, 1)
+        self.assertEqual(process.stdout, '')
+        self.assertEqual(json.loads(process.stderr)['status'], 'output_view_error')
+        result = read_bytes(data, reading_mode='standard')
+        self.assertEqual(result['status'], 'partial')
+        self.assertEqual(len(result['paragraphs']), 100000)
+        issue = next(item for item in result['issues'] if item['code'] == 'rtf_resource_limit_exceeded')
         self.assertEqual((issue['resource'], issue['omitted']), ('paragraphs', 1))
 
     def test_text_partial_preserves_stderr(self):

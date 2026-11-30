@@ -89,7 +89,7 @@ class ContentPageTests(unittest.TestCase):
         for page in pages:
             for field in ('output_projection', 'continuation'):
                 self.assertNotIn(field, page)
-            self.assertEqual(page['projection_revision'], 3)
+            self.assertEqual(page['projection_revision'], 4)
         self.assertEqual(pages[0]['content_scope'], {'not_rendered': True})
         self.assertIn('value_read_summary', pages[0])
         self.assertNotIn('content_scope', pages[1])
@@ -254,13 +254,47 @@ class ContentPageTests(unittest.TestCase):
             with self.assertRaises(ParseError):
                 project(source, raw, options, page_size=2, cursor=first['next_cursor'], **kwargs)
 
-    def test_oversized_single_value_is_explicit_failure(self):
+    def test_wide_row_splits_by_cell_and_preserves_all_values(self):
         source = content()
-        source['sheets'] = [{'name': 'Huge', 'cells': {'A1': {'type': 'text', 'value': '中文' * 100000}}}]
-        first = project(source, b'source', {}, page_size=1)
-        self.assertTrue(first['has_more'])
-        with self.assertRaises(ParseError):
-            project(source, b'source', {}, page_size=1, cursor=first['next_cursor'])
+        letters = []
+        for number in range(1, 65):
+            value = number
+            col = ''
+            while value:
+                value, digit = divmod(value - 1, 26)
+                col = chr(65 + digit) + col
+            letters.append(col)
+        cells = {f'{col}1': {'type': 'text', 'value': '中' * 450, 'cache_status': 'not_applicable'}
+                 for col in letters}
+        source['sheets'] = [{'name': 'Wide', 'cells': cells}]
+        pages = self.pages(source, page_size=100)
+        items = [item for page in pages for item in page['items']]
+        self.assertGreater(len(pages), 1)
+        found = {}
+        for item in items:
+            if item['kind'] == 'row':
+                found.update(expand_row_cells(item))
+        self.assertEqual(set(found), set(cells))
+        self.assertTrue(all(found[ref]['value'] == '中' * 450 for ref in cells))
+
+    def test_indivisible_record_fragments_reassemble_and_advance(self):
+        source = content()
+        value = '中文😀\\\n' * 25000
+        source['sheets'] = [{'name': 'Huge', 'cells': {'A1': {'type': 'text', 'value': value}}}]
+        pages = self.pages(source, page_size=100)
+        fragments = [item for page in pages for item in page['items'] if item['kind'] == 'record_fragment']
+        self.assertGreater(len(pages), 1)
+        self.assertGreater(len(fragments), 1)
+        group = {}
+        for item in fragments:
+            group.setdefault(item['record_id'], []).append(item)
+        self.assertEqual(len(group), 1)
+        parts = sorted(next(iter(group.values())), key=lambda item: item['offset'])
+        self.assertEqual([item['offset'] for item in parts], [sum(len(part['text']) for part in parts[:index]) for index in range(len(parts))])
+        record_text = ''.join(item['text'] for item in parts)
+        self.assertEqual(len(record_text), parts[0]['total_chars'])
+        reconstructed = json.loads(record_text)
+        self.assertEqual(expand_row_cells(reconstructed)['A1']['value'], value)
 
     def test_summary_counts_compressed_blanks_without_expansion(self):
         source = content()
@@ -285,8 +319,10 @@ class ContentPageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as task:
             Path(task, 'input.et').write_bytes(raw)
             command = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'et_cli.py'), 'run', 'input.et']
-            def invoke(*args):
-                run = subprocess.run(command + list(args), cwd=task, capture_output=True, check=False)
+            def invoke(*args, input_name='input.et'):
+                cli = list(command)
+                cli[cli.index('input.et')] = input_name
+                run = subprocess.run(cli + list(args), cwd=task, capture_output=True, check=False)
                 self.assertIn(run.returncode, (0, 3), run.stderr)
                 return json.loads(run.stdout), len(run.stdout)
             first, size = invoke()
@@ -300,15 +336,37 @@ class ContentPageTests(unittest.TestCase):
             self.assertEqual(invoke('--sheet', 'Data', '--range', 'A1:A5')[0]['items'][1]['row'], 1)
             self.assertEqual(invoke('--search=--missing-literal')[0]['total_items'], 0)
             self.assertEqual(invoke('--cell-items')[0]['items'][1]['kind'], 'cell')
-            complete, _ = invoke('--all-content')
+            oversized = subprocess.run(command + ['--all-content'], cwd=task, capture_output=True, check=False)
+            self.assertEqual(oversized.returncode, 1)
+            self.assertLessEqual(len(oversized.stdout), 32768)
+            self.assertEqual(json.loads(oversized.stdout)['status'], 'output_view_error')
+            Path(task, 'small.et').write_bytes(package())
+            complete, _ = invoke('--all-content', input_name='small.et')
             self.assertEqual(complete['schema_version'], 'et_content_v1')
             self.assertTrue(complete['content_scope']['not_rendered'])
             self.assertEqual(complete['output_projection']['kind'], 'stored_table_content')
             self.assertNotIn('numeric_interpretation_defaults', first)
-            self.assertEqual(invoke('--profile', 'full')[0]['schema_version'], 'ooxml_spreadsheet_readonly_v1')
+            self.assertEqual(invoke('--profile', 'full', input_name='small.et')[0]['schema_version'], 'ooxml_spreadsheet_readonly_v1')
             self.assertEqual(invoke('--page-size', '1')[0]['schema_version'], 'wps_read_view_v1')
             self.assertEqual(invoke('--output', 'result.json')[0]['schema_version'], 'et_output_manifest_v1')
             self.assertEqual(json.loads(Path(task, 'result.json').read_text())['schema_version'], 'et_content_v1')
+
+            rejected = subprocess.run(command + ['--summary', '--max-output-bytes', '65536'],
+                                      cwd=task, capture_output=True, check=False)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertEqual(rejected.stdout, b'')
+            self.assertIn(b'max-output-bytes', rejected.stderr)
+
+            large_cells = ''.join(
+                f'<c r="A{i}" t="inlineStr"><is><t>{"中" * 500}</t></is></c>'
+                for i in range(1, 121)
+            )
+            Path(task, 'large.et').write_bytes(package(large_cells))
+            oversized = subprocess.run(command[:command.index('input.et')] + ['large.et', '--all-content'],
+                                       cwd=task, capture_output=True, check=False)
+            self.assertEqual(oversized.returncode, 1)
+            self.assertLessEqual(len(oversized.stdout), 32768)
+            self.assertEqual(json.loads(oversized.stdout)['status'], 'output_view_error')
 
 
 if __name__ == '__main__':

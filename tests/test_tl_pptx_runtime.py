@@ -163,15 +163,22 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
                             'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [
                                 {'name': 'questionId', 'value': 'tl-pptx-package-acceptance'}]})}
 
-    def invoke(self, *args, expected=0):
+    def invoke(self, *args, expected=0, script='tl_pptx.py'):
         """Execute the installed interpreter and retain stdout, stderr and exit code."""
         completed = subprocess.run([str(self.interpreter), '-I', '-B', '-c', AUDIT_RUNNER,
-                                    str(self.installation / 'scripts' / 'tl_pptx.py'), str(ROOT), *args],
+                                    str(self.installation / 'scripts' / script), str(ROOT), *args],
                                    cwd=self.task, env=self.environment, capture_output=True,
-                                   text=True, timeout=120, check=False)
+                                   timeout=120, check=False)
         self.assertEqual(completed.returncode, expected,
                          f'exit={completed.returncode}\nstdout={completed.stdout}\nstderr={completed.stderr}')
         self.assertEqual(len(completed.stdout.strip().splitlines()), 1, completed.stdout)
+        if args[0] == 'inspect':
+            budget = 32768
+            if '--max-output-bytes' in args:
+                requested = int(args[args.index('--max-output-bytes') + 1])
+                if 512 <= requested <= budget:
+                    budget = requested
+            self.assertLessEqual(len(completed.stdout), budget)
         return json.loads(completed.stdout)
 
     def write_svg(self, name='page.svg', title='Independent native slide'):
@@ -179,6 +186,24 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         data = SVG.format(title=title).encode('utf-8')
         (self.task / name).write_bytes(data)
         return data
+
+    def test_bundled_cleanup_of_caller_svg_after_conversion(self):
+        cleanup = 'lifecycle.py'
+        self.assertEqual(self.invoke('check', script=cleanup)['task_writable'], True)
+        protected = self.write_svg('source.svg')
+        self.invoke('plan', 'slide.cleanup.json', '--file', 'slide.svg',
+                    '--protect', 'source.svg', '--deliverable', 'final.pptx', script=cleanup)
+        self.write_svg('slide.svg')
+        result = self.invoke('convert', 'final.pptx', 'slide.svg')
+        self.assertEqual(result['archive_status'], 'success')
+        self.invoke('seal', 'slide.cleanup.json', '--outcome', 'success', '--verified',
+                    '--archive-status', result['archive_status'], script=cleanup)
+        result = self.invoke('clean', 'slide.cleanup.json', script=cleanup)
+        self.assertTrue(result['cleanup_complete'])
+        self.assertTrue(result['manifest_removed'])
+        self.assertFalse((self.task / 'slide.svg').exists())
+        self.assertTrue((self.task / 'final.pptx').is_file())
+        self.assertEqual((self.task / 'source.svg').read_bytes(), protected)
 
     def test_runtime_is_readonly_and_contains_no_tests_or_environment(self):
         """The archive ships exact reviewed runtime bytes, not tests or deployment files."""
@@ -203,7 +228,7 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         """Convert ordered pages from an isolated package and inspect native output text."""
         original = {name: self.write_svg(name, title) for name, title in
                     [('first.svg', 'First page'), ('second.svg', 'Second page')]}
-        report = self.invoke('convert', 'result.pptx', 'first.svg', 'second.svg')
+        report = self.invoke('convert', 'result.pptx', 'first.svg', 'second.svg', '--verbose')
         self.assertEqual(report['status'], 'verified')
         self.assertTrue(report['publication']['published'])
         self.assertTrue(report['cleanup']['cleanup_complete'])
@@ -231,7 +256,7 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         manifest = {'slides': [{'svg': 'page.svg', 'notes': 'Native note'}],
                     'options': {'transition': 'fade'}}
         (self.task / 'build.json').write_text(json.dumps(manifest), encoding='utf-8')
-        report = self.invoke('build', 'built.pptx', 'build.json')
+        report = self.invoke('build', 'built.pptx', 'build.json', '--verbose')
         self.assertEqual(report['validation']['builder'], 'full-upstream')
         self.assertTrue(report['cleanup']['cleanup_complete'])
         self.invoke('analyze', 'analysis.json', 'built.pptx')
@@ -397,7 +422,7 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         data.categories = ('Q1', 'Q2', 'Q3')
         data.add_series('Sales', (0, 20, 30))
         slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(5), Inches(3), data)
-        note = ('长备注🙂"\\&<> ' * 1400) + '末尾标记'
+        note = ('长备注🙂"\\&<> ' * 1900) + '末尾标记'
         slide.notes_slide.notes_text_frame.text = note
         output = BytesIO()
         deck.save(output)
@@ -456,8 +481,21 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         before = snapshots(self.task)
         self.task.chmod(0o555)
         try:
-            chosen = self.invoke('inspect', name, '--slides', '2', '--max-output-bytes', '250000')
-            expected = chosen['slides'][0]
+            select = ['inspect', name, '--slides', '2']
+            refused = self.invoke(*select, '--max-output-bytes', '65536', expected=2)
+            self.assertEqual(refused['status'], 'error')
+            cursor, default_chunks = None, []
+            for _ in range(20):
+                chosen = self.invoke(*select, *(['--cursor', cursor] if cursor else []))
+                fragment, = chosen['fragments']
+                self.assertEqual(fragment['start'], sum(map(len, default_chunks)))
+                default_chunks.append(fragment['text'])
+                cursor = chosen['pagination']['next_cursor']
+                if not cursor:
+                    self.assertTrue(chosen['pagination']['complete'])
+                    break
+            self.assertIsNone(cursor)
+            expected = json.loads(''.join(default_chunks))
             self.assertEqual([note], expected['notes'])
             self.assertEqual(['Q1', 'Q2', 'Q3'], expected['charts'][0]['categories'])
             series = expected['charts'][0]['series'][0]
@@ -469,7 +507,6 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
             cursor, chunks, end = None, [], 0
             for _ in range(100):
                 result = self.invoke(*args, *(['--cursor', cursor] if cursor else []))
-                self.assertLessEqual(len((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8')), 4096)
                 fragment, = result['fragments']
                 self.assertEqual((['slides', 0], 2, end), (fragment['path'], fragment['source_slide'], fragment['start']))
                 chunks.append(fragment['text'])

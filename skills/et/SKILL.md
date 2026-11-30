@@ -1,6 +1,6 @@
 ---
 name: et
-version: "20261130.0338.3422"
+version: "20261130.1920.0700"
 description: 读取金山 WPS 表格（.et/.ett）的文字、保存值、公式缓存及可提取图表，适合查看表头、筛选排序、去重及指定范围统计。保留文本编号并报告读取缺口与数据质量问题；仅支持部分格式，不重算公式、不修改原表；原生 XLSX/XLSM 交 tl-xlsx。
 ---
 
@@ -10,7 +10,7 @@ description: 读取金山 WPS 表格（.et/.ett）的文字、保存值、公式
 
 ## 执行环境约束与首步自检
 
-用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
+**交付与归档文件名**　只传裸文件名（如 `读取结果.json`），禁止拼接 `./` 或目录。Python 脚本在宿主确认的任务目录 `./` 写入。显式归档和重试传实际产出的裸文件名；含空格时完整引用。
 
 路径占位符说明：由宿主实际读取主入口 `SKILL.md` 的真实 `file_path` 去掉文件名得到 `<skill-root>`（相对路径按本次确认的读取基准解析）。调用前替换整个占位符，安全引用完整路径并转义外层命令字符串。定位、映射或访问失败即停止，不猜路径。
 
@@ -36,10 +36,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ```
 
 - **总览定位：** 只问表名/规模/非空范围时加 `--summary`（返回各表 `stored_cells`、`non_blank_cells` 及 `non_blank_range`，便于选区）。
-- **默认内容页**：`et_content_page_v1` rev 3；100 条、32768 字符/UTF-8 字节双上限，按物理行聚合，长行按 64 列切片；保留原值、诊断与覆盖。逐格用 `--cell-items`。
+- **默认内容页**：`et_content_page_v1` rev 4。整次 stdout 最多 32 KiB，含 JSON 转义、游标和换行。每页默认最多 100 条，宽行和超长单条自动分片，保留原值、诊断与覆盖。逐格用 `--cell-items`。
 - **直达过滤：** 指定范围加 `--sheet "表名" --range A1:H20`（自动走内容页）；单独传 `--sheet "表名"` 或 `--page-size` 等分页参数时须显式带 `--content-page`（否则走兼容旧视图）；跳过已保存隐藏表/行列加 `--visible-only`（保留 `omitted_hidden`）；按关键词查表加 `--search "关键词"`。
 
-续读只用同一文件与本页 `next_arguments`，逐元素安全追加至 `et_cli.py run input.et`（保留 `run` 与 `--sheet=VALUE`/`--search=VALUE`，禁止空格 join）。连续覆盖且 `next_arguments=null` 才取完；三类游标不互换，宿主截断先恢复完整页。单条/概况超预算不裁值，可调高双预算或用 `--output <裸文件名>`。见 `<skill-root>/references/bounded-reading.md#默认有界内容页`。
+续读只用同一文件与本页 `next_arguments`，逐元素安全追加至 `et_cli.py run input.et`（保留 `run` 与 `--sheet=VALUE`/`--search=VALUE`，禁止空格 join）。连续覆盖且 `next_arguments=null` 才取完；三类游标不互换，宿主截断先恢复完整页。片段按 `record_id` 和 `offset` 拼齐后解析 JSON。必要元数据超预算时缩小范围或用 `--output <裸文件名>`。旧版游标须从首屏读取。见 `<skill-root>/references/bounded-reading.md#默认有界内容页`。
 同一任务需要多次续读时，可在默认内容页首读显式加 `--cache`；仅为分页加速，默认不写缓存，说明见 `<skill-root>/references/bounded-reading.md`。
 
 每次调用先核对执行状态、真实退出码与宿主截断，再解析业务 JSON；保留实际可见诊断，不靠截取首尾花括号猜正文。退出码缺失或结果不明时停止依赖操作。
@@ -74,3 +74,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 仅拒读或询问兼容性时报告实际容器、阶段与支持边界。
 
 纯读取 stdout、模型中间 JSON 不归档。`--output` 不自动表示最终交付；只有明确需要文件时才测试写入并选交付分支。业务输出只传新裸文件名；拒绝子目录、绝对/父目录或覆盖。核对业务、归档与清理分别是否完成；不展示内部归档路径、任务 ID 或回执，不把 archive_output 用作交付链接。
+
+用户明确要求最终读取结果文件时，使用 `--output <实际裸文件名> --delivery`；结果写入任务目录顶层，拒绝子目录、绝对/父目录或覆盖。按同次回执核对 `final_deliverables` 与目标一致、`archive_attempted=true`，并核验嵌套 `delivery` 的有效成功：`archive_status=success`、`completed_count=requested_count>0`、非空 `files` 全部为 `copied`/`already_archived` 且 `archive_verified=true`（`archive_message=归档完成`）。读取 `partial` 和退出 3 仍照常保留，归档状态不改写业务状态或退出码。若 `archive_attempted=false`，说明预归档验收失败，保留文件及原有元数据/错误并停止归档；若已尝试但归档未成功，保留文件，只用显式归档入口重试。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run 'input.et' --output '读取结果.json' --delivery")
+```
+
+将示例名换为实际输入与输出裸文件名，对动态参数安全引用。`--delivery` 仅用于用户明确要求的最终文件；普通 stdout、分析中间结果及未加 `--delivery` 的 `--output` 不自动归档。

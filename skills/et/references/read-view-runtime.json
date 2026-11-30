@@ -2,17 +2,18 @@
   "component": "wps_read_view.py",
   "source_repository_path": "skills/wps/scripts/wps_read_view.py",
   "source_version": "20261107.1827.5323",
-  "runtime_revision": "utf8-output-budget-v1-et64",
-  "projection_revision": 2,
-  "sha256": "2190b3cd203c5ff5927fd5a501afb57ec548d0a58468cce44f98af3530e0defa",
+  "runtime_revision": "utf8-output-budget-v2-et",
+  "projection_revision": 3,
+  "sha256": "e1ede6ca422774f09d3c9e826a16dda3712b05f1dc68db386eb9259e9c82e274",
   "copies": [
     "skills/wps/scripts/wps_read_view.py",
     "skills/et/scripts/wps_read_view.py"
   ],
   "intentional_differences": [
-    "ET accepts max-output-bytes up to 64 MiB; WPS remains 16 MiB. Validation text matches each limit."
+    "ET accepts max-output-bytes up to 64 MiB; WPS remains 16 MiB. Validation text matches each limit.",
+    "ET adds max_bytes to the cursor scope at projection revision 3. Older cursors must restart."
   ],
   "dependencies": "local wps_access.ParseError; Python standard library; no sibling-skill import",
   "license": "Repository-authored runtime; no separate license declaration found for this component; no new license grant.",
-  "maintenance": "Keep shared logic identical except the documented ET byte ceiling and validation text; run tests/test_read_view_copy.py and tests/test_read_view_budget.py. ET overview fallback is composed separately in et_read_view.py."
+  "maintenance": "Keep shared logic identical except the documented byte ceiling, validation text and ET cursor revision. Run tests/test_read_view_copy.py and tests/test_read_view_budget.py. ET overview fallback lives in et_read_view.py."
 }

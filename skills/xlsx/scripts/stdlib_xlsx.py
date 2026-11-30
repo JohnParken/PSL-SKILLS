@@ -29,6 +29,7 @@ class UnsupportedInputError(ValueError):
 
 
 WPS_UNSUPPORTED_MESSAGE = '不支持读取 WPS 格式：.wps 使用 wps skill，.et/.ett 使用 et skill；请依据实际主入口定位，本入口不会自动调用。'
+CFB_UNSUPPORTED_MESSAGE = '不支持读取 CFB 二进制内容；请按实际内容使用 wps skill 或 et skill；CFB 签名不证明 WPS 来源。'
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -169,7 +170,7 @@ class Workbook:
             raise ValueError("Only .xlsx and .xlsm packages are supported")
         with open(path, "rb") as probe:
             if probe.read(8) == bytes.fromhex("d0cf11e0a1b11ae1"):
-                raise UnsupportedInputError("不支持读取 CFB 二进制内容；它不是原生 XLSX/XLSM，请按实际内容确认文字或表格并分别使用 wps skill 或 et skill；CFB 签名不证明 WPS 来源。")
+                raise UnsupportedInputError(CFB_UNSUPPORTED_MESSAGE)
         return cls._load_archive(path)
 
     @classmethod
@@ -178,7 +179,7 @@ class Workbook:
         if Path(source).suffix.lower() not in (".xlsx", ".xlsm"):
             raise ValueError("Read views support only native .xlsx/.xlsm")
         if data[:8] == bytes.fromhex("d0cf11e0a1b11ae1"):
-            raise UnsupportedInputError("CFB is not a native XLSX/XLSM package")
+            raise UnsupportedInputError(CFB_UNSUPPORTED_MESSAGE)
         return cls._load_archive(io.BytesIO(data))
 
     @classmethod
@@ -736,9 +737,10 @@ def read_spec(path, max_bytes=None):
         raise ValueError("JSON nesting exceeds supported parser depth") from exc
 
 
-def read_csv(path, encoding="utf-8-sig", delimiter=","):
-    with open(path, "rb") as handle:
-        data = handle.read(MAX_CSV_BYTES + 1)
+def read_csv(path, encoding="utf-8-sig", delimiter=",", *, data=None):
+    if data is None:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_CSV_BYTES + 1)
     if len(data) > MAX_CSV_BYTES:
         raise ValueError("CSV/TSV exceeds byte limit: " + str(MAX_CSV_BYTES))
     previous_limit = csv.field_size_limit()
@@ -769,6 +771,7 @@ def main():
     read.add_argument("--page-size", type=int)
     read.add_argument("--cursor")
     read.add_argument("--max-output-chars", type=int)
+    read.add_argument("--max-output-bytes", type=int)
     for name in ("create", "edit", "calculate"):
         sub = commands.add_parser(name)
         if name != "create":
@@ -780,6 +783,10 @@ def main():
             sub.add_argument("--appearance", help="Readable appearance JSON; new workbooks only")
             sub.add_argument("--values-only", action="store_true", help="Replace all successfully evaluated formulas with static results")
     args = parser.parse_args()
+    if args.command == "read":
+        budget = 32768 if args.max_output_bytes is None else args.max_output_bytes
+        if not 512 <= budget <= 32768:
+            parser.error("max-output-bytes must be 512..32768")
     from xlsx_delivery import finish_delivery, validate_cli_paths
     try:
         validate_cli_paths(args)
@@ -805,19 +812,34 @@ def main():
             suffix = Path(args.input).suffix.lower()
             if suffix in (".wps", ".et", ".ett"):
                 raise UnsupportedInputError(WPS_UNSUPPORTED_MESSAGE)
-            view = any((args.summary, args.sheet is not None, args.cell_range is not None, args.page_size is not None, args.cursor is not None, args.max_output_chars is not None))
-            if view:
-                from xlsx_read_view import snapshot, read_view
-                if suffix not in (".xlsx", ".xlsm"):
-                    raise ValueError("Read view options require native XLSX/XLSM; CSV/TSV retain their full-read interface")
-                data = snapshot(args.input)
-                result = read_view(Workbook.from_bytes(data, args.input), data, summary=args.summary, sheet=args.sheet, cell_range=args.cell_range,
-                                   page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
-                                   max_chars=12000 if args.max_output_chars is None else args.max_output_chars)
-            elif suffix in (".csv", ".tsv"):
-                result = read_csv(args.input, args.encoding, "\t" if suffix == ".tsv" else ",")
+            from xlsx_read_view import encode, fragment_read_result, read_view, snapshot
+            selection = any((args.summary, args.sheet is not None, args.cell_range is not None,
+                             args.page_size is not None, args.max_output_chars is not None))
+            fragment_cursor = args.cursor is not None and args.cursor.startswith('json-v1.')
+            if selection and fragment_cursor:
+                raise ValueError("Fragment cursors require the original default read options")
+            delimited = suffix in (".csv", ".tsv")
+            data = snapshot(args.input, limit=MAX_CSV_BYTES) if delimited else snapshot(args.input)
+            if (selection or (args.cursor and not fragment_cursor)) and delimited:
+                raise ValueError("Cell views require XLSX/XLSM; CSV/TSV use the default read")
+            if delimited:
+                result = read_csv(args.input, args.encoding, "\t" if suffix == ".tsv" else ",", data=data)
             else:
-                result = Workbook.load(args.input).inspect()
+                book = Workbook.from_bytes(data, args.input)
+                if selection or (args.cursor and not fragment_cursor):
+                    result = read_view(book, data, summary=args.summary, sheet=args.sheet, cell_range=args.cell_range,
+                                       page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
+                                       max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
+                                       max_bytes=budget)
+                else:
+                    result = book.inspect()
+            paged = result.get("schema_version") == "xlsx_read_view_v1"
+            wire = encode(result) if paged else json.dumps(result, ensure_ascii=False, indent=2, default=str)
+            if fragment_cursor or (not paged and len(wire.encode('utf-8')) + 1 > budget):
+                result = fragment_read_result(encode(result), data, [suffix, args.encoding], budget, args.cursor)
+                wire = encode(result)
+            sys.stdout.buffer.write(wire.encode('utf-8') + b'\n')
+            return 0
         else:
             appearance = read_spec(args.appearance, max_bytes=65536) if args.command == "create" and args.appearance else None
             book = Workbook.create(read_spec(args.spec), appearance=appearance) if args.command == "create" else Workbook.load(args.input)
@@ -832,23 +854,31 @@ def main():
                 result["output"] = args.output
         if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
             finish_delivery(result, args.output, [getattr(args, field, None) for field in ('input', 'spec', 'appearance')])
-        if args.command == "read" and result.get("schema_version") == "xlsx_read_view_v1":
-            from xlsx_read_view import encode
-            print(encode(result), flush=True)
-        else:
-            print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
+        print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
         return 1 if result.get("status") == "failed" else 2 if result.get("status") == "incomplete" else 0
     except UnsupportedInputError as exc:
         result = {"status": "unsupported", "output_written": False, "message": str(exc)}
         if args.command == "check":
             result.update(check_kind="environment", artifact_validation="not_run")
-        print(json.dumps(result, ensure_ascii=False), flush=True)
+        if args.command == "read":
+            raw = (json.dumps(result, ensure_ascii=False) + "\n").encode("utf-8")
+            if len(raw) > budget:
+                raw = b'{"status":"failed","output_written":false,"message":"Read diagnostics exceed byte budget"}\n'
+            sys.stdout.buffer.write(raw)
+        else:
+            print(json.dumps(result, ensure_ascii=False), flush=True)
         return 1
     except (ValueError, csv.Error, LookupError, OSError, struct.error, OverflowError, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:
         result = {"status": "failed", "output_written": False, "message": str(exc)}
         if args.command == "check":
             result.update(check_kind="environment", artifact_validation="not_run")
-        print(json.dumps(result, ensure_ascii=False), flush=True)
+        if args.command == "read":
+            raw = (json.dumps(result, ensure_ascii=False) + "\n").encode("utf-8")
+            if len(raw) > budget:
+                raw = b'{"status":"failed","output_written":false,"message":"Read diagnostics exceed byte budget"}\n'
+            sys.stdout.buffer.write(raw)
+        else:
+            print(json.dumps(result, ensure_ascii=False), flush=True)
         return 1
 
 

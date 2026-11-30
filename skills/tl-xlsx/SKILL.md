@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261130.0606.3867"
+version: "20261130.2103.3618"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -14,7 +14,7 @@ dependency:
 
 ## 执行环境约束与首步自检
 
-用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
+**交付与归档文件名**　只传裸文件名（如 `报表.xlsx`），禁止拼接 `./` 或目录。Python 脚本在宿主确认的任务目录 `./` 写入。显式归档和重试传实际产出的裸文件名；含空格时完整引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -37,7 +37,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用读取、预览与公式审计（仅本入口）
 
-常用读表无需预读。默认 `read` 返回 `tl_xlsx_content_page_v1`，每页最多 100 条、32 KiB（字符与字节双预算），紧凑行聚合保留前导零；工作表内容先于命名区域。概况加 `--summary`（表目录每页 ≤ 4 KiB），同时看首表开头用 `--summary --preview-rows 5`，复杂表头用 `preview`，多份盘点用 `batch-summary`，分布查 `pandas-profile`，公式查 `audit-formulas`。将 `next_arguments` 逐元素追加至原入口和源文件，末页为 null。超过 20 万格进入流式路径；普通原生表反复翻页或跨表预览时，按 `<skill-root>/references/bounded-reading.md` 选用 `--cache`。
+常用读表无需预读。默认 `read` 返回 `tl_xlsx_content_page_v1`，每页默认最多 100 条。整次读取 stdout 最多 32 KiB，含 JSON 转义、游标与换行。紧凑行聚合保留前导零，宽行和超长单条可自动分片。概况加 `--summary`（表目录每页 ≤ 4 KiB），同时看首表开头用 `--summary --preview-rows 5`，复杂表头用 `preview`，多份盘点用 `batch-summary`，分布查 `pandas-profile`，公式查 `audit-formulas`。将 `next_arguments` 逐元素追加至原入口和源文件，末页为 null。超过 20 万格进入流式路径，`--cell-items` 按实际单元格推进。旧版游标须从首屏读取。普通原生表反复翻页或跨表预览时，按 `<skill-root>/references/bounded-reading.md` 选用 `--cache`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
@@ -50,11 +50,17 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 小型静态表、基础公式表与单元格修改通过 `run_xlsx_task.py` stdin 执行（自动登记临时配置、重名递增 `_第2版`、归档并清理）。每表传 `"cells"` 或 `"rows"`，每格二选一 `"value"` 或 `"formula"`（可选 `"number_format"`、`"style"`）；编辑既有表将 `arguments` 换为 `["edit","./原表.xlsx","@patch","修改后.xlsx"]`（含未触碰共享公式且用户确认仅改普通格时加 `"--allow-shared-formulas"`）。
 
+求值公式用 `{"formula":"=SUM(C2:C3)"}`。将以 `=` 开头的文本显式传入 `value` 时，单元格保留文字，写入回执的 `input_warnings` 报告数量和示例位置。交付公式表前核对这些位置。
+
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"清单.xlsx\"],\"output\":\"清单.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"编号\"},\"B1\":{\"value\":\"数量\"},\"A2\":{\"value\":\"001\"},\"B2\":{\"value\":12}}}]}}}\nJSON\n")
 ```
 
-成功写入默认返回精简回执（`status=calculated_subset`、`output`、`archive_status`、`archive_user_notice` 及非空 `warnings`/`issues_summary`；完整明细与分组前 `issues` 仅在 `--verbose` 返回）。按回执实际 `output` 回读验证，仅核对 `archive_status="success"` 且 `archive_verified=true` 后提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。
+默认写入回执保留实际 `output`、发布 `sha256`、`final_deliverables`、`archive_attempted`、`archive_status` 和 `archive_verified`，失败时另带可用的原因码。按实际 `output` 回读，仅在归档状态为 `success` 且核验为 true 时展示成功提示。完整明细用 `--verbose`。补归档时使用原回执的文件名与摘要，见 `<skill-root>/references/delivery-lifecycle.md`。
+
+主文件已写入但部分公式未求值时返回 `incomplete`、退出 2。核对 `archive_verified` 和运行器的 `cleanup_complete`，交付已核验文件并说明公式缺口。默认保留公式计数、分组诊断 `issues_summary` 和省略数量 `omitted_count`；逐格诊断用 `--verbose`。补归档沿用原回执，不重跑写入。
+
+经能力接口分步交付时，`publish` 的 `delivery_required=true` 表示待归档。对最终文件执行 `delivery`，传本次发布返回的 `output` 和 `sha256`（参数 `expected_sha256`），并核对归档回执。详见 `<skill-root>/references/cli-contract.md`。
 
 ## 按需单跳参考
 

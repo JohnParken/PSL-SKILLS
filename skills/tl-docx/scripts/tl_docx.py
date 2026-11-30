@@ -23,7 +23,8 @@ MAX_SPEC = 16 * 1024 * 1024
 MIN_BUDGET = 512
 DEFAULT_OUTPUT_BUDGET = 32_768
 CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', 'edit-docx', 'validate', 'archive',
-                'threaded-comments', 'official-signature', 'nested-section-page', 'classic-comment-add', 'modern-thread-status', 'named-list-start', 'versioned-output', 'resume-cleanup', 'pagination-audit',
+                'threaded-comments', 'official-signature', 'nested-section-page', 'classic-comment-add',
+                'modern-thread-status', 'named-list-start', 'versioned-output', 'resume-cleanup', 'pagination-audit',
                 'raw-ooxml', 'revision-views', 'report-export', 'table-header-mapping', 'template-replacement',
                 'native-role-styles', 'parse-cache', 'tracked-text-replacement', 'part-bundle-roundtrip', 'layout-audit', 'lossless-record-fragments', 'content-first-read',
                 'default-content-read', 'full-record-read', 'visible-content-v2', 'stored-chart-annotations',
@@ -227,8 +228,11 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         and not getattr(args, 'all_content', False)
     )
     summary_stdout = args.summary and not getattr(args, 'output', None)
+    bounded_cli = getattr(args, '_bounded_stdio', False) and not getattr(args, 'all_content', False) and args.format in ('json', 'structure')
     if args.max_output_bytes is not None:
         budget = args.max_output_bytes
+    elif bounded_cli:
+        budget = DEFAULT_OUTPUT_BUDGET
     elif args.cursor is not None:
         budget = 12_000
     elif default_stdout_content or summary_stdout:
@@ -238,25 +242,27 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     if summary_stdout:
         budget = min(budget, DEFAULT_OUTPUT_BUDGET)
     continuation = read_continuation(args, budget, cache_meta)
-    if getattr(args, 'fragment_records', False):
+    explicit_fragments = getattr(args, 'fragment_records', False)
+    if explicit_fragments or bounded_cli:
         from tl_read_fragments import fragment_records  # pylint: disable=import-outside-toplevel
-        meta.update(fragment_mode='json-record-v1', source_record_total=len(records))
+        fragment_view = dict(meta, fragment_mode='json-record-v1', source_record_total=len(records))
         # Account for the extra request in every page; exclude changing cache
         # status, while keeping the fixed-size token so rebuilt caches stay bound.
         # Reserve the same token width without caching as with it. Cursors can
         # switch between stateless and cached reads without shifting fragments.
         fragment_flags = [flag for flag in continuation if not flag.startswith('--cache-token=')]
         fragment_flags.extend(['--cache-token=' + 'x' * 232, '--cursor', 'x' * 256])
-        fragment_meta = {**meta, 'next_arguments': fragment_flags}
+        fragment_meta = {**fragment_view, 'next_arguments': fragment_flags}
         try:
-            records, _ = fragment_records(records, fragment_meta, budget)
-        except ContractError:
-            raise
+            fragments, count = fragment_records(records, fragment_meta, budget)
         except ValueError as exc:
-            raise budget_error(budget, summary_stdout, fragmenting=True) from exc
-        binding_fields.extend(['json-record-v1', budget, 'continuation-v2', args.source])
-    if getattr(args, 'fragment_records', False):
-        validate_report((records, issues, coverage))
+            if explicit_fragments:
+                raise budget_error(budget, summary_stdout, fragmenting=True) from exc
+        else:
+            if count or explicit_fragments:
+                records, meta = fragments, fragment_view
+                binding_fields.extend(['json-record-v1', budget, 'continuation-v2', args.source])
+                validate_report((records, issues, coverage))
     binding = sha256(encode(binding_fields)).hexdigest()
     return page(meta, records, budget, args.cursor, binding, continuation, summary_stdout=summary_stdout)
 
@@ -416,6 +422,41 @@ def compact_write_receipt(receipt):
         'archive_status': receipt.get('archive_status', 'unknown'),
         'archive_user_notice': receipt.get('archive_user_notice', ''),
     }
+    if 'sha256' in receipt:
+        out['sha256'] = receipt['sha256']
+    if 'archive_attempted' in receipt:
+        out['archive_attempted'] = receipt['archive_attempted']
+    if 'final_deliverables' in receipt:
+        out['final_deliverables'] = receipt['final_deliverables']
+    if 'archive_message' in receipt:
+        out['archive_message'] = receipt['archive_message']
+    elif receipt.get('archive_attempted'):
+        from archive_delivery import archive_user_message  # pylint: disable=import-outside-toplevel
+        out['archive_message'] = archive_user_message(receipt)
+    out['archive_verified'] = bool(
+        receipt.get('archive_status') == 'success'
+        and isinstance(receipt.get('files'), list)
+        and receipt['files']
+        and len(receipt['files']) == receipt.get('requested_count')
+        and all(isinstance(item, dict)
+                and item.get('archive_status') in ('copied', 'already_archived')
+                and item.get('archive_verified') is True for item in receipt['files'])
+    )
+    for field in ('reason_code', 'fallback_reason'):
+        if receipt.get(field):
+            out[field] = receipt[field]
+    files = receipt.get('files')
+    if isinstance(files, list):
+        failures = [
+            {'output': item.get('output') or receipt.get('output'),
+             'reason_code': item.get('reason_code') or item.get('error_code')}
+            for item in files
+            if isinstance(item, dict)
+            and not (item.get('archive_status') in ('copied', 'already_archived')
+                     and item.get('archive_verified') is True)
+        ]
+        if failures:
+            out['archive_failures'] = failures
     warnings = list(receipt.get('warnings') or [])
     if warnings:
         layout_warn = [w for w in warnings if isinstance(w, str) and w.startswith('layout-warning:')]
@@ -444,9 +485,17 @@ def finish(root, data, summary, *, name, protected, status, exact_name, task_id=
         summary['layout']['pagination_warnings'] = warnings[:100]
         summary['layout']['omitted_pagination_warnings'] = len(warnings) - 100
 
+    archive_attempted = False
+    digest = sha256(data).hexdigest()
+
     def archive(candidate):
-        result = (finalize_delivery(candidate, protected, status=status, result=summary) if archive_requested else
-                  {'status': status, 'output': candidate, 'archive_status': 'not_required', 'warnings': [], 'result': summary})
+        nonlocal archive_attempted
+        if archive_requested:
+            archive_attempted = True
+            result = finalize_delivery(candidate, protected, status=status, result=summary, expected_sha256=digest)
+        else:
+            result = {'status': status, 'output': candidate, 'archive_status': 'not_required',
+                      'warnings': [], 'result': summary}
         result['warnings'].extend(layout_warnings)
         return result
 
@@ -460,18 +509,28 @@ def finish(root, data, summary, *, name, protected, status, exact_name, task_id=
     cleanup = {key: receipt[key] for key in ('cleanup_complete', 'manifest_removed')}
     cleanup['deliverables_unchanged'] = receipt['deliverable_unchanged']
     task_state = {'publication': receipt, 'cleanup': cleanup, 'task_manifest': receipt['task_manifest']}
+    final_deliverables = ([candidate] if archive_requested and receipt.get('published')
+                          and receipt.get('deliverable_unchanged') else [])
     if not receipt['published']:
         return {'status': 'error', **task_state, 'archive_status': 'not_required',
-                'task_status': 'failed_cleaned' if receipt['cleanup_complete'] else 'cleanup_incomplete'}, 1
+                'task_status': 'failed_cleaned' if receipt['cleanup_complete'] else 'cleanup_incomplete',
+                'archive_attempted': archive_attempted, 'final_deliverables': final_deliverables}, 1
     if not receipt['deliverable_unchanged']:
-        return {'status': 'error', **task_state, 'archive_status': 'unknown', 'task_status': 'recovery_pending'}, 1
+        archive_failure = {}
+        if result is not None and result['archive_status'] == 'failed':
+            archive_failure = {key: value for key, value in result.items() if key in (
+                'archive_contract', 'archive_status', 'archive_message', 'archive_user_notice', 'reason_code',
+                'fallback_reason', 'files', 'requested_count', 'completed_count', 'failed_count', 'temporary_residuals')}
+        return {'status': 'error', **task_state, 'archive_status': 'unknown', **archive_failure, 'task_status': 'recovery_pending',
+                'archive_attempted': archive_attempted, 'final_deliverables': final_deliverables}, 1
     if result is None:
         result = {'status': status, 'output': candidate, 'archive_status': 'unknown', 'warnings': layout_warnings, 'result': summary}
     if result.get('temporary_residuals'):
         cleanup['cleanup_complete'] = False
         cleanup['archive_cleanup_unresolved'] = True
-    result.update(task_state, sha256=sha256(data).hexdigest(),
-                  task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete')
+    result.update(task_state, sha256=digest,
+                  task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete',
+                  archive_attempted=archive_attempted, final_deliverables=final_deliverables)
     return result, 0 if cleanup['cleanup_complete'] else 3
 
 
@@ -588,7 +647,7 @@ def execute(args, cache_delivery=None):
             output_name(args.source, extension=package.extension)
             if package.sha256 != args.sha256 or validate(package)['status'] != 'verified':
                 raise ValueError('Archive retry requires the exact verified published file')
-            result = archive_delivery([args.source])
+            result = archive_delivery([args.source], expected_sha256=args.sha256)
             return result, archive_exit_code(result)
         return write_document(root, args, package)
 
@@ -600,7 +659,7 @@ def archive_report(root, args):
     name = output_name(args.source, Path(args.source).suffix.lower())
     if sha256(read_task(root, name)).hexdigest() != args.sha256:
         raise ValueError('Archive retry requires the exact exported report')
-    result = archive_delivery([name])
+    result = archive_delivery([name], expected_sha256=args.sha256)
     return result, archive_exit_code(result)
 
 
@@ -826,6 +885,9 @@ def arguments(argv):
             parser.error('Report table options require JSON output')
         if args.tables and not args.compact_json:
             parser.error('--tables requires --compact-json')
+        args._bounded_stdio = args.output is None
+        if args._bounded_stdio and args.max_output_bytes is not None and args.max_output_bytes > DEFAULT_OUTPUT_BUDGET:
+            parser.error('Stdout byte budget must be at most 32768')
     if getattr(args, 'delivery', False) and not args.output:
         parser.error('--delivery requires an explicit report output filename')
     if getattr(args, 'exact_name', False) and args.output is None:
@@ -886,6 +948,10 @@ def main(argv=None):
             output = payload['data']
         else:
             output = encode(payload)
+        if args.action == 'read' and len(output) > DEFAULT_OUTPUT_BUDGET:
+            error = ContractError('output_budget_exceeded', 'Read result exceeds 32 KiB. Use paged JSON or an explicit -o export.',
+                                  {'action': 'use_paged_read_or_export'})
+            output, status = encode(failure(error, 'read')), 1
         write_stdout(output)
         if status == 0:
             delivery.handoff()

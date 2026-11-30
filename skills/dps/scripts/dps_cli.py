@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from dps_access import check_environment, read_input
-from dps_page import DEFAULT_BYTES, UsageError, content_page, line
+from dps_page import DEFAULT_BYTES, MIN_BYTES, UsageError, content_page, line
 from dps_records import ReadError
 
 
@@ -34,11 +34,16 @@ def main(argv=None):
         if args.check:
             print("environment-ok")
             return 0
+        if not MIN_BYTES <= args.max_output_bytes <= DEFAULT_BYTES:
+            raise UsageError(f'CLI byte budget must be {MIN_BYTES}..{DEFAULT_BYTES}')
         data = read_input(args.input)
         doc = read_bytes(data, notes=args.notes == "include")
         page = content_page(doc, hashlib.sha256(data).hexdigest(), slides=args.slides, notes=args.notes,
                             query=args.search, overview=args.summary, cursor=args.cursor, max_bytes=args.max_output_bytes)
-        sys.stdout.buffer.write(line(page))
+        wire = line(page)
+        if len(wire) > args.max_output_bytes:
+            raise UsageError('Response metadata exceeds the CLI byte budget')
+        sys.stdout.buffer.write(wire)
         return 3 if page["status"] == "partial" else 0
     except (ReadError, UsageError, OSError, ImportError) as exc:
         if isinstance(exc, UsageError):
@@ -49,7 +54,11 @@ def main(argv=None):
             code, message, status = "input_unavailable", "Could not open a regular top-level input file", 1
         else:
             code, message, status = exc.code, str(exc), 1
-        sys.stdout.buffer.write(line({"status": "error", "code": code, "message": message}))
+        budget = args.max_output_bytes if MIN_BYTES <= args.max_output_bytes <= DEFAULT_BYTES else DEFAULT_BYTES
+        wire = line({"status": "error", "code": code, "message": message})
+        if len(wire) > budget:
+            wire = line({"status": "error", "code": code, "message_truncated": True})
+        sys.stdout.buffer.write(wire)
         return status
 
 

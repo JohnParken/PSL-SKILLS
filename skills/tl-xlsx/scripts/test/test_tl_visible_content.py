@@ -251,7 +251,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(page['items'][1]['cells'], {'A': 'Budget Detail Worksheet', 'B': '1121-0329'})
             self.assertTrue(page['has_more'])
             old = json.loads(base64.urlsafe_b64decode(page['next_arguments'][-1]))
-            old['revision'] = 4
+            old['revision'] = 5
             stale = base64.urlsafe_b64encode(json.dumps(old).encode()).decode()
             reject = _run_cli(tmp, *cmd, '--cursor', stale)
             self.assertEqual(reject.returncode, 1)
@@ -276,7 +276,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             page = json.loads(first.stdout)
             self.assertEqual(page['schema_version'], 'tl_xlsx_content_page_v1')
-            self.assertEqual(page['projection_revision'], 5)
+            self.assertEqual(page['projection_revision'], 6)
             self.assertEqual(page['scope']['cell_layout'], 'rows')
             self.assertTrue(page['has_more'])
             self.assertNotIn('content_scope', page)

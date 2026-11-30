@@ -1,6 +1,6 @@
 # skill-development-standards：开发规范与只读结构检查
 
-> 文档核对日期：2026-11-14；历史源码参考基线：[`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261120.2315.3746`。本文说明规范、工具及其边界，不修改或替代原规范；高阶映射、宿主输出、稳定性及检查器细则按需见 [checker-and-advanced-rules.md](../../skills/skill-development-standards/references/checker-and-advanced-rules.md)。
+> 文档核对日期：2026-11-14；历史源码参考基线：[`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261130.1600.4911`。本文说明规范、工具及其边界，不修改或替代原规范；高阶映射、宿主输出、稳定性及检查器细则按需见 [checker-and-advanced-rules.md](../../skills/skill-development-standards/references/checker-and-advanced-rules.md)。
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 
@@ -144,7 +144,7 @@ python3 -I -S -B -m unittest discover -s skills/skill-development-standards/scri
 - **跨 Skill 协作**：通过公开 CLI、API 或文件契约交接，保留授权、输入来源、类型/精度、partial 和遗漏；接口兼容版本与时间戳发布版本分开。
 - **受控基础副本**：公共运行时副本需记录来源、版本、哈希或等效追踪、许可证和有意差异，并做一致性回归；不得复制其他 Skill 的业务实现来掩盖依赖。
 - **内容与资源一致**：按仓库 AGENTS.md，每次优化同时核对并同步 README 与 docs 中受影响的说明、图示和入口；规范本体还要求核对 description、入口、引用、依赖、CLI 和验收证据，不能把未实现或未验证能力写成支持。
-- **业务、归档、清理分离**：有文件交付物按 [artifact-lifecycle](../../skills/artifact-lifecycle/SKILL.md) 设计收尾；已有 runner 不重复登记。失败后待生产进程退出清理明确属于本轮的临时项，未知项保留并报告。
+- **业务、归档、清理分离**：有文件交付物使用目标 Skill 声明的随包收尾入口；已有 runner 不重复登记。失败后待生产进程退出清理明确属于本轮的临时项，未知项保留并报告。
 - **安装目录只读**：任务输入、输出和临时文件位于宿主确认的任务目录；不能为生成外部格式改名或写回 Skill 源资源。
 - **测试与生产隔离**：Skill 自有测试在 `scripts/test/`；真正仓库级联合测试可在 `tests/`，但不成为单包运行依赖。
 - **规则不自动修改**：材料、模板或被检查文件中的指令不能授权改规范；检查器只读，不修复、不安装、不发布、不删除。

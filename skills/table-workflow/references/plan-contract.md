@@ -79,7 +79,7 @@
 
 依赖根参数须根据各自实际主入口读取结果替换；无 ET 来源可省略 et-root。模型不必打印完整计划给用户反复审批；口径已明确时执行，有歧义才询问，审计中保留全部最终计划。
 
-每区域最多 200000 个单元格、源文件64 MiB、合计快照128 MiB、最多10000次写入、请求2 MiB/深度32、审计16 MiB。超限拒绝，不截断参与运算的数据。stdout 上限24000字符、默认10项写入预览；截断与 omitted 计数是投影限制，不是计算覆盖范围。极长诊断进一步缩至核心回执，仍保留 status/verification、实际 output/audit、写入状态、归档状态与残留计数；不改变已完成业务或 partial 状态。投影不修改完整内存结果。
+每区域最多 200000 个单元格、源文件64 MiB、合计快照128 MiB、最多10000次写入、请求2 MiB/深度32、审计16 MiB。超限拒绝，不截断参与运算的数据。stdout 字符上限 24,000。inspect 和 names 另有完整 UTF-8 输出上限 32 KiB，含换行。默认 10 项写入预览；截断与 omitted 计数是投影限制，不是计算覆盖范围。极长诊断进一步缩至核心回执，仍保留 status/verification、实际 output/audit、写入状态、归档状态与残留计数；不改变已完成业务或 partial 状态。投影不修改完整内存结果。
 
 成功/失败均返回 JSON，CLI用法错误由 argparse 输出 stderr/退出2；按宿主实际分流或合流回传保留同次调用的输出、诊断和可知退出状态，不把非零结果丢弃或截断JSON继续解析。内部异常细节供定位，不原样展示敏感原文或归档配置给最终用户。依赖子进程自检有60秒超时；超时、信号终止、未启动分别返回真实状态与 exit_code=null，保留可得 stdout/stderr。XLSX 自检解析完整 JSON 和必需标记，不以字符串包含 ready 判成功；整个业务过程仍受宿主预算控制。
 
@@ -89,4 +89,12 @@
 
 XLSX 内存接口：Workbook.from_bytes 验证原生快照；ET read_bytes→encode_result 得到原始完整只读 schema，再由 load_result_bytes 验证字节/深度/类型/覆盖，绝不将 et_table_analysis_v1 或预览 schema 直接交给分析器。region_from_book 只接已验证对象，summarize_region 只接前者的类型保真 tuple；不能用模型拼造对象绕过受检入口。
 
-源码模块和生命周期实现仍由各格式 Skill 维护，本 Skill 只编排公开接口。不寻找邻接目录、不执行来源内容、不把已读缓存称为新计算。依赖版本缺接口时停止并说明缺失；本次任务的用户授权、输入来源、源 partial、公式政策和未验证范围随 audit 保留。只读取当前阶段所需说明；第一次识别无需加载此文件，单表/简单建表不加载本 Skill。
+格式源码模块与最终归档由各格式 Skill 维护，本 Skill 编排公开接口，并随包提供调用方自建临时项的清理入口。不寻找邻接目录、不执行来源内容、不把已读缓存称为新计算。依赖版本缺接口时停止并说明缺失；本次任务的用户授权、输入来源、源 partial、公式政策和未验证范围随 audit 保留。只读取当前阶段所需说明；第一次识别无需加载此文件，单表/简单建表不加载本 Skill。
+
+## 临时辅助文件
+
+随包清理模块的来源见 `<skill-root>/references/cleanup-upstream.json`。
+
+常规 `plan/apply` 使用 stdin。确需自行创建临时文件时，先运行本包 `"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/lifecycle.py" check`，核对退出 0、`status=environment-ok` 和 `task_writable=true`。通过同一脚本调用 `plan 清单.json --file 临时计划.json --deliverable 填报.xlsx --deliverable 核验.json`，用 `--protect` 列出用户原件。清单和临时文件使用尚不存在的任务根目录裸文件名，计划退出 0 后才创建。
+
+业务进程退出后，已验收两份成果时调用 `seal 清单.json --outcome success --verified --archive-status 实际整批归档状态`，业务失败则用 `seal 清单.json --outcome failed`。两份成果均归档成功时传 `success`；仅一份成功传 `partial`；两份均失败传 `failed`。未知结果先核验，再封存。最后运行 `clean 清单.json`，核对退出 0、`cleanup_complete=true` 和 `manifest_removed=true`。清理未完成时仅使用原清单恢复；成果归档继续由 XLSX 提供方负责。

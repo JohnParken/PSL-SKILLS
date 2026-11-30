@@ -9,9 +9,19 @@
 - `cards`（`title, cards[{heading,badge?,body?,bullets?}]`，2–4 项）、`timeline`（`title, steps[{step?,title,detail?}]`，2–6 项）
 - `metrics`（`title, metrics[{label,value,delta?,note?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`；多系列默认显示底部图例，可选数值标签）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
 
+## 声明式版式字段
+
+以下是本 `pptx` Skill 声明式 CLI 的输入格式。封面用 `layout: "cover"`，`title` 是封面文字；`layout: "title"` 不受支持。表格数据直接放在该页的 `columns` 和 `rows` 字段中，不接受顶层 `table` 或 `headers` 字段。
+
+```json
+{"schema":"psl.pptx.v1","slides":[{"layout":"cover","title":"季度汇报"},{"layout":"table","title":"项目进度","columns":["项目","状态"],"rows":[["示例项目","已完成"]]}]}
+```
+
+普通 stdin JSON 按主入口的 `create - "<新裸文件名.pptx>" --readback` 一次创建并回读；不要先运行 `--dry-run`。
+
 ## 已有配置文件创建与预检
 
-已有可复用的 `.json` 配置文件时用文件名模式；常规 stdin 声明式建稿直接按主入口 `create - "<新裸文件名.pptx>" --readback`，**不要对 stdin JSON 先跑 `--dry-run`**，避免重复生成与输出整份配置。
+已有可复用的 `.json` 配置文件时用文件名模式；常规 stdin 声明式建稿直接按主入口 `create - "<新裸文件名.pptx>" --readback`，避免重复生成与输出整份配置。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create presentation.json report.pptx --readback")
@@ -34,3 +44,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 - **命名、定位与清理**：输出必须是尚不存在的 `.pptx` 裸文件名（不与源文档重名、不带 `./`）。多页校验失败会聚合报告 `Slide N:`（最多 10 条及码点/XML 行列定位）。若编排过程确需额外中间脚本或临时 JSON，创建前须登记任务根目录裸文件名、保护用户输入与主文件，进程退出后按原清单清理（归档目录及子目录禁建临时文件；无法控制外部工具临时文件时不宣称已清理）。
 
 默认 `create` 短回执保留主文件名、幻灯片数、SHA-256、结构/视觉验证状态与归档状态和用户提示，以及实际请求的回读或布局诊断。仅缺少有效当前 questionId 时短回执仍报告 `archive_status=failed` 和 `reason_code=current_question_id_unavailable`；不重新生成、不给成功提示。其他失败、清理残留和 `--verbose` 保留详细回执；`--dry-run` 不受影响。
+
+## 自动归档与安全重试
+
+自动归档以本次已验证发布文件的原始 `sha256` 为期望摘要。归档入口在独占发布链接前复核源文件和完整写入的归档候选；任一摘要不符都以 `archive_digest_mismatch` 拒绝发布。链接发布后仍复核归档对象。归档失败保留主文件，不重建产物。
+
+重试时使用实际主文件的裸文件名及原始发布回执中的 `sha256`：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/archive_delivery.py\" \"演示.pptx\" --sha256 \"<原始发布回执中的 SHA-256>\"")
+```
+
+独立单文件归档命令的 `--sha256` 为可选参数，省略它仍兼容原有调用；仅在安全重试时传入原始发布摘要。命令和用户回复只使用实际主文件，不暴露归档路径或任务 ID。

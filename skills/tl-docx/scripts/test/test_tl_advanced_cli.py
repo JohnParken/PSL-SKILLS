@@ -39,9 +39,27 @@ class AdvancedCliTests(unittest.TestCase):
         first = self.invoke('read', 'source.docx', '--cache', '--max-output-bytes', '3500')
         self.assertTrue(first['has_more'])
         token = first['cache']['token']
-        last = self.invoke('read', 'source.docx', '--cache-token', token, '--cursor', first['next_arguments'][-1],
-                           '--max-output-bytes', '100000')
-        self.assertFalse(last['has_more'])
+        last = first
+        records = list(first['records'])
+        for _ in range(20):
+            last = self.invoke('read', 'source.docx', *last['next_arguments'])
+            records.extend(last['records'])
+            if not last['has_more']:
+                break
+        else:
+            self.fail('cached continuation did not finish')
+        reconstructed, fragments = [], []
+        for record in records:
+            if record['type'] != 'record_fragment':
+                reconstructed.append(record)
+                continue
+            self.assertEqual(record['character_start'], sum(map(len, fragments)))
+            fragments.append(record['json_fragment'])
+            if record['final_fragment']:
+                reconstructed.append(json.loads(''.join(fragments)))
+                fragments.clear()
+        self.assertEqual(fragments, [])
+        self.assertEqual(reconstructed, self.invoke('read', 'source.docx')['records'])
         self.assertEqual('released', last['cache']['status'])
         self.assertEqual('already_absent', self.invoke('release-cache', token)['status'])
         self.assertEqual({'source.docx'}, {item.name for item in self.root.iterdir()})

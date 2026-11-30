@@ -57,7 +57,7 @@ class XlsxPathIntegrationTests(unittest.TestCase):
             root = Path(temporary)
             installed = root / "installed skill 空间"
             task_cwd = root / "task cwd 空间"
-            shutil.copytree(SKILL_ROOT, installed)
+            shutil.copytree(SKILL_ROOT, installed, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
             task_cwd.mkdir()
 
             copied_script = installed / "scripts" / "stdlib_xlsx.py"
@@ -222,10 +222,9 @@ class XlsxPathIntegrationTests(unittest.TestCase):
                 ))
                 self.assertEqual(csv_read["rows"], [["item", "amount"], ["tea", "2"], ["coffee", "3"]])
                 self.assertEqual(tree_snapshot(installed), before)
-                self.assertFalse(any(
-                    path.name == "__pycache__" or path.suffix == ".pyc"
-                    for path in installed.rglob("*")
-                ))
+                bytecode = [path.relative_to(installed).as_posix() for path in installed.rglob("*")
+                            if path.name == "__pycache__" or path.suffix == ".pyc"]
+                self.assertEqual(bytecode, [])
             finally:
                 for path in sorted(install_paths, key=lambda item: len(item.parts), reverse=True):
                     path.chmod(0o755 if path.is_dir() else 0o644)

@@ -119,6 +119,7 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         )
         self.assertEqual(caps['skill'], 'tl-xlsx')
         self.assertEqual(caps['interface_version'], 2)
+        self.assertTrue(caps['delivery_expected_sha256'])
 
         wf = Workflow(deps)
         names_res = wf.names({'path': 'current.xlsx'})
@@ -127,10 +128,29 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         self.assertEqual(insp['status'], 'inspected')
         _candidate, planned_report = wf.prepare(self.plan)
         self.assertEqual(planned_report['status'], 'validated')
-        applied = wf.apply(self.plan, 'tl-filled.xlsx', 'tl-audit.json')
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'bound-delivery'}]})
+        with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}):
+            applied = wf.apply(self.plan, 'tl-filled.xlsx', 'tl-audit.json')
         self.assertEqual(applied['status'], 'validated')
         self.assertTrue(Path('tl-filled.xlsx').is_file())
         self.assertTrue(Path('tl-audit.json').is_file())
+        for name in ('tl-filled.xlsx', 'tl-audit.json'):
+            self.assertTrue(applied['delivery'][name]['archive_attempted'])
+            self.assertEqual(applied['delivery'][name]['files'][0]['sha256'], self.digest(name))
+
+        finish = deps.finish_delivery
+        def replace_before_archive(result, path, protected):
+            if path.endswith('.xlsx'):
+                Path(path).write_bytes(b'changed after publication')
+            finish(result, path, protected)
+
+        with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}),
+              patch.object(deps, 'finish_delivery', side_effect=replace_before_archive)):
+            changed = wf.apply(self.plan, 'tl-changed.xlsx', 'tl-changed.json')
+        self.assertTrue(changed['delivery_incomplete'])
+        self.assertEqual(changed['delivery']['tl-changed.xlsx']['files'][0]['reason_code'], 'archive_digest_mismatch')
+        self.assertFalse(Path('output/bound-delivery/tl-changed.xlsx').exists())
+        self.assertEqual(changed['delivery']['tl-changed.json']['archive_status'], 'success')
 
 
 # Tests requiring fixture mutation of ZIP internals remain in the compatibility

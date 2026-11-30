@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.0338.3422`（默认紧凑行聚合有界内容页 `projection_revision=3`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.1920.0700`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -16,7 +16,7 @@ ET Skill 离线读取 `.et/.ett` 中的工作表、单元格保存值和公式�
 
 - 二进制分支：读取 CFB 容器内的 `Workbook` / `Book` 流（多个候选时选首条通过 BIFF8 globals BOF 校验者并记 issue），在统一容错策略下解析受支持的 BIFF8 记录子集。
 - ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。原生 XLSX 业务任务仍按入口约定交给 tl-xlsx Skill。
-- 输出分支：run 默认 `et_content_page_v1` 有界内容页（100条记录，字符/UTF-8字节均32768），`--content-page --cursor` 续读；`--all-content` 返回完整 `et_content_v1`，`--profile full` 返回原完整提取。仅显式完整 JSON 默认64 MiB，可用 `--output` 写完整文件清单；旧视图/预览/分析契约不变。
+- 输出分支：run 默认 `et_content_page_v1` 有界内容页（100条记录，字符/UTF-8字节均32768），`--content-page --cursor` 续读，宽行和超大记录可无损分片；`--all-content` 返回完整 `et_content_v1`，`--profile full` 返回原完整提取。模型侧读取 stdout 整包最多 32 KiB，完整结果较大时可用 `--output` 导出；旧视图/预览/分析使用各自入口。
 - 分析分支：使用已读取的类型化保存值生成派生 JSON，不修改原表或输入提取对象。
 - 跨表计算后填入另一份 XLSX 模板由 `table-workflow` 编排；ET 只提供原始完整提取结果及诊断；名称发现可使用仅元数据接口。
 
@@ -144,7 +144,9 @@ BIFF8 和 OOXML 完整读取的 `sheets[].views` 按保存窗口报告冻结行�
 
 以上 run 默认返回有界内容页（完整内容用 `--all-content`），`--output result.json` 也不改变 profile。向 XLSX 原 schema 分析器交接须显式 `--profile full`；`--compact` 仅压缩 full 原始证据，content 已是独立投影。公开 `et_cli.py read/metadata` 与分析 API 保持 full，不改成普通 run。
 
-CLI 的读取和分析结果默认写入 stdout；参数错误及诊断仍按各入口契约使用 stderr。它不写回 ET。run 完整读取默认 JSON 上限 64 MiB，可用 `--max-json-bytes`（1–256 MiB）调整、`--compact` 精简；需要完整逐格 JSON 时用 `--output <裸文件名>`，脚本在任务根目录独占创建新文件并在 stdout 只返回 `et_output_manifest_v1` 清单。有界视图与 `--output` 不能同时使用；纯 stdout 任务不建立无用归档清单。
+CLI 的读取和分析结果默认写入 stdout；参数错误及诊断仍按各入口契约使用 stderr。它不写回 ET。run 完整文件导出默认 JSON 上限 64 MiB，可用 `--max-json-bytes`（1–256 MiB）调整、`--compact` 精简；需要完整逐格 JSON 时用 `--output <裸文件名>`，脚本在任务根目录独占创建新文件并在 stdout 只返回 `et_output_manifest_v1` 清单。有界视图与 `--output` 不能同时使用；纯 stdout 任务不建立无用归档清单。
+
+用户要求最终 JSON 时同时传 `--delivery`。按导出清单的 `final_deliverables`、`archive_attempted` 及 `delivery` 核对归档，业务 partial 仍按原退出码和缺口交付。 [ET 最终交付](../../skills/et/references/result-delivery.md)
 
 ### 不同结果不能互换
 
@@ -193,16 +195,16 @@ CFB 文件头 FAT 数量为 0 时，可从 DIFAT 明确列出的 FAT 扇区推�
 
 对受支持的静态内部 `NAME` 容忍隐藏位以及规范要求读取时忽略的保留字段，保留原始记录及 `defined_name_passive_header_fields_ignored` 并返回 `partial`；已识别名称继续校验作用域和重复。不受支持的名称表达式、宏标志名称及不可解释的调色板保留原始记录，覆盖不确定。宏存储只读不加载、宏/图表/对话框子表跳过并附 issue，不执行宏。外部工作簿与加载项的链接记录按原 SupBook/XTI 顺序保留，仅验证并解析内部引用；外部缓存不参与单元格赋值，公式继续使用 Workbook 内未核验的保存缓存。条件格式、数据验证及嵌入图表保留有界语义证据并降级为 partial。
 
-关键预算包括：默认内容页100条记录、32768字符和32768 UTF-8字节（均含末尾换行）；输入文件 32 MiB、CFB 用户流 32 MiB、CFB 聚合 32 MiB；完整 JSON 默认 64 MiB（`--max-json-bytes` 1–256 MiB）、协议帧 128 MiB、raw 传输 64 MiB；查询 64 KiB；分析矩形最多 200000 个位置、256 列；最多 10000 组；读取视图默认字符预算 65536、`--max-output-bytes` 512..64 MiB。分析行/组预览默认各 100，物理网格预览默认 10 行、最多 50 行及 10000 个位置。完整边界以 [格式边界](../../skills/et/references/format.md#预算与输出)、[表格分析](../../skills/et/references/table-analysis.md) 和源码常量为准。
+关键预算包括：默认内容页100条记录、32768字符和32768 UTF-8字节（均含末尾换行）；输入文件 32 MiB、CFB 用户流 32 MiB、CFB 聚合 32 MiB；完整 JSON 默认 64 MiB（`--max-json-bytes` 1–256 MiB）、协议帧 128 MiB、raw 传输 64 MiB；查询 64 KiB；分析矩形最多 200000 个位置、256 列；最多 10000 组；旧读取视图同时受 65536 字符与整次 stdout 32 KiB 限制。分析行/组预览默认各 100，物理网格预览默认 10 行、最多 50 行及 10000 个位置。完整边界以 [格式边界](../../skills/et/references/format.md#预算与输出)、[表格分析](../../skills/et/references/table-analysis.md) 和源码常量为准。
 
 [有界读取](../../skills/et/references/bounded-reading.md) 在完整解析后投影，每页都会重新读取和解析输入，不是底层流式读取或缓存快照。游标绑定来源 SHA-256、选项和投影修订；源变化须重启。截断 JSON、单元格或诊断超预算均不能假报完整成功。旧矩形预览采用 offset，须核对各页 `source_sha256` 一致；新增游标模式进一步绑定来源及查询。
 
 ### UTF-8 字节预算与续读
 
-- 读取视图 `--max-output-bytes`（512..67108864）与默认字符预算 65536 同时生效；真实 JSON、转义和末尾换行都计入。仅指定字节预算也启用视图；`has_more` 与 `next_cursor` 一致，概况无后续页不表示已返回全部值。字符/字节都不是 token。
+- 读取 CLI `--max-output-bytes`（512 至 32768）与默认字符预算 65536 同时生效；真实 JSON、转义和末尾换行都计入。仅指定字节预算也启用视图；`has_more` 与 `next_cursor` 一致，概况无后续页不表示已返回全部值。字符/字节都不是 token。
 - `analyze_et.py` 的分析和 `--preview` 同样接受 `--max-output-bytes` 与 `--cursor`，保留原 schema，增加 `output_page_revision=1`、coverage、has_more/next_cursor。只传游标时预算默认 12000；无新参数时旧 CLI/API 不变。
 - 游标绑定源 SHA-256、完整查询、范围、表头与模式；续读可调整预算，不能更改统计口径。每次仍完整解析并计算全部匹配数据，只有 rows/groups 分页，profiles/totals/质量报告及源 partial 不裁剪。limit/group_limit 是每页上限；0 表示不请求该结果流。
-- 逐整行/整组输出，行优先、组可后续返回；顶层 `has_more=false` 才结束所请求的全部流。不可省略的元数据或单行/组放不下时明确 `output_view_error`/退出1，不切开值、不返回无法推进的空成功页。有效字节预算也约束失败 JSON。
+- 分析入口逐整行或整组输出，行优先、组可后续返回；顶层 `has_more=false` 才结束所请求的全部流。不可省略的元数据或单行/组放不下时明确 `output_view_error`/退出1，不切开值、不返回无法推进的空成功页。有效字节预算也约束失败 JSON。
 
 详见 [读取预算](../../skills/et/references/bounded-reading.md)、[分析续读](../../skills/et/references/table-analysis.md#可选字节预算与续读) 和 [预览](../../skills/et/references/table-preview.md)。BIFF 未解释绘图对象仍保留诊断并传播源 partial，不因输出投影或统计完成升级为完整支持。
 

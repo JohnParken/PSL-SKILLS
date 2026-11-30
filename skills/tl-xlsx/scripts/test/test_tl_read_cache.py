@@ -69,7 +69,7 @@ class ReadCacheTests(unittest.TestCase):
     def read_all(self, cache=False):
         args = self.initial + (['--cache'] if cache else [])
         actual, token = [], None
-        for _ in range(12):
+        for _ in range(128):
             page, size = self.invoke('read', 'source.xlsx', *args)
             self.assertLessEqual(size, 1900)
             self.assertNotIn('next_cursor', page)
@@ -88,12 +88,37 @@ class ReadCacheTests(unittest.TestCase):
         self.fail('Pages did not terminate')
 
     def test_cli_lossless_pages_terminal_cleanup_and_idempotent_release(self):
+        from tl_content_page import expand_row_cells
+
         original = self.source.read_bytes()
         normal, _ = self.read_all()
         self.assertEqual(set(self.root.iterdir()), {self.source})
         cached, token = self.read_all(cache=True)
         self.assertEqual(normal, cached)
-        self.assertEqual([item['row'] for item in cached if item['kind'] == 'row'], [1, 2, *range(4, 13)])
+        row_items = [item for item in cached if item['kind'] == 'row']
+        visible_rows = {1, 2, *range(4, 13)}
+        self.assertEqual({item['row'] for item in row_items}, visible_rows)
+        cells = {}
+        fragments = {}
+        for item in row_items:
+            for ref, cell in expand_row_cells(item).items():
+                self.assertNotIn(ref, cells)
+                cells[ref] = cell
+        for item in cached:
+            if item['kind'] == 'record_fragment':
+                fragments.setdefault(item['record_id'], []).append(item)
+        for pieces in fragments.values():
+            pieces.sort(key=lambda fragment: fragment['offset'])
+            self.assertEqual(pieces[0]['offset'], 0)
+            self.assertEqual([piece['offset'] for piece in pieces],
+                             [sum(len(part['text']) for part in pieces[:index]) for index in range(len(pieces))])
+            text = ''.join(piece['text'] for piece in pieces)
+            self.assertEqual(len(text), pieces[0]['total_chars'])
+            reconstructed = json.loads(text)
+            for ref, cell in expand_row_cells(reconstructed).items():
+                self.assertNotIn(ref, cells)
+                cells[ref] = cell
+        self.assertEqual(set(cells), {f'{col}{row}' for row in visible_rows for col in 'ABC'})
         self.assertEqual(self.source.read_bytes(), original)
         self.assertEqual(set(self.root.iterdir()), {self.source})
         self.assertEqual(self.invoke('release-cache', token)[0]['status'], 'already_absent')
@@ -106,6 +131,51 @@ class ReadCacheTests(unittest.TestCase):
         self.assertEqual(set(self.root.iterdir()), {self.source})
         self.assertTrue(nxt['next_arguments'])
         self.assertFalse(any(arg.startswith('--cache-token') for arg in nxt['next_arguments']))
+
+    def test_missing_cache_resumes_inside_same_oversized_record_fragment(self):
+        from openpyxl import load_workbook
+
+        book = load_workbook(self.source)
+        book['--数据']['C1'] = '中' * 14000
+        book.save(self.source)
+        book.close()
+
+        args = ['--sheet=--数据', '--range', 'A1:C12', '--page-size', '3',
+                '--max-output-chars', '1900', '--max-output-bytes', '1900', '--cache']
+        page, size = self.invoke('read', 'source.xlsx', *args)
+        self.assertLessEqual(size, 1900)
+        token = self.token(page)
+        fragments = []
+        while not fragments:
+            self.assertTrue(page['has_more'])
+            page, size = self.invoke('read', 'source.xlsx', *page['next_arguments'])
+            self.assertLessEqual(size, 1900)
+            self.assertEqual(self.token(page), token)
+            fragments = [item for item in page['items'] if item['kind'] == 'record_fragment']
+        self.assertTrue(token)
+        self.assertEqual(fragments[0]['offset'], 0)
+        self.assertTrue(page['has_more'])
+        self.assertLess(fragments[-1]['offset'] + len(fragments[-1]['text']), fragments[-1]['total_chars'])
+
+        self.assertEqual(self.invoke('release-cache', token)[0]['status'], 'released')
+        next_args = page['next_arguments']
+        while fragments[-1]['offset'] + len(fragments[-1]['text']) < fragments[-1]['total_chars']:
+            page, size = self.invoke('read', 'source.xlsx', *next_args)
+            self.assertLessEqual(size, 1900)
+            self.assertFalse(any(arg.startswith('--cache-token') for arg in page['next_arguments'] or []))
+            current = [item for item in page['items'] if item['kind'] == 'record_fragment']
+            self.assertTrue(current)
+            self.assertEqual(current[0]['record_id'], fragments[0]['record_id'])
+            self.assertEqual(current[0]['offset'], fragments[-1]['offset'] + len(fragments[-1]['text']))
+            fragments.extend(current)
+            next_args = page['next_arguments']
+
+        text = ''.join(item['text'] for item in fragments)
+        self.assertEqual(len(text), fragments[0]['total_chars'])
+        record = json.loads(text)
+        self.assertEqual(record['kind'], 'row')
+        value = record['cells']['C']['v'] if isinstance(record['cells']['C'], dict) else record['cells']['C']
+        self.assertEqual(value, '中' * 14000)
 
     def test_reject_changed_source_or_parse_options_and_keep_original_cache(self):
         page, token = self.first()

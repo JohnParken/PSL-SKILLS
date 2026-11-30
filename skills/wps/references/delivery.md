@@ -10,15 +10,23 @@
 
 批次 archive_status 为 success、partial、failed、not_required，单项为 copied、already_archived、failed。success 必须具有非空完整清单且全部条目核验成功；partial 表示部分成功，不能套用全量成功提示。not_required 仅用于明确无交付归档需求，不用于缺失配置或失败。统一归档 CLI 退出码为 0（成功或明确无需）、3（部分）、1（失败）、2（参数错误）；业务入口自身退出码仍按其契约解释。
 
-发布后才进行最终摘要复核；本次不改变发布前校验架构。若复核失败，目标副本可能已存在，必须报告失败，不承诺云端从未观察到该副本。多文件不是整批事务。
+归档在逐文件发布前校验内容，发布后复核主文件与归档副本。发布后的复核失败时报告失败，目标副本可能已经存在。多文件逐个处理，允许部分成功。
 
 ## 默认交付
 
-普通成功时简洁告知文档已生成并提供宿主实际支持的主文件链接，不逐项复述机器回执、后端或内部格式。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice` 及非空 `warnings`/`issues_summary`，`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`）；需完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
+普通成功时简洁告知文档已生成并提供宿主实际支持的主文件链接，不逐项复述机器回执、后端或内部格式。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code` 和 `fallback_reason`；`archive_failures` 按文件仅列 `output` 与 `reason_code`；可选 `archive_temp_residual_count` 表示归档临时残留数）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`。业务失败、partial 与收尾异常保留原完整诊断边界；需要完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
 
 创建、重排编辑和导出CLI在主文件发布后核验通过、内部候选清理完成后，自动调用随包公共归档实现；不用再调用外部artifact-lifecycle。裸读取、inspect、check及底层Python生成/编辑/转换API不归档。简单任务继续用原CLI的stdin或内联JSON，不为收尾创建额外文件。
 
-主文件保留在任务目录，归档只是复制，不移动或回滚。配置从ROUTER_CONFIG_VARIABLES的commonParam/questionId读取；缺失、格式错误或ID无效返回delivery.archive_status=failed，不假称云空间成功。归档冲突默认failed并保留历史，不能删除历史或重跑生成解决。归档复制和校验失败不改变原业务status和退出码；须单独核对delivery、publication和cleanup，不以退出0代替归档验收。归档前后复核主文件发布哈希；发现变化时停止归档或标failed，保留复制记录供检查，不据旧验收正常交付已变化的主文件。
+主文件保留在任务目录，归档只是复制。配置从 `ROUTER_CONFIG_VARIABLES` 的 `commonParam/questionId` 读取，缺失、格式错误或 ID 无效时返回 `delivery.archive_status=failed`。归档冲突时保留历史，归档失败时保留已生成的主文件。归档复制和校验失败沿用业务状态及退出码，须分别核对归档、发布和清理结果。
+
+自动归档先核对本次发布主文件的原路径、身份、大小和 SHA-256，未通过时返回 `delivery_verification_failed`。归档入口以原始发布摘要为期望值，校验主文件和写入完成的归档候选。归档入口检测到摘要变化时返回 `archive_digest_mismatch`，并在独占发布归档链接前停止。发布后仍复核身份、大小和摘要，复核失败时报告归档失败并保留已有副本供检查。若已核验的主文件多了硬链接，WPS 按原路径、文件身份和内容核对同一普通文件。上传原件、配置和候选文件仍执行既有路径和硬链接校验，软链接、替换后的主文件及受保护输入的别名仍被拒绝。
+
+失败后仅重试归档，传实际主文件裸文件名及原始发布回执中的 `sha256`；不重跑业务。独立单文件归档 CLI 的 `--sha256` 为可选参数，省略仍兼容旧调用：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/archive_delivery.py\" \"工作汇报.wps\" --sha256 \"<原始发布回执中的 SHA-256>\"")
+```
 
 partial结果可归档其已明确验收的可用子集，但原partial、源诊断、格式遗漏和退出3继续保留。发布/追加回读未通过或内部清理未完成时不归档，返回 failed、delivery_not_ready 及 blocking_reasons，保留请求文件清单；不是 not_required，也不能用归档掩盖失败。清理须按原受控清单核实恢复，不能只手动改状态。恢复后重新核对主文件发布摘要，仅重试归档，使用重试时宿主当前 questionId，不重新生成或覆写主文件。归档暂存删除失败的temporary_residuals须说明未完成，不能宣称目录已清干净。
 
@@ -52,7 +60,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 编辑可使用script=run_wps_edit.py及batch参数，将--spec对应值设为@ops，configs.ops给出操作列表；源文件自动保护。导出script=export_wps.py只接受convert并要求单独且唯一的--output参数，纯标准库任务使用--backend rtf；导出不需要配置时直接用CLI即可，不为归档套job。inputs可补充需保护的任务文件。output与子命令实际输出必须为完全一致的裸文件名，不带 `./` 或任何目录；输入路径仍相对任务目录；configs只允许最多8个命名JSON，@引用须与configs完全一致。
 
-创建前plan登记尚不存在的根目录文件，独占写入；已有文件不认领，不按扩展名扫描。创建后记录实际文件身份与内容指纹，启动worker前封存原始指纹；文件在计划后由他者创建、归属不明或指纹变化时保留并报cleanup_incomplete，不能仅凭“计划时不存在”就认领。主文件和用户输入不清理。成功或已停止的业务失败均关闭本轮配置，不因可能重试而保留。job_cleanup只针对登记项，原cleanup_complete仍表示内部候选，delivery表示归档；不要将三个范围混为目录零残留。无configs不建清单。
+创建前plan登记尚不存在的根目录文件，独占写入；已有文件不认领，不按扩展名扫描。创建后记录实际文件身份与内容指纹，启动worker前封存原始指纹；文件在计划后由他者创建、归属不明或指纹变化时保留并报cleanup_incomplete，不能仅凭“计划时不存在”就认领。主文件和用户输入不清理。成功或已停止的业务失败均关闭本轮配置，不因可能重试而保留。`job_cleanup`只针对登记项；`cleanup_complete`覆盖业务内部候选及存在时的归档临时文件，`archive_temp_residual_count`（若返回）报告归档临时残留数；`delivery`表示归档结果。不要将这些状态混为目录零残留。无configs不建清单。
 
 正常任务保留子进程退出码0/3/失败；job配置清理失败另退出1、job_status=cleanup_incomplete，主文件及归档结果保留。child_execution记录真实退出/信号状态及通道长度，原始日志不重复回显。超时、强杀或子进程结果不确定返回recovery_pending，先核对文件及生产者状态；确认已停止并核对原清单创建指纹后才针对task_manifest原登记项收尾，不扫描历史文件，不重跑生成掩盖归档失败。job不生成临时Python，用户自有或未知脚本不删除；外层确需临时脚本时仍须由外层创建前登记，脚本退出后收尾。
 

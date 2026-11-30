@@ -2,7 +2,6 @@
 import argparse
 from copy import deepcopy
 from decimal import Decimal
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -17,6 +16,7 @@ import xlsx_lookup as lookup
 import formula_engine as formula
 from xlsx_wps_result import load_result_bytes
 from xlsx_delivery import finish_delivery, validate_input_path, validate_output_path, validate_delivery_output
+from _artifact_runtime.archive_delivery import _archive_digest
 
 OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region', 'target_headers', 'resolve_column',
               'address', 'address_many', 'column_name', 'typed_value', 'typed_values', 'validate_query', 'matches', 'index_rows',
@@ -25,6 +25,7 @@ OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region',
 
 def capabilities():
     return {'protocol': PROTOCOL, 'interface_version': 2, 'delivery_filename_only': True, 'skill': 'tl-xlsx',
+            'delivery_expected_sha256': True,
             'operations': list(OPERATIONS),
             'extraction_schemas': ['biff5_readonly_v1', 'biff8_readonly_v1', 'ooxml_spreadsheet_readonly_v1'],
             'content_page_schema': 'tl_xlsx_content_page_v1',
@@ -189,16 +190,17 @@ class Session:
         if operation == 'publish':
             book = self.book(p['handle'])
             output = validate_delivery_output(p['output'], protected_inputs=[])
-            book.save(output)
-            require(core.Workbook.load(output).parts == book.parts, 'Written package does not match validated package')
+            digest = book.save(output)
+            require(core.Workbook.load(output).parts == book.parts and _archive_digest(output) == digest,
+                    'Written package does not match validated package')
             return {'output_written': True, 'verification': 'written_package_passed',
                     'output': str(output), 'delivery_required': True, 'archive_attempted': False,
-                    'sha256': hashlib.sha256(output.read_bytes()).hexdigest()}
+                    'archive_status': 'not_attempted', 'final_deliverables': [str(output)], 'sha256': digest}
         if operation == 'delivery':
             output = validate_delivery_output(p['output'])
             validate_input_path(output)
-            result = {}
-            finish_delivery(result, str(output), p['protected_inputs'])
+            result = {'output': str(output)}
+            finish_delivery(result, str(output), p['protected_inputs'], expected_sha256=p.get('expected_sha256'))
             return result
         raise ValueError('Capability not implemented')
 

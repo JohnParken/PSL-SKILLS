@@ -4,7 +4,7 @@
 
 ## JSON 配置与路径输出
 
-`create CONFIG OUTPUT` 读取任务 `./` 内 UTF-8 JSON（`CONFIG` 为 `-` 读 stdin）；拒绝未知字段、重复键、非有限数字、非法 Unicode 及深度 >64。`--dry-run` 仅内存验证；`--readback` 写出并归档后从磁盘回读校验 `sha256`（二者互斥）。多页非安全/非超限校验或转换错误最多聚合 10 条 `Slide N:` 定位；内置 `layout` 发生文字超行截断、要点溢出或表格拥挤（`table_crowded`）时在回执附 `layout_warnings`。配置、SVG 内引用的相对路径均从 `./` 解析；`OUTPUT` 必须是尚不存在的 `.pptx` 裸文件名（拒 `./` 与目录，不覆盖）；`<skill-root>/assets/example.json` 仅供理解示例，不可直接作输入路径传 CLI。
+`create CONFIG OUTPUT` 读取任务 `./` 内 UTF-8 JSON（`CONFIG` 为 `-` 读 stdin）；拒绝未知字段、重复键、非有限数字、非法 Unicode 及深度 >64。`--dry-run` 仅内存验证；`--readback` 写出并从磁盘回读校验 `sha256`，不改变后续归档规则；两种模式互斥。自动归档以原始已验证发布摘要为期望值，在独占发布链接前核对源文件和完整候选；摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核。多页非安全/非超限校验或转换错误最多聚合 10 条 `Slide N:` 定位；内置 `layout` 发生文字超行截断、要点溢出或表格拥挤（`table_crowded`）时在回执附 `layout_warnings`。配置、SVG 内引用的相对路径均从 `./` 解析；`OUTPUT` 必须是尚不存在的 `.pptx` 裸文件名（拒 `./` 与目录，不覆盖）；`<skill-root>/assets/example.json` 仅供理解示例，不可直接作输入路径传 CLI。
 
 | 字段 | 要求 |
 | --- | --- |

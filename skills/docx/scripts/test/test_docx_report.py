@@ -186,7 +186,7 @@ class DocxReportTests(unittest.TestCase):
         body = row([cell("来源类别", "<w:vMerge w:val='restart'/>"), cell("甲")])
         body += row([cell("", "<w:vMerge/>"), cell("乙")])
         self.write_docx(f"<w:tbl><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>{body}</w:tbl>")
-        table, first, second = json.loads(self.run_cli("--report", "--max-output-bytes", "2000000").stdout)["blocks"]
+        table, first, second = json.loads(self.run_cli("--report", "--max-output-bytes", "32768").stdout)["blocks"]
         self.assertEqual(table["header"]["source"], "first_row_candidate")
         self.assertEqual(first["merged_groups"], second["merged_groups"])
         self.assertEqual(second["merged_groups"][0]["label"], "来源类别")
@@ -234,7 +234,7 @@ class DocxReportTests(unittest.TestCase):
             self.assertIn(value, readable)
         for internal in ("word/", "resource_part", "source_sha256", "schema_version"):
             self.assertNotIn(internal, readable)
-        result = json.loads(self.run_cli("--report", "--max-output-bytes", "2000000").stdout)
+        result = json.loads(self.run_cli("--report", "--max-output-bytes", "32768").stdout)
         self.assertEqual(result["format"], "docx-report")
         self.assertTrue(result["coverage"]["selected_view_complete"])
         self.assertFalse(result["has_more"])
@@ -270,7 +270,7 @@ class DocxReportTests(unittest.TestCase):
             "word/header1.xml": f'<w:hdr xmlns:w="{W}">{paragraph("全局页眉")}</w:hdr>',
             "word/footnotes.xml": f'<w:footnotes xmlns:w="{W}"><w:footnote w:id="2">{paragraph("脚注文字")}</w:footnote></w:footnotes>',
         })
-        full = json.loads(self.run_cli("--report", "--max-output-bytes", "2000000").stdout)
+        full = json.loads(self.run_cli("--report", "--max-output-bytes", "32768").stdout)
         result = json.loads(self.run_cli("--report", "--section", " 本节 ").stdout)
         self.assertEqual(result["format"], "docx-report")
         self.assertEqual(result["scope"], {
@@ -371,11 +371,26 @@ class DocxReportTests(unittest.TestCase):
         self.assertEqual(compact["omitted_object_nodes"], {"drawing_nodes": 1, "textbox_nodes": 1})
         self.assertIn("stored-drawing-elements-omitted", compact["coverage"]["omissions"])
 
-    def test_report_rejects_dtd_and_oversize_single_block(self):
+    def test_report_fragments_oversized_block_and_rejects_dtd(self):
         self.write_docx(paragraph("长" * 3000))
-        result = self.run_cli("--report", "--max-output-bytes", "2000", code=2)
-        self.assertEqual(result.stdout, b"")
-        self.assertIn(b"single block exceeds", result.stderr)
+        expected = self.read_report()["blocks"]
+        options = ["--report", "--max-output-bytes", "2000"]
+        parts = []
+        next_options = []
+        for _ in range(40):
+            result = self.run_cli(*options, *next_options)
+            self.assertLessEqual(len(result.stdout), 2000)
+            page = json.loads(result.stdout)
+            fragment, = page["blocks"]
+            self.assertEqual(fragment["type"], "block_fragment")
+            self.assertEqual(fragment["character_start"], sum(map(len, parts)))
+            parts.append(fragment["json_fragment"])
+            if not page["has_more"]:
+                break
+            next_options = ["--cursor", page["next_cursor"]]
+        else:
+            self.fail("fragment continuation did not finish")
+        self.assertEqual([json.loads("".join(parts))], expected)
         with ZipFile(self.path, "w") as archive:
             archive.writestr("word/document.xml", '<!DOCTYPE w:document><w:document xmlns:w="' + W + '"><w:body/></w:document>')
         result = self.run_cli("--report", code=2)

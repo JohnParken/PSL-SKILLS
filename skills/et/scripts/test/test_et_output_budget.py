@@ -51,18 +51,22 @@ class OutputBudgetTests(unittest.TestCase):
             expected = project(source, b'x', {}, max_chars=10000)
             budget = max(512, size(expected))
             actual = project(source, b'x', {}, max_chars=10000, max_bytes=budget)
-            self.assertEqual(actual, expected)
+            without_byte_scope = deepcopy(actual)
+            without_byte_scope['scope']['max_bytes'] = None
+            self.assertEqual(without_byte_scope, expected)
             self.assertIsNone(actual['next_cursor'])
+            self.assertEqual(actual['scope']['max_bytes'], budget)
             self.assertLessEqual(size(actual), budget)
 
     def test_read_budget_and_scope_changes(self):
         source = fixture()
         first = project(source, b'x', {}, page_size=1, max_bytes=3000)
-        # Changing only byte budget is allowed.
-        project(source, b'x', {}, page_size=1, max_bytes=4000, cursor=first['next_cursor'])
+        project(source, b'x', {}, page_size=1, max_bytes=3000, cursor=first['next_cursor'])
+        with self.assertRaises(ParseError):
+            project(source, b'x', {}, page_size=1, max_bytes=4000, cursor=first['next_cursor'])
         for data, options, count in [(b'y', {}, 1), (b'x', {'compatibility': 'strict'}, 1), (b'x', {}, 2)]:
             with self.assertRaises(ParseError):
-                project(source, data, options, page_size=count, max_bytes=4000, cursor=first['next_cursor'])
+                project(source, data, options, page_size=count, max_bytes=3000, cursor=first['next_cursor'])
         for budget in (0, 511, True, 67108865):
             with self.assertRaises(ParseError):
                 project(source, b'x', {}, max_bytes=budget)

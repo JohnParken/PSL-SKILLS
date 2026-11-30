@@ -53,9 +53,11 @@ class MinimalRuntimeChecks(unittest.TestCase):
         for route in ("DOCX/DOTX", "ET/ETT", "PDF → 宿主已安装", "不递归", "不保证宿主的实际加载顺序"):
             self.assertIn(route, navigation)
         self.assertIn("不用通用读取工具回退", navigation)
-        lifecycle = (ROOT / "skills/artifact-lifecycle/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("继续执行下述写入自检", lifecycle)
-        self.assertIn("纯对话和仅读任务不调用本技能", lifecycle)
+        self.assertFalse((ROOT / "skills/artifact-lifecycle").exists())
+        for skill, reference in (("tl-pptx", "workflows.md"), ("table-workflow", "plan-contract.md")):
+            lifecycle = (ROOT / "skills" / skill / "references" / reference).read_text(encoding="utf-8")
+            for marker in ('/scripts/lifecycle.py" check', "status=environment-ok", "task_writable=true"):
+                self.assertIn(marker, lifecycle)
 
     def test_project_and_development_standard_keep_rule(self):
         """Keep the maintenance rule synchronized."""

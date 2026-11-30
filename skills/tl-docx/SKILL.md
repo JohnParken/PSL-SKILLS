@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261130.1122.0630"
+version: "20261130.2047.2924"
 description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
 dependency:
   python:
@@ -15,7 +15,7 @@ dependency:
 
 ## 执行环境约束与首步自检
 
-用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
+**交付与归档文件名**　只传裸文件名（如 `报告.docx`），禁止拼接 `./` 或目录。Python 脚本在宿主确认的任务目录 `./` 写入。显式归档和重试传实际产出的裸文件名；含空格时完整引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -57,7 +57,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 读取定位、修订、导出、缓存、结构或静态排版检查 | `<skill-root>/references/reading.md` |
 | 部件级解包和重包 | `<skill-root>/references/package-editing.md` |
 
-写入、导出或恢复时按相应流程核验真实回执；需要发布及归档核验的其他分支见 `<skill-root>/references/delivery.md`。纯读取不走写入、发布或归档流程。
+写入操作发布的最终文件自动进入归档流程；归档用原始已验证发布 SHA-256 绑定源文件与完整候选，在独占发布链接前不符时以 `archive_digest_mismatch` 拒绝，发布后仍复核。`read`、`validate`、`unpack` 的 `-o` 默认保存内部结果，不归档。仅当报告文件本身是最终交付物时加 `--delivery`。纯 stdout 读取最多 32 KiB。JSON 大记录自动分片，按 `next_arguments` 续读。普通读取不走发布或归档流程。默认写入回执给出文件摘要和归档核验摘要；需要完整发布、清理及验证明细时在原命令加 `--verbose`。各回执字段与原摘要重试规则见 `<skill-root>/references/delivery.md`。
 
 禁止在普通 Word 任务中修改此 Skill。
 <!-- SKILL_DEFINITION_END -->

@@ -63,4 +63,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 首次编辑前完成主入口的读取与生成环境自检。默认拒绝partial输入或无法确认表格顺序的重排；用户明确接受损失后才给操作添加 `--allow-lossy-reflow`，输出仍为未占用的新文件。保留已读内容及原issues/diagnostics/omitted_regions/assessment；未知顺序采用正文段落后接表格，不宣称原位置已恢复。副本正文含部分内容重排提示，回执partial=true、losses列损失、退出3；不绕过安全或资源检查。
 
+显式授权有损重排时，先转换从源段落和单元格恢复的控制字符。`U+000B` 和 `U+000C` 转为软换行，`U+0007` 转为制表符，其余 RTF 写入不支持的 C0 控制字符以 `U+FFFC` 标示。该转换保留可见文字的分隔，原分页与未识别标记语义仍有损失。精简及详细回执均在 `source_text_controls_normalized` 中按码位统计本次转换，详细回执另在 `losses` 说明损失。新填入的文字仍执行原有控制字符校验。
+
 编辑无 `--compact-receipt` 参数；正常退出0仍检查partial、issues及spec_warnings，不以success代替完整性或视觉验收。生成/编辑均自动归档，分别核对发布、delivery和清理；异常或需要落盘批量配置才读取 `<skill-root>/references/delivery.md`。

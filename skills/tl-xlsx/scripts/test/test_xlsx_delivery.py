@@ -378,16 +378,19 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(result['status'], 'incomplete')
         self.assert_archived(result, 'partial.xlsx')
 
-    def test_partial_task_cleans_configs_and_preserves_partial_output(self):
+    def test_incomplete_calculation_task_cleans_configs_and_keeps_delivery(self):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'formula': 'UNKNOWN(1)'}}}]}
         code, result = self.task(spec=spec)
         self.assertEqual(code, 2)
         self.assertEqual(result['status'], 'incomplete')
-        self.assertEqual(result['task_status'], 'failed_cleaned')
+        self.assertEqual(result['task_status'], 'completed')
         self.assert_archived(result, 'report.xlsx')
+        self.assertEqual(result['sha256'], hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest())
         self.assertIsNone(result['manifest'])
-        self.assertFalse(list(Path('.').glob('xlsx-task-*')))
+        self.assertNotIn('next_action', result)
+        self.assertFalse(list(Path('.').glob('tl-xlsx-task-*')))
         self.assertTrue(result['cleanup']['cleanup_complete'])
+        self.assertTrue(result['cleanup']['manifest_removed'])
 
     def test_symlink_output_and_parent_traversal_rejected(self):
         Path('user.txt').write_text('original', encoding='utf-8')

@@ -30,6 +30,154 @@ def _run_cli(cwd, script, *args):
 
 
 class TlXlsxPhase123Tests(unittest.TestCase):
+    def test_streaming_cell_items_advance_within_a_wide_physical_row(self):
+        import openpyxl
+        from tl_content_page import expand_row_cells
+
+        with TaskDirectory() as tmp:
+            path = Path(tmp) / 'wide-stream.xlsx'
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = 'Wide'
+            expected = {}
+            for col in range(1, 65):
+                value = '中' * 450
+                ws.cell(1, col, value)
+                letters, n = '', col
+                while n:
+                    n, digit = divmod(n - 1, 26)
+                    letters = chr(65 + digit) + letters
+                expected[letters + '1'] = value
+            wb.save(path)
+            wb.close()
+
+            arguments = ['read', path.name, '--streaming', '--cell-items', '--page-size', '100']
+            found = {}
+            previous_cell = 0
+            page_count = 0
+            while True:
+                child = _run_cli(tmp, 'stdlib_xlsx.py', *arguments)
+                self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+                self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+                page = json.loads(child.stdout)
+                page_count += 1
+                self.assertTrue(page['items'])
+                for item in page['items']:
+                    self.assertEqual(item['kind'], 'cell')
+                    self.assertNotIn(item['cell'], found)
+                    found[item['cell']] = item['data']['value']
+                if not page['has_more']:
+                    self.assertIsNone(page['next_arguments'])
+                    break
+                token = json.loads(__import__('base64').urlsafe_b64decode(page['next_arguments'][-1]))
+                self.assertEqual(token['next_row'], 1)
+                self.assertGreater(token['next_cell'], previous_cell)
+                previous_cell = token['next_cell']
+                arguments = ['read', path.name, *page['next_arguments']]
+            self.assertGreater(page_count, 1)
+            self.assertEqual(found, expected)
+
+            arguments = ['read', path.name, '--streaming', '--page-size', '100']
+            found_rows = {}
+            previous_cell = 0
+            page_count = 0
+            while True:
+                child = _run_cli(tmp, 'stdlib_xlsx.py', *arguments)
+                self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+                self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+                page = json.loads(child.stdout)
+                page_count += 1
+                for item in page['items']:
+                    if item['kind'] == 'row':
+                        for ref, cell in expand_row_cells(item).items():
+                            self.assertNotIn(ref, found_rows)
+                            found_rows[ref] = cell['value']
+                if not page['has_more']:
+                    self.assertIsNone(page['next_arguments'])
+                    break
+                token = json.loads(__import__('base64').urlsafe_b64decode(page['next_arguments'][-1]))
+                self.assertEqual(token['next_row'], 1)
+                self.assertGreater(token['next_cell'], previous_cell)
+                previous_cell = token['next_cell']
+                arguments = ['read', path.name, *page['next_arguments']]
+            self.assertGreater(page_count, 1)
+            self.assertEqual(found_rows, expected)
+
+    def test_streaming_row_fragments_resume_first_and_middle_giant_cells(self):
+        import openpyxl
+        from tl_content_page import expand_row_cells
+
+        giant = '中' * 30000
+        with TaskDirectory() as tmp:
+            path = Path(tmp) / 'giant-stream.xlsx'
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws.title = 'Data'
+            ws.append([giant, 'after first giant'])
+            ws.append(['before middle giant', giant, 'after middle giant'])
+            wb.save(path)
+            wb.close()
+
+            arguments = ['read', path.name, '--streaming', '--page-size', '10']
+            found = {}
+            fragments = {}
+            pages = 0
+            while True:
+                child = _run_cli(tmp, 'stdlib_xlsx.py', *arguments)
+                self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+                self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+                page = json.loads(child.stdout)
+                self.assertTrue(page['items'])
+                pages += 1
+                for item in page['items']:
+                    if item['kind'] == 'row':
+                        found.update({ref: cell['value'] for ref, cell in expand_row_cells(item).items()})
+                    elif item['kind'] == 'record_fragment':
+                        fragments.setdefault(item['record_id'], []).append(item)
+                if not page['has_more']:
+                    self.assertIsNone(page['next_arguments'])
+                    break
+                arguments = ['read', path.name, *page['next_arguments']]
+
+            self.assertGreater(pages, 1)
+            for pieces in fragments.values():
+                pieces.sort(key=lambda item: item['offset'])
+                self.assertEqual(pieces[0]['offset'], 0)
+                self.assertEqual([item['offset'] for item in pieces],
+                                 [sum(len(part['text']) for part in pieces[:index]) for index in range(len(pieces))])
+                text = ''.join(item['text'] for item in pieces)
+                self.assertEqual(len(text), pieces[0]['total_chars'])
+                found.update({ref: cell['value'] for ref, cell in expand_row_cells(json.loads(text)).items()})
+            self.assertEqual(found, {
+                'A1': giant, 'B1': 'after first giant',
+                'A2': 'before middle giant', 'B2': giant, 'C2': 'after middle giant',
+            })
+
+    def test_streaming_empty_sheet_compacts_large_utf8_sheet_inventory(self):
+        import openpyxl
+
+        with TaskDirectory() as tmp:
+            path = Path(tmp) / 'inventory.xlsx'
+            wb = openpyxl.Workbook()
+            wb.active.title = '首页'
+            for index in range(280):
+                suffix = ('机构年度报表分支统计明细年终审计' * 2)[:27]
+                wb.create_sheet(f'{index:03d}_' + suffix)
+            wb.save(path)
+            wb.close()
+
+            child = _run_cli(tmp, 'stdlib_xlsx.py', 'read', path.name, '--streaming')
+            self.assertEqual(child.returncode, 3, child.stdout + child.stderr)
+            self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+            page = json.loads(child.stdout)
+            self.assertEqual(page['items'], [])
+            self.assertEqual(len(page['sheets']), 1)
+            self.assertEqual(page['sheets'][0]['name'], '首页')
+            self.assertEqual(page['sheet_count'], 281)
+            self.assertIn('other_sheet_metadata_omitted', page['sheet_coverage'])
+            self.assertFalse(page['has_more'])
+            self.assertIsNone(page['next_arguments'])
+
     def test_streaming_summary_preview_and_paged_read_over_200k_cells(self):
         import openpyxl
         with TaskDirectory() as tmp:

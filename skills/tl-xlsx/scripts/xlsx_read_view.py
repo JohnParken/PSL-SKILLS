@@ -9,7 +9,8 @@ import stat
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
 MAX_OUTPUT_CHARS = 2 * 1024 * 1024
 # Bump when projection ordering or interpretation changes; legacy cursors fail closed.
-PROJECTION_REVISION = 2
+PROJECTION_REVISION = 3
+MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 
 
 def snapshot(path):
@@ -55,10 +56,12 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, default=str, allow_nan=False, separators=(',', ':'))
 
 
-def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_size=200, cursor=None, max_chars=12000):
+def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_size=200, cursor=None,
+              max_chars=12000, max_bytes=None):
     """Return a valid bounded JSON projection in deterministic sheet/row/column order."""
-    if not 1 <= page_size <= 10000 or not 512 <= max_chars <= MAX_OUTPUT_CHARS:
-        raise ValueError('page-size must be 1..10000; max-output-chars must be 512..2097152')
+    if (not 1 <= page_size <= 10000 or not 512 <= max_chars <= MAX_OUTPUT_CHARS
+            or (max_bytes is not None and (type(max_bytes) is not int or not 512 <= max_bytes <= MAX_OUTPUT_BYTES))):
+        raise ValueError('page-size must be 1..10000; max-output-chars must be 512..2097152 and max-output-bytes must be 512..67108864')
     if summary and (cell_range or cursor):
         raise ValueError('summary cannot be combined with range or cursor')
     if cell_range and sheet is None:
@@ -69,7 +72,7 @@ def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_si
         raise ValueError('Unknown worksheet')
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
     digest = hashlib.sha256(data).hexdigest()
-    scope = {'sheet': sheet, 'range': cell_range, 'page_size': page_size}
+    scope = {'sheet': sheet, 'range': cell_range, 'page_size': page_size, 'max_bytes': max_bytes}
     binding = hashlib.sha256(encode(scope).encode()).hexdigest()
     start = 0
     if cursor is not None:
@@ -92,8 +95,9 @@ def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_si
               'sheets': [{'name': item['name'], 'stored_cells': len(item['cells'])} for item in selected]}
     if summary:
         result.update(coverage='overview_only_no_cell_values', truncated=False, next_cursor=None)
-        if len(encode(result)) + 1 > max_chars:
-            raise ValueError('Summary exceeds output budget; select one sheet or increase max-output-chars')
+        text = encode(result) + '\n'
+        if len(text) > max_chars or (max_bytes is not None and len(text.encode('utf-8')) > max_bytes):
+            raise ValueError('Summary exceeds output budget; select one sheet or increase max-output-chars/max-output-bytes')
         return result
     entries = []
     for item in selected:
@@ -118,23 +122,30 @@ def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_si
     finish(start)
     initial_size = len(encode(result)) + 1
     fixed_size = initial_size - variable_size()
-    if initial_size > max_chars:
+    initial_bytes = len((encode(result) + '\n').encode('utf-8'))
+    fixed_bytes = initial_bytes - variable_size()
+    if initial_size > max_chars or (max_bytes is not None and initial_bytes > max_bytes):
         raise ValueError('View metadata exceeds output budget')
-    item_size = 0
+    item_size = item_bytes = 0
     for index in range(start, min(len(entries), start + page_size)):
         entry = entries[index]
-        encoded_size = len(encode(entry))
+        encoded_entry = encode(entry)
+        encoded_size = len(encoded_entry)
+        encoded_bytes = len(encoded_entry.encode('utf-8'))
         finish(index + 1)
         count = index + 1 - start
         projected_size = fixed_size + variable_size() + item_size + encoded_size + max(0, count - 1)
-        if projected_size > max_chars:
+        projected_bytes = fixed_bytes + variable_size() + item_bytes + encoded_bytes + max(0, count - 1)
+        if projected_size > max_chars or (max_bytes is not None and projected_bytes > max_bytes):
             finish(index)
             if index == start:
-                raise ValueError('Single cell exceeds output budget; increase max-output-chars or narrow range')
+                raise ValueError('Single cell exceeds output budget; increase max-output-chars/max-output-bytes or narrow range')
             break
         result['items'].append(entry)
         item_size += encoded_size
+        item_bytes += encoded_bytes
     # The actual canonical encoder remains the authoritative final budget check.
-    if len(encode(result)) + 1 > max_chars:
+    text = encode(result) + '\n'
+    if len(text) > max_chars or (max_bytes is not None and len(text.encode('utf-8')) > max_bytes):
         raise ValueError('Final view exceeds output budget')
     return result

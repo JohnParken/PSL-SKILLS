@@ -12,6 +12,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 `capabilities` 输出普通 JSON（`protocol`、`interface_version`、`skill: "tl-xlsx"`、`operations`、`extraction_schemas` 与资源限制），成功退出 0，不代替 `run check` 环境自检。`run` 原样转发参数至标准主 CLI（`stdlib_xlsx.py`），保留完整 stdout/stderr、原退出码与归档行为。`call` 从 stdin 读取单行协议请求并输出单行响应，`ok=true` 退出 0、`ok=false` 退出 1。`serve` 在单进程内处理多轮请求；单次业务错误返回 `ok=false` 而不中断会话，EOF 退出 0、帧损坏退出 1。调用方不得并发乱序复用同一会话；`patch`/`calculate`/`publish` 抛错后对应句柄立即失效，禁止继续发布可能部分变更的对象。
 
+`run read` 的整次 stdout 最多 32 KiB，包括 JSON 转义、诊断、游标和换行。`--max-output-bytes` 可收紧至 512 字节，超过 32768 的请求会被拒绝。默认读按 `next_arguments` 续读，`--legacy-view` 按 `next_cursor`。程序协议帧使用本页另列的协议预算。读取与分片见 `<skill-root>/references/bounded-reading.md`。
+
 | operation | parameters | result / 副作用 |
 | --- | --- | --- |
 | open | raw:bytes, source:str | 仅原生 XLSX/XLSM 快照；返回不透明 handle 及公开快照 |
@@ -38,7 +40,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | calculate | handle | 返回 `calculation` 及更新后 `view`；须核对 `calculated_subset`、`issues` 与 `retained_not_refreshed` |
 | verify | original,candidate,writes:{(sheet,ref):expected} | 独立核验目标值、非目标格/样式/公式及未改 ZIP 成员；通过返回 `true` |
 | publish | handle,output | 任务根目录独占裸文件名写出并回读校验 ZIP 成员 SHA-256，返回 `delivery_required=true` |
-| delivery | output,protected_inputs:list | 对已验收最终文件执行统一归档收尾，返回 `delivery`，不重算或删除调用方文件 |
+| delivery | output,protected_inputs:list,expected_sha256?:str | 对最终文件执行归档，返回 `delivery`。传入预期摘要时，在归档复制前和发布暂存副本前核对原发布字节 |
 
 ## 仅元数据与批量类型值
 
@@ -46,11 +48,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 公开工作簿快照
 
-`handle` 仅为当前进程内的不透明整数（最多 64 个活跃句柄、最多 200,000 次请求）。公开快照仅暴露 `cells`（按表和地址映射 `value`/`type`/`formula`/`cache_status`）、`merges`、`native` 与源诊断，不暴露内部 ZIP 字节、XML 树或可变私有对象。`publish` 写出后不自动归档：外部工作流须先 `verify`，再 `publish` 核对 SHA-256，最后对完整最终交付清单调用 `delivery`。
+`handle` 仅为当前进程内的不透明整数（最多 64 个活跃句柄、最多 200,000 次请求）。公开快照仅暴露 `cells`（按表和地址映射 `value`/`type`/`formula`/`cache_status`）、`merges`、`native` 与源诊断。`verify` 和 `publish` 完成后，`archive_status=not_attempted` 表示待归档。逐件调用 `delivery`，将 `publish` 返回的实际文件名和 `sha256` 通过 `output` 和 `expected_sha256` 传入。摘要为 64 位小写十六进制，内容不符时按 `archive_digest_mismatch` 处理。归档使用调用时宿主提供的当前配置，可在新的 `call` 中执行。
 
 ## 版本与兼容策略
 
-能力接口版本为 `interface_version=2`，声明 `delivery_filename_only=true`，传输协议标识为 `psl_capabilities_v1`（`<skill-root>/scripts/xlsx_cli_protocol.py` 与关联技能保持字节级一致）。`publish`/`delivery` 的 `output` 仅接收任务根目录裸文件名，拒绝 `./` 或任何路径分隔符。调用方须先调用 `capabilities` 校验协议、接口版本、`skill` 身份（`"tl-xlsx"` 或兼容 `"xlsx"`）及所需 `operations`。
+能力接口版本为 `interface_version=2`，声明 `delivery_filename_only=true`，传输协议标识为 `psl_capabilities_v1`（`<skill-root>/scripts/xlsx_cli_protocol.py` 与关联技能保持字节级一致）。`publish`/`delivery` 的 `output` 仅接收任务根目录裸文件名。调用方须先核对 `capabilities`；仅在 `delivery_expected_sha256=true` 时传 `expected_sha256`。旧调用未提供该字段时，按归档开始时的文件快照核验。
 
 ## 报文编码
 

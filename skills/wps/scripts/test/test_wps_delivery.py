@@ -7,6 +7,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 import contextlib
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -15,9 +16,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from run_wps_task import create_document
+from run_wps_task import create_document, main as create_cli
 from run_wps_job import run_job
-from wps_delivery import finish_delivery
+from wps_delivery import finish_delivery, format_write_receipt
 from test_wps_ooxml import package
 from _wps_artifact_runtime.controlled_cleanup import finalize_cleanup, finalize_failed_cleanup
 from _wps_artifact_runtime import archive_delivery
@@ -65,6 +66,90 @@ class DeliveryTests(unittest.TestCase):
         self.assertIn('云空间', notice)
         self.assertNotIn('wps-test', notice)
         self.assertNotIn('output/', notice)
+
+
+    def test_compact_receipt_reports_published_digest_and_verified_archive(self):
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            finish_delivery(result, 'main.wps')
+            receipt = format_write_receipt(result, output='main.wps')
+        self.assertEqual(receipt['archive_status'], 'success')
+        self.assertEqual(receipt['sha256'], result['published_sha256'])
+        self.assertTrue(receipt['archive_verified'])
+        self.assertTrue(receipt['cleanup_complete'])
+        self.assertEqual(receipt['output'], 'main.wps')
+        self.assertNotIn('delivery', receipt)
+
+    def test_compact_receipt_downgrades_malformed_archive_success(self):
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            finish_delivery(result, 'main.wps')
+            result['delivery']['requested_count'] = 2
+            receipt = format_write_receipt(result, output='main.wps')
+            result['delivery']['requested_count'] = 1
+            result['delivery']['files'][0]['output'] = 'different.wps'
+            wrong_name_receipt = format_write_receipt(result, output='main.wps')
+        self.assertEqual(receipt['archive_status'], 'unknown')
+        self.assertEqual(
+            receipt['archive_user_notice'],
+            archive_delivery.archive_user_notice({'archive_status': 'unknown'}),
+        )
+        self.assertFalse(receipt['archive_verified'])
+        self.assertEqual(receipt['archive_failures'], [
+            {'output': 'main.wps', 'reason_code': 'archive_receipt_unverified'}
+        ])
+        self.assertEqual(result['delivery']['archive_status'], 'success')
+        self.assertEqual(wrong_name_receipt['archive_status'], 'unknown')
+        self.assertFalse(wrong_name_receipt['archive_verified'])
+        self.assertEqual(wrong_name_receipt['archive_user_notice'], receipt['archive_user_notice'])
+        self.assertEqual(wrong_name_receipt['archive_failures'], [
+            {'output': 'main.wps', 'reason_code': 'archive_output_mismatch'}
+        ])
+
+    def test_compact_receipt_without_question_id_reports_safe_archive_failure(self):
+        with self.working():
+            os.environ.pop('ROUTER_CONFIG_VARIABLES', None)
+            result = create_document(SPEC, Path('main.wps'))
+            finish_delivery(result, 'main.wps')
+            receipt = format_write_receipt(result, output='main.wps')
+        self.assertEqual(receipt['archive_status'], 'failed')
+        self.assertEqual(receipt['reason_code'], 'current_question_id_unavailable')
+        self.assertEqual(receipt['fallback_reason'], 'missing_router_config')
+        self.assertEqual(receipt['archive_failures'], [
+            {'output': 'main.wps', 'reason_code': 'current_question_id_unavailable'}
+        ])
+        self.assertFalse(receipt['archive_verified'])
+        self.assertTrue(receipt['cleanup_complete'])
+        self.assertNotIn('archive_output', json.dumps(receipt))
+        self.assertNotIn('output/', json.dumps(receipt))
+        self.assertFalse((self.root / 'output').exists())
+
+    def test_compact_receipt_keeps_archive_cleanup_residuals_visible_without_paths(self):
+        failure = {
+            'archive_contract': archive_delivery.ARCHIVE_CONTRACT,
+            'archive_status': 'failed',
+            'requested_count': 1,
+            'completed_count': 0,
+            'failed_count': 1,
+            'reason_code': 'archive_copy_or_verification_failed',
+            'files': [{'output': 'main.wps', 'archive_output': 'output/wps-test/main.wps',
+                       'archive_status': 'failed', 'archive_verified': False,
+                       'reason_code': 'archive_copy_or_verification_failed'}],
+            'temporary_residuals': ['output/wps-test/.archive-tmp-secret'],
+            'warnings': [],
+        }
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            with patch('wps_delivery.archive_delivery', return_value=failure):
+                finish_delivery(result, 'main.wps')
+            receipt = format_write_receipt(result, output='main.wps')
+        self.assertFalse(receipt['cleanup_complete'])
+        self.assertEqual(receipt['archive_temp_residual_count'], 1)
+        self.assertEqual(receipt['archive_failures'], [
+            {'output': 'main.wps', 'reason_code': 'archive_copy_or_verification_failed'}
+        ])
+        self.assertIn('.archive-tmp-secret', result['delivery']['temporary_residuals'][0])
+        self.assertNotIn('.archive-tmp-secret', json.dumps(receipt))
 
 
     def test_unready_final_delivery_is_failed_not_unnecessary(self):
@@ -303,6 +388,100 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((self.root / 'main.wps').read_bytes(), b'changed')
         self.assertEqual(result['delivery']['files'][0]['output'], 'main.wps')
         self.assertEqual(result['delivery']['failed_count'], 1)
+
+    def test_published_output_with_an_extra_hard_link_is_archived(self):
+        def link_before_delivery(result, output, protected_inputs):
+            self.assertTrue(result['cleanup_complete'])
+            self.assertEqual(Path(output).stat().st_nlink, 1)
+            os.link(output, 'alias.wps')
+            self.assertEqual(Path(output).stat().st_nlink, 2)
+            return finish_delivery(result, output, protected_inputs)
+
+        capture = io.StringIO()
+        with (self.working(), patch('wps_delivery.finish_delivery', side_effect=link_before_delivery),
+              patch.object(sys, 'stdin', io.StringIO(json.dumps(SPEC))), contextlib.redirect_stdout(capture)):
+            code = create_cli(['create', 'main.wps', '--verbose'])
+        self.assertEqual(code, 0)
+        self.archived(json.loads(capture.getvalue()), 'main.wps')
+        self.assertTrue((self.root / 'main.wps').samefile(self.root / 'alias.wps'))
+        read = self.cli('read_wps.py', 'alias.wps')
+        self.assertEqual(read.returncode, 1)
+        self.assertEqual(json.loads(read.stdout)['status'], 'unsupported')
+
+    def test_hard_link_added_after_copy_passes_final_verification(self):
+        def link_after_copy(outputs, protected_inputs, *, expected_sha256=None):
+            delivery = archive_delivery.archive_delivery(
+                outputs, protected_inputs, expected_sha256=expected_sha256,
+            )
+            self.assertEqual(delivery['archive_status'], 'success', delivery)
+            os.link(outputs[0], 'alias.wps')
+            return delivery
+
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            with patch('wps_delivery.archive_delivery', side_effect=link_after_copy):
+                finish_delivery(result, 'main.wps')
+            self.archived(result, 'main.wps')
+            self.assertEqual(Path('main.wps').stat().st_nlink, 2)
+
+    def test_replaced_file_and_symlink_cannot_reuse_publication_evidence(self):
+        with self.working():
+            for name, symlink in (('replacement.wps', False), ('symlink.wps', True)):
+                with self.subTest(name=name):
+                    path = Path(name)
+                    result = create_document(SPEC, path)
+                    original = path.rename(path.with_suffix('.original'))
+                    if symlink:
+                        path.symlink_to(original)
+                    else:
+                        path.write_bytes(original.read_bytes())
+                    with patch('wps_delivery.archive_delivery') as archive:
+                        finish_delivery(result, name)
+                    archive.assert_not_called()
+                    self.assertEqual(result['delivery']['archive_status'], 'failed')
+
+    def test_published_hardlink_cannot_alias_protected_input(self):
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            os.link('main.wps', 'protected.wps')
+            finish_delivery(result, 'main.wps', ['protected.wps'])
+            self.assertEqual(result['delivery']['archive_status'], 'failed')
+            self.assertIn('must not alias a protected input', result['delivery']['warnings'][0])
+            self.assertFalse(Path('output').exists())
+
+    def test_hardlink_alias_cannot_reuse_the_publication_filename(self):
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            os.link('main.wps', 'alias.wps')
+            with patch('wps_delivery.archive_delivery') as archive:
+                finish_delivery(result, 'alias.wps')
+            archive.assert_not_called()
+            self.assertEqual(result['delivery']['archive_status'], 'failed')
+            self.assertIn('Delivery filename differs', result['delivery']['warnings'][0])
+
+    def test_archive_digest_must_match_published_bytes(self):
+        def copy_replacement(outputs, protected_inputs, *, expected_sha256=None):
+            path = outputs[0]
+            original = path.rename('original.wps')
+            path.write_bytes(b'replacement')
+            try:
+                return archive_delivery.archive_delivery(
+                    outputs, protected_inputs, expected_sha256=expected_sha256,
+                )
+            finally:
+                original.replace(path)
+
+        with self.working():
+            result = create_document(SPEC, Path('main.wps'))
+            original_bytes = Path('main.wps').read_bytes()
+            with patch('wps_delivery.archive_delivery', side_effect=copy_replacement):
+                finish_delivery(result, 'main.wps')
+            delivery = result['delivery']
+            self.assertEqual(delivery['archive_status'], 'failed')
+            self.assertIsNot(delivery['files'][0].get('archive_verified'), True)
+            self.assertEqual(delivery['files'][0]['reason_code'], 'archive_digest_mismatch')
+            self.assertFalse((self.root / 'output').exists())
+            self.assertEqual(Path('main.wps').read_bytes(), original_bytes)
 
     def test_invalid_generation_cleans_configs_but_not_user_or_unknown_files(self):
         (self.root / 'user.json').write_bytes(b'user input')

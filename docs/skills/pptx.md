@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期：2026-11-29；卡片排版基于 `1ad7160` 加本轮变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.0337.0418`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期：2026-11-29；卡片排版基于 `1ad7160` 加本轮变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.2047.2924`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 声明式饼图默认显示底部分类图例与扇区外的百分比，使用主题文字颜色；显式隐藏或自定义设置优先。非饼图的默认图例规则不变。
 
@@ -39,7 +39,7 @@ flowchart TD
     M["已有受支持 PPTX"] --> B
     C --> N["validation.py：inspect 或 validate"]
     N -->|"inspect"| O["全包校验、表格与图表保存值提取；默认 32 KiB 投影或 --summary 总览"]
-    O --> P["默认整页 32 KiB 分页或页内分片（--full 解除上限）；源与选项绑定游标；不渲染"]
+    O --> P["默认 32 KiB 整页分页，超长页自动分片；源与选项绑定游标；不渲染"]
 ```
 
 `runtime.render_deck()` 为整稿共享 `PackagePartRegistry`，按页调用 `convert_svg_to_slide_shapes()`（无 `<use>`/内联几何改动时跳过重复 SVG 预检，多页转换非阻断失败最多聚合 10 条 `Slide N:`），再将转换结果交给 `build_presentation()`。创建开启 `--readback` 时写前 `inspect_presentation()` 一次完成结构校验与摘要提取，落盘后读回磁盘字节校验一致并直接产出回读摘要。转换中的诊断重定向到 stderr，避免污染 JSON stdout。随包的 pptx_core、_engine 与静态度量资源组成自包含运行时，不依赖相邻 Skill 或上游源码仓库；最终归档使用本包受追踪归档运行时，不依赖外部技能。SVG 以字符串在内存传递，创建、读取和转换不落业务中间文件；没有旧稿编辑入口。归档暂存先在进程内登记名称，再独占创建于任务根目录；写入探针也在根目录，归档目录不建立临时文件。清理前核对身份，变化或失败时保留并报告；强杀后内存登记丢失，核对与删除之间不具备原子绑定，不能保证抵抗任务目录中的恶意并发修改。外部工具的临时文件不受本包控制。
@@ -83,7 +83,7 @@ flowchart TD
     D -->|"读取"| K["inspect --summary（先读总览）或 validate"]
     K --> L{"全包结构与安全检查结果"}
     L -->|"拒绝"| Y["明确失败，不返回假空内容"]
-    L -->|"通过或显式有限 PNG partial"| M["保留结构/内容诊断与退出码；默认 32 KiB 整页分页或 --within-slide 分片（--full 无上限）"]
+    L -->|"通过或显式有限 PNG partial"| M["保留结构/内容诊断与退出码；默认 32 KiB 整页分页，超长页自动分片"]
     M --> O{"inspect 的 pagination.next_cursor 是否非空"}
     O -->|"是"| P["同路径及相同选项续读（--cursor），重新验证全包"]
     P --> M
@@ -157,10 +157,10 @@ flowchart TD
 
 - 推荐读取流程为“先总览再默认分页”：先执行 `--summary` 保留标题、包摘要及各页 `number`、首段非空正文预览 `heading_preview`（规范化空白并截断至 80 个 Unicode 码点，超长附 `heading_preview_truncated=true`）、`objects`、`text_paragraphs`、`notes_paragraphs` 和 `text_assessment`/`content_assessment`，不返回正文或备注原文；再按需全量分页或用 `--slides` 定向读取。正文默认保留原 text/notes/objects，并新增非空表格/图表内容及缺口；详情见 [内容字段契约](../../skills/pptx/references/reading-content.md)。结构化表格与原段落文字有重叠，不重复计数；保存缓存不等于最新数据。`--notes omit` 删除 notes、notes_tables、notes_charts 字段，不用空数组伪装不存在。
 - `--slides` 使用 1 起算、两端包含、升序无重叠的页号/范围（如 `1-3,5`），拒绝重复、倒序、越界与空选择。选择只控制返回，**所有模式仍验证全包**，包括未选页、关系、媒体、内嵌工作簿及 MCE 分支；不承诺降低解析内存。
-- CLI `inspect` 未传 `--full` 时默认使用 `32768` 字节（32 KiB）预算并返回 `coverage`/`pagination`；显式 `--max-output-bytes` 范围 512–67,108,864，计算整个 stdout JSON、外壳、诊断、游标和末尾换行的 UTF-8 字节。`--full` 解除默认上限（与 `--max-output-bytes`、`--cursor`、`--within-slide` 互斥）。默认每次只返回完整幻灯片；`--within-slide` 可继承默认 32 KiB 或配合 `--max-output-bytes` 使用单页无损 JSON 分片。
+- CLI `inspect` 默认使用 `32768` 字节（32 KiB）预算并返回 `coverage`/`pagination`。显式 `--max-output-bytes` 范围 512 至 32768，计算整个 stdout JSON、外壳、诊断、游标和末尾换行的 UTF-8 字节。`--full` 仅在完整结果放得下时返回，且与 `--max-output-bytes`、`--cursor`、`--within-slide` 互斥。默认优先返回完整幻灯片，单页超限时自动续读页内分片；`--within-slide` 可显式对所有选中页使用无损分片。
 - `pagination.start/end` 是所选页列表的零起算半开位置，`total` 是所选页数；`complete` 只表示到达所选结果末尾，不是全演示文稿完整或结构完全通过。保留 `coverage.validation=all_package_parts`、所选页、内容及备注返回范围。
 - 将 `pagination.next_cursor` 原样传给 `--cursor`，重复相同路径、summary、slides、notes、**相同预算**（省略时同用默认 32 KiB）和 PNG 容错选项；每次重新读取并验证全包。源变化、选项变化、损坏游标拒绝。按位置拼接 slides，核对 sha256 一致，不把最后一页当全文。
-- 默认整页模式下单页、标题或完整诊断放不下则 `output_budget_too_small`、退出 2，并提示所需字节、`--within-slide` 或 `--full` 等恢复方式；移除 cursor 后提高预算重新开始，或缩小范围、省略备注、改用 summary、启用 `--within-slide` / `--full`。不得省略 partial 诊断来凑预算。
+- 默认模式碰到超长单页时沿同一命令和游标读取片段，拼齐后解析一次，并继续下一页。预算装不下必要元数据或片段时返回 `output_budget_too_small`、退出 2。可在上限内提高预算重新开始，或缩小范围、省略备注。
 - 合法或默认预算也限制错误 JSON：过长消息用 `message_truncated` 标记，完整诊断留在 stderr。显式传入非法预算或参数尚未解析完成不承诺预算。游标不是访问授权；宿主自身截断不等于合法分页。
 
 显式 `--within-slide`（默认 32 KiB 或 `--max-output-bytes 12000`）保留顶层结果 schema，另附 `fragment_schema=psl.pptx.fragments.v1`，不返回 slides 数组。每次 fragments 仅一个片段，path=["slides",所选页零起算索引]、source_slide 为原 1 起算页号，text 为整页 JSON 的 Unicode 码点半开区间 start/end/total。片段可能切开转义，不能独立解析；按相同 path、哈希及连续偏移拼齐后 JSON 解码一次恢复单页。
@@ -178,7 +178,7 @@ flowchart TD
 - 写入任务可用 `check --write-probe` 独占创建、读回并清理探针，要求 `write_probe=passed`；不接受输出子目录，纯读取无需探针。
 - 执行结果按宿主真实 schema 与可见证据消费；stdout/stderr 可能合并并附状态说明，不假定固定外层字段。只解析边界明确且完整的业务 JSON；工具层 `status=success`、调用完成或存在 artifact 不等于业务成功。核对真实退出码与截断/转存提示，缺失、为空或不可判断时如实说明并停止依赖步骤，不伪造退出码。
 - 转存引用（如 `/large_tool_results/`）只用宿主提供的 `read_file` 按真实 schema 补读，核对顺序、覆盖及结束；不能用 Shell/Python、换路径或复制绕过。缺工具、仍截断或无法确认完整性时报告缺口，不为补日志重复有副作用操作。补读不消除原结果的摘要、partial 或遗漏；本地捕获不能证明真实宿主回传已验证。 宿主转存补读与 PPTX 原生分页分别核对，不凭预览交付或重复创建。
-- 业务验收后自动调用随包归档运行时，不依赖相邻 Skill；失败保留主文件，仅重试归档。归档与业务成功分别判断。
+- 业务验收后自动调用随包归档运行时，不依赖相邻 Skill；归档以原始已验证发布 SHA-256 绑定源文件和完整候选，在独占发布链接前比对，摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核。失败保留主文件，仅用实际裸文件名和原始回执 SHA-256 重试归档，不重建。归档与业务成功分别判断。
 - [来源记录](../../skills/pptx/references/provenance.md) 固定 PPT Master v6.8.0 来源提交 `5e8856be0da8e6bc85c4aa28acc614478f7b7137`，记录保留的标准库适配、静态数据与 MIT/Apache 等许可。没有移植上游完整工作流、浏览器审查、渲染、任意模板导入或媒体流程。
 - [源码测试](../../skills/pptx/scripts/test/) 不随业务运行包分发；它与仓库级来源清单属于维护证据。结构、合成对象、独立内容预期、真实业务样本、PowerPoint/WPS 显示、只读安装及宿主触发验收必须分别报告，不能相互替代。
 
@@ -210,7 +210,7 @@ flowchart TD
 ## 2026-11-25 读后生成链路稳定性与提速优化
 
 为稳定并加速“先读取文档（如 `wps`/`et`/`pptx`）、再生成新演示文稿”的混合链路，在保持现有安全边界、标准库 `-I -S -B` 隔离与公开子命令集（`check`/`create`/`inspect`/`validate`）不变的前提下，新增以下能力与指引：
-- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。`two_column`、`cards`、`timeline`、`metrics` 依据文字换行和要点计算卡片高度；超量内容仍通过 `layout_warnings` 报告。
+- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。`two_column`、`cards`、`timeline`、`metrics` 依据文字换行和要点计算卡片高度；超量内容仍通过 `layout_warnings` 报告。 封面用 `layout: "cover"` 并填写 `title`。表格页在页面对象直接填写 `columns` 和 `rows`。字段填错时返回改写提示。
 - **可选控制符清洗与一步回读/预检**：`sanitize_control_chars: true`（默认关闭）将 JSON 字符串中的 XML 1.0 非法控制符替换为空格并在回执报告 `sanitized_control_chars`；`--readback` 在写出并归档后于同次命令内从磁盘独立回读产物、比对 `sha256` 并返回紧凑 `readback` 摘要，减少单独 `inspect` 轮次；`--dry-run` 完成内存全检与组包但不写盘、不归档（二者互斥）。
 - **多页与底层精准定位**：`load_deck()` 在多页非安全/非资源超限错误时聚合最多 10 条 `Slide N:` 诊断；`render_deck()` 为转换异常补充页码前缀；`_text()` 在严格模式下报告 XML 1.0 非法字符码点与偏移；`safe_xml()` 报告 `line`/`column`；`prepare_svg()` 补充 `viewBox` 期望与实际尺寸、重复 `id`、不支持的命名空间/CSS 属性名；`_load_package()` 对可启用 `--allow-png-zero-padding` 的尾随零 PNG 与不支持媒体给出具体部件与提示。
 - **入口精简与大表直通路径**：精简 `SKILL.md` 冗余表述，补充 `wps`（`--format text`/`--heading-only`/`--section`）与 `et`（`--summary`/表头预览/基础统计）速取指引；为常规汇报和 `wps`/`et` 转演示提供“无需额外读取创建参考”的 `layout` + `--readback` 闭环，并在 `creation.md` 补充标准库大表数据直通管道示例。

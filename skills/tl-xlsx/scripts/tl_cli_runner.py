@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import secrets
 import struct
+import sys
 from xml.etree import ElementTree as ET
 import zipfile
 
@@ -29,6 +30,35 @@ def _run_write_probe():
     return 'passed'
 
 
+READ_STDOUT_MAX_BYTES = 32768
+
+
+def _emit_read_result(result, cache=None):
+    """Keep ordinary read stdout as one complete UTF-8 JSON record within 32 KiB."""
+    from tl_content_page import encode_compact
+    if result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'):
+        encoded = encode_compact(result)
+    else:
+        encoded = json.dumps(result, ensure_ascii=False, indent=2, default=str)
+    if len((encoded + '\n').encode('utf-8')) > READ_STDOUT_MAX_BYTES:
+        if cache is not None:
+            cache.discard()
+        result = {
+            'status': 'failed', 'error_code': 'output_view_error', 'output_written': False,
+            'message': 'Complete read output exceeds 32768 UTF-8 bytes; use bounded paging or narrow --sheet/--range.',
+        }
+        encoded = encode_compact(result)
+    payload = (encoded + '\n').encode('utf-8')
+    stdout_buffer = getattr(sys.stdout, 'buffer', None)
+    if stdout_buffer is not None:
+        stdout_buffer.write(payload)
+        stdout_buffer.flush()
+    else:
+        sys.stdout.write(payload.decode('utf-8'))
+        sys.stdout.flush()
+    return result
+
+
 def _handle_read(args, parser, core, cache):
     from tl_content import extract_csv_content, extract_workbook_content
     from tl_read_cache import workbook_binding
@@ -37,6 +67,9 @@ def _handle_read(args, parser, core, cache):
         build_continuation_arguments, project_content_page, project_summary,
     )
     from xlsx_read_view import read_view, snapshot
+
+    if args.max_output_bytes is not None and args.max_output_bytes > DEFAULT_OUTPUT_BUDGET:
+        parser.error('--max-output-bytes must be 512..32768 for CLI stdout')
 
     suffix = Path(args.input).suffix.lower()
     if suffix in ('.wps', '.et', '.ett'):
@@ -87,6 +120,7 @@ def _handle_read(args, parser, core, cache):
             page_size=200 if args.page_size is None else args.page_size,
             cursor=args.cursor,
             max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
+            max_bytes=DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes,
         )
 
     data = snapshot(args.input)
@@ -389,10 +423,12 @@ def _run_cli(core, args, parser, cache):
             if args.command == 'edit':
                 book.patch(spec_data, allow_shared_formulas=getattr(args, 'allow_shared_formulas', False))
             result = book.calculate(values_only=getattr(args, 'values_only', False))
+            if args.command in ('create', 'edit') and getattr(book, 'input_warnings', None):
+                result['input_warnings'] = book.input_warnings
             if getattr(book, 'appearance_report', None) is not None:
                 result['appearance'] = book.appearance_report
             if result['status'] != 'failed':
-                book.save(args.output)
+                result['sha256'] = book.save(args.output)
                 result['output_written'] = True
                 result['output'] = args.output
                 if (args.command == 'edit' and args.allow_shared_formulas and result['status'] == 'incomplete'
@@ -407,17 +443,26 @@ def _run_cli(core, args, parser, cache):
                 result['omitted_count'] = omitted
         if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
             finish_delivery(result, args.output, [getattr(args, field, None) for field in ('input', 'spec', 'appearance')])
-        if (args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas')
-                or (args.command == 'read' and result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'))):
+        if args.command == 'read':
+            result = _emit_read_result(result, cache=cache)
+        elif args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas'):
             from tl_content_page import encode_compact
             print(encode_compact(result), flush=True)
-        elif (args.command in ('create', 'edit', 'calculate')
-              and not getattr(args, 'verbose', False)
-              and result.get('output_written')
-              and result.get('status') == 'calculated_subset'):
-            print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')), flush=True)
         else:
-            print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
+            delivery = result.get('delivery')
+            compact_incomplete = (
+                result.get('status') == 'incomplete'
+                and result.get('output_written') is True
+                and isinstance(delivery, dict)
+                and not delivery.get('temporary_residuals')
+            )
+            if (args.command in ('create', 'edit', 'calculate')
+                    and not getattr(args, 'verbose', False)
+                    and result.get('output_written')
+                    and (result.get('status') == 'calculated_subset' or compact_incomplete)):
+                print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')), flush=True)
+            else:
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
         # stdout accepted the continuation token; the caller now owns it.
         cache.handoff()
         status = result.get('status')
@@ -435,12 +480,18 @@ def _run_cli(core, args, parser, cache):
         result = {'status': 'unsupported', 'output_written': False, 'message': str(exc)}
         if args.command == 'check':
             result.update(check_kind='environment', artifact_validation='not_run')
-        print(json.dumps(result, ensure_ascii=False), flush=True)
+        if args.command == 'read':
+            _emit_read_result(result, cache=cache)
+        else:
+            print(json.dumps(result, ensure_ascii=False), flush=True)
         return 1
     except (ValueError, csv.Error, LookupError, OSError, struct.error, OverflowError, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:
         status = 'unsupported' if type(exc).__name__ == 'UnsupportedInputError' else 'failed'
         result = {'status': status, 'output_written': False, 'message': str(exc)}
         if args.command == 'check':
             result.update(check_kind='environment', artifact_validation='not_run')
-        print(json.dumps(result, ensure_ascii=False), flush=True)
+        if args.command == 'read':
+            _emit_read_result(result, cache=cache)
+        else:
+            print(json.dumps(result, ensure_ascii=False), flush=True)
         return 1

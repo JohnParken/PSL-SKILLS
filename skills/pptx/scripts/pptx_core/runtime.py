@@ -724,7 +724,7 @@ def create(config: str, output: str, *, dry_run: bool = False, readback: bool = 
         return dry_result
     publish_exclusive(destination, data)
     from archive_delivery import archive_delivery
-    delivery = archive_delivery([output_name], [] if config == "-" else [config])
+    delivery = archive_delivery([output_name], [] if config == "-" else [config], expected_sha256=digest)
     result = {
         "output": output_name, "bytes": len(data), "sha256": digest, **summary,
         **delivery, "temporary_files": len(delivery.get("temporary_residuals", [])),

@@ -201,7 +201,12 @@ def _error_code(exc):
     }.get(getattr(exc, 'errno', None), 'archive_copy_or_verification_failed')
 
 
-def archive_delivery(outputs, protected_inputs=()) -> dict:
+class ArchiveDigestMismatch(ValueError):
+    """The archive must contain the exact bytes accepted for delivery."""
+    error_code = 'archive_digest_mismatch'
+
+
+def archive_delivery(outputs, protected_inputs=(), *, expected_sha256=None) -> dict:
     """Archive an explicit final list under this call's current host questionId.
 
     The host must supply the current request's ROUTER_CONFIG_VARIABLES. This
@@ -213,6 +218,9 @@ def archive_delivery(outputs, protected_inputs=()) -> dict:
                'fallback_reason': None, 'files': [], 'warnings': []}
     declared = list(outputs)
     try:
+        if expected_sha256 is not None and (len(declared) != 1 or not isinstance(expected_sha256, str)
+                                            or re.fullmatch(r'[0-9a-f]{64}', expected_sha256) is None):
+            raise ValueError('Expected a lowercase SHA-256 for exactly one deliverable')
         sources = [validate_delivery_output(path) for path in declared]
         summary['requested_count'] = len(sources)
         if not sources:
@@ -255,13 +263,22 @@ def archive_delivery(outputs, protected_inputs=()) -> dict:
         try:
             _check_current_location(location)
             expected = _archive_snapshot(source)
+            if expected_sha256 is not None and expected[1] != expected_sha256:
+                raise ArchiveDigestMismatch('Final file differs from verified publication')
             if os.path.lexists(target):
                 _verify_pair(source, target, expected)
                 action = 'already_archived'
             else:
                 protected = protected_inputs + [path for path in sources if path != source]
                 try:
-                    _copy_main_to_archive(task_dir, source, location, source.name, source, protected)
+                    def verify_candidate(candidate):
+                        if _archive_snapshot(candidate)[:2] != expected[:2]:
+                            raise ArchiveDigestMismatch('Staged archive differs from verified publication')
+                        if _identity(source.stat(follow_symlinks=False)) != expected[2]:
+                            raise ArchiveDigestMismatch('Final file changed before archive publication')
+
+                    _copy_main_to_archive(task_dir, source, location, source.name, source, protected,
+                                          verify_candidate=verify_candidate)
                     action = 'copied'
                 except ArchiveConflictError:
                     # A concurrent publisher won. Verify rather than overwrite.
@@ -286,10 +303,10 @@ def archive_exit_code(result):
     return {'success': 0, 'not_required': 0, 'partial': 3, 'failed': 1}.get(result.get('archive_status'), 1)
 
 
-def finalize_delivery(output, protected_inputs, *, status, result=None) -> dict:
+def finalize_delivery(output, protected_inputs, *, status, result=None, expected_sha256=None) -> dict:
     """Archive a published file without changing the primary business outcome."""
     try:
-        archive_result = archive_delivery([output], protected_inputs)
+        archive_result = archive_delivery([output], protected_inputs, expected_sha256=expected_sha256)
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
         archive_result = _archive_summary({'archive_contract': ARCHIVE_CONTRACT,
             'archive_status': 'failed', 'used_fallback': True, 'fallback_reason': 'archive_error',
@@ -349,10 +366,11 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('outputs', nargs='*', help='explicit completed delivery files only')
     parser.add_argument('--protect-input', type=Path, action='append', default=[])
+    parser.add_argument('--sha256', help='Expected publication SHA-256 of exactly one final file')
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     if args.check:
-        if args.outputs or args.protect_input:
+        if args.outputs or args.protect_input or args.sha256 is not None:
             parser.error('--check takes no file arguments')
         try:
             result = environment_check()
@@ -364,7 +382,7 @@ def main(argv=None) -> int:
             code = 1
         print(json.dumps(result, ensure_ascii=True), flush=True)
         return code
-    result = archive_delivery(args.outputs, args.protect_input)
+    result = archive_delivery(args.outputs, args.protect_input, expected_sha256=args.sha256)
     print(json.dumps(result, ensure_ascii=True), flush=True)
     for warning in result['warnings']:
         print('archive-warning: ' + warning, file=sys.stderr)

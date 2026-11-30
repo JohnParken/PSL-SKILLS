@@ -57,7 +57,10 @@ def _expect_object(value, path: str, allowed: set[str], required: set[str] = fro
     unknown = set(value) - allowed
     missing = required - set(value)
     if unknown:
-        raise ValueError(f"{path} has unsupported keys: {', '.join(sorted(unknown))}")
+        message = f"{path} has unsupported keys: {', '.join(sorted(unknown))}"
+        if allowed == _TABLE_KEYS and "headers" in unknown:
+            message += "; put header cells in rows[0] and set header_rows: 1 (or header: true)"
+        raise ValueError(message)
     if missing:
         raise ValueError(f"{path} is missing required keys: {', '.join(sorted(missing))}")
     return value

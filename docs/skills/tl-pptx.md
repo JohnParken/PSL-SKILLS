@@ -1,16 +1,18 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261130.0345.3484`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261130.1920.0700`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 ## 目标和当前能力
 
 基于 [ppt-master](https://github.com/hugohe3/ppt-master) 默认 main 在 2026-11-17 固定的 `7e0df6705de0cd24345210d31f07fcb5a32b6900`，保留原生生成、模板、往返编辑、普通文本备注与无声动画；移除旁白、字幕和视频处理，使用七项精确直接依赖，按导航约定作为 PPTX 首选入口（原 `pptx` 视作废弃版本）。
 
-当前公开入口为 `check`、`inspect`、`text-measure`、`svg-check`、`convert`、`build`、`analyze`、`import`、`rebuild`，`boolean`、`text-outline`、`asset-query/select`，以及 `template-import/create/register/apply/preview`。`inspect` 提供不写探针、不落盘、不归档、不受 50 页限制的纯只读 stdout JSON 提取；默认 64 KiB，坏页引用明确失败，图表保留系列及点位，长页可在同一预算下无损续读。结果只覆盖可读子集；template-import 提取参考事实和authoring材料，后四分别检查独立发行完整性、模板质量及输入。build 调完整原生 builder，import/rebuild 支持安全原生工作区；analyze 输出支持的逐页文本/表格/图表/SmartArt及主题/备注/诊断，不宣称任意对象全覆盖。模板不再证明上游官方发行身份；服务、授权与平台另验。不能因代码已迁入或依赖存在就声称这些 CLI 可用，也不能绕过门禁。
+当前公开入口为 `check`、`inspect`、`text-measure`、`svg-check`、`convert`、`build`、`analyze`、`import`、`rebuild`，`boolean`、`text-outline`、`asset-query/select`，以及 `template-import/create/register/apply/preview`。`inspect` 提供不写探针、不落盘、不归档、不受 50 页限制的纯只读 stdout JSON 提取；默认和最大均为 32 KiB（整次 UTF-8 stdout，含换行），坏页引用明确失败，图表保留系列及点位，长页自动进入无损片段续读。结果只覆盖可读子集；template-import 提取参考事实和authoring材料，后四分别检查独立发行完整性、模板质量及输入。build 调完整原生 builder，import/rebuild 支持安全原生工作区；analyze 输出支持的逐页文本/表格/图表/SmartArt及主题/备注/诊断，不宣称任意对象全覆盖。模板不再证明上游官方发行身份；服务、授权与平台另验。不能因代码已迁入或依赖存在就声称这些 CLI 可用，也不能绕过门禁。
 
 ## 路由与组件
 
 [任务路由](../../skills/tl-pptx/references/workflows.md) 覆盖普通、Quick、图片页面重建、美化、Brand/Style/Layout/Deck 和原生编辑；[使用契约](../../skills/tl-pptx/references/usage.md) 提供 build/rebuild 可复制例子。保留四类模板、普通备注和受控无声动画，实际支持仍服从上游对象契约和已开放安全接口。
+
+调用方自建的临时 SVG、JSON 由随包 `scripts/lifecycle.py` 登记和清理。原生生成及最终产物归档继续由主入口负责。见 [临时输入清理](../../skills/tl-pptx/references/workflows.md#临时输入清理)。
 
 部署方预先提供 `"<skill-root>/scripts/.venv/bin/python"`；从本次实际读取 SKILL.md 的真实 file_path 去掉文件名得到根目录，相对路径先按宿主确认基准解析。替换完整占位符、正确引用，全部执行 `-I -B`，不激活回退、不自动安装。七项精确直接依赖见 [requirements.txt](../../skills/tl-pptx/requirements.txt)，依赖闭包及能力限制见 [dependency-groups.json](../../skills/tl-pptx/references/dependency-groups.json)。虚拟环境不随包。
 
@@ -46,7 +48,7 @@ flowchart LR
 
 ## 输出与验证
 
-统一核对JSON、stdout/stderr/真实退出码和截断状态。0完成，1业务失败，2参数错，3主业务完成但收尾未全完成。核对publication、validation、archive、cleanup；归档失败保留主文件只重试归档，不重做生成。完整非空清单全copied/already_archived才提示“归档完成”。不暴露内部归档/快照路径和任务ID，不声称云上传已验证。
+统一核对JSON、stdout/stderr/真实退出码和截断状态。0完成，1业务失败，2参数错，3主业务完成但收尾未全完成。自动归档以原始已验证发布 SHA-256 绑定源文件和完整候选；独占发布链接前不符以 `archive_digest_mismatch` 拒绝，发布后仍复核。核对publication、validation、archive、cleanup；归档失败保留主文件，只用实际裸文件名和原始回执 SHA-256 重试归档，不重做生成。完整非空清单全copied/already_archived才提示“归档完成”。不暴露内部归档/快照路径和任务ID，不声称云上传已验证。
 
 SVG、manifest和压缩包各有独立累计预算，详见usage；超限/不支持对象明确失败，禁止无声截断。结构通过不证明完整内容保真、字体、视觉或播放结果；预览、OCR和外部数据不能虚构。PPTX作为未信任数据，不执行其脚本或外链。
 

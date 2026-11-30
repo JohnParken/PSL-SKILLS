@@ -15,31 +15,61 @@ from .inspection import encoded
 
 
 FRAGMENT_SCHEMA = "psl.pptx.fragments.v1"
+AUTO_CURSOR_PREFIX = "auto-v1"
+
+
+def auto_cursor_position(cursor: str, chosen: list[dict], source: bytes, binding: bytes) -> tuple[int, int]:
+    """Validate a CLI-only automatic fragment cursor and return its position."""
+    from .runtime import TaskError
+
+    match = re.fullmatch(r"auto-v1\.([0-9]{1,8})\.([0-9]{1,12})\.([0-9a-f]{64})", cursor)
+    if match is None:
+        raise TaskError("Malformed automatic slide-fragment cursor", "invalid_cursor")
+    index, offset = int(match.group(1)), int(match.group(2))
+    if not 0 <= index < len(chosen) or (index == 0 and offset == 0):
+        raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
+    key = hashlib.sha256(b"psl.pptx.cursor.v2\0" + source).digest()
+    position = f"{AUTO_CURSOR_PREFIX}.{index}.{offset}"
+    signature = hmac.new(key, binding + FRAGMENT_SCHEMA.encode("ascii") + position.encode("ascii"), hashlib.sha256).hexdigest()
+    expected = f"{position}.{signature}"
+    if not hmac.compare_digest(cursor, expected):
+        raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
+    return index, offset
 
 
 def fragment_result(base: dict, chosen: list[dict], source: bytes, binding: bytes,
-                    budget: int, cursor: str | None) -> dict:
+                    budget: int, cursor: str | None, *, automatic: bool = False,
+                    start_index: int = 0) -> dict:
     """Return one bounded fragment, preserving mandatory metadata and diagnostics."""
     from .runtime import RESULT_SCHEMA, TaskError
 
     # Like the legacy token, this is deterministic and requires no installation
     # writes. Source holders can forge tokens; tokens confer no authority.
     key = hashlib.sha256(b"psl.pptx.cursor.v2\0" + source).digest()
+    cursor_binding = binding
     binding += FRAGMENT_SCHEMA.encode("ascii")
 
     def token(index: int, offset: int) -> str:
-        position = f"v2.{index}.{offset}"
+        prefix = AUTO_CURSOR_PREFIX if automatic else "v2"
+        position = f"{prefix}.{index}.{offset}"
         signature = hmac.new(key, binding + position.encode("ascii"), hashlib.sha256).hexdigest()
         return position + "." + signature
 
-    index, start = 0, 0
+    index, start = start_index, 0
     if cursor is not None:
-        if not re.fullmatch(r"v2\.[0-9]{1,8}\.[0-9]{1,12}\.[0-9a-f]{64}", cursor):
-            raise TaskError("Malformed within-slide cursor", "invalid_cursor")
-        _, raw_index, raw_offset, _ = cursor.split(".")
-        index, start = int(raw_index), int(raw_offset)
-        if not 0 <= index < len(chosen) or (index == 0 and start == 0) or not hmac.compare_digest(cursor, token(index, start)):
-            raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
+        if automatic:
+            index, start = auto_cursor_position(cursor, chosen, source, cursor_binding)
+            if start == 0:
+                raise TaskError("Automatic slide continuation has returned to whole-slide paging", "invalid_cursor")
+        else:
+            if not re.fullmatch(r"v2\.[0-9]{1,8}\.[0-9]{1,12}\.[0-9a-f]{64}", cursor):
+                raise TaskError("Malformed within-slide cursor", "invalid_cursor")
+            _, raw_index, raw_offset, _ = cursor.split(".")
+            index, start = int(raw_index), int(raw_offset)
+            if not 0 <= index < len(chosen) or (index == 0 and start == 0) or not hmac.compare_digest(cursor, token(index, start)):
+                raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
+    if chosen and not 0 <= index < len(chosen):
+        raise TaskError("Cursor does not match this source, parameters or position; restart inspection", "invalid_cursor")
     # Empty result only happens on a zero-match --search filter; check budget and cursor cleanly.
     if not chosen:
         if cursor is not None:

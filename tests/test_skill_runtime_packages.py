@@ -27,7 +27,7 @@ import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ('artifact-lifecycle', 'bank-writing', 'document-navigation', 'docx', 'dps', 'et', 'ofd', 'pptx',
+NAMES = ('bank-writing', 'document-navigation', 'docx', 'dps', 'et', 'ofd', 'pptx',
          'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-xlsx', 'wps', 'xlsx')
 
 
@@ -457,7 +457,9 @@ class SkillRuntimePackages(unittest.TestCase):
         installed = self.installs['ofd']
         for name in ('scripts/generate_ofd.py', 'scripts/check_generated_ofd.py',
                      'scripts/ofd_generation_assets.py', 'references/generation.md',
-                     'references/bundled-fonts.md', 'assets/fonts/zhuque_fangsong/ZhuqueFangsong-Regular.ttf'):
+                     'references/bundled-fonts.md', 'assets/fonts/zhuque_fangsong/ZhuqueFangsong-Regular.ttf',
+                     'scripts/archive_delivery.py', 'scripts/artifact_files.py', 'scripts/output_location.py',
+                     'scripts/router_config.py', 'references/task-delivery.md', 'references/lifecycle-upstream.json'):
             self.assertFalse((installed / name).exists(), name)
         ns = 'http://www.ofdspec.org/2016'
         def xml(tag, content, attrs=''):
@@ -468,10 +470,14 @@ class SkillRuntimePackages(unittest.TestCase):
             page = ('<ofd:Content><ofd:Layer ID="2"><ofd:TextObject ID="3" Boundary="1 2 30 4" Size="3">'
                     '<ofd:TextCode X="0" Y="3">独立运行验收</ofd:TextCode></ofd:TextObject></ofd:Layer></ofd:Content>')
             package.writestr('Doc/Pages/P.xml', xml('Page', page))
+        before = fingerprints(self.work)
         response = self.invoke('ofd', 'read_ofd.py', 'input.ofd', expected=0)
         result = json.loads(response.stdout)
         self.assertEqual(result['status'], 'complete')
         self.assertIn('独立运行验收', response.stdout)
+        self.assertEqual(fingerprints(self.work), before)
+        self.assertEqual({path.name for path in self.work.iterdir()}, {'input.ofd'})
+        self.assertTrue({'archive_status', 'archive_attempted', 'final_deliverables'}.isdisjoint(result))
 
     def test_pptx_svg_generation_readback(self):
         self.invoke('pptx', 'pptx.py', 'check')
@@ -575,17 +581,18 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertGreater(pages, 2)
         self.assertEqual(assembled, full['slides'])
 
-    def test_artifact_archive_and_registered_cleanup(self):
-        self.invoke('artifact-lifecycle', 'lifecycle.py', 'check')
+    def test_provider_archive_and_workflow_registered_cleanup(self):
+        self.invoke('table-workflow', 'lifecycle.py', 'check')
         (self.work / 'input.txt').write_bytes(b'protected input')
-        self.invoke('artifact-lifecycle', 'lifecycle.py', 'plan', 'task.cleanup.json', '--file', 'temporary.txt',
+        self.invoke('table-workflow', 'lifecycle.py', 'plan', 'task.cleanup.json', '--file', 'temporary.txt',
                     '--protect', 'input.txt', '--deliverable', 'final.txt')
         (self.work / 'temporary.txt').write_bytes(b'owned temporary')
         (self.work / 'final.txt').write_bytes(b'verified result')
-        archived = self.invoke('artifact-lifecycle', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt')
+        archived = self.invoke('xlsx', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt')
         self.assertEqual(json.loads(archived.stdout)['archive_status'], 'success')
-        self.invoke('artifact-lifecycle', 'lifecycle.py', 'seal', 'task.cleanup.json', '--outcome', 'success', '--verified', '--archive-status', 'success')
-        cleaned = json.loads(self.invoke('artifact-lifecycle', 'lifecycle.py', 'clean', 'task.cleanup.json').stdout)
+        self.invoke('table-workflow', 'lifecycle.py', 'seal', 'task.cleanup.json', '--outcome', 'success',
+                    '--verified', '--archive-status', 'success')
+        cleaned = json.loads(self.invoke('table-workflow', 'lifecycle.py', 'clean', 'task.cleanup.json').stdout)
         self.assertTrue(cleaned['cleanup_complete'])
         self.assertTrue(cleaned['manifest_removed'])
         self.assertFalse((self.work / 'temporary.txt').exists())
@@ -675,7 +682,7 @@ class SkillRuntimePackages(unittest.TestCase):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Code'}, 'B1': {'value': 'Amt'},
                                                       'A2': {'value': '001'}, 'B2': {'value': 12}}}]}
         (self.work / 'tl_spec.json').write_text(json.dumps(spec), encoding='utf-8')
-        created = call('run', 'create', 'tl_spec.json', 'tl_out.xlsx')
+        created = call('run', 'create', 'tl_spec.json', 'tl_out.xlsx', '--verbose')
         self.assertEqual(created['status'], 'calculated_subset')
         self.assertTrue(created['output_written'])
         paged = call('run', 'read', 'tl_out.xlsx', '--page-size', '2')
@@ -704,7 +711,7 @@ class SkillRuntimePackages(unittest.TestCase):
             return json.loads(response.stdout)
 
         self.assertEqual('environment-ok', call('check', '--write')['status'])
-        styled = call('create', 'styled.docx', payload={
+        styled = call('create', 'styled.docx', '--verbose', payload={
             'profile': 'academic', 'styles': {'body': {'size_pt': 13}},
             'page': {'margin_mm': 20},
             'blocks': [{'type': 'heading', 'level': 1, 'text': 'Styled section'},
@@ -842,7 +849,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertFalse(content['has_more'])
         spec = {'operations': [{'type': 'replace_run_text', 'paragraph_index': 0, 'run_index': 0,
                                 'expected_text': '月报原文', 'expected_run_text': '月报原文', 'text': '月报修订'}]}
-        edited = call('edit', 'source.docx', 'result.docx', payload=spec)
+        edited = call('edit', 'source.docx', 'result.docx', '--verbose', payload=spec)
         self.assertEqual('edited', edited['status'])
         self.assertEqual('success', edited['archive_status'])
         self.assertTrue(edited['cleanup']['manifest_removed'])
@@ -886,7 +893,8 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual('exported', export['status'])
         self.assertEqual('success', export['archive_status'])
         self.assertEqual('report', json.loads((self.work / 'report.json').read_bytes())['view'])
-        substituted = call('replace', 'source.docx', 'filled.docx', payload={'replacements': [{'old': '月报原文', 'new': '月报填写'}]})
+        substituted = call('replace', 'source.docx', 'filled.docx', '--verbose',
+                           payload={'replacements': [{'old': '月报原文', 'new': '月报填写'}]})
         self.assertEqual([1], substituted['result']['rule_counts'])
         self.assertEqual(original, (self.work / 'source.docx').read_bytes())
 

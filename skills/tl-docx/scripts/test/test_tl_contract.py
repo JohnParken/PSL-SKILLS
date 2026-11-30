@@ -124,14 +124,14 @@ class ContinuationTests(unittest.TestCase):
         self.assertNotEqual(page['cache']['token'], first_token)
         self.assertIn('--cache-token=' + page['cache']['token'], page['next_arguments'])
         request = [flag for flag in page['next_arguments'] if not flag.startswith('--max-output-bytes=')]
-        terminal, _ = self.invoke(replay(['--max-output-bytes=1000000', *request], self.source))
+        terminal, _ = self.invoke(replay(['--max-output-bytes=32768', *request], self.source))
         self.assertFalse(terminal['has_more'])
         self.assertIsNone(terminal['next_arguments'])
         self.assertEqual(terminal['cache']['status'], 'released')
         self.assertEqual([self.source], [item.name for item in self.task.iterdir()])
 
-    def test_default_read_applies_32k_budget_and_all_content_returns_full(self):
-        """Default stdout content read is bounded to 32 KiB; --all-content returns everything."""
+    def test_default_read_applies_32k_budget_and_export_returns_full(self):
+        """Default stdout is bounded and explicit export retains all records."""
         long_doc = Document()
         for index in range(180):
             long_doc.add_paragraph(f'Paragraph {index}: ' + '合同条款内容测试文本_' * 10)
@@ -139,9 +139,16 @@ class ContinuationTests(unittest.TestCase):
         long_doc.save(buf)
         (self.task / self.source).write_bytes(buf.getvalue())
 
-        expected, full_proc = self.invoke(['read', '--all-content', '--', self.source])
-        self.assertGreater(len(full_proc.stdout), 32768)
+        failure, full_proc = self.invoke(['read', '--all-content', '--', self.source], status=1)
+        self.assertEqual(failure['error_code'], 'output_budget_exceeded')
+        self.assertLessEqual(len(full_proc.stdout), 32768)
+        exported, _ = self.invoke(['read', '-o', 'full.json', '--', self.source])
+        self.assertEqual(exported['status'], 'exported')
+        export = self.task / 'full.json'
+        self.assertGreater(export.stat().st_size, 32768)
+        expected = json.loads(export.read_bytes())
         self.assertFalse(expected['has_more'])
+        export.unlink()
 
         page, process = self.invoke(['read', '--', self.source])
         self.assertLessEqual(len(process.stdout), 32768)
@@ -187,8 +194,10 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(expected['status'], 'partial')
         self.assertIn('embedded_object_not_decoded', {issue['code'] for issue in expected['issues']})
 
-        for flags, budget in ((['--cache'], 32768), (['--max-output-bytes=65536'], 32768),
-                              (['--max-output-bytes=12000'], 12000)):
+        invalid, process = self.invoke(replay(['--summary', '--max-output-bytes=65536'], self.source), status=2)
+        self.assertEqual(invalid['error_code'], 'invalid_arguments')
+        self.assertLessEqual(len(process.stdout), 32768)
+        for flags, budget in ((['--cache'], 32768), (['--max-output-bytes=12000'], 12000)):
             with self.subTest(flags=flags):
                 page, process = self.invoke(replay(['--summary', *flags], self.source))
                 self.assertTrue(page['has_more'])
@@ -218,13 +227,7 @@ class ContinuationTests(unittest.TestCase):
         document = Document()
         document.add_heading(title, level=1)
         document.save(self.task / self.source)
-        options = ['--summary', '--max-output-bytes=65536']
-        failure, process = self.invoke(replay(options, self.source), status=1)
-        self.assertLessEqual(len(process.stdout), 32768)
-        self.assertEqual(failure['error_code'], 'output_budget_exceeded')
-        self.assertEqual(failure['next_action']['action'], 'export_summary_or_fragment')
-
-        page, process = self.invoke(replay([*options, '--fragment-records'], self.source))
+        page, process = self.invoke(replay(['--summary'], self.source))
         self.assertTrue(page['has_more'])
         fragments = []
         while True:
@@ -248,7 +251,7 @@ class ContinuationTests(unittest.TestCase):
             document.add_paragraph().add_run()._r.append(OxmlElement('w:object'))
         document.save(self.task / self.source)
 
-        for flags in ([], ['--fragment-records', '--max-output-bytes=65536']):
+        for flags in ([], ['--fragment-records', '--max-output-bytes=32768']):
             with self.subTest(flags=flags):
                 failure, process = self.invoke(replay(['--summary', *flags], self.source), status=1)
                 self.assertLessEqual(len(process.stdout), 32768)
@@ -257,7 +260,11 @@ class ContinuationTests(unittest.TestCase):
 
     def test_long_record_fragments_lossless_with_cache_rebuild(self):
         (self.task / self.source).write_bytes(package_data(long=True))
-        expected, _ = self.invoke(['read', '--all-content', '--', self.source])
+        exported, _ = self.invoke(['read', '-o', 'fragment-reference.json', '--', self.source])
+        self.assertEqual(exported['status'], 'exported')
+        export = self.task / 'fragment-reference.json'
+        expected = json.loads(export.read_bytes())
+        export.unlink()
         page, process = self.first(['--fragment-records', '--cache'], budget=6500)
         self.assertTrue(page['has_more'])
         self.invoke(['release-cache', page['cache']['token']])

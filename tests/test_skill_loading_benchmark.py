@@ -61,7 +61,7 @@ class LoadingBenchmarkTests(unittest.TestCase):
 
     def test_trio_prompt_routes_keep_common_tasks_direct(self):
         entry = BENCH.read_resource('xlsx/SKILL.md').decode('utf-8')
-        self.assertIn('普通 XLSX/XLSM 完整读取只需本入口', entry)
+        self.assertIn('普通 XLSX/XLSM 读取及结构概况无需参考', entry)
         self.assertIn('| 原生 XLSX/XLSM 的 profile/summarize 基础区域统计 |', entry)
         self.assertIn('| 消费已有 ET 完整提取 JSON 并统计 |', entry)
         for name in ('xlsx-basic-region-analysis', 'xlsx-et-analysis', 'xlsx-wps-analysis'):

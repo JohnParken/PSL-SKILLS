@@ -281,8 +281,8 @@ class SelfCheckContractTests(unittest.TestCase):
             expected_fields={"output_written": False, "message": "injected environment failure"},
         )
 
-    def test_artifact_lifecycle_check_and_handled_environment_failure(self) -> None:
-        script = self._script("artifact-lifecycle", "lifecycle.py")
+    def test_bundled_lifecycle_check_and_handled_environment_failure(self) -> None:
+        script = self._script("table-workflow", "lifecycle.py")
         self._assert_json_check(
             self._run_cli(script, "check"),
             code=0,

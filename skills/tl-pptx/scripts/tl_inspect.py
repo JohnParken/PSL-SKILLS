@@ -425,6 +425,22 @@ def select_pages(spec: str | None, count: int) -> list[int]:
     return selected
 
 
+def _auto_cursor_position(cursor: str, chosen: list[dict[str, Any]], key: bytes,
+                          binding: bytes) -> tuple[int, int]:
+    """Validate a CLI-only automatic fragment cursor and return its position."""
+    match = re.fullmatch(r'auto-v1\.([0-9]{1,8})\.([0-9]{1,10})\.([0-9a-f]{64})', cursor)
+    if match is None:
+        raise ContractError('Malformed automatic slide-fragment cursor')
+    index, offset = map(int, match.groups()[:2])
+    if not 0 <= index < len(chosen) or (index == 0 and offset == 0):
+        raise ContractError('Cursor does not match this source, parameters or position; restart inspection')
+    position = f'{index}.{offset}'
+    signature = hmac.new(key, b'auto-v1\0' + binding + position.encode('ascii'), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(cursor, f'auto-v1.{position}.{signature}'):
+        raise ContractError('Cursor does not match this source, parameters or position; restart inspection')
+    return index, offset
+
+
 def _paginate_within_slide(
     base: dict[str, Any],
     chosen: list[dict[str, Any]],
@@ -432,20 +448,29 @@ def _paginate_within_slide(
     binding: bytes,
     max_output_bytes: int,
     cursor: str | None,
+    *,
+    automatic: bool = False,
+    start_index: int = 0,
 ) -> dict[str, Any]:
     def token(index: int, offset: int) -> str:
         position = f'{index}.{offset}'
-        sig = hmac.new(key, b'text-v1\0' + binding + position.encode('ascii'), hashlib.sha256).hexdigest()
-        return f'text-v1.{position}.{sig}'
+        prefix = 'auto-v1' if automatic else 'text-v1'
+        sig = hmac.new(key, prefix.encode('ascii') + b'\0' + binding + position.encode('ascii'), hashlib.sha256).hexdigest()
+        return f'{prefix}.{position}.{sig}'
 
-    index, offset = 0, 0
+    index, offset = start_index, 0
     if cursor is not None:
-        match = re.fullmatch(r'text-v1\.([0-9]{1,8})\.([0-9]{1,10})\.[0-9a-f]{64}', cursor)
-        if match is None:
-            raise ContractError('Malformed within-slide inspection cursor; restart without a cursor')
-        index, offset = map(int, match.groups())
-        if index >= len(chosen) or (index == 0 and offset == 0) or not hmac.compare_digest(cursor, token(index, offset)):
-            raise ContractError('Cursor does not match this source, parameters or position; restart inspection')
+        if automatic:
+            index, offset = _auto_cursor_position(cursor, chosen, key, binding)
+            if offset == 0:
+                raise ContractError('Automatic slide continuation has returned to whole-slide paging')
+        else:
+            match = re.fullmatch(r'text-v1\.([0-9]{1,8})\.([0-9]{1,10})\.[0-9a-f]{64}', cursor)
+            if match is None:
+                raise ContractError('Malformed within-slide inspection cursor; restart without a cursor')
+            index, offset = map(int, match.groups())
+            if index >= len(chosen) or (index == 0 and offset == 0) or not hmac.compare_digest(cursor, token(index, offset)):
+                raise ContractError('Cursor does not match this source, parameters or position; restart inspection')
 
     def page(fragment: dict | None, next_cursor: str | None) -> dict[str, Any]:
         return {
@@ -461,6 +486,8 @@ def _paginate_within_slide(
         if len(_encoded(empty).encode('utf-8')) <= max_output_bytes:
             return empty
         raise ContractError('max-output-bytes is too small for inspection metadata')
+    if not 0 <= index < len(chosen):
+        raise ContractError('Cursor does not match this source, parameters or position; restart inspection')
 
     encoded = json.dumps(chosen[index], ensure_ascii=False, allow_nan=False, separators=(',', ':'))
     if offset >= len(encoded):
@@ -532,6 +559,7 @@ def inspect_pptx(
     max_output_bytes: int | None = None,
     cursor: str | None = None,
     within_slide: bool = False,
+    auto_fragment: bool = False,
 ) -> dict[str, Any]:
     """Perform read-only, byte-bounded PPTX inspection without disk writes."""
     if notes not in ('include', 'omit'):
@@ -614,8 +642,7 @@ def inspect_pptx(
                                       omitted_group_count=len(issue_groups) - len(groups))
         if len(_encoded(base).encode('utf-8')) > max_output_bytes // 2:
             base.pop('issues_summary')
-    if within_slide:
-        base['coverage']['representation'] = 'json_text_fragments'
+    fragment_base = {**base, 'coverage': {**base['coverage'], 'representation': 'json_text_fragments'}}
 
     binding = _encoded({
         'version': 2,
@@ -628,14 +655,21 @@ def inspect_pptx(
     key = hashlib.sha256(b'psl.tl_pptx.inspect.v1\0' + payload).digest()
 
     if within_slide:
-        return _paginate_within_slide(base, chosen, key, binding, max_output_bytes, cursor)
+        return _paginate_within_slide(fragment_base, chosen, key, binding, max_output_bytes, cursor)
 
     def token(position: int) -> str:
         sig = hmac.new(key, binding + str(position).encode('ascii'), hashlib.sha256).hexdigest()
         return f'{position}.{sig}'
 
     start = 0
-    if cursor is not None:
+    if auto_fragment and cursor is not None and cursor.startswith('auto-v1.'):
+        fragment_index, fragment_offset = _auto_cursor_position(cursor, chosen, key, binding)
+        if fragment_offset > 0:
+            return _paginate_within_slide(fragment_base, chosen, key, binding, max_output_bytes, cursor,
+                                           automatic=True)
+        start = fragment_index
+        cursor = None
+    elif cursor is not None:
         if not re.fullmatch(r'[0-9]{1,8}\.[0-9a-f]{64}', cursor):
             raise ContractError('Malformed inspection cursor')
         start = int(cursor.split('.')[0])
@@ -676,6 +710,9 @@ def inspect_pptx(
         return final
     if best is None:
         required = len(_encoded(page(start + 1)).encode('utf-8'))
+        if auto_fragment:
+            return _paginate_within_slide(fragment_base, chosen, key, binding, max_output_bytes, None,
+                                           automatic=True, start_index=start)
         raise ContractError(
             f'Next whole slide and metadata need {required} bytes; restart without cursor using at least this budget, '
             'or use --within-slide, omit notes, use summary, or narrow slides. No content was truncated.'

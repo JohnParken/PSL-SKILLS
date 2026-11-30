@@ -165,7 +165,11 @@ def serialize_content_page(page):
     result += "".join(text + "\n" for text in page["blocks"])
     if not page["total_blocks"]:
         result += "未提取到可读文字。\n"
-    if page["bounded"]:
+    if "block_fragment" in page:
+        part = page["block_fragment"]
+        result += f"\n[内容块 {part['block'] + 1} 字符 {part['start']}–{part['end']} / {part['total']}]\n"
+        result += "next_cursor: " + (page["next_cursor"] or "none") + "\n"
+    elif page["bounded"]:
         start = page["start_block"] + 1 if page["end_block"] > page["start_block"] else page["start_block"]
         state = "尚未读完" if page["has_more"] else "末页；须与前页合并" if page["start_block"] else "本次内容视图已读完"
         result += f"\n[内容块 {start}–{page['end_block']} / {page['total_blocks']}；{state}]\n"
@@ -173,11 +177,11 @@ def serialize_content_page(page):
     return result
 
 
-def content_page(data, position, budget):
+def content_page(data, position, budget, *, fragment=False):
     """Paginate complete readable chunks, including caveats and cursor bytes."""
     blocks = data["blocks"]
     total, start = len(blocks), position.start
-    if start and start >= total:
+    if (start or position.offset) and start >= total:
         raise ValueError("continuation cursor position is out of range")
     base = {key: value for key, value in data.items() if key != "blocks"}
 
@@ -186,6 +190,28 @@ def content_page(data, position, budget):
         return dict(base, blocks=items, start_block=start, end_block=stop, total_blocks=total,
                     has_more=more, next_block=stop if more else None, next_cursor=position.cursor(stop) if more else None, bounded=budget is not None)
 
+    def split_block():
+        if not fragment or budget is None:
+            raise ValueError("single block exceeds --max-output-bytes; increase budget or narrow selection")
+        from docx_read_pages import fit_fragment
+
+        text = blocks[start]
+
+        def build(end):
+            final = end == len(text)
+            stop = start + final
+            more = not final or stop < total
+            offset = 0 if final else end
+            result = page(stop, [text[position.offset:end]])
+            result.update(next_block=stop if more else None, next_offset=offset, has_more=more,
+                          next_cursor=position.cursor(stop, offset) if more else None,
+                          block_fragment={"block": start, "start": position.offset, "end": end, "total": len(text)})
+            return result
+
+        return fit_fragment(text, position, budget, build, serialize_content_page)
+
+    if position.offset:
+        return split_block()
     if budget is None:
         return page(total, blocks[start:])
     sizes = [0]
@@ -210,5 +236,5 @@ def content_page(data, position, budget):
         else:
             high = stop - 1
     if accepted == start and start < total:
-        raise ValueError("single block exceeds --max-output-bytes; increase budget or narrow selection")
+        return split_block()
     return page(accepted, blocks[start:accepted])

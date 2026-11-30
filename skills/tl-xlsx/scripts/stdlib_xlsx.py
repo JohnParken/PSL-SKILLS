@@ -8,6 +8,7 @@ import argparse
 from bisect import bisect_left
 import copy
 import csv
+import hashlib
 import io
 import json
 import posixpath
@@ -40,6 +41,7 @@ MAX_MEMBERS = 10000
 MAX_CELLS = 200000
 MAX_CSV_BYTES = 16 * 1024 * 1024
 MAX_CSV_FIELD = 131072
+MAX_INPUT_WARNING_SAMPLES = 5
 SPECIAL_FORMULA_NOT_EVALUATED = "Shared/array/special formulas are not evaluated"
 
 
@@ -69,6 +71,27 @@ def clean_text(value):
     ):
         raise ValueError("Invalid XML text or Excel cell text length")
     return value
+
+
+def formula_like_literal_warnings(sheets):
+    """Summarize submitted literal values that look like formulas, without retaining values."""
+    count = 0
+    cells = []
+    for sheet in sheets:
+        for ref, entry in sheet["cells"].items():
+            value = entry.get("value") if "value" in entry else None
+            if isinstance(value, str) and value.startswith("="):
+                count += 1
+                if len(cells) < MAX_INPUT_WARNING_SAMPLES:
+                    cells.append({"sheet": sheet["name"], "cell": ref.upper()})
+    if not count:
+        return []
+    return [{
+        "code": "formula_like_literal",
+        "message": "This value starts with '=' and will be stored as text; use the 'formula' field if you want it calculated.",
+        "count": count,
+        "cells": cells,
+    }]
 
 
 def numeric(value):
@@ -453,6 +476,7 @@ class Workbook:
     def patch(self, spec, *, allow_shared_formulas=False, _allow_charts=False):
         indexes = {}
         sheets = validate_spec(spec, allow_charts=_allow_charts)
+        self.input_warnings = formula_like_literal_warnings(sheets)
         for item in sheets:
             sheet = item["name"]
             if sheet not in self.sheets:
@@ -685,6 +709,7 @@ class Workbook:
             if created:
                 path.unlink(missing_ok=True)
             raise
+        return hashlib.sha256(payload.getbuffer()).hexdigest()
 
     def inspect(self):
         return {"date_system": "1904" if self.date1904 else "1900", "dates": "numeric serials are not converted",

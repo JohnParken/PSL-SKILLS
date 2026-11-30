@@ -61,4 +61,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 standard JSON 的概况、大纲、段落和章节默认使用精简投影；兼容别名 `--compact-selection` 等同默认。大纲或正文只在带编号的 `headings` / `paragraphs` 中出现一次；状态、选择范围、正文和章节消歧不变。诊断改为 `reading_assessment.schema_version=wps_compact_assessment_v1`：问题按代码汇总（`count` 是去掉镜像后的不同记录数，不等于未读对象数），遗漏按类型和原因汇总，保留各覆盖项的状态、证据数、最多 1 个位置样例及未展示的位置数量。源诊断本身已截断时有 `source_events_truncated`，不能当作全量。排障时加 `--verbose` 恢复详细诊断及旧 JSON 字段；这两个参数互斥，只用于上述 standard JSON 选择视图。普通内容、全文、缓存、纯文本及 Python API 保持原行为。字节预算按所选投影核算。
 
-`--heading-only`、`--section`（含消歧参数）、`--paragraph-range` 可加 `--max-output-bytes N`（仅 JSON，512–16777216 字节，包含末尾换行）。预算足够时完整返回原投影及诊断；不足返回 `output_view_error`、退出 1，不截字段、不截记录、不发游标。提高预算或缩小段落范围后重新读取。预算限制序列化，不限制源解析开销。
+`--heading-only`、`--section`（含消歧参数）、`--paragraph-range` 可加 `--max-output-bytes N`（仅 JSON，512–32768 字节，包含末尾换行）。默认 32768 字节。选区超限时返回 `wps_maximum_page_v1`，按 `next_arguments` 原样续读并拼接 `payload_fragment`，得到完整选区 JSON。诊断与选区来源随同重组。预算限制序列化，不限制源解析开销。

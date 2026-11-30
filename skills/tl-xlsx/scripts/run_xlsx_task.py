@@ -159,31 +159,43 @@ def _run_task(specification):
         delivery = result.get('delivery')
         verified_edit = (code == 3 and result.get('status') == 'partial' and result.get('output_written') is True
                          and result.get('retained_special_formulas_unverified') is True)
-        if (code == 0 or verified_edit) and output.is_file() and isinstance(delivery, dict):
-            primary_complete = True
+        verified_incomplete = (
+            code == 2 and result.get('status') == 'incomplete'
+            and result.get('output_written') is True
+            and isinstance(result.get('sha256'), str)
+            and re.fullmatch(r'[0-9a-f]{64}', result['sha256']) is not None
+        )
+        if (code == 0 or verified_edit or verified_incomplete) and output.is_file() and isinstance(delivery, dict):
+            if not verified_incomplete:
+                primary_complete = True
             with TaskFiles() as task:
                 expected = task.inspect(output.as_posix(), contents=True)
-                if delivery.get('temporary_residuals'):
-                    raise ValueError('Archive temporary cleanup is incomplete; inspect exact residual paths')
-                seal_cleanup(manifest, outcome='success', verified=True, archive_status=delivery['archive_status'])
-                cleanup = cleanup_task(manifest)
-                if task.inspect(output.as_posix(), contents=True) != expected:
-                    primary_complete = False
-                    raise ValueError('Final output changed during cleanup; inspect before delivery')
-                result.update(task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete',
-                              manifest=manifest, cleanup=cleanup)
-                if cleanup['cleanup_complete']:
-                    fingerprint = task.inspect(manifest, contents=True)
-                    if fingerprint['links'] != 1:
-                        raise ValueError('Manifest is not a single owned file')
-                    with task.parent(manifest) as (parent, name):
-                        if task.inspect(manifest, contents=True) != fingerprint:
-                            raise ValueError('Manifest changed before retirement')
-                        os.unlink(name, dir_fd=parent)
-                    cleanup.update(manifest_retained=None, manifest_removed=True)
-                    cleanup['deleted'].append({'path':manifest,'reason':'removed'})
-                    result['manifest'] = None
-                return (code if cleanup['cleanup_complete'] else 3), result
+                publication_matches = (
+                    not verified_incomplete or result['sha256'] == expected.get('sha256')
+                )
+                if publication_matches:
+                    primary_complete = True
+                    if delivery.get('temporary_residuals'):
+                        raise ValueError('Archive temporary cleanup is incomplete; inspect exact residual paths')
+                    seal_cleanup(manifest, outcome='success', verified=True, archive_status=delivery['archive_status'])
+                    cleanup = cleanup_task(manifest)
+                    if task.inspect(output.as_posix(), contents=True) != expected:
+                        primary_complete = False
+                        raise ValueError('Final output changed during cleanup; inspect before delivery')
+                    result.update(task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete',
+                                  manifest=manifest, cleanup=cleanup)
+                    if cleanup['cleanup_complete']:
+                        fingerprint = task.inspect(manifest, contents=True)
+                        if fingerprint['links'] != 1:
+                            raise ValueError('Manifest is not a single owned file')
+                        with task.parent(manifest) as (parent, name):
+                            if task.inspect(manifest, contents=True) != fingerprint:
+                                raise ValueError('Manifest changed before retirement')
+                            os.unlink(name, dir_fd=parent)
+                        cleanup.update(manifest_retained=None, manifest_removed=True)
+                        cleanup['deleted'].append({'path':manifest,'reason':'removed'})
+                        result['manifest'] = None
+                    return (code if cleanup['cleanup_complete'] else 3), result
         seal_cleanup(manifest, outcome='retry')
         result.update(task_status='retained_for_review', manifest=manifest,
                       next_action='inspect_original_task',
@@ -246,8 +258,34 @@ def main():
             if omitted > 0:
                 result['issues'] = sampled
                 result['omitted_count'] = omitted
-        if (code == 0 and result.get('output_written')
-                and result.get('task_status') in ('completed', 'no_intermediates')):
+        delivery = result.get('delivery')
+        cleanup = result.get('cleanup')
+        clean_incomplete = (
+            code == 2 and result.get('status') == 'incomplete'
+            and result.get('output_written') is True
+            and isinstance(delivery, dict)
+            and not delivery.get('temporary_residuals')
+            and (
+                result.get('task_status') == 'no_intermediates'
+                or (result.get('task_status') == 'completed'
+                    and isinstance(cleanup, dict)
+                    and cleanup.get('cleanup_complete') is True)
+            )
+        )
+        if clean_incomplete and result.get('task_status') == 'no_intermediates':
+            try:
+                with TaskFiles() as task:
+                    publication = task.inspect(result['output'], contents=True)
+                clean_incomplete = (
+                    isinstance(result.get('sha256'), str)
+                    and re.fullmatch(r'[0-9a-f]{64}', result['sha256']) is not None
+                    and result['sha256'] == publication.get('sha256')
+                )
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+                clean_incomplete = False
+        clean_success = (code == 0 and result.get('output_written')
+                         and result.get('task_status') in ('completed', 'no_intermediates'))
+        if clean_success or clean_incomplete:
             print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')))
             return code
     print(json.dumps(result, ensure_ascii=False))

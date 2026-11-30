@@ -97,30 +97,46 @@ class NextIterationTests(unittest.TestCase):
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 2, result.stdout)
 
-    def test_selective_byte_budget_is_atomic_and_counts_utf8_newline(self):
+    def assert_selection_reassembles(self, base, options, budget, expected):
+        arguments = [*options, '--max-output-bytes', str(budget)]
+        parts = []
+        for _ in range(40):
+            chunk = run_task_cli(base + arguments, capture_output=True)
+            self.assertIn(chunk.returncode, (0, 3), chunk.stderr)
+            self.assertLessEqual(len(chunk.stdout), budget)
+            value = json.loads(chunk.stdout)
+            self.assertEqual(value['coverage'], 'selected_result_json_transport')
+            self.assertEqual(value['start'], sum(map(len, parts)))
+            parts.append(value['payload_fragment'])
+            arguments = value['next_arguments']
+            if not arguments:
+                break
+        else:
+            self.fail('selected result continuation did not finish')
+        self.assertEqual(json.loads(''.join(parts)), expected)
+
+    def test_selective_byte_budget_counts_utf8_newline_and_pages(self):
         script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.rtf'
+            title = '标题' * 20
             source.write_text(build_document_from_spec({'blocks': [
-                {'type': 'heading', 'level': 1, 'text': '标题' * 20},
+                {'type': 'heading', 'level': 1, 'text': title},
                 {'type': 'paragraph', 'text': '正文' * 900},
+                *[{'type': 'heading', 'level': 1, 'text': f'{i}{title}'} for i in range(30)],
             ]}).render(), encoding='ascii')
             base = [sys.executable, '-I', '-S', '-B', str(script), str(source), '--reading-mode', 'standard']
-            for mode in (['--heading-only'], ['--section', '标题' * 20], ['--paragraph-range', '1:2']):
+            for mode in (['--heading-only'], ['--section', title], ['--paragraph-range', '1:2']):
                 plain = run_task_cli(base + mode, capture_output=True)
-                fitting = run_task_cli(base + mode + ['--max-output-bytes', '64000'], capture_output=True)
+                fitting = run_task_cli(base + mode + ['--max-output-bytes', '32768'], capture_output=True)
                 self.assertEqual(fitting.returncode, plain.returncode)
                 self.assertEqual(json.loads(fitting.stdout), json.loads(plain.stdout))
                 exact = len(fitting.stdout)
                 self.assertGreater(exact, 512)
                 same = run_task_cli(base + mode + ['--max-output-bytes', str(exact)], capture_output=True)
                 self.assertEqual(same.stdout, fitting.stdout)
-                failed = run_task_cli(base + mode + ['--max-output-bytes', str(exact - 1)], capture_output=True)
-                self.assertEqual(failed.returncode, 1)
-                self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
-                self.assertLessEqual(len(failed.stdout), exact - 1)
-                self.assertNotIn('正文'.encode(), failed.stdout)
-            for bad in (['511'], ['64000', '--format', 'text']):
+                self.assert_selection_reassembles(base, mode, exact - 1, json.loads(fitting.stdout))
+            for bad in (['511'], ['65536'], ['64000', '--format', 'text']):
                 failed = run_task_cli(base + ['--heading-only', '--max-output-bytes', *bad], capture_output=True)
                 self.assertEqual(failed.returncode, 2)
 
@@ -171,18 +187,15 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual(compact.returncode, 0)
             exact = len(compact.stdout)
             self.assertGreater(exact, 512)
-            for extra, code in ((options, 0), (['--paragraph-range', '1:1', '--verbose'], 1)):
-                same_cap = run_task_cli(base + extra + ['--max-output-bytes', str(exact)], capture_output=True)
-                self.assertEqual(same_cap.returncode, code)
-                if code == 0:
-                    self.assertEqual(same_cap.stdout, compact.stdout)
-                else:
-                    self.assertEqual(json.loads(same_cap.stdout)['status'], 'output_view_error')
-            failed = run_task_cli(base + options + ['--max-output-bytes', str(exact - 1)], capture_output=True)
-            self.assertEqual(failed.returncode, 1)
-            self.assertEqual(json.loads(failed.stdout)['status'], 'output_view_error')
-            self.assertNotIn('paragraphs', json.loads(failed.stdout))
-            for bad in ([], ['--page-size', '10'], ['--paragraph-range', '1:1', '--format', 'text']):
+            same_cap = run_task_cli(base + options + ['--max-output-bytes', str(exact)], capture_output=True)
+            self.assertEqual(same_cap.returncode, 0)
+            self.assertEqual(same_cap.stdout, compact.stdout)
+            verbose_options = ['--paragraph-range', '1:1', '--verbose']
+            verbose = run_task_cli(base + verbose_options, capture_output=True)
+            self.assertGreater(len(verbose.stdout), exact)
+            self.assert_selection_reassembles(base, verbose_options, exact, json.loads(verbose.stdout))
+            self.assert_selection_reassembles(base, options, exact - 1, json.loads(compact.stdout))
+            for bad in ([], ['--paragraph-range', '1:1', '--format', 'text']):
                 rejected = run_task_cli(base + bad + ['--compact-selection'], capture_output=True)
                 self.assertEqual(rejected.returncode, 2)
                 self.assertEqual(rejected.stdout, b'')

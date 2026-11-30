@@ -425,14 +425,18 @@ class Dependencies(LegacyDependencies):
     def assert_written(self, candidate, output):
         require(candidate.written and candidate.written['verification'] == 'written_package_passed', 'Publication verification missing')
         require(snapshot(str(output))[1] == candidate.written['sha256'], 'Written package changed after verification')
+        return candidate.written['sha256']
 
     def finish_delivery(self, result, path, protected):
         from workflow_cli_client import Client
         # Delivery owns no workbook handles. A fresh invocation observes the
         # current task environment without mutating an existing worker session.
-        client = Client(self.roots['xlsx'])
+        client = Client(self.roots['xlsx'], python_cmd=self.client.python_cmd)
         try:
-            result.update(client.call('delivery', output=path, protected_inputs=protected))
+            parameters = {'output': path, 'protected_inputs': protected}
+            if result.get('sha256') and self.checks['xlsx']['interface'].get('delivery_expected_sha256') is True:
+                parameters['expected_sha256'] = result['sha256']
+            result.update(client.call('delivery', **parameters))
         finally:
             client.close()
 

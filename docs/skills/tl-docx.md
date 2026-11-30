@@ -2,20 +2,22 @@
 
 本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制；当前实际依赖仍以下方说明及 `requirements.txt` 为准。本次政策调整未新增组件，不扩大已实现能力，路径、安全与归档清理约束不变。
 
-当前 Skill 版本 `20261130.1122.0630`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261130.2047.2924`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
 普通读、简单新建、编辑副本分别只取对应参考；长文仅在有续页时加载续读契约。
 
+创建时把表头放在 `rows` 第一行，并用 `header_rows: 1` 或 `header: true` 标记。检测到表格块的 `headers` 字段时给出改写提示。按报告需要通过 `widths_mm` 和后续标题块的 `format.space_before_pt` 显式调整。见 [简单新建](../../skills/tl-docx/references/create-basic.md) 和 [高级排版](../../skills/tl-docx/references/advanced-layout.md)。
+
 ## 与 docx 的能力对照
 
 | 任务 | tl-docx 实际入口及覆盖 |
 | --- | --- |
-| 读取报告 | 普通阅读默认内容优先，聚焦正文、表格与图表缓存，`--full` 获取完整报告。标题支持有界样式继承，保留正文脚注/尾注/批注引用锚点，概要包含标题，章节统计与全篇诊断分列。支持原始 XML、节点树、三个修订视图、精细表头与合并定位、图形偏移、图表点分批、精简表格和重复章节消歧。`-o` 保存 JSON、文本或 XML，归档可显式开启。见 [本轮月报与安装验收](../maintenance/tl-docx/read-write-20261113.md)、[前轮回归](../maintenance/tl-docx/parity-20261113.md) 和 [首版验收](../maintenance/tl-docx/validation.md)。 |
+| 读取报告 | 普通阅读默认内容优先，聚焦正文、表格与图表缓存，`--full` 获取完整报告。标题支持有界样式继承，保留正文脚注/尾注/批注引用锚点，概要包含标题，章节统计与全篇诊断分列。支持原始 XML、节点树、三个修订视图、精细表头与合并定位、图形偏移、图表点分批、精简表格和重复章节消歧。`-o` 保存 JSON、文本或 XML，用户最终报告同时传 `--delivery` 并核对归档回执。见 [历史月报与安装验收](../maintenance/tl-docx/read-write-20261113.md)、[前轮回归](../maintenance/tl-docx/parity-20261113.md) 和 [首版验收](../maintenance/tl-docx/validation.md)。 |
 | 创建 | 支持公文、商务、学术主题、四种 Profile、角色样式和局部格式覆盖、中西文字体、多级编号、复杂表格与表头正文格式、毫米页面/分节尺寸、首页和奇偶页眉页脚、分节页码及独立交叉引用块。 |
 | 编辑及批注 | `edit` 支持定点文字和 run 格式、同格式纯文本 run 受控合并、段落插入、规则表格行和简单单元格、同类型图片；另有 `format_cell_run` / `replace_cell_run_text`，按物理单元格、段落和 run 精确定位未合并单元格，或显式expected_merge且拓扑证明通过的合并原点中的多段/多 run，保留其他文字与格式。 `format_story_run` / `replace_story_run_text` 另支持单节、显式唯一 default 引用的现存纯文本页眉页脚；拒绝共享、继承、多节、复杂内容及与正文操作混批。`replace` 按预期次数批量填充正文、指定页眉页脚的普通文字。`comments` 支持 DOCX/DOTX 的现代四部件批注查询、增加、一级回复、更新、删除及根线程解决/重开；经典简单批注可在原格式内新增、查询、更新、删除，不升级。格式参考 [Microsoft Word 扩展规范](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/b839fe1f-e1ca-4fa6-8c26-5954d0abbccd)。 |
-| 分页、命名及交付 | `validate --strict-pagination` 可将 12 类静态分页警告作为质量门禁。创建与编辑可自动命名，同名递增，发布时记录原清单。`resume` 只恢复该任务的收尾，`archive` 可按已核对的 SHA-256 重试归档。 |
+| 分页、命名及交付 | `validate --strict-pagination` 可将 12 类静态分页警告作为质量门禁。创建与编辑可自动命名，同名递增，发布时记录原清单。`resume` 只恢复该任务的收尾；`archive` 使用原始已验证发布 SHA-256，在独占发布链接前校验源文件和完整候选，摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核。失败时按原回执 SHA-256 重试归档，不重跑生成。 |
 
 ## 复杂公文、编号和批注的使用边界
 
@@ -83,7 +85,7 @@
 
 ## 有界普通读取与指导文档
 
-普通内容 stdout 默认使用 32 KiB 预算，推荐按需显式传入 12000 字节。标题概况 `read --summary` 的 stdout 每页硬上限为 32 KiB，预算含 JSON、诊断、续读参数和末尾换行。显式预算可收紧，完整概况可用 `--summary -o 概况.json` 导出。按 `next_arguments` 续读并核对连续覆盖。分页只序列化可能放入本页的记录，选区读取仍先生成全文报告。
+普通内容 stdout 默认使用 32 KiB 预算，推荐按需显式传入 12000 字节。正文与标题概况 `read --summary` 的 stdout 每页硬上限为 32 KiB，超大记录自动分片，预算含 JSON、诊断、续读参数和末尾换行。显式预算可收紧，完整概况可用 `--summary -o 概况.json` 导出。按 `next_arguments` 续读并核对连续覆盖。分页只序列化可能放入本页的记录，选区读取仍先生成全文报告。
 
 读取支持 DOCX/DOTX；创建和通用 edit 输出 DOCX，模板替换与批注按各自契约支持 DOTX。新建参数与已有文档受控编辑分开选路，不把创建样式参数当作任意现存文档格式编辑能力。详见[指导与有界读取验收清单](../maintenance/tl-docx/acceptance-bounded-read-20261117.md)。
 

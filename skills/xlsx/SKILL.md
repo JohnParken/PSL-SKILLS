@@ -1,6 +1,6 @@
 ---
 name: xlsx
-version: "20261130.0337.2900"
+version: "20261130.1920.0700"
 description: 读取 XLSX/XLSM、创建 XLSX 报告、修改指定单元格及导入导出 CSV/TSV，适合区域统计、分组汇总、表间核对与公式子集计算。保留原件并报告缓存和未计算项；不做任意结构编辑或直接处理 XLS/XLSB、ET；多源填入既有模板交给 table-workflow。
 license: MIT
 ---
@@ -9,7 +9,9 @@ license: MIT
 
 ## 执行环境约束与首步自检
 
-任务目录固定 `./`，不另建或切换。只查顶层；输入、配置、交付用裸文件名，含空格须完整引用；拒绝 `./文件名` 作为输出、子目录、绝对/父目录、Windows 路径或符号链接，不截取 basename 绕过。目标不明先澄清；任务目录与安装目录冲突即停止写入；不搜索历史归档。
+**交付与归档文件名**　只传裸文件名（如 `报表.xlsx`），禁止拼接 `./` 或目录。Python 脚本在宿主确认的任务目录 `./` 写入。显式归档和重试传实际产出的裸文件名；含空格时完整引用。
+
+任务目录固定 `./`，不另建或切换。只查顶层；输入和配置用裸文件名；拒绝子目录、绝对/父目录、Windows 路径或符号链接，不截取 basename 绕过。目标不明先澄清；任务目录与安装目录冲突即停止写入；不搜索历史归档。
 
 路径占位符说明：由宿主实际读取主入口 `SKILL.md` 的真实 `file_path` 去掉文件名得到 `<skill-root>`（相对路径按本次确认的读取基准解析）。调用前替换整个占位符，安全引用完整路径并转义外层命令字符串。定位、映射或访问失败即停止，不猜路径。
 
@@ -34,7 +36,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/stdlib_xlsx.py\" read input.xlsx --summary")
 ```
 
-读取保留表名、坐标、类型、原始值、样式索引、公式及缓存；Decimal 以字符串传递，日期结合 `date_system`，不计算或渲染。概况无单元格值。局部值和大表分页读有界参考，保留 `xlsx_read_view_v1`、覆盖、`truncated`、`next_cursor` 与诊断；覆盖不足不分析。全量统计直接用明确范围的 profile/summarize，不先分页搬整表；缓存过时、缺失、未验证不当零、最新或已重算。
+普通读取超过 32 KiB 时返回 `xlsx_read_fragment_v1`。依次按 `next_cursor` 追加 `--cursor`，拼接 `payload_fragment` 后解析原结果 JSON。读取保留表名、坐标、类型、原始值、样式索引、公式及缓存；Decimal 以字符串传递，日期结合 `date_system`，不计算或渲染。概况无单元格值。局部值和大表分页读有界参考，保留 `xlsx_read_view_v1`、覆盖、`truncated`、`next_cursor` 与诊断；覆盖不足不分析。全量统计直接用明确范围的 profile/summarize，不先分页搬整表；缓存过时、缺失、未验证不当零、最新或已重算。
 
 ## 简单静态创建：仅本入口
 
@@ -50,8 +52,13 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 不递归预读；只取当下分支，混合任务只取必要并集。同任务确认真实路径、版本及完整内容后才复用；缺失、变化或截断即重读，不跨任务复用授权，不假设自动缓存。
 
+| 任务 | 直达参考 |
+| --- | --- |
+| 原生 XLSX/XLSM 的 profile/summarize 基础区域统计 | `<skill-root>/references/data-analysis.md` |
+| 消费已有 ET 完整提取 JSON 并统计 | `<skill-root>/references/et-result-analysis.md` 和 `<skill-root>/references/data-analysis.md` |
+
 - 大表选区、分页和续读：`<skill-root>/references/bounded-reading.md`；CSV/TSV 读取和类型解释：`<skill-root>/references/read-analyze.md`。
-- 统计、公式、专项分析、外观、非简单创建、编辑、CSV/TSV 导入导出或公开 API：仅查 `<skill-root>/references/task-routes.md` 中实际命中项。
+- 其他统计、公式、专项分析、外观、非简单创建、编辑、CSV/TSV 导入导出或公开 API，仅查 `<skill-root>/references/task-routes.md` 中实际命中项。
 - 工具失败/截断或自检异常：分别查 `<skill-root>/references/tool-execution.md`、`<skill-root>/references/environment-results.md`；复杂 JSON 查 `<skill-root>/references/complex-json.md`。
 - 自建临时文件、归档失败或清理恢复：`<skill-root>/references/delivery-lifecycle.md`；交付契约及低层/公开写入调用读 `<skill-root>/references/task-delivery.md`。
 

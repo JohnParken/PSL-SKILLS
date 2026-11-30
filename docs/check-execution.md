@@ -13,7 +13,7 @@
 | pptx | `scripts/pptx.py check` | 隔离环境与内存示例导出；单个 JSON 的 ok=true、environment-ok、in_memory_export=passed，退出0/2；真实业务产物仍需另行验收 |
 | wps | `scripts/read_wps.py --check` | 依赖与版本；stdout的environment-ok及OOXML可用性；受控失败stderr的environment-failed，依赖失败退出1，Python不足退出2 |
 | ofd | `scripts/read_ofd.py --check` | 版本、zlib往返、安全文件操作能力；成功文本environment-ok；失败仍为JSON的failed/unsupported及diagnostics，退出1/4 |
-| artifact-lifecycle | `scripts/lifecycle.py check` | 安全文件操作与本轮写入探针；单个JSON的environment-ok/error，退出0/1 |
+| TL-PPTX、跨表工作流的自建临时输入 | 各包的 `scripts/lifecycle.py check` | 安全文件操作与本轮写入探针；单个 JSON 的 environment-ok/error，退出 0/1 |
 | bank-writing | 无脚本 | 人工确认任务、素材及资源可读；缺条件时说明具体缺口。无进程、stdout/stderr或退出码，不虚构执行证据 |
 | skill-development-standards | 入口Python版本检查、检查器`--help`；`scripts/check_skill.py 目标 --strict` | 版本命令已打印environment-ok，失败为断言诊断/非零退出；help是入口可用性信息。结构检查输出OK或ERROR/WARNING，不是环境/业务产物验收 |
 
@@ -38,7 +38,7 @@ python -I -S -B "<repo_dir>/tools/run_skill_check.py" pptx --task-dir .
 python -I -S -B "<repo_dir>/tools/run_skill_check.py" skill-structure --skill docx --task-dir .
 ```
 
-以上是四次独立调用示例，按需要选择，不要求全部执行。环境入口标识还有docx-task、docx-create、docx-archive、wps、ofd和artifact-lifecycle。`--task-dir`必填，仅允许当前已确认工作目录及其子目录，不接收绝对/父目录路径；不为适配器另建无用目录。不得把独立Skill安装目录当任务目录。`--timeout`默认30秒，必须大于0且不超过60秒。
+以上是四次独立调用示例，按需要选择，不要求全部执行。环境入口标识还有docx-task、docx-create、docx-archive、wps、ofd。`--task-dir`必填，仅允许当前已确认工作目录及其子目录，不接收绝对/父目录路径；不为适配器另建无用目录。不得把独立Skill安装目录当任务目录。`--timeout`默认30秒，必须大于0且不超过60秒。
 
 适配器输出一个JSON，包含：
 

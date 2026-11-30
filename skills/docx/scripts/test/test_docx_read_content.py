@@ -4,6 +4,7 @@ from contextlib import contextmanager, redirect_stderr
 import io
 import json
 import os
+from pathlib import Path
 import re
 import unittest
 from unittest.mock import patch
@@ -26,6 +27,9 @@ def task_directory(path):
 
 
 class ReadableContentTests(unittest.TestCase):
+    folder: Path
+    path: Path
+
     setUp = fixtures.DocxReportTests.setUp
     write_docx = fixtures.DocxReportTests.write_docx
     run_cli = fixtures.DocxReportTests.run_cli
@@ -121,27 +125,33 @@ class ReadableContentTests(unittest.TestCase):
         self.assertIn(b"source bytes changed", failed.stderr)
         self.run_cli_release(cursor)
 
-    def test_large_row_fails_explicitly_and_can_resume_with_larger_budget(self):
+    def test_large_row_resumes_losslessly_without_raising_budget(self):
         value = "字" * 5000
         self.write_docx(table(fixtures.paragraph(value)))
-        self.assertIn(value, self.run_cli().stdout.decode())
         first = self.run_cli("--max-output-bytes", "2000").stdout.decode()
         cursor = first.splitlines()[-1].removeprefix("next_cursor: ")
-        failed = self.run_cli("--max-output-bytes", "2000", "--cursor", cursor, code=2)
-        self.assertEqual(failed.stdout, b"")
-        self.assertIn(b"single block exceeds", failed.stderr)
+        parts = []
+        while cursor != "none":
+            wire = self.run_cli("--max-output-bytes", "2000", "--cursor", cursor).stdout
+            self.assertLessEqual(len(wire), 2000)
+            page = wire.decode()
+            body = page.split("\n\n", 1)[1].split("\n\n[内容块 ", 1)[0]
+            parts.append(body)
+            next_cursor = page.splitlines()[-1].removeprefix("next_cursor: ")
+            self.assertNotEqual(cursor, next_cursor)
+            cursor = next_cursor
+        self.assertIn(value, "".join(parts))
+        self.assertGreater(len(parts), 1)
         self.assertFalse(list(self.folder.glob(".docx-report-*.cache")))
-        last = self.run_cli("--max-output-bytes", "20000", "--cursor", cursor).stdout.decode()
-        self.assertIn(value, last)
-        self.assertTrue(last.endswith("next_cursor: none\n"))
 
     def test_unicode_budget_is_exact_and_warnings_are_not_clipped(self):
         self.write_docx(fixtures.paragraph("汉字🙂é" * 20))
         first = self.run_cli("--max-output-bytes", "20000")
         exact = self.run_cli("--max-output-bytes", str(len(first.stdout)))
         self.assertEqual(exact.stdout, first.stdout)
-        failed = self.run_cli("--max-output-bytes", str(len(first.stdout) - 1), code=2)
-        self.assertEqual(failed.stdout, b"")
+        smaller = self.run_cli("--max-output-bytes", str(len(first.stdout) - 1))
+        self.assertLess(len(smaller.stdout), len(first.stdout))
+        self.assertIn("字符", smaller.stdout.decode())
         self.write_docx(table("<w:altChunk/>" + fixtures.paragraph("kept")))
         failed = self.run_cli("--max-output-bytes", "128", code=2)
         self.assertEqual(failed.stdout, b"")

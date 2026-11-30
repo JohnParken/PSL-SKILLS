@@ -29,9 +29,9 @@
 
 默认仅保留理解所需的位置、修订视图及简明缺项提示，不输出 ZIP/XML 部件、关系、源指纹、布局坐标或工作表引用。需要详细结构、来源和原始诊断时显式用 `--report`；原始 XML 结构仍用 `--format json`。Python `read_docx_report()` 原有 JSON 字典接口不变；原先对无参数 CLI stdout 作 JSON 解析的调用必须加 `--report`。旧 `--format text`、单独 `--max-output-chars` 及轻量选择器保持其兼容行为，不把这些视图冒充默认完整对象读取。
 
-默认全文不分页，仍受底层 ZIP/XML、20,000 报告块、文字和输出安全上限约束；可读投影另有 32 MiB 上限。宿主回传受限时加 `--max-output-bytes N`，按实际 UTF-8 文本（含修订/缺项提示及页尾）分页。页尾显示内容块起止区间和总数，最后一行 `next_cursor: TOKEN` 给出原样续读令牌；`next_cursor: none` 是末页，必须合并此前连续区间才取完。只取输出末尾生成的令牌，不把文档正文中的同名字串当作游标。单块或提示放不进预算即明确报错，不截断文字。预算可在续页增大。
+默认内容按实际 UTF-8 stdout 分页，每次最多 32 KiB，包含修订、缺项和页尾。`--max-output-bytes N` 可收紧预算。ZIP/XML、20,000 报告块和可读投影 32 MiB 等解析上限独立适用。页尾显示内容块起止区间和总数，最后一行 `next_cursor: TOKEN` 给出原样续读令牌；`next_cursor: none` 是末页，必须合并此前连续区间才取完。只取输出末尾生成的令牌，不把文档正文中的同名字串当作游标。单块过大时按页尾字符区间无损续读。必要提示和至少一字符放不下时明确报错，预算可在上限内调整。
 
-默认内容续读与显式报告均复用经源字节、选项和身份校验的私有缓存，结束/失败/提前释放边界不变；缓存和摘要指纹不直接显示。模式也被绑定：内容续读不得加 `--report`，报告续读必须继续带 `--report`。字节预算仍为128–2,000,000；单独 `--cursor` 默认12,000字节。以下 `coverage`、`has_more`、`page_cache` 和块字段说明属于显式报告或其他 JSON 视图，不能套用为默认文本字段。
+默认内容续读与显式报告均复用经源字节、选项和身份校验的私有缓存，结束/失败/提前释放边界不变；缓存和摘要指纹不直接显示。模式也被绑定：内容续读不得加 `--report`，报告续读必须继续带 `--report`。stdout 预算为 128 至 32768 字节。默认内容（含单独 `--cursor`）用 32768 字节，`--report` 默认 12000 字节；`-o` 写文件可使用更大预算。以下 `coverage`、`has_more`、`page_cache` 和块字段说明属于显式报告或其他 JSON 视图，不能套用为默认文本字段。
 
 ## 轻量读取 Fast Path（按需概览或旧视图）
 
@@ -79,7 +79,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_docx.py\" input.docx --compact-json --tables rows --max-output-bytes 6000 --cursor '上次返回的next_cursor原值'")
 ```
 
-- `--max-output-bytes` 为 128～2,000,000，计**实际 UTF-8 JSON、全部元数据与末尾换行**。按完整块分页，不截断 Unicode 或诊断；元数据/单块放不下就失败，stdout 为空、完整错误在 stderr，需增大预算或缩小选择范围。预算不限制错误诊断，也不保证宿主不截断回传。
+- `--max-output-bytes` 对 stdout 为 128 至 32768，包含实际 UTF-8 JSON、全部元数据与末尾换行。优先按完整块分页，超长块用 `block_fragment`；按 `source_block` 和起止字符区间拼齐 `json_fragment` 后再解析。必要元数据和推进片段放不下时 stdout 为空，stderr 说明原因。预算不限制错误诊断，也不保证宿主不截断回传。
 - 默认内容文本、显式 `--report`、`--compact-json` 和 `--summary` 支持字节分页。`--cursor` 单独启用时默认 12,000 字节。分页与 `--start-block`（包括 0）、`--max-output-chars`、`--delivery` 互斥。`-o` 保存同一预算内的 UTF-8 结果。
 - 新结果保留 `blocks`、`stats`、`related`、`limitations`、`truncated`、`next_block`、`total_blocks` 等旧字段，增加 `page_version:1`、`source_sha256`、`has_more`、`next_cursor` 和 `coverage`。`next_block` 只作兼容/核对；新模式只用 `next_cursor` 续读，不降级为旧索引。
 - `coverage.block_start` / `block_end_exclusive` 是所选视图的0起始半开块范围；`selected_total_blocks` 是其总块数。逐页核对范围连续、累计块数相符，并读到 `has_more=false` / `next_cursor=null`。`selected_view_complete` 只表示本响应是否一次覆盖整个所选视图，末页不代表已替你收集前页。
@@ -113,7 +113,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 仅传文件名返回上述可读内容；显式 `--report` 返回版本 1 的 `docx-report` JSON，并默认按12,000字节分页。`--report --section` 返回同一 JSON 格式，范围从指定标题到下一个同级或更高层级标题之前，包含下级章节及其对象。`scope` 给出章节名、出现序号、标题层级和正文段落编号。段落、表格、图表等沿用全量编号。`stats` 和业务缺项按所选范围统计，正文兼容分支缺失仍提示，因为可能影响章节边界。章节包含正文中的脚注、尾注和批注引用，关联部件正文可用全量视图读取。ZIP/XML 与关系检查沿用全量路径。
 
-`coverage.selected_view_complete=true`、`has_more=false` 表示脚本一次返回所选视图。分页字节预算为 128–2,000,000，含元数据、诊断及末尾换行。`--report` 和 `--cursor` 可在没有指定预算时使用 12,000 字节默认预算。续读保持章节名、出现序号、修订视图和显式表头设置一致，按 `coverage.block_start/block_end_exclusive` 收集连续块。
+`coverage.selected_view_complete=true`、`has_more=false` 表示脚本一次返回所选视图。stdout 分页预算为 128 至 32768 字节，包含元数据、诊断及末尾换行。`--report` 默认预算为 12000 字节。续读保持章节名、出现序号、修订视图和显式表头设置一致，按 `coverage.block_start/block_end_exclusive` 收集连续块。
 
 Python 调用 `read_docx_report(path, max_output_bytes=None)` 获取全量，可传 `section` 和 `section_occurrence` 指定范围。省略 API 的预算参数时默认为 12,000 字节。报告受 20,000 块、约 32 MiB 块序列化字节及 16,777,216 个直接提取文字字符上限约束。块按存储位置排序，全量视图将相关部件附于主文之后。
 

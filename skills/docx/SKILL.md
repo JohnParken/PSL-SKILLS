@@ -1,6 +1,6 @@
 ---
 name: docx
-version: "20261129.0338.1875"
+version: "20261130.1920.0700"
 description: 用于创建 DOCX 公文、报告、通知与表格，全文或按章节读取 DOCX/DOTX 的正文、表头与合并行、文本框及图表保存值和来源，并按明确目标受控编辑 DOCX。保护原件，适合提取复杂报告的文字和指标；旧版 DOC、RTF 和 WPS 专有格式由其他工具处理。
 ---
 
@@ -10,19 +10,19 @@ description: 用于创建 DOCX 公文、报告、通知与表格，全文或按�
 
 ## 执行环境约束与首步自检
 
-用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
+**交付与归档文件名**　只传裸文件名（如 `报告.docx`），禁止拼接 `./` 或目录。Python 脚本在宿主确认的任务目录 `./` 写入。显式归档和重试传实际产出的裸文件名；含空格时完整引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
 **部署运行与本地测试：** 用预置 `"<skill-root>/scripts/.venv/bin/python"`，缺失或不可执行即停，不自动安装或回退 PATH；测试用 `python3`，单列部署验收。
 
-**最小必要检查：** 顶层可读且读取自检通过即读，不先测试写入；实际写入另验，保留安全检查。禁全量 `mount`/findmnt/df/env；根 `ro` 不代表任务目录。仅定位失败项，不倾倒系统日志。
+**最小必要检查：** 顶层可读、自检通过即读；写入另验。禁全量 `mount`/findmnt/df/env；根 `ro` 不代表任务目录。仅给失败项证据。
 
-**宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读准确引用，续读核对覆盖与截断；禁 `execute`、`cat`、Shell、Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、失败或不完整时报告具体缺口并停止依赖；普通业务文件和 Skill 资源保留原有的读取及路径边界。
+**宿主大结果读取：** `/large_tool_results/` 仅用宿主 `read_file` 按实际引用和 schema 读取，核对覆盖与截断。禁用 `execute`、`cat`、Shell、Python 或猜路径。工具缺失、失败或结果不全时报告缺口并停止依赖。
 
 **归档展示：** 不转贴回执，回复/链接禁含归档位置/ID/诊断；`archive_output` 禁作下载地址，只用宿主确认主文件引用，只读不归档。
 
-上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录；目标不明先澄清，不猜路径。
+上传文件与待查交付物只查 `./` 顶层；目标不明先澄清。
 
 1. 任务工作目录固定 `./`（不另建/切换），目录或输入不可见即停。中间文件放顶层，输入用相对路径；交付仅裸文件名，拒 `./文件名`、子目录、绝对/父目录及符号链接；保护原件，不自动读取归档历史，不写安装目录。
 2. Python ≥3.10、zlib、Expat ≥2.6.0、标准库；保留 `-I -S -B`，禁安装包/Office/转换器。`.wps` 交 WPS，`.et/.ett` 交 ET，CFB 按内容交接。
@@ -44,23 +44,21 @@ description: 用于创建 DOCX 公文、报告、通知与表格，全文或按�
 |表格|`{"type":"table","header":true,"rows":[["A","B"],["C","D"]]}`|
 |新页|`{"type":"page_break"}`|
 
-默认公文分页铁律：未明确要求时正文交给 Word/WPS 自然分页，标题 `keep_with_next`。新页标题用 `page_break_before:true`，封面 `page_break`，横向 `section_break`；同一位置只选一种换页机制，保留用户显式分页。
+默认公文分页铁律：未明确要求时正文交给 Word/WPS 自然分页，标题 `keep_with_next`。新页标题用 `page_break_before:true`，封面 `page_break`，横向 `section_break`；同一位置只选一种换页机制，保留用户分页。
 
 `blocks` 必需；独立段，`text` 禁换行/换页；表格等宽二维。复杂数据用 `json.dumps(ensure_ascii=False,allow_nan=False)`，不截断正文。
-
-在此执行：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_docx_task.py\" create \"A.docx\" --compact-receipt <<'JSON'\n{\"theme\":\"official\",\"blocks\":[{\"type\":\"title\",\"text\":\"报告\"},{\"type\":\"paragraph\",\"text\":\"内容。\"}]}\nJSON\n")
 ```
 
-runner自检/验收/归档/清理；`--compact-receipt` 成功精简、失败完整诊断；成功勿重做，无stdin则停。**不经 `generation.md` 索引**，**成功交付不额外读取 `generation-runtime.md`**。
+runner 自检、验收、归档、清理。`--compact-receipt` 成功精简，失败保留诊断。无 stdin 停止；不经 `generation.md` 索引，成功交付不额外读取 `generation-runtime.md`。
 
 ## 文件定位与读取规则
 
 `<skill-root>/scripts/read_docx.py` 加文件名读全文、图表保存值及缺项；`--section '完整标题'` 只读该节。公式片段非算式，保留 partial。
 
-受限用 `--max-output-bytes`，保持章节参数并原样传 `next_cursor` 至末页；续读复用缓存，提前结束用 `--release-cursor`。`--report` 取结构JSON，`--format json` 取XML，`--format text` 为旧文字；`--summary`/`--heading-only`/`--paragraph-range` 按需用。`--compact-json` 默认仅前两行预览，`truncated=false` 仍须 `--tables rows`；旧 `next_block`/`--start-block` 无源绑定。
+普通正文按整包 UTF-8 32 KiB 分页，`--max-output-bytes` 可收紧。保持章节参数并原样传 `next_cursor` 至末页，超大单块自动分片。续读复用缓存，提前结束用 `--release-cursor`。`--report` 取结构JSON，`--format json` 取XML，`--format text` 为旧文字；`--summary`/`--heading-only`/`--paragraph-range` 按需用。`--compact-json` 默认仅前两行预览，`truncated=false` 仍须 `--tables rows`；旧 `next_block`/`--start-block` 无源绑定。
 
 ## 按需 references
 
@@ -81,7 +79,7 @@ runner自检/验收/归档/清理；`--compact-receipt` 成功精简、失败完
 |cleanup_incomplete/恢复|`<skill-root>/references/task-cleanup.md`（仅原项）|
 |旧CLI/配置/命名|`<skill-root>/references/generation-runtime.md`|
 
-同任务同版本复用，不预读。
+同任务同版本按需复用。
 
 ## 工具调用约定
 

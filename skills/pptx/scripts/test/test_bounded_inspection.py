@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+import os
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 import json
@@ -86,11 +87,20 @@ class BoundedInspectionTests(unittest.TestCase):
         self.assertTrue(all("text" not in s and "notes" not in s for s in summary["slides"]))
 
         full_proc, full = self.invoke("inspect", "large.pptx", "--full")
-        self.assertEqual(full_proc.returncode, 0, full)
-        self.assertGreater(len(full_proc.stdout.encode("utf-8")), 32768)
-        self.assertTrue(full["pagination"]["complete"])
-        self.assertIsNone(full["pagination"]["next_cursor"])
-        self.assertEqual(len(full["slides"]), 20)
+        self.assertEqual(full_proc.returncode, 2, full)
+        self.assertLessEqual(len(full_proc.stdout.encode("utf-8")), 32768)
+        self.assertEqual(full["error"]["code"], "output_budget_exceeded")
+        self.assertIn("rerun inspect without --full", full["error"]["message"])
+        from pptx_core.runtime import read_presentation
+        previous = Path.cwd()
+        os.chdir(self.root)
+        try:
+            expected = read_presentation("large.pptx", inspect=True, inspection_options={
+                "summary": False, "slides": None, "notes": "include", "max_output_bytes": None,
+                "cursor": None, "within_slide": False, "view": "compact", "search": None,
+            })
+        finally:
+            os.chdir(previous)
 
         collected, cursor, pages = [], None, 0
         first_cursor = None
@@ -107,9 +117,9 @@ class BoundedInspectionTests(unittest.TestCase):
                 break
         self.assertIsNone(cursor)
         self.assertGreater(pages, 1)
-        self.assertEqual(collected, full["slides"])
+        self.assertEqual(collected, expected["slides"])
 
-        for conflict in (["--max-output-bytes", "40000"], ["--cursor", first_cursor], ["--within-slide"]):
+        for conflict in (["--max-output-bytes", "16000"], ["--cursor", first_cursor], ["--within-slide"]):
             err = self.assert_failure("inspect", "large.pptx", "--full", *conflict)
             self.assertEqual(err["error"]["code"], "invalid_arguments")
 
@@ -119,15 +129,25 @@ class BoundedInspectionTests(unittest.TestCase):
             "title": "超大单页",
             "slides": [{"layout": "bullets", "title": "超大单页总览", "bullets": ["要点一"], "notes": huge_note}],
         })
-        oversized = self.assert_failure("inspect", "huge-slide.pptx")
-        self.assertEqual(oversized["error"]["code"], "output_budget_too_small")
-        self.assertIn("--within-slide", oversized["error"]["message"])
-        self.assertIn("--max-output-bytes", oversized["error"]["message"])
-        self.assertIn("--full", oversized["error"]["message"])
+        huge_full_proc, huge_full = self.invoke("inspect", "huge-slide.pptx", "--full")
+        self.assertEqual(huge_full_proc.returncode, 2, huge_full)
+        self.assertLessEqual(len(huge_full_proc.stdout.encode("utf-8")), 32768)
+        self.assertEqual(huge_full["error"]["code"], "output_budget_exceeded")
 
-        huge_proc, huge_full = self.invoke("inspect", "huge-slide.pptx", "--full")
-        self.assertEqual(huge_proc.returncode, 0, huge_full)
-        self.assertGreater(len(huge_proc.stdout.encode("utf-8")), 32768)
+        auto_cursor, auto_chunks = None, []
+        for _ in range(20):
+            args = ["inspect", "huge-slide.pptx"] + (["--cursor", auto_cursor] if auto_cursor else [])
+            proc, page = self.invoke(*args)
+            self.assertEqual(proc.returncode, 0, page)
+            self.assertLessEqual(len(proc.stdout.encode("utf-8")), 32768)
+            self.assertEqual(page["fragment_schema"], "psl.pptx.fragments.v1")
+            auto_chunks.append(page["fragments"][0]["text"])
+            auto_cursor = page["pagination"]["next_cursor"]
+            if auto_cursor is None:
+                break
+        self.assertIsNone(auto_cursor)
+        automatic_slide = json.loads("".join(auto_chunks))
+        self.assertEqual("\n".join(automatic_slide["notes"]), huge_note)
 
         frag_cursor, frag_chunks = None, []
         for _ in range(20):
@@ -141,7 +161,7 @@ class BoundedInspectionTests(unittest.TestCase):
                 break
         self.assertIsNone(frag_cursor)
         self.assertGreater(len(frag_chunks), 1)
-        self.assertEqual([json.loads("".join(frag_chunks))], huge_full["slides"])
+        self.assertEqual([json.loads("".join(frag_chunks))], [automatic_slide])
 
     def test_pages_reassemble_and_cursor_binding(self):
         self.deck()
@@ -184,7 +204,7 @@ class BoundedInspectionTests(unittest.TestCase):
             self.assert_failure("inspect", "deck.pptx", "--slides", selection)
         for cursor in ("", "bad", "0." + "0" * 64, "99999999." + "0" * 64):
             self.assert_failure("inspect", "deck.pptx", "--max-output-bytes", "1300", "--cursor", cursor)
-        for budget in ("0", "1", "511", "67108865"):
+        for budget in ("0", "1", "511", "32769", "67108865"):
             self.assertEqual(self.assert_failure("inspect", "deck.pptx", "--max-output-bytes", budget)["error"]["code"], "invalid_budget")
 
     def test_notes_table_in_summary_omission_and_pages(self):
@@ -227,16 +247,17 @@ class BoundedInspectionTests(unittest.TestCase):
     def test_long_notes_recoverable_and_not_truncated(self):
         note = "注释和换行\n" * 1000
         self.deck(1, note)
-        failure = self.assert_failure("inspect", "deck.pptx", "--max-output-bytes", "1300")
-        self.assertEqual(failure["error"]["code"], "output_budget_too_small")
-        self.assertIn("No content was truncated", failure["error"]["message"])
-        process, small = self.invoke("inspect", "deck.pptx", "--max-output-bytes", "512")
+        process, first_fragment = self.invoke("inspect", "deck.pptx", "--within-slide", "--max-output-bytes", "1300")
+        self.assertEqual(process.returncode, 0, first_fragment)
+        self.assertLessEqual(len(process.stdout.encode("utf-8")), 1300)
+        self.assertEqual(first_fragment["fragment_schema"], "psl.pptx.fragments.v1")
+        process, small = self.invoke("inspect", "deck.pptx", "--within-slide", "--max-output-bytes", "512")
         self.assertEqual(process.returncode, 2)
         self.assertEqual(small["error"]["code"], "output_budget_too_small")
         self.assertLessEqual(len(process.stdout.encode("utf-8")), 512)
-        self.assertIn("No content was truncated", process.stderr)
+        self.assertIn("No content or diagnostics were truncated", process.stderr)
         _, full = self.invoke("inspect", "deck.pptx")
-        process, recovered = self.invoke("inspect", "deck.pptx", "--max-output-bytes", "60000")
+        process, recovered = self.invoke("inspect", "deck.pptx", "--max-output-bytes", "30000")
         self.assertEqual(process.returncode, 0)
         self.assertEqual(recovered["slides"], full["slides"])
         process, _ = self.invoke("inspect", "deck.pptx", "--notes", "omit", "--max-output-bytes", "1300")
@@ -261,6 +282,68 @@ class BoundedInspectionTests(unittest.TestCase):
         self.assertTrue(result["error"]["message_truncated"])
         self.assertEqual(result["error"]["full_diagnostic"], "stderr")
         self.assertIn(message, stderr.getvalue())
+
+    def test_automatic_fragment_transition_keeps_surrounding_slides_and_bounds_wire(self):
+        note = ('长备注🙂"\\\\\n&<>' * 5000) + "尾标"
+        self.invoke("create", "-", "mixed.pptx", payload={
+            "schema": "psl.pptx.v1",
+            "title": "混合大小演示",
+            "slides": [
+                {"layout": "bullets", "title": "前页", "bullets": ["短内容"]},
+                {"layout": "bullets", "title": "超大页", "bullets": ["开始"], "notes": note},
+                {"layout": "bullets", "title": "后页", "bullets": ["仍应返回"]},
+            ],
+        })
+
+        process, first = self.invoke("inspect", "mixed.pptx")
+        self.assertEqual(process.returncode, 0, first)
+        self.assertLessEqual(len(process.stdout.encode("utf-8")), 32768)
+        self.assertEqual([slide["number"] for slide in first["slides"]], [1])
+        cursor = first["pagination"]["next_cursor"]
+        self.assertIsNotNone(cursor)
+
+        chunks, previous_end = [], 0
+        for _ in range(30):
+            process, page = self.invoke("inspect", "mixed.pptx", "--cursor", cursor)
+            self.assertEqual(process.returncode, 0, page)
+            self.assertLessEqual(len(process.stdout.encode("utf-8")), 32768)
+            self.assertEqual(page["fragment_schema"], "psl.pptx.fragments.v1")
+            fragment = page["fragments"][0]
+            self.assertEqual(fragment["source_slide"], 2)
+            self.assertEqual(fragment["start"], previous_end)
+            previous_end = fragment["end"]
+            chunks.append(fragment["text"])
+            cursor = page["pagination"]["next_cursor"]
+            if page["pagination"]["slide_complete"]:
+                break
+        self.assertTrue(page["pagination"]["slide_complete"])
+        self.assertIsNotNone(cursor)
+        self.assertTrue(cursor.startswith("auto-v1.2.0."))
+        rebuilt_slide = json.loads("".join(chunks))
+        actual_note = "\n".join(rebuilt_slide["notes"])
+        first_difference = next(
+            (idx for idx, (actual, expected) in enumerate(zip(actual_note, note)) if actual != expected),
+            min(len(actual_note), len(note)),
+        )
+        self.assertTrue(
+            actual_note == note,
+            f"note mismatch: actual/expected lengths {len(actual_note)}/{len(note)}, first difference {first_difference}, "
+            f"actual={actual_note[max(0, first_difference - 8):first_difference + 16]!r}, "
+            f"expected={note[max(0, first_difference - 8):first_difference + 16]!r}",
+        )
+
+        changed_options = self.assert_failure("inspect", "mixed.pptx", "--notes", "omit", "--cursor", cursor)
+        self.assertEqual(changed_options["error"]["code"], "invalid_cursor")
+        process, last = self.invoke("inspect", "mixed.pptx", "--cursor", cursor)
+        self.assertEqual(process.returncode, 0, last)
+        self.assertLessEqual(len(process.stdout.encode("utf-8")), 32768)
+        self.assertEqual([slide["number"] for slide in last["slides"]], [3])
+        self.assertTrue(last["pagination"]["complete"])
+
+        over_process, over = self.invoke("inspect", "mixed.pptx", "--max-output-bytes", "65536")
+        self.assertEqual(over_process.returncode, 2, over)
+        self.assertLessEqual(len(over_process.stdout.encode("utf-8")), 32768)
+        self.assertEqual(over["error"]["code"], "invalid_budget")
 
     def test_unselected_slide_relationship_still_rejected(self):
         self.deck(2)

@@ -16,8 +16,8 @@ from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
 TL_REQUIREMENTS = {
-    "skills/tl-pdf/scripts/test": ("pdfplumber", "pypdfium2"),
     "skills/tl-docx/scripts/test": ("docx",),
+    "skills/tl-pdf/scripts/test": ("pdfplumber", "pypdfium2"),
     "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
     "skills/tl-xlsx/scripts/test": ("openpyxl", "pandas"),
 }
@@ -105,6 +105,8 @@ def main(argv=None):
             continue
         reports.append(_run_suite(sys.executable, True, directory, layer="stdlib", report_dir=args.report_dir))
 
+    reports.append(_run_suite(sys.executable, True, ROOT / "tools/artifact_lifecycle/scripts/test",
+                              layer="stdlib", report_dir=args.report_dir))
     reports.append(
         _run_suite(
             sys.executable,

@@ -77,7 +77,7 @@ Final verification on Python 3.12.11/macOS: workflow 158, XLSX 373, ET 453, repo
 
 ## 有界表名发现与批量舍入
 
-新增 names 命令使用单文件请求 path，可选 limit（1..100，默认32）、offset（非负整数，默认0）和 sha256。非零 offset 必须提供前页 sha256；来源变化或偏移越界即拒绝。响应 table_workflow_names_v1 返回完整名称、total_names、next_offset、names_omitted 和来源状态；名称页不包含单元格，不代表完整读取。按实际返回数续读，next_offset=null 表示已列出全部可读表名，source partial 仍为 partial/退出3。名称页按23000字符预算提前停止，单个名称或文件身份超预算明确失败，不截断名称或返回无法推进的游标。旧 inspect schema 和预览默认值不变。
+新增 names 命令使用单文件请求 path，可选 limit（1..100，默认32）、offset（非负整数，默认0）和 sha256。非零 offset 必须提供前页 sha256；来源变化或偏移越界即拒绝。响应 table_workflow_names_v1 返回完整名称、total_names、next_offset、names_omitted 和来源状态；名称页不包含单元格，不代表完整读取。按实际返回数续读，next_offset=null 表示已列出全部可读表名，source partial 仍为 partial/退出3。名称页按23000 UTF-8 字节预算提前停止，单个名称或文件身份超预算明确失败，不截断名称或返回无法推进的游标。旧 inspect schema 和预览默认值不变。
 
 最终金额舍入按输出映射复用已有公开 evaluate_many（XLSX 必需能力）；空值不送入公式引擎，Decimal和错误语义不变，不改提供方默认行为。
 
@@ -115,3 +115,5 @@ XLSX公开 `extract` 另接受 `biff5_readonly_v1`，capabilities 的 `extractio
 归档回执使用批次 success/partial/failed/not_required；本流程的最终工作簿及审计文件均需归档，只有非空完整条目全部 copied/already_archived 且 archive_verified=true 才判定交付完成。缺失或无效宿主当次 questionId、部分成功或未核验均为 delivery_incomplete；已验证主文件仍保留，CLI 退出 3，不为补归档重新计算。
 
 整批交付清单固定为 `final_deliverables` 中的工作簿与审计 JSON。两项都写入并回读验收后才开始归档；准备失败时 `delivery_batch_status=not_ready`、`delivery_incomplete=true`，两项归档未执行，保留已生成文件但不得擅自作为单独最终交付。归档调用失败或仅部分成功为 `incomplete`；只有全部核验成功且无清理残留才是 `complete`。恢复前先核验已有文件，归档重试仅针对已验收的完整清单，不重复 apply，也不把未完成的审计 JSON 当作已验收交付。
+
+单项回执保留实际归档调用状态 `archive_attempted`（调用结果未知时为 null）和已验收文件的 `sha256`。提供方声明 `delivery_expected_sha256=true` 时，工作簿使用发布回执中的摘要，审计 JSON 使用回读验收的字节摘要，分别传给 `delivery`。兼容的旧提供方继续使用原接口。

@@ -97,6 +97,34 @@ def _is_percentage_format(number_format):
     return '%' in stripped
 
 
+_DEFAULT_AMOUNT_FORMAT = '#,##0.00'
+_AMOUNT_HEADER_RE = re.compile(r'金额(?:\(\s*(?:元|万元|亿元)\s*\))?')
+
+
+def _is_amount_header(item):
+    value = item['value']
+    if not isinstance(value, str) or item['formula'] is not None:
+        return False
+    normalized = unicodedata.normalize('NFKC', value)
+    return _AMOUNT_HEADER_RE.fullmatch(normalized) is not None
+
+
+def _is_numeric_scalar(value):
+    return isinstance(value, (Decimal, int, float)) and not isinstance(value, bool)
+
+
+def _needs_indented_text(cells, ref, item, header):
+    if header or not _literal_label(item):
+        return False
+    row_num, col = address(ref)
+    if col <= 1:
+        return False
+    left = cells.get(f'{_col_name(col - 1)}{row_num}')
+    return left is not None and (
+        left['formula'] is not None or _is_numeric_scalar(left['value'])
+    )
+
+
 _TOTAL_LABELS = frozenset({
     '合计', '总计', '小计', '累计', 'total', 'grand total', 'subtotal', 'sub total',
 })
@@ -183,7 +211,10 @@ def apply_default_layout(book, spec):
         name = sheet['name']
         cells = book.cells[name]
         explicit = {ref.upper() for ref, entry in sheet['cells'].items() if 'style' in entry}
-        cell_fmts = {ref.upper(): entry.get('number_format') for ref, entry in sheet['cells'].items()}
+        cell_fmts = {
+            ref.upper(): entry['number_format']
+            for ref, entry in sheet['cells'].items() if 'number_format' in entry
+        }
         populated = [(ref, item) for ref, item in cells.items() if item['value'] is not None or item['formula'] is not None]
         first, second = {}, {}
         for ref, item in populated:
@@ -196,17 +227,41 @@ def apply_default_layout(book, spec):
             isinstance(item['value'], str) and item['value'] and item['formula'] is None
             for item in first.values()
         )
+        amount_cols = {col for col, item in first.items() if header and _is_amount_header(item)}
+        inferred_formats = {}
+        for ref, item in populated:
+            ref_upper = ref.upper()
+            _, col = address(ref)
+            if (
+                col in amount_cols
+                and ref_upper not in explicit
+                and ref_upper not in cell_fmts
+                and (item['formula'] is not None or _is_numeric_scalar(item['value']))
+            ):
+                inferred_formats[ref_upper] = _DEFAULT_AMOUNT_FORMAT
+        indented_text = set()
+        for ref, item in populated:
+            ref_upper = ref.upper()
+            row_num, _ = address(ref)
+            if (ref_upper not in explicit
+                    and not _is_percentage_format(cell_fmts.get(ref_upper))
+                    and _needs_indented_text(cells, ref, item, header and row_num == 1)):
+                indented_text.add(ref_upper)
         bands = _total_header_bands(first, second, header)
         total_start_row = 2 if header else 3
         widths = {}
         pct_cols = set()
         for ref, item in populated:
             row_num, col = address(ref)
-            fmt = cell_fmts.get(ref.upper())
+            ref_upper = ref.upper()
+            fmt = cell_fmts.get(ref_upper, inferred_formats.get(ref_upper))
             if not (header and row_num == 1) and _is_percentage_format(fmt):
                 pct_cols.add(col)
             if item['value'] is not None:
-                widths[col] = max(widths.get(col, 0), _display_width(item['value'], fmt))
+                cell_width = _display_width(item['value'], fmt)
+                if ref_upper in indented_text:
+                    cell_width += 3
+                widths[col] = max(widths.get(col, 0), cell_width)
             elif item['formula'] is not None:
                 widths[col] = max(widths.get(col, 0), _estimate_uncached_formula_width(fmt))
         widths = {col: min(40, max(10, width + 3 + (1 if col in pct_cols else 0))) for col, width in widths.items()}
@@ -231,16 +286,23 @@ def apply_default_layout(book, spec):
                 if ref in explicit:
                     continue
                 is_header = header and row_number == 1
+                ref_upper = ref.upper()
                 value = item['value']
                 lines = str(value).split('\n') if isinstance(value, str) and item['formula'] is None else []
-                wrap = bool(lines and (len(lines) > 1 or any(text_width(line) > widths.get(col, 10) - 2 for line in lines)))
+                capacity = max(1, widths.get(col, 10) - 2 - (3 if ref_upper in indented_text else 0))
+                wrap = bool(lines and (len(lines) > 1 or any(text_width(line) > capacity for line in lines)))
                 config = {'wrap_headers': wrap, 'wrap_text': wrap, 'header_alignment': 'center'}
-                if not is_header and _is_percentage_format(cell_fmts.get(ref.upper())):
+                if not is_header and _is_percentage_format(cell_fmts.get(ref_upper)):
                     config['body_alignment'] = 'right'
                     config['indent'] = 1
-                cell.set('s', str(registry.style(HEADER_COLOR if is_header else ROW_COLORS[0], is_header, config)))
+                if ref_upper in indented_text:
+                    config['body_alignment'] = 'left'
+                    config['indent'] = 1
+                cell.set('s', str(registry.style(
+                    HEADER_COLOR if is_header else ROW_COLORS[0], is_header,
+                    config, inferred_formats.get(ref_upper),
+                )))
                 if wrap:
-                    capacity = max(1, widths.get(col, 10) - 2)
                     height_lines = max(height_lines, sum(max(1, math.ceil(text_width(line) / capacity)) for line in lines))
             if len(row_values) >= 2:
                 row_num = int(row.get('r') or 0)

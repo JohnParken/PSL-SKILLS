@@ -21,6 +21,7 @@ from tl_guard import (ContractError, MAX_SLIDES, MAX_TOTAL_BYTES, bare_name,
                       publish_exclusive, read_local, validate_svg)
 
 API_VERSION = '1.0'
+CLI_INSPECT_OUTPUT_LIMIT = 32 * 1024
 
 
 class ArgumentError(ValueError):
@@ -93,6 +94,16 @@ def environment_check(write=False, require_deployment=True):
 ARCHIVE_SUCCESS_NOTICE = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
 
 
+def _write_inspect_stdout(response):
+    """Write inspect JSON as exact UTF-8 bytes when stdout exposes a binary stream."""
+    binary = getattr(sys.stdout, 'buffer', None)
+    if binary is not None:
+        binary.write(response.encode('utf-8'))
+        binary.flush()
+    else:
+        sys.stdout.write(response)
+
+
 def delivery_notice(result, outputs=None):
     """Only a complete verified batch is complete. Never render internal paths."""
     items = result.get('files') or []
@@ -144,7 +155,7 @@ def convert(inputs, output, notes=None):
                       'upstream_diagnostics_present': bool(diagnostic_stream.getvalue()),
                       'cleanup': receipt(journal)}
             try:
-                result['archive'] = archive_delivery([output], protected_inputs=inputs)
+                result['archive'] = archive_delivery([output], protected_inputs=inputs, expected_sha256=result['sha256'])
                 result['archive']['archive_user_notice'] = delivery_notice(result['archive'], [output])
             except Exception as exc:  # Archive errors never erase a verified publication receipt.
                 result['archive'] = {'archive_status': 'failed', 'files': [],
@@ -187,7 +198,7 @@ def _produce_artifact(output, suffix, protected, producer, journal):
               'upstream_diagnostics_present': bool(diagnostic_stream.getvalue()),
               'cleanup': receipt(journal)}
     try:
-        result['archive'] = archive_delivery([output], protected_inputs=protected)
+        result['archive'] = archive_delivery([output], protected_inputs=protected, expected_sha256=result['sha256'])
         result['archive']['archive_user_notice'] = delivery_notice(result['archive'], [output])
     except Exception as exc:  # Archive errors never erase a verified publication receipt.
         result['archive'] = {'archive_status': 'failed', 'files': [],
@@ -563,8 +574,16 @@ def main(argv=None):
     measure.add_argument('--dy', type=float, default=None)
     measure.add_argument('--anchor', choices=('start', 'middle', 'end'), default='start')
     args = None
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    command_hint = 'inspect' if raw_argv[:1] == ['inspect'] else None
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_args(raw_argv)
+        command_hint = args.command
+        if (args.command == 'inspect' and args.max_output_bytes is not None
+                and args.max_output_bytes > CLI_INSPECT_OUTPUT_LIMIT):
+            raise ArgumentError(
+                f'--max-output-bytes must not exceed {CLI_INSPECT_OUTPUT_LIMIT}; larger CLI budgets are rejected'
+            )
         if args.command == 'check':
             result, code = environment_check(args.write), 0
         elif args.command == 'text-measure':
@@ -588,6 +607,7 @@ def main(argv=None):
                 max_output_bytes=args.max_output_bytes,
                 cursor=args.cursor,
                 within_slide=args.within_slide,
+                auto_fragment=not args.within_slide,
             )
             code = 3 if result['status'] == 'partial' else 0
         elif args.command == 'svg-check':
@@ -634,8 +654,26 @@ def main(argv=None):
         result.update(archive_status=archive['archive_status'],
                       archive_user_notice=archive['archive_user_notice'],
                       cleanup_complete=cleanup['cleanup_complete'])
-    print(json.dumps(result, ensure_ascii=False, separators=(',', ':') if getattr(args, 'command', None)
-                     in ('convert', 'build', 'rebuild') else None), flush=True)
+    output_command = getattr(args, 'command', None) or command_hint
+    compact = output_command in ('convert', 'build', 'rebuild', 'inspect')
+    response = json.dumps(result, ensure_ascii=False, separators=(',', ':') if compact else None) + '\n'
+    if output_command == 'inspect' and len(response.encode('utf-8')) > CLI_INSPECT_OUTPUT_LIMIT:
+        result = {
+            'status': 'error',
+            'error_type': 'ContractError',
+            'message': (
+                f'Inspection JSON exceeded the {CLI_INSPECT_OUTPUT_LIMIT}-byte CLI limit; '
+                'narrow the selection or use a smaller page budget'
+            ),
+            'api_version': API_VERSION,
+        }
+        code = 1
+        response = json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n'
+    if output_command == 'inspect':
+        _write_inspect_stdout(response)
+    else:
+        sys.stdout.write(response)
+        sys.stdout.flush()
     return code
 
 

@@ -12,7 +12,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 文字模式只返回主正文 `text`，start/returned_items均以Unicode字符计数，不是CP、字节、段落或页面。`coverage=main_text_only_no_layout_or_related_content`，不用于还原页面。JSON视图不与 `--include-related`、`--binary-paragraph-sources`、`--format text`组合；这些任务继续使用原入口完整契约。
 
-视图默认最多200个主正文字符，字符预算12000；`--page-size` 为1..10000，`--max-output-chars` 为512..2097152，预算含JSON末尾换行。诊断不静默裁剪；单字符或完整诊断超过预算时明确退出1并返回output_view_error，提高预算或改用完整读取。字符不是token。原完整JSON的16MiB序列化上限不变。
+视图默认最多200个主正文字符，字符预算12000；`--page-size` 为1..10000，`--max-output-chars` 为512..2097152，预算含JSON末尾换行。诊断不静默裁剪；单字符或完整诊断超过预算时明确退出1并返回output_view_error，提高预算或改用完整读取。字符不是token。Python 完整结果 API 的 16 MiB 序列化上限独立于 CLI。
 
 分页返回total_items/start/returned_items、truncated、next_cursor。truncated只表示当前视图还有后续，不改变源status；概况truncated=false也不表示数据已完整交付。保持文件、所有解析参数、page-size不变，将完整next_cursor作为正确引用的 `--cursor` 参数续读；允许调整字符预算。只有next_cursor=null才取完所选范围。源字节SHA256或选项变化、游标损坏会拒绝续读；从头重读，不混拼两版数据。游标不是授权或签名。
 
@@ -39,7 +39,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 可选 UTF-8 字节预算
 
-为匹配按字节限制的宿主，可添加 `--max-output-bytes 12000`，范围为 512..16777216。它与原字符预算同时生效，以**真实序列化 JSON 加末尾换行的 UTF-8 字节**计量；emoji、中文、转义和游标都计入。两者不是 token 数。不传新参数时保留旧完整读取与字符预算契约；仅指定字节预算也会启用有界视图，默认字符预算仍为12000，可显式提高。
+为匹配按字节限制的宿主，可添加 `--max-output-bytes 12000`，范围为 512..32768。它与原字符预算同时生效，以**真实序列化 JSON 加末尾换行的 UTF-8 字节**计量；emoji、中文、转义和游标都计入。两者不是 token 数。所有 CLI 读取均受 32 KiB 整包上限约束；仅指定字节预算也会启用有界视图，默认字符预算仍为12000，可显式提高。
 
 分页新增 `has_more`，与本页 `next_cursor != null` 一致；旧 `truncated`、`coverage` 和所有来源诊断保留。概况的 `has_more=false` 只表示概况无后续页，不表示已经返回值或全文。续读可调整字符/字节预算，文件、选择和解析参数仍必须保持不变。末页移除游标后可能比前一候选页更小，实现会单独核对整个不超 page-size 的尾页。
 

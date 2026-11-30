@@ -297,9 +297,10 @@ def _continuation_arguments(args):
 def _bounded_read(args, options, content_page, cache):
     """Read one content/legacy view; a cache only changes how content is obtained."""
     from et_read_view import project
+    from et_content_page import DEFAULT_OUTPUT_BUDGET
+    args.max_output_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
     if content_page:
-        from et_content_page import project as project_content_page, DEFAULT_PAGE_SIZE, DEFAULT_OUTPUT_BUDGET
-        args.max_output_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+        from et_content_page import project as project_content_page, DEFAULT_PAGE_SIZE
     try:
         data = read_input(args.input)
         existing = None
@@ -356,11 +357,27 @@ def _bounded_read(args, options, content_page, cache):
         except ParseError as exc:
             result = failure(exc.status, exc.location, str(exc))
             encoded = json.dumps(result, ensure_ascii=False)
-    print_json_record(encoded, max_bytes=args.max_output_bytes)
+    _emit_read_json(encoded)
     if cache is not None and result.get('has_more'):
         sys.stdout.flush()
         cache.handoff()
     return 0 if result.get('status') == 'ok' else 3 if result.get('status') == 'partial' else 1
+
+
+READ_STDOUT_MAX_BYTES = 32768
+
+
+def _emit_read_json(encoded):
+    """Emit complete UTF-8 JSON only when the newline-terminated record fits stdout."""
+    from wps_read_view import print_json_record
+    fits = len((encoded + '\n').encode('utf-8')) <= READ_STDOUT_MAX_BYTES
+    if not fits:
+        encoded = json.dumps(failure(
+            'output_view_error', {'stage': 'output'},
+            'Complete read output exceeds 32768 UTF-8 bytes; use --output FILE or a narrower paged read.'
+        ), ensure_ascii=False, separators=(',', ':'))
+    print_json_record(encoded, max_bytes=READ_STDOUT_MAX_BYTES)
+    return fits
 
 
 def main():
@@ -431,6 +448,8 @@ def main():
 
     if sys.version_info < (3, 9):
         parser.error('Python >=3.9 required')
+    if args.max_output_bytes is not None and args.max_output_bytes > 32768:
+        parser.error('--max-output-bytes must be 512..32768 for CLI stdout')
     if args.max_json_bytes is not None and (not 1024 * 1024 <= args.max_json_bytes <= MAX_JSON_OUTPUT_BYTES_LIMIT):
         parser.error('--max-json-bytes must be 1048576..268435456')
     if args.delivery and (not args.output or sys.version_info < (3, 10)):
@@ -482,8 +501,7 @@ def main():
                          getattr(exc, 'location', {'stage': 'input'}), str(exc))
     if result.get('status') not in ('ok', 'partial'):
         encoded = _encode_result(result, limit=1024 * 1024)
-        from wps_read_view import print_json_record
-        print_json_record(encoded)
+        _emit_read_json(encoded)
         return 1
     try:
         encoded = _full_output(result, args)
@@ -491,16 +509,17 @@ def main():
         result = failure(getattr(exc, 'status', 'resource_limit'),
                          getattr(exc, 'location', {'stage': 'output'}), str(exc))
         encoded = json.dumps(result, ensure_ascii=False)
-        from wps_read_view import print_json_record
-        print_json_record(encoded)
+        _emit_read_json(encoded)
         return 1
     if args.delivery:
         from archive_delivery import finalize_delivery, archive_user_message, archive_user_notice
         payload = json.loads(encoded)
         facts = payload['output']
         delivery = None
+        archive_attempted = False
         try:
             _verify_exported_json(args.output, facts)
+            archive_attempted = True
             delivery = finalize_delivery(args.output, [args.input], status='read_exported')
             for item in delivery.get('files', []):
                 if item.get('archive_verified') and (item.get('bytes') != facts['bytes'] or item.get('sha256') != facts['sha256']):
@@ -516,10 +535,12 @@ def main():
             delivery.setdefault('warnings', []).append(str(exc))
             delivery['archive_message'] = archive_user_message(delivery)
             delivery['archive_user_notice'] = archive_user_notice(delivery)
-        payload.update(delivery=delivery, final_deliverables=[args.output], output_written=True)
+        payload.update(delivery=delivery, final_deliverables=[args.output], output_written=True,
+                       archive_attempted=archive_attempted)
         encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
-    from wps_read_view import print_json_record
-    print_json_record(encoded)
+    fits = _emit_read_json(encoded)
+    if not fits:
+        return 1
     return 0 if result.get('status') == 'ok' else 3 if result.get('status') == 'partial' else 1
 
 

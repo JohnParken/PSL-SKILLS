@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261130.0555.3979`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261130.2103.3618`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -11,6 +11,8 @@
 OOXML content/maximum 新增原生图表标题、系列、分类及数值的保存缓存，原始字符串与缺值诊断保留，不读外链/嵌入工作簿、不声称缓存最新。MC Choice 按真实作用域内 Requires 与读取器支持的命名空间选择，否则 Fallback；无法选择明确 partial，不按文字去重独立对象。图表与文本框都尊重修订视图；standard 不增加图表工作。
 
 CLI默认 `--profile content` 输出 `wps_content_v1`：可用正文、精简表格、文本框/附加区域、图表保存值及归并缺口。内部ID、XML路径、二进制记录和详细诊断不默认回传。OOXML含表格时正文用 `body` 段落/表格顺序引用，表格内容仅保留于 `tables`；附加区域和嵌套单元格同样按真实归属处理，不按相同文字去重。`--profile full` 与原API保留详细结构；显式standard/maximum未指定profile时仍输出full。分页先投影后无损分片，游标绑定profile。
+
+当长标题在实际阅读器中形成短尾行时，可在指定标题内按语义换行。单个标题可显式增加段前距。正文两端对齐和中文双引号继续使用公文预设。见 [段落格式参数](../../skills/wps/references/generation.md#rtf结构与可验证排版范围)。
 
 ## 功能与格式边界
 
@@ -50,7 +52,7 @@ content/maximum 的完整JSON仍受16 MiB限制；显式分页改用完整结果
 
 OOXML 主文按包根关系及内容类型定位；standard 未请求附加内容时报告已发现的关联引用。局部关联部件缺失、XML 或定义损坏不丢弃可靠正文，返回 partial 与准确部件位置，并继续其他部件。公式与未知块文字明确报告未解码；不推断未知结构的阅读顺序。MS-DOC maximum 对明确分类的独立映射/文字故障保留其余内容，不伪造页眉或注释锚点。共享结构、安全、加密和资源门禁不降级。
 
-maximum 的新分片是整个规范JSON的无损传输；标准主文分页不覆盖独立关联区域，不能混用游标。见 [完整结果分片](../../skills/wps/references/maximum-pagination.md)。标准有界视图保持原契约。合成测试不能替代真实 WPS 生产者和排版验收。
+maximum 的分片是整个规范 JSON 的无损传输。`--all-content` 请求一次返回完整 content 投影，stdout 仍受 32 KiB 限制。超限时移除该参数并从首屏按 `next_arguments` 续读。标准主文分页不覆盖独立关联区域，不能混用游标。合成测试不能替代真实 WPS 生产者和排版验收。 [完整结果分片](../../skills/wps/references/maximum-pagination.md)
 
 ## 架构图
 
@@ -166,7 +168,7 @@ JSON
 
 - 段落范围为 1-based、两端包含；章节按检测到的标题边界选择，重复标题可用 `--section-index` 明确定位。未传读取模式时，`--summary`、`--heading-only`、`--paragraph-range`、`--section` 自动选 standard。存储大纲优先；已确认表格单元格、带内部制表符的行及数字编号参数不作启发式标题。standard 概况、大纲、段落或章节 JSON 默认去重并汇总诊断，保留编号和状态。原 `--compact-selection` 仍可用；旧字段或排障明细请加 `--verbose`，纯文本不变。
 - `wps_read_view_v1` 保留原状态、partial 和主要诊断，同时明确 `coverage/metadata_omitted/truncated/next_cursor`。游标绑定源 SHA-256、选项及 `projection_revision=2`，源文件或范围变化后拒绝复用。旧修订游标须重新开始；每次续读仍完整解析，不是流式读取或跨调用缓存。
-- 有界视图可加 `--max-output-bytes`（512..16777216），与原字符预算同时生效，按真实 JSON 加换行的 UTF-8 字节核算，包含中文、emoji、转义及游标。仅指定字节预算也启用视图；默认字符预算仍12000。新增 `has_more` 与 next_cursor 一致，概况 has_more=false 不表示返回全文。诊断或单个输出单元放不下时完整返回 output_view_error，不裁剪；预算也约束失败 JSON，参数错误仍为 stderr/退出2。详见 [有界读取](../../skills/wps/references/bounded-reading.md)。
+- 有界视图可加 `--max-output-bytes`（512..32768），与原字符预算同时生效，按真实 JSON 加换行的 UTF-8 字节核算，包含中文、emoji、转义及游标。仅指定字节预算也启用视图；默认字符预算仍12000。新增 `has_more` 与 next_cursor 一致，概况 has_more=false 不表示返回全文。诊断或单个输出单元放不下时完整返回 output_view_error，不裁剪；预算也约束失败 JSON，参数错误仍为 stderr/退出2。详见 [有界读取](../../skills/wps/references/bounded-reading.md)。
 - MS-DOC 最大模式在 `binary_table_structure.tables` 给出可确认的一级表格分组、存储列边界、横向合并和纵向合并跨度，通过行索引关联 `rows`。遇到无可靠边界或网格的记录会标明缺口，保留可用的行和原文字。可证实的嵌套行片段另见 `nested_row_evidence`，完整嵌套分组、样式及版式仍待解析。 [二进制表格分组与合并](../../skills/wps/references/binary-tables.md#表格分组与合并)
 - 加密、结构损坏、安全校验或资源限制按失败契约停止；有可靠正文的 partial 不应被丢弃，但也不能自动用于无损编辑。
 
@@ -178,7 +180,7 @@ JSON
 
 `run_wps_edit` 的处理链是“读取 → 修改已恢复内容 → 构建新 RTF”。回执明确 `edit_mode=content_reflow_not_lossless`；原格式、域、对象和分页不保留。段落索引为 1-based，表格/行/列索引为 0-based。文字替换作用于段落和表格中的匹配文本，批量操作按顺序应用，应核对 `edit_stats`。
 
-默认拒绝 partial 输入，以及无法确定段落/表格相对顺序的输入。只有显式 `--allow-lossy-reflow` 才允许将可恢复内容写入未占用的新文件；副本前置说明、回执的 `losses/source_issues/source_omitted_regions/order_status` 保留损失。读取成功也不代表重排可保留原版式。见 [受控编辑](../../skills/wps/references/editing.md)。
+默认拒绝 partial 输入，以及无法确定段落/表格相对顺序的输入。只有显式 `--allow-lossy-reflow` 才允许将可恢复内容写入未占用的新文件。源文字里的软换行、分页和单元格标记按 RTF 可写的分隔方式转换，其他不支持的 C0 控制字符使用可见占位。发生转换时回执标记 partial，并在 `source_text_controls_normalized` 报告计数。详细回执的 `losses/source_issues/source_omitted_regions/order_status` 继续保留损失信息。 [受控编辑](../../skills/wps/references/editing.md)
 
 创建/重排在发布前用内容账本核对规范化计划与回读候选的主文字、块顺序、物理单元格和支持的合并标记；另核对页面尺寸、边距及有限正文段落控制。它不证明原始规格中所有格式被接受，也不认证空段落、相邻表格分界、字体字形、附加内容、域新鲜度或客户端分页。
 
@@ -194,16 +196,18 @@ JSON
 
 ## 安全发布、归档与清理
 
-CLI 数据及配置使用任务目录内相对路径，拒绝父目录、绝对数据路径、符号链接和多重硬链接。内部脚本路径不受此数据参数规则限制。CLI 只发布到未占用的新名字，包括并发出现的目标也不覆盖；底层 API 保留自身路径/替换契约，嵌入方不能利用它绕过任务边界。
+CLI 输入文件和配置使用任务目录内相对路径，拒绝父目录、绝对数据路径、符号链接和多重硬链接。CLI 只发布到未占用的裸文件名，并发出现的目标也受保护。底层 API 保留自身路径和替换契约，嵌入方仍须遵守任务边界。
 
 发布前后核对候选及最终文件身份和字节。必须分别解释：
 
 - `publication_outcome=published_verified` 与 `publication_verification=identity_and_bytes_verified`：本次检查时发布文件已核验。
 - `output_written=true` 只说明曾写出；若为 `published_verification_failed`，保留文件供检查，不正常交付。
 - `output_written=null` / `publication_uncertain`：先检查目标与进程状态，不盲目重跑。
-- `cleanup_complete=true` 只对应内部候选清理；`run_wps_job` 的配置清理由 `job_cleanup` 另行表示。
+- 精简回执的 `cleanup_complete=true` 表示业务临时文件及归档临时文件均已清理。详细回执分别核对业务的 `cleanup_complete` 和 `delivery.temporary_residuals`。`run_wps_job` 的配置清理由 `job_cleanup` 表示。
 
-创建、编辑和导出 CLI 自动调用 `wps_delivery`；裸读取、`inspect/check` 和底层 API 不自动归档。只有发布核验及内部清理通过后才归档，归档前后再次核对主文件哈希。`delivery.archive_status` 单独表示 success、partial、failed 或 not_required；缺少有效宿主配置时 failed，不能据业务退出 `0` 声称云空间成功。
+创建、编辑和导出 CLI 在发布核验及内部清理通过后自动调用 `wps_delivery`。归档使用原始已验证发布 SHA-256 绑定主文件与完整候选。归档入口检测到摘要变化时返回 `archive_digest_mismatch`，并在副本发布前停止。发布后仍复核。对已验证主文件新增硬链接时，WPS 继续核对原路径、文件身份和内容。业务输入仍执行既有链接校验。裸读取、`inspect/check` 和底层 API 不自动归档。`delivery.archive_status` 独立于业务退出码，缺少有效宿主配置时返回 `failed`。
+
+正常业务成功且内部清理通过时，精简回执保留原始发布 `sha256`、`archive_verified`、`cleanup_complete`，存在时的 `reason_code`/`fallback_reason`，逐文件 `archive_failures`（仅 `output`、`reason_code`），以及可选 `archive_temp_residual_count`。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。失败、partial 和收尾异常保留原完整诊断边界；`--verbose` 获取详细校验信息。
 
 归档复制成功即按 archive_user_notice 提示去云空间查看，无需等待宿主映射确认；这不宣称已验证上传完成或展示时效。失败保留主文件，不重跑生成或删除历史文件解决冲突。默认 stdin 不产生额外配置；确需落盘 JSON 时使用受控 job，创建前登记，仅清理自己的已确认文件，保护用户原配置。详见 [交付契约](../../skills/wps/references/delivery.md) 与 [公共副本来源记录](../../skills/wps/references/lifecycle-upstream.json)。
 

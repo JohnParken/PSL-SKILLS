@@ -539,7 +539,7 @@ def capabilities():
     """Describe the interface transition without reading a document."""
     return dict(interface_version=2, default_view='reading', default_reading_format='body',
                 default_api_reading_format='content', body_schema='ofd-body-1',
-                default_document=1, default_page=1, default_max_output_chars=12000,
+                default_document=1, default_page=1, default_max_output_chars=12000, max_cli_output_bytes=32768,
                 default_reading_version_policy='reading', default_structure_version_policy='known',
                 reading_schema='ofd-content-2', detail_schema='ofd-reading-1',
                 structure_schema='ofd-read-3', structure_api='read_ofd_structure',
@@ -555,12 +555,12 @@ def read_ofd_structure(path, *, task_root=None, version_policy='known', document
 
 def read_ofd(path, *, task_root=None, version_policy=None, view='reading', document=None,
              page_start=None, page_end=None, text_layer='all', reading_format=None,
-             max_chars=None, cursor=None):
+             max_chars=None, cursor=None, max_bytes=None):
     """Read bounded page text by default; interface v2 requires explicit full structure."""
     if version_policy is None:
         version_policy = 'reading' if view == 'reading' else 'known'
     if view == 'full':
-        if text_layer != 'all' or reading_format is not None or max_chars is not None or cursor is not None:
+        if text_layer != 'all' or reading_format is not None or max_chars is not None or cursor is not None or max_bytes is not None:
             raise ReadError('reading options require reading view')
         return read_ofd_structure(path, task_root=task_root, version_policy=version_policy,
                                   document=document, page_start=page_start, page_end=page_end)
@@ -572,7 +572,14 @@ def read_ofd(path, *, task_root=None, version_policy=None, view='reading', docum
                        document=document, page_start=page_start, page_end=page_end, text_only=True)
     return project_reading(result, document=document, page=page_start, page_end=page_end,
                            text_layer=text_layer, reading_format='content' if reading_format is None else reading_format,
-                           max_chars=12000 if max_chars is None else max_chars, cursor=cursor)
+                           max_chars=12000 if max_chars is None else max_chars, cursor=cursor, max_bytes=max_bytes)
+
+
+def _write_stdout(data):
+    if hasattr(sys.stdout, 'buffer'):
+        sys.stdout.buffer.write(data)
+    else:
+        sys.stdout.write(data.decode('utf-8'))
 
 
 def main(argv=None):
@@ -590,13 +597,17 @@ def main(argv=None):
     parser.add_argument('--reading-format', choices=('body', 'detail', 'content'), help='default: body; content preserves legacy title/diagnostics')
     parser.add_argument('--cursor')
     parser.add_argument('--max-output-chars', type=int)
+    parser.add_argument('--max-output-bytes', type=int)
     parser.add_argument('--source-sha256')
     args = parser.parse_args(argv)
+    budget = 32768 if args.max_output_bytes is None else args.max_output_bytes
+    if not 512 <= budget <= 32768:
+        parser.error('--max-output-bytes must be 512..32768')
     view = args.view or 'reading'
     scoped = view != 'full'
     extra_view_options = any(value is not None for value in (
         args.document, args.page, args.page_end, args.max_output_chars, args.source_sha256,
-        args.cursor, args.reading_format
+        args.cursor, args.reading_format, args.max_output_bytes
     )) or args.text_layer is not None
     if args.capabilities:
         if args.input or args.check or args.view is not None or extra_view_options:
@@ -634,14 +645,17 @@ def main(argv=None):
                               document=args.document, page_start=args.page,
                               page_end=args.page_end, text_layer=text_layer,
                               max_chars=args.max_output_chars, cursor=args.cursor,
-                              reading_format=reading_format)
+                              reading_format=reading_format, max_bytes=budget)
         else:
             result = read_ofd_structure(args.input, task_root='.', version_policy=args.version_policy or 'known')
         if scoped and view != 'reading':
             result = project_output(result, view, document=args.document, page=args.page,
                                     max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
                                     source_sha256=args.source_sha256)
-        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+        data = (json.dumps(result, ensure_ascii=False, allow_nan=False) + '\n').encode('utf-8')
+        if len(data) > budget:
+            raise ReadError('output exceeds UTF-8 budget; use the reading view or narrow the selection')
+        _write_stdout(data)
         return 0 if result['status'] == 'complete' else 3
     except (ReadError, OSError, zipfile.BadZipFile, expat.ExpatError, RuntimeError, ValueError, ZLIB_ERROR, struct.error) as exc:
         message = str(exc)
@@ -650,7 +664,11 @@ def main(argv=None):
                       diagnostics=[dict(code='read_error', detail=message)])
         if args.check:
             result.update(check_kind='environment', artifact_validation='not_run')
-        print(json.dumps(result, ensure_ascii=False), flush=True)
+        data = (json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8')
+        if len(data) > budget:
+            result['diagnostics'] = [dict(code='read_error', detail='Output diagnostics exceed UTF-8 budget')]
+            data = (json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8')
+        _write_stdout(data)
         return 4 if status == 'unsupported' else 1
 
 

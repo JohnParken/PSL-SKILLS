@@ -326,8 +326,15 @@ def _resolve_reading_cursor(cursor, binding, records):
     return position, offset
 
 
+def _within_budget(value, max_chars, max_bytes, *, newline=1):
+    text = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    return len(text) + newline <= max_chars and (
+        max_bytes is None or len(text.encode('utf-8')) + newline <= max_bytes
+    )
+
+
 def _build_reading_view_header(result, selected_doc, documents, records, excluded_templates,
-                               document, page, page_end, text_layer, reading_format, max_chars, *, continuation=False):
+                               document, page, page_end, text_layer, reading_format, max_chars, max_bytes, *, continuation=False):
     """Construct the initial bounded reading view header and validate base budget."""
     view = dict(
         schema_version='ofd-reading-1', source_sha256=result['sha256'], status=result['status'],
@@ -375,7 +382,7 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
             view['notice'] = '仅返回可读取的文字；需要原因时用 detail 重新读取。'
         if excluded_templates and text_layer == 'page':
             view['template_text_excluded'] = True
-        if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
+        if not _within_budget(view, max_chars, max_bytes):
             raise ReadError('reading metadata exceeds output budget')
         return view, record_fields
     if 'version_common_subset' in counts:
@@ -398,7 +405,7 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
                                   sum(item['code'] == code for item in samples)} for code, group in groups},
                 'omitted_group_count': len(counts) - len(groups),
             }
-            if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) <= max_chars // 2:
+            if _within_budget(view, max_chars // 2, None if max_bytes is None else max_bytes // 2, newline=0):
                 break
             if samples:
                 samples.pop()
@@ -406,13 +413,13 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
                 groups.pop()
             else:
                 break
-    if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
+    if not _within_budget(view, max_chars, max_bytes):
         raise ReadError('reading metadata or diagnostics exceed output budget')
     return view, record_fields
 
 
 def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
-                                  total_records, binding, max_chars):
+                                  total_records, binding, max_chars, max_bytes):
     """Append next record (or binary-searched prefix) within max_chars; return (position, offset, stop)."""
     available = record['text'][offset:]
     output_record = {key: record[key] for key in record_fields}
@@ -425,7 +432,7 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
             view['next_cursor'] = _make_cursor(dict(binding, index=position, offset=0))
         else:
             view.pop('next_cursor', None)
-        if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
+        if not _within_budget(view, max_chars, max_bytes):
             view['records'].pop()
             view.pop('next_cursor', None)
             view['done'] = False
@@ -440,7 +447,7 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
         view['next_cursor'] = _make_cursor(dict(binding, index=full_next_position, offset=0))
     else:
         view.pop('next_cursor', None)
-    if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 <= max_chars:
+    if _within_budget(view, max_chars, max_bytes):
         if view['done']:
             view.pop('next_cursor', None)
         return full_next_position, 0, False
@@ -454,11 +461,11 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
         view['done'] = position >= total_records
         if not view['done']:
             view['next_cursor'] = _make_cursor(dict(binding, index=position, offset=offset + middle))
-        encoded_size = len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1
+        fits = _within_budget(view, max_chars, max_bytes)
         view['records'].pop()
         view.pop('next_cursor', None)
         view['done'] = False
-        if encoded_size <= max_chars:
+        if fits:
             low = middle
         else:
             high = middle - 1
@@ -477,7 +484,7 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
 
 
 def project_reading(result, *, document, page, page_end=None, text_layer='all',
-                    max_chars=12000, cursor=None, reading_format='detail'):
+                    max_chars=12000, cursor=None, reading_format='detail', max_bytes=None):
     """Return a compact, resumable projection of selected page text runs."""
     if reading_format not in ('detail', 'content', 'body'):
         raise ReadError('invalid reading format')
@@ -491,6 +498,8 @@ def project_reading(result, *, document, page, page_end=None, text_layer='all',
         raise ReadError('invalid page range')
     if type(max_chars) is not int or not 512 <= max_chars <= 2 * 1024 * 1024:
         raise ReadError('view budget must be 512..2097152 characters')
+    if max_bytes is not None and (type(max_bytes) is not int or not 512 <= max_bytes <= 32768):
+        raise ReadError('UTF-8 byte budget must be 512..32768')
     if result.get('status') not in ('complete', 'partial'):
         return result
     records, documents, selected_doc, excluded_templates = _select_reading_records(
@@ -505,12 +514,12 @@ def project_reading(result, *, document, page, page_end=None, text_layer='all',
     position, offset = _resolve_reading_cursor(cursor, binding, records)
     view, record_fields = _build_reading_view_header(
         result, selected_doc, documents, records, excluded_templates,
-        document, page, page_end, text_layer, reading_format, max_chars,
+        document, page, page_end, text_layer, reading_format, max_chars, max_bytes,
         continuation=cursor is not None and reading_format == 'content')
     while position < len(records):
         position, offset, stop = _fit_record_to_reading_budget(
             view, records[position], record_fields, position, offset,
-            len(records), binding, max_chars)
+            len(records), binding, max_chars, max_bytes)
         if stop:
             break
     view['done'] = position >= len(records)
@@ -518,6 +527,6 @@ def project_reading(result, *, document, page, page_end=None, text_layer='all',
         view.pop('next_cursor', None)
     else:
         view['next_cursor'] = _make_cursor(dict(binding, index=position, offset=offset))
-    if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
+    if not _within_budget(view, max_chars, max_bytes):
         raise ReadError('reading output exceeds budget')
     return view

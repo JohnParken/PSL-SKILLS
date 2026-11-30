@@ -311,6 +311,27 @@ class OfficialDefaultsTests(unittest.TestCase):
         }).render()
         self.assertIn(r'\cf2 ', colored)
 
+    def test_official_title_break_and_section_spacing_are_explicit(self):
+        title = '关于人行货币政策、工行中期分红\n与清华预算核验情况的专报'
+        first = '一、核心核验数据'
+        second = '二、归档与渲染核验说明'
+        body = '“统一版式”采用两端对齐。'
+        document = build_document_from_spec({'blocks': [
+            {'type': 'title', 'text': title},
+            {'type': 'heading', 'level': 1, 'text': first},
+            {'type': 'paragraph', 'text': body},
+            {'type': 'heading', 'level': 1, 'text': second, 'space_before_pt': 8},
+        ]})
+        title_line, gap, first_heading, paragraph, second_heading = document.elements
+        self.assertIn(r'\pard\qc', title_line.to_rtf())
+        self.assertIn(r'\line ', title_line.to_rtf())
+        self.assertEqual(gap.line_spacing_exact_pt, 28)
+        self.assertEqual(first_heading.space_before_pt, 0)
+        self.assertIn(r'\pard\qj\sl-560\slmult0\fi640\cufi200', paragraph.to_rtf())
+        self.assertIn(r'\pard\ql\sb160', second_heading.to_rtf())
+        result = read_bytes(document.render().encode('ascii'), reading_mode='standard')
+        self.assertEqual([item['text'] for item in result['paragraphs']], [title, first, body, second])
+
 
 if __name__ == '__main__':
     unittest.main()

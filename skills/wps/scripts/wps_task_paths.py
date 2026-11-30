@@ -188,6 +188,25 @@ def _verify_published(path, identity, expected, *, parent=None, candidate=False)
     return digest
 
 
+def verify_delivery_output(path, receipt):
+    """Verify the published inode and bytes, even if that inode has another name."""
+    from wps_cfb import MAX_FILE_BYTES
+
+    target = Path(receipt.get('publication_target') or '')
+    if target.absolute() != path.absolute():
+        raise ValueError('Delivery filename differs from verified publication')
+    identity = receipt.get('published_identity')
+    size = receipt.get('file_size')
+    digest = receipt.get('published_sha256')
+    if (not identity or type(size) is not int or not 0 <= size <= MAX_FILE_BYTES
+            or not digest or not hasattr(os, 'O_NOFOLLOW')):
+        raise ValueError('Verified publication evidence is unavailable')
+    access = ACTIVE.get()
+    parent_context = access.parent(path) if access is not None else nullcontext((None, path))
+    with parent_context as (parent, name):
+        _verify_published(name, tuple(identity), (size, digest), parent=parent)
+
+
 @contextmanager
 def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
     """Own a candidate; preserve publication and cleanup as independent outcomes."""
@@ -252,6 +271,7 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
                     raise
                 state.update(publication_outcome='published_verified', publication_verification='identity_and_bytes_verified')
                 state['published_sha256'] = published_digest
+                state['published_identity'] = identity
             return state
 
         publish.receipt = state

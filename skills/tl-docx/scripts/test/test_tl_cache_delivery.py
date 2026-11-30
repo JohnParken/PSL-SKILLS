@@ -112,7 +112,7 @@ class CacheDeliveryTests(unittest.TestCase):
         sink = OutputSink()
         result, errors = self.invoke(sink, [
             'read', 'synthetic.docx', '--cache-token', page['cache']['token'],
-            '--cursor', page['next_arguments'][-1], '--max-output-bytes', '1000000',
+            '--cursor', page['next_arguments'][-1], '--max-output-bytes', '32768',
         ])
         terminal = json.loads(sink.data)
         self.assertEqual((result, errors), (0, ''))

@@ -194,6 +194,41 @@ class BuildDocumentTests(unittest.TestCase):
         self.assertEqual(len(reloaded.tables), 2)
         self.assertEqual(reloaded.tables[0].cell(1, 0).text, "左侧")
 
+    def test_table_header_rows_use_the_first_row_and_reject_headers_alias(self):
+        parts = package_document(
+            {
+                "blocks": [
+                    {
+                        "type": "table",
+                        "header_rows": 1,
+                        "rows": [["项目", "状态"], ["示例", "已完成"]],
+                    }
+                ]
+            }
+        )
+        document_xml = xml_part(parts, "word/document.xml")
+        first_row = elements(document_xml, "tr")[0]
+        self.assertIsNotNone(first_row.find(f"{W}trPr/{W}tblHeader"))
+
+        with self.assertRaises(ValueError) as raised:
+            build_document(
+                {
+                    "blocks": [
+                        {
+                            "type": "table",
+                            "headers": ["项目", "状态"],
+                            "rows": [["示例", "已完成"]],
+                        }
+                    ]
+                },
+                lambda _path: b"",
+            )
+        message = str(raised.exception)
+        self.assertIn("unsupported keys: headers", message)
+        self.assertIn("put header cells in rows[0]", message)
+        self.assertIn("header_rows: 1", message)
+        self.assertIn("header: true", message)
+
     def test_sections_metadata_and_section_footer(self):
         parts = package_document(
             {

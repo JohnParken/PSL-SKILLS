@@ -1,10 +1,72 @@
 """CLI-only final-file archival; never infer ownership of caller input files."""
 from collections import defaultdict
 from pathlib import Path
-import hashlib
-from _wps_artifact_runtime.archive_delivery import archive_delivery, archive_user_message, archive_user_notice
+import re
+from _wps_artifact_runtime.archive_delivery import (
+    ARCHIVE_CONTRACT, archive_delivery, archive_user_message, archive_user_notice,
+    validate_delivery_output,
+)
+from wps_task_paths import verify_delivery_output
 
 MAX_DIAGNOSTIC_SAMPLES = 12
+_ARCHIVE_SUCCESS_ITEMS = frozenset({'copied', 'already_archived'})
+_STABLE_CONTRACT_VALUE = re.compile(r'[a-z][a-z0-9_]{0,63}\Z')
+
+
+def _stable_contract_value(value):
+    """Keep enum-like receipt values while excluding path or prose payloads."""
+    return value if isinstance(value, str) and _STABLE_CONTRACT_VALUE.fullmatch(value) else None
+
+
+def _archive_receipt_verified(delivery, output_name):
+    """Fail closed unless the archive contract declares exactly this verified file."""
+    files = delivery.get('files')
+    if not (
+        delivery.get('archive_contract') == ARCHIVE_CONTRACT
+        and delivery.get('archive_status') == 'success'
+        and delivery.get('requested_count') == 1
+        and delivery.get('completed_count') == 1
+        and delivery.get('failed_count') == 0
+        and isinstance(files, list)
+        and len(files) == 1
+    ):
+        return False
+    item = files[0]
+    return (
+        isinstance(item, dict)
+        and item.get('output') == output_name
+        and item.get('archive_status') in _ARCHIVE_SUCCESS_ITEMS
+        and item.get('archive_verified') is True
+    )
+
+
+def _compact_archive_failures(delivery, output_name, archive_verified):
+    """Expose per-file failure codes without forwarding archive paths or errors."""
+    failures = []
+    files = delivery.get('files')
+    if isinstance(files, list):
+        for item in files:
+            if not isinstance(item, dict):
+                continue
+            file_succeeded = (
+                item.get('archive_status') in _ARCHIVE_SUCCESS_ITEMS
+                and item.get('archive_verified') is True
+            )
+            if file_succeeded and item.get('output') == output_name:
+                continue
+            if file_succeeded:
+                reason_code = 'archive_output_mismatch'
+            else:
+                reason_code = _stable_contract_value(item.get('reason_code'))
+                if reason_code is None:
+                    reason_code = _stable_contract_value(item.get('error_code')) or 'archive_failure_unclassified'
+            failure = {'output': output_name, 'reason_code': reason_code}
+            if failure not in failures:
+                failures.append(failure)
+    if not archive_verified and not failures:
+        reason_code = _stable_contract_value(delivery.get('reason_code')) or 'archive_receipt_unverified'
+        failures.append({'output': output_name, 'reason_code': reason_code})
+    return failures
 
 
 def compact_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
@@ -71,14 +133,49 @@ def format_write_receipt(result, *, output, verbose=False):
         return result
     delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
     target_name = Path(result.get('output') or result.get('target') or result.get('output_file') or output).name
+    actual_output = Path(output).name
+    archive_verified = (
+        target_name == actual_output and _archive_receipt_verified(delivery, actual_output)
+    )
+    residuals = delivery.get('temporary_residuals') or []
+    if isinstance(residuals, (list, tuple)):
+        residual_count = len(residuals)
+    else:
+        residual_count = 1
+    archive_status = delivery.get('archive_status', 'unknown')
+    archive_notice = delivery.get('archive_user_notice', '')
+    if archive_status == 'success' and not archive_verified:
+        archive_status = 'unknown'
+        archive_notice = archive_user_notice({'archive_status': 'unknown'})
     receipt = {
         'status': result['status'],
         'output': target_name,
-        'archive_status': delivery.get('archive_status', 'unknown'),
-        'archive_user_notice': delivery.get('archive_user_notice', ''),
+        'archive_status': archive_status,
+        'archive_user_notice': archive_notice,
+        'archive_verified': archive_verified,
+        'cleanup_complete': result.get('cleanup_complete') is True and residual_count == 0,
     }
+    if result.get('published_sha256') is not None:
+        receipt['sha256'] = result['published_sha256']
+    if 'reason_code' in delivery and delivery.get('reason_code') is not None:
+        reason_code = _stable_contract_value(delivery.get('reason_code'))
+        if reason_code is not None:
+            receipt['reason_code'] = reason_code
+    if 'fallback_reason' in delivery and delivery.get('fallback_reason') is not None:
+        fallback_reason = _stable_contract_value(delivery.get('fallback_reason'))
+        if fallback_reason is not None:
+            receipt['fallback_reason'] = fallback_reason
+    failures = _compact_archive_failures(delivery, actual_output, archive_verified)
+    if failures:
+        receipt['archive_failures'] = failures
+    if residual_count:
+        # The count keeps cleanup failures visible without exposing archive paths.
+        receipt['archive_temp_residual_count'] = residual_count
     if result.get('partial'):
         receipt['partial'] = True
+    source_controls = result.get('source_text_controls_normalized')
+    if isinstance(source_controls, dict) and source_controls:
+        receipt['source_text_controls_normalized'] = source_controls
     if result.get('fallback_used'):
         receipt['fallback_used'] = True
     warnings = list(delivery.get('warnings') or []) + list(result.get('spec_warnings') or [])
@@ -123,22 +220,18 @@ def finish_delivery(result, output, protected_inputs=()):
     try:
         task = Path.cwd()
         path = Path(output)
-        path = path.relative_to(task) if path.is_absolute() else path
-        from wps_access import read_input
-        expected_hash = result.get('published_sha256')
-        if not expected_hash or hashlib.sha256(read_input(path)).hexdigest() != expected_hash:
-            raise ValueError('Final file changed since publication verification; archive not attempted')
+        path = validate_delivery_output(path.relative_to(task) if path.is_absolute() else path)
+        verify_delivery_output(path, result)
         protected = []
         for value in protected_inputs:
             if value is not None:
                 item = Path(value)
                 protected.append(item.relative_to(task) if item.is_absolute() else item)
-        delivery = archive_delivery([path], protected)
-        if hashlib.sha256(read_input(path)).hexdigest() != expected_hash:
-            delivery['archive_status'] = 'failed'
-            delivery.setdefault('warnings', []).append('Final file changed during delivery; inspect existing copies')
-            delivery['archive_message'] = archive_user_message(delivery)
-            delivery['archive_user_notice'] = archive_user_notice(delivery)
+        delivery = archive_delivery([path], protected, expected_sha256=result['published_sha256'])
+        verify_delivery_output(path, result)
+        if delivery['archive_status'] == 'success' and any(
+                item.get('sha256') != result['published_sha256'] for item in delivery['files']):
+            raise ValueError('Archive copy differs from verified publication; inspect existing copies')
     except Exception as exc:
         if delivery is None:
             delivery = {'archive_contract': 'archive-delivery-v2', 'archive_status': 'failed',

@@ -28,16 +28,12 @@ class OfdSkillLocationTests(unittest.TestCase):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, text)
 
-    def test_file_delivery_is_explicit_and_packaged(self):
+    def test_read_result_stays_on_stdout_without_archive_handoff(self):
         text = ENTRY.read_text(encoding="utf-8")
-        self.assertIn("**保存前**读", text)
-        reference = ENTRY.parent / "references" / "task-delivery.md"
-        delivery = reference.read_text(encoding="utf-8")
-        for fragment in ("尚不存在", "不覆盖已有文件", "questionId", "待交接",
-                         "非空清单", "仅重试归档", "--protect-input",
-                         'scripts/.venv/bin/python', "archive_output"):
+        self.assertIn("仅通过 stdout 返回读取结果", text)
+        for fragment in ("task-delivery.md", "archive_delivery.py", "questionId", "待交接", "archive_output"):
             with self.subTest(fragment=fragment):
-                self.assertIn(fragment, delivery)
+                self.assertNotIn(fragment, text)
 
     def test_read_file_prefers_dot_skill_without_guessing(self):
         text = ENTRY.read_text(encoding="utf-8")

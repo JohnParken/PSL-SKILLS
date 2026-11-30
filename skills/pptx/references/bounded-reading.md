@@ -32,15 +32,21 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## JSON 预算与分页
 
-未传 `--full` 时默认预算 `32768` 字节；显式 `--max-output-bytes` 范围 `512`–`67108864`（约束完整 stdout JSON 含换行的 UTF-8 字节）。整页模式下 `pagination.start/end` 为所选页半开索引，`total` 为所选页数，`complete=true` 仅表示到达所选末尾。
+CLI `inspect` 的 stdout JSON（含末尾换行）始终不超过 `32768` 个 UTF-8 字节。普通分页默认预算为 `32768`；显式 `--max-output-bytes` 接受 `512`–`32768`，更大值拒绝，不会钳制。整页模式下 `pagination.start/end` 为所选页半开索引，`total` 为所选页数，`complete=true` 仅表示到达所选末尾。
 
 若 `next_cursor` 非 null，原样传给 `--cursor` 并重复相同路径、`summary`、`slides`、`notes`、`view`、`search`、预算（省略同用 `32768`）及 PNG/`--allow-office-compat` 选项；每次重新读取并验证全包，按序拼接 `slides` 并核对 `sha256` 一致（不可只取末页）。游标绑定源字节、路径、选项与预算，非访问授权；源或参数变化则拒绝。
 
-单页/标题/完整诊断超出预算时返回 `output_budget_too_small`（退出 2）并给出所需字节及恢复建议，**不截断内容或丢弃诊断**；合法或默认预算同样约束错误 JSON（过长标记 `message_truncated`，完整诊断留 stderr；非法预算本身不承诺输出上限）。
+页内元数据和推进片段确实无法在预算内返回时才报 `output_budget_too_small`（退出 2），不截断内容或丢弃诊断。合法预算也约束错误 JSON；错误过长时以 `message_truncated` 标记并将完整诊断留在 stderr。非法预算和 `--full` 过大均返回不超过 32 KiB 的错误 JSON。
+
+普通整页分页会优先保留能放入当前响应的完整页。若游标指向的下一页自身仍超出预算，CLI 自动返回该页的无损 JSON 文本片段；原样带回 `next_cursor`，无需添加 `--within-slide` 或重扫。片段完成后的游标恢复整页分页，后续可放入预算的页仍以原有完整 `slides` 形状返回。若页本身可放入预算，只是当前响应余量不足，则下一次仍按整页返回。
+
+`--full` 保留完整机器 schema；仅当最终 JSON 含换行不超过 32 KiB 时成功，超过则提示去掉 `--full` 使用分页。CLI 的 `--within-slide` 仍可显式选择对每个选中页都用片段模式。
+
+自动页内分片与显式 `--within-slide` 返回相同的 `fragment_schema` 和 `fragments` 形状；自动游标使用独立的 `auto-v1` 前缀，显式模式沿用 `v2` 游标，二者不可互换。自动分片完成后返回的游标会切回整页分页。
 
 ## 页内无损续读（显式启用）
 
-CLI `--within-slide` 可继承默认 32 KiB 或搭配 `--max-output-bytes`（直接调用底层 `bounded_result` Python API 时须传 `max_output_bytes`），与 `--full` 互斥。顶层保留 `schema=psl.pptx.result.v1` 并附 `fragment_schema=psl.pptx.fragments.v1`，不返回 `slides` 而返回单项 `fragments`：
+CLI 自动分片与显式 `--within-slide` 都沿用完整的 lossless fragment schema：顶层保留 `schema=psl.pptx.result.v1` 并附 `fragment_schema=psl.pptx.fragments.v1`，不返回 `slides` 而返回单项 `fragments`。显式 `--within-slide` 可继承默认 32 KiB 或搭配 `--max-output-bytes`（直接调用底层 `bounded_result` Python API 时须传 `max_output_bytes`），与 `--full` 互斥：
 
 | 字段 | 含义 |
 | --- | --- |

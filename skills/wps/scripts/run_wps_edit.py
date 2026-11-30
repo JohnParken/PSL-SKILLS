@@ -6,6 +6,7 @@ from typing import Dict, Any, List, Optional
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 if __package__ in (None, ""):
@@ -18,6 +19,38 @@ from wps_access import read_input
 
 
 MAX_EDIT_SPEC_BYTES = 2 * 1024 * 1024  # 2 MiB
+
+_SOURCE_TEXT_CONTROL_REPLACEMENTS = {
+    "\x07": "\t",
+    "\x0b": "\n",
+    "\x0c": "\n",
+}
+_SOURCE_TEXT_CONTROL_PATTERN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _normalize_recovered_text_controls(text: str, counts: Optional[Dict[str, int]] = None) -> str:
+    """Make recovered source text safe for RTF while retaining visible control boundaries."""
+    def replace(match):
+        char = match.group(0)
+        code = ord(char)
+        if counts is not None:
+            key = f"U+{code:04X}"
+            counts[key] = counts.get(key, 0) + 1
+        return _SOURCE_TEXT_CONTROL_REPLACEMENTS.get(char, "\ufffc")
+
+    return _SOURCE_TEXT_CONTROL_PATTERN.sub(replace, text)
+
+
+def _normalize_source_text_controls(paragraphs, tables) -> Dict[str, int]:
+    """Normalize recovered paragraphs and cells once, counting only source evidence."""
+    counts: Dict[str, int] = {}
+    for index, paragraph in enumerate(paragraphs):
+        paragraphs[index] = _normalize_recovered_text_controls(paragraph, counts)
+    for table in tables:
+        for row in table:
+            for index, cell in enumerate(row):
+                row[index] = _normalize_recovered_text_controls(cell, counts)
+    return dict(sorted(counts.items()))
 
 
 def load_wps_to_blocks(input_path: Path, parsed=None) -> Any:
@@ -513,6 +546,18 @@ def execute_edit_task(
     paragraph_tokens = [item for item in order if item["type"] == "paragraph"]
     fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
     para_runs = [list(r) for r in fidelity.get("para_runs", [])]
+    paragraphs, tables = load_wps_to_blocks(input_path, parsed=original)
+    source_control_counts = _normalize_source_text_controls(paragraphs, tables) if allow_lossy_reflow else {}
+    if allow_lossy_reflow:
+        # These runs mirror parsed paragraph evidence; normalize them for replacement
+        # without counting the same source characters a second time.
+        para_runs = [
+            [
+                {**run, "text": _normalize_recovered_text_controls(run.get("text", ""))}
+                for run in runs
+            ]
+            for runs in para_runs
+        ]
     for operation in operations:
         op_type = operation.get("operation") or operation.get("op")
         if op_type == "replace_text":
@@ -534,7 +579,6 @@ def execute_edit_task(
                 para_meta.pop(index)
             if 0 <= index < len(para_runs):
                 para_runs.pop(index)
-    paragraphs, tables = load_wps_to_blocks(input_path, parsed=original)
     stats = apply_edit_operations(paragraphs, tables, operations)
     spec = rebuild_spec_from_edited(paragraphs, tables, stats["appended_blocks"], theme=theme, para_meta=para_meta)
 
@@ -578,7 +622,7 @@ def execute_edit_task(
             if order_idx in fidelity["page_breaks_after"]:
                 ordered.append({"type": "page_break"})
         spec["blocks"] = ordered + stats["appended_blocks"]
-    if allow_lossy_reflow and (original.get("status") == "partial" or order_unknown):
+    if allow_lossy_reflow and (original.get("status") == "partial" or order_unknown or source_control_counts):
         spec["blocks"].insert(0, {"type": "paragraph", "text": "[部分内容重排副本：仅含可读取内容；原格式及未读取内容不保留，表格相对位置可能未知。]"})
     doc = build_document_from_spec(spec, normalize_quotes=False)
     raw_bytes = doc.render().encode("ascii")
@@ -615,14 +659,16 @@ def execute_edit_task(
         "native_wps": False,
         "output_format": "rtf",
         "binary_doc": False,
-        "partial": original.get("status") == "partial" or read_res.get("status") == "partial" or order_unknown or bool(doc.spec_warning_count),
+        "partial": original.get("status") == "partial" or read_res.get("status") == "partial" or order_unknown or bool(source_control_counts) or bool(doc.spec_warning_count),
         "spec_warnings": doc.spec_warnings,
         "spec_warning_count": doc.spec_warning_count,
         "lossy_reflow_authorized": allow_lossy_reflow,
         "order_status": "unknown_paragraphs_then_tables" if order_unknown else "available_source_order",
         "losses": ["Original formatting, fields, objects and pagination are not preserved"]
                   + (["Relative paragraph/table order unknown; paragraphs followed by tables"] if order_unknown else [])
-                  + (["Only recovered source content included; omitted regions remain omitted"] if original.get("status") == "partial" else []),
+                  + (["Only recovered source content included; omitted regions remain omitted"] if original.get("status") == "partial" else [])
+                  + (["Unsupported recovered source text controls were normalized for RTF output"] if source_control_counts else []),
+        **({"source_text_controls_normalized": source_control_counts} if source_control_counts else {}),
         "source_omitted_regions": original.get("omitted_regions", []),
         "source_issues": original.get("issues", []),
         "source_diagnostics": original.get("diagnostics", []),

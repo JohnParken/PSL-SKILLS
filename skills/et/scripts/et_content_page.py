@@ -10,7 +10,8 @@ from et_content import cell_bounds
 from wps_biff8_headers import address
 from wps_read_view import encoded, fail, position, validate_bytes
 
-PROJECTION_REVISION = 3
+PROJECTION_REVISION = 4
+CACHE_TOKEN_PLACEHOLDER = '--cache-token=et1.' + ('0' * 32) + '.' + ('0' * 64)
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 MAX_CELLS_PER_ROW_SLICE = 64
@@ -23,6 +24,24 @@ NI_EXTRA_KEYS = (
     'unit', 'multiplier', 'scale_divisor', 'decimal_places', 'max_denominator',
     'time_seconds', 'iso_date', 'iso_datetime', 'reason',
 )
+
+
+def _sizing_continuation_args(continuation_args):
+    """Reserve a stable cache-token width while deriving record splits."""
+    if continuation_args is None:
+        return None
+    normalized = []
+    skip_value = False
+    for arg in continuation_args:
+        if skip_value:
+            skip_value = False
+            continue
+        if arg == '--cache-token':
+            skip_value = True
+        elif not arg.startswith('--cache-token='):
+            normalized.append(arg)
+    normalized.append(CACHE_TOKEN_PLACEHOLDER)
+    return normalized
 
 
 def _col_num(letters):
@@ -523,6 +542,55 @@ def _read_cursor(cursor, digest, binding):
     return 0
 
 
+def _page_records(records, *, cell_layout, max_record_chars, max_record_bytes):
+    """Split only records that cannot fit; fragments reconstruct one JSON record verbatim."""
+
+    def record_fits(item):
+        text = encoded(item)
+        return (len(text) + 2 <= max_record_chars
+                and len(text.encode('utf-8')) + 2 <= max_record_bytes)
+
+    def fragments(item, record_index):
+        text = encoded(item)
+        digest = hashlib.sha256(text.encode('utf-8')).hexdigest()[:16]
+        record_id = f'r{record_index}-{digest}'
+        offset = 0
+        while offset < len(text):
+            low, high, best = 1, len(text) - offset, None
+            while low <= high:
+                middle = (low + high) // 2
+                fragment = {
+                    'kind': 'record_fragment', 'record_kind': item.get('kind', 'record'),
+                    'record_id': record_id, 'offset': offset, 'total_chars': len(text),
+                    'text': text[offset:offset + middle],
+                }
+                fragment_text = encoded(fragment)
+                if (len(fragment_text) + 2 <= max_record_chars
+                        and len(fragment_text.encode('utf-8')) + 2 <= max_record_bytes):
+                    best = fragment
+                    low = middle + 1
+                else:
+                    high = middle - 1
+            if best is None or not best['text']:
+                fail('A record fragment cannot fit the output budget; increase --max-output-chars/--max-output-bytes')
+            yield best
+            offset += len(best['text'])
+
+    for record_index, item in enumerate(records):
+        if record_fits(item):
+            yield item
+            continue
+        if cell_layout == 'rows' and item.get('kind') == 'row' and item.get('cells'):
+            for col, value in item['cells'].items():
+                cell_record = {'kind': 'row', 'sheet': item['sheet'], 'row': item['row'], 'cells': {col: value}}
+                if record_fits(cell_record):
+                    yield cell_record
+                else:
+                    yield from fragments(cell_record, record_index)
+            continue
+        yield from fragments(item, record_index)
+
+
 def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEFAULT_PAGE_SIZE, cursor=None,
             max_chars=DEFAULT_OUTPUT_BUDGET, max_bytes=DEFAULT_OUTPUT_BUDGET, visible_only=False,
             search=None, cell_layout='rows', continuation_args=None):
@@ -548,79 +616,107 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
     root_date_system = result.get('date_system', '1900')
     digest = hashlib.sha256(data).hexdigest()
     scope = {'sheet': sheet, 'range': cell_range, 'page_size': page_size,
+             'max_output_chars': max_chars, 'max_output_bytes': max_bytes,
              'visible_only': bool(visible_only), 'search': search,
              'cell_layout': cell_layout, 'parse_options': options}
     binding = hashlib.sha256(encoded(scope).encode('utf-8')).hexdigest()
     start = _read_cursor(cursor, digest, binding)
     rec_kwargs = dict(area=area, visible_only=bool(visible_only), search=search,
                       cell_layout=cell_layout, root_date_system=root_date_system)
-    total = sum(1 for _ in _records(selected, **rec_kwargs))
-    if start > total or (cursor is not None and start == total):
-        fail('Cursor exceeds selected content or has no remaining records')
-    is_continuation = start > 0
-    omit_keys = {'schema_version', 'sheets', 'source_schema_version', 'content_scope', 'output_projection'}
-    if is_continuation:
-        omit_keys.add('value_read_summary')
-    view = {key: deepcopy(value) for key, value in result.items() if key not in omit_keys}
-    view.update(schema_version='et_content_page_v1', source_schema_version='et_content_v1',
-                original_schema_version=result.get('source_schema_version'), source_sha256=digest,
-                projection_revision=PROJECTION_REVISION, scope=scope,
-                parse_mode='full_parse_then_output_page',
-                sheets=[sheet_overview(item, compact=is_continuation) for item in sheets],
-                coverage='selected_content_records_only_not_full_workbook_or_rendered_view',
-                total_items=total, start=start, items=[])
-    if not is_continuation:
-        source_scope = result.get('content_scope', {})
-        view['content_scope'] = {key: source_scope[key] for key in ('not_rendered', 'formula_cache_freshness') if key in source_scope}
-    if visible_only:
-        view['omitted_hidden'] = _count_hidden(selected)
+    raw_total = sum(1 for _ in _records(selected, **rec_kwargs))
+    actual_continuation_args = continuation_args
+    sizing_continuation_args = _sizing_continuation_args(continuation_args)
 
-    def finish(end, raw_items):
+    def make_view(page_start, total_items):
+        is_continuation = page_start > 0
+        omit_keys = {'schema_version', 'sheets', 'source_schema_version', 'content_scope', 'output_projection'}
+        if is_continuation:
+            omit_keys.add('value_read_summary')
+        page = {key: deepcopy(value) for key, value in result.items() if key not in omit_keys}
+        page.update(schema_version='et_content_page_v1', source_schema_version='et_content_v1',
+                    original_schema_version=result.get('source_schema_version'), source_sha256=digest,
+                    projection_revision=PROJECTION_REVISION, scope=scope,
+                    parse_mode='full_parse_then_output_page',
+                    sheets=[sheet_overview(item, compact=is_continuation) for item in sheets],
+                    coverage='selected_content_records_only_not_full_workbook_or_rendered_view',
+                    total_items=total_items, start=page_start, items=[])
+        if not is_continuation:
+            source_scope = result.get('content_scope', {})
+            page['content_scope'] = {key: source_scope[key] for key in ('not_rendered', 'formula_cache_freshness') if key in source_scope}
+        if visible_only:
+            page['omitted_hidden'] = _count_hidden(selected)
+        return page
+
+    def finish(page, page_start, total_items, end, raw_items, *, sizing=False):
         rewritten, id_to_fmt, has_ni = _apply_page_formats(raw_items)
-        view['items'] = rewritten
+        page['items'] = rewritten
         if has_ni:
-            view['numeric_interpretation_defaults'] = {
+            page['numeric_interpretation_defaults'] = {
                 'status': 'interpreted', 'date_system': root_date_system,
                 'confidence': 'limited_format_subset', 'not_excel_rendering': True,
                 'rounding_by_kind': {'date_or_time': 'half_up_to_second', 'default': 'half_up'},
                 'date_defaults': {'valid_gregorian_date': True, 'display_locale_not_applied': True},
             }
         else:
-            view.pop('numeric_interpretation_defaults', None)
+            page.pop('numeric_interpretation_defaults', None)
         if id_to_fmt:
-            view['format_codes'] = id_to_fmt
+            page['format_codes'] = id_to_fmt
         else:
-            view.pop('format_codes', None)
-        more = end < total
+            page.pop('format_codes', None)
+        more = end < total_items
         token = {'source': digest, 'scope': binding, 'next': end, 'revision': PROJECTION_REVISION, 'schema': 'et_content_page_v1'}
         next_cursor = base64.urlsafe_b64encode(encoded(token).encode('utf-8')).decode('ascii') if more else None
-        view.update(returned_items=end - start, has_more=more, truncated=more)
+        page.update(returned_items=end - page_start, has_more=more, truncated=more)
         if continuation_args is None:
-            view['next_cursor'] = next_cursor  # Internal Python API retains its projection contract.
+            page['next_cursor'] = next_cursor  # Internal Python API retains its projection contract.
         else:
-            view['next_arguments'] = [*continuation_args, '--cursor', next_cursor] if more else None
+            args = sizing_continuation_args if sizing else actual_continuation_args
+            page['next_arguments'] = [*(args or ()), '--cursor', next_cursor] if more else None
 
-    def fits():
-        text = encoded(view) + '\n'
+    def fits(page):
+        text = encoded(page) + '\n'
         return len(text) <= max_chars and (max_bytes is None or len(text.encode('utf-8')) <= max_bytes)
 
-    candidates = list(islice(_records(selected, **rec_kwargs), start, min(total, start + page_size)))
+    # Derive one deterministic per-record allowance from the largest (first-page) envelope.
+    # This keeps row splitting and fragment offsets stable across every continuation page.
+    base = make_view(0, raw_total)
+    finish(base, 0, raw_total, 0, [], sizing=True)
+    base_text = encoded(base) + '\n'
+    if len(base_text) > max_chars or (max_bytes is not None and len(base_text.encode('utf-8')) > max_bytes):
+        fail('Content-page overview/diagnostics exceed budget; increase --max-output-chars/--max-output-bytes or use --output FILE')
+    max_record_chars = max_chars - len(base_text) - 128
+    max_record_bytes = (max_bytes if max_bytes is not None else max_chars) - len(base_text.encode('utf-8')) - 128
+    if max_record_chars < 1 or max_record_bytes < 1:
+        fail('Content-page overview/diagnostics leave no room for a content record; increase the output budget')
+
+    def records():
+        return _page_records(_records(selected, **rec_kwargs), cell_layout=cell_layout,
+                             max_record_chars=max_record_chars, max_record_bytes=max_record_bytes)
+
+    total = sum(1 for _ in records())
+    if start > total or (cursor is not None and start == total):
+        fail('Cursor exceeds selected content or has no remaining records')
+    view = make_view(start, total)
+    finish(view, start, total, start, [])
+    if not fits(view):
+        fail('Content-page overview/diagnostics exceed budget; increase --max-output-chars/--max-output-bytes or use --output FILE')
+    candidates = list(islice(records(), start, min(total, start + page_size)))
     if total - start <= page_size:
-        finish(total, candidates)
-        if fits():
+        finish(view, start, total, total, candidates)
+        if fits(view):
             return view
-    finish(start, [])
-    if not fits():
+    finish(view, start, total, start, [])
+    if not fits(view):
         fail('Content-page overview/diagnostics exceed budget; increase --max-output-chars/--max-output-bytes or use --output FILE')
     low, high = 0, len(candidates)
     while low < high:
         middle = (low + high + 1) // 2
-        finish(start + middle, candidates[:middle])
-        if fits():
+        finish(view, start, total, start + middle, candidates[:middle])
+        if fits(view):
             low = middle
         else:
             high = middle - 1
     if low == 0 and start < total:
-        fail('Single content record exceeds budget; increase --max-output-chars/--max-output-bytes or use --output FILE; no value was clipped')
-    finish(start + low, candidates[:low])
+        fail('Single content record exceeds budget after lossless row splitting; increase --max-output-chars/--max-output-bytes or use --output FILE')
+    finish(view, start, total, start + low, candidates[:low])
     return view

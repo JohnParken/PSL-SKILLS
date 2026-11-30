@@ -12,7 +12,7 @@ import secrets
 
 HEX_DIGEST = re.compile(r"[0-9a-f]{64}")
 HEX_SESSION = re.compile(r"[0-9a-f]{32}")
-PAGE_POSITION = re.compile(r"[1-9][0-9]{0,8}")
+PAGE_POSITION = re.compile(r"(?:[1-9][0-9]{0,8}|(?:0|[1-9][0-9]{0,8}):[1-9][0-9]{0,8})")
 CACHE_VERSION = 1
 MAX_CACHE_BYTES = 34 * 1024 * 1024
 
@@ -47,14 +47,16 @@ class PagePosition:
     options: str
     start: int
     cache: CacheReference | None = None
+    offset: int = 0
 
-    def cursor(self, position):
+    def cursor(self, position, offset=0):
         """Encode a continuation in the stateless or cached wire format."""
-        return page_cursor(self.source, self.options, position, self.cache)
+        return page_cursor(self.source, self.options, position, self.cache, offset)
 
 
-def page_cursor(source, options, position, cache=None):
+def page_cursor(source, options, position, cache=None, offset=0):
     """Encode an opaque token with an integrity check for accidental damage."""
+    position = f"{position}:{offset}" if offset else str(position)
     if cache is None:
         payload = f"1.{source}.{options}.{position}"
     else:
@@ -76,8 +78,9 @@ def _decode_cursor(cursor):
         if not HEX_SESSION.fullmatch(tail[0]) or not HEX_DIGEST.fullmatch(tail[1]):
             raise ValueError("invalid continuation cursor cache reference")
         cache = CacheReference(tail[0], tail[1])
-    result = PagePosition(source, options, int(position), cache)
-    if cursor != result.cursor(result.start):
+    block, _, offset = position.partition(":")
+    result = PagePosition(source, options, int(block), cache, int(offset or 0))
+    if cursor != result.cursor(result.start, result.offset):
         raise ValueError("continuation cursor checksum mismatch")
     return result
 
@@ -95,11 +98,33 @@ def bind_page(source, options, cursor):
     return result
 
 
-def bounded_page(data, position, max_output_bytes, **coverage):
+def fit_fragment(payload, position, budget, build, serialize):
+    """Find a nonempty Unicode substring whose entire response fits."""
+    start = position.offset
+    if not 0 <= start < len(payload):
+        raise ValueError("continuation offset is outside its content block")
+    low, high = start, min(start + budget, len(payload))
+    if high == len(payload):
+        terminal = build(high)
+        if len(serialize(terminal).encode("utf-8")) <= budget:
+            return terminal
+        high -= 1
+    while low < high:
+        end = (low + high + 1) // 2
+        if len(serialize(build(end)).encode("utf-8")) <= budget:
+            low = end
+        else:
+            high = end - 1
+    if low == start:
+        raise ValueError("byte budget cannot fit fragment metadata and one character")
+    return build(low)
+
+
+def bounded_page(data, position, max_output_bytes, *, fragment=False, **coverage):
     """Select complete blocks within a serialized byte budget."""
     blocks = data["blocks"]
     total, start = len(blocks), position.start
-    if start and start >= total:
+    if (start or position.offset) and start >= total:
         raise ValueError("continuation cursor position is out of range")
     base = {key: value for key, value in data.items() if key != "blocks"}
     base.update(page_version=1, source_sha256=position.source, total_blocks=total, start_block=start)
@@ -111,6 +136,28 @@ def bounded_page(data, position, max_output_bytes, **coverage):
                     coverage={"block_start": start, "block_end_exclusive": stop, "selected_total_blocks": total,
                               "selected_view_complete": start == 0 and not more, "document_complete": False, **coverage})
 
+    def split_block():
+        if not fragment or max_output_bytes is None:
+            raise ValueError("single block exceeds --max-output-bytes with complete metadata; increase budget or narrow selection")
+        raw = serialize_docx_page(blocks[start]).rstrip("\n")
+
+        def build(end):
+            final = end == len(raw)
+            stop = start + final
+            more = not final or stop < total
+            offset = 0 if final else end
+            item = {"type": "block_fragment", "source_block": start, "character_start": position.offset,
+                    "character_end": end, "total_characters": len(raw), "json_fragment": raw[position.offset:end]}
+            result = page(stop, [item])
+            result.update(truncated=more, has_more=more, next_block=stop if more else None,
+                          next_offset=offset, next_cursor=position.cursor(stop, offset) if more else None)
+            result["coverage"]["selected_view_complete"] = False
+            return result
+
+        return fit_fragment(raw, position, max_output_bytes, build, serialize_docx_page)
+
+    if position.offset:
+        return split_block()
     if max_output_bytes is None:
         return page(total, blocks[start:])
 
@@ -144,7 +191,7 @@ def bounded_page(data, position, max_output_bytes, **coverage):
             accepted = stop
             low = stop + 1
     if accepted == start and start < total:
-        raise ValueError("single block exceeds --max-output-bytes with complete metadata; increase budget or narrow selection")
+        return split_block()
     return page(accepted, blocks[start:accepted])
 
 
@@ -282,14 +329,14 @@ def _open_cache(position):
         os.close(directory)
 
 
-def _report_page(data, position, budget):
+def _report_page(data, position, budget, fragment):
     if data["format"] == "docx-content":
         from docx_read_content import content_page
-        return content_page(data, position, budget)
-    return bounded_page(data, position, budget, issues_present=bool(data["issues"]))
+        return content_page(data, position, budget, fragment=fragment)
+    return bounded_page(data, position, budget, fragment=fragment, issues_present=bool(data["issues"]))
 
 
-def report_page(position, budget, parse):
+def report_page(position, budget, parse, *, fragment=False):
     """Reuse a validated report on continuation, otherwise parse the source."""
     if position.cache is not None:
         with _open_cache(position) as cached:
@@ -297,11 +344,11 @@ def report_page(position, budget, parse):
                 drop_cache = False
                 try:
                     try:
-                        page = _report_page(dict(cached.data, page_cache="reused"), position, budget)
+                        page = _report_page(dict(cached.data, page_cache="reused"), position, budget, fragment)
                     except ValueError:
                         # If only the cache token is too large, return the
                         # legacy-size page; it no longer needs this cache.
-                        page = _report_page(cached.data, replace(position, cache=None), budget)
+                        page = _report_page(cached.data, replace(position, cache=None), budget, fragment)
                         drop_cache = True
                 except BaseException:
                     # The cache has already passed ownership/content checks.
@@ -314,12 +361,12 @@ def report_page(position, budget, parse):
 
     data = parse()
     position = replace(position, cache=None)
-    page = _report_page(data, position, budget)
+    page = _report_page(data, position, budget, fragment)
     if not page["has_more"] or not _cache_supported():
         return page
     pending = replace(position, cache=CacheReference(secrets.token_hex(16), "0" * 64))
     try:
-        saved = _report_page(dict(data, page_cache="stored"), pending, budget)
+        saved = _report_page(dict(data, page_cache="stored"), pending, budget, fragment)
     except ValueError:
         # The stateless page already fits. The extra cache token must not make
         # an existing byte budget unusable.
@@ -328,7 +375,7 @@ def report_page(position, budget, parse):
     if digest is None:
         return page
     bound = replace(pending, cache=replace(pending.cache, sha256=digest))
-    saved["next_cursor"] = bound.cursor(saved["next_block"])
+    saved["next_cursor"] = bound.cursor(saved["next_block"], saved.get("next_offset", 0))
     return saved
 
 

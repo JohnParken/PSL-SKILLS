@@ -310,7 +310,8 @@ def bounded_result(value: dict, source: bytes, *, summary: bool = False, slides:
                    notes: str = "include", allow_png_zero_padding: bool = False,
                    allow_office_compat: bool = False, max_output_bytes: int | None = None,
                    cursor: str | None = None, within_slide: bool = False, view: str = "standard",
-                   search: str | None = None, slide_hints: list[dict] | None = None) -> dict:
+                   search: str | None = None, slide_hints: list[dict] | None = None,
+                   auto_fragment: bool = False) -> dict:
     # Validation has already inspected EVERY package part. Selection never alters that boundary.
     from .runtime import RESULT_SCHEMA, TaskError
     if view not in VALID_VIEWS:
@@ -397,13 +398,21 @@ def bounded_result(value: dict, source: bytes, *, summary: bool = False, slides:
         coverage["search"] = needle_display
         coverage["matched_slides"] = matched_numbers
 
+    fragment_base = {name: item for name, item in value.items() if name != "slides"}
+    fragment_base["coverage"] = {**coverage, "representation": "json_text_fragments"}
     if within_slide:
         from .inspection_fragments import fragment_result
-        base = {name: item for name, item in value.items() if name != "slides"}
-        base["coverage"] = {**coverage, "representation": "json_text_fragments"}
-        return fragment_result(base, chosen, source, binding, max_output_bytes, cursor)
+        return fragment_result(fragment_base, chosen, source, binding, max_output_bytes, cursor)
     start = 0
-    if cursor is not None:
+    if auto_fragment and cursor is not None and cursor.startswith("auto-v1."):
+        from .inspection_fragments import auto_cursor_position, fragment_result
+        fragment_index, fragment_offset = auto_cursor_position(cursor, chosen, source, binding)
+        if fragment_offset > 0:
+            return fragment_result(fragment_base, chosen, source, binding, max_output_bytes, cursor,
+                                   automatic=True)
+        start = fragment_index
+        cursor = None
+    elif cursor is not None:
         if not re.fullmatch(r"[0-9]{1,8}\.[0-9a-f]{64}", cursor):
             raise TaskError("Malformed inspection cursor", "invalid_cursor")
         start = int(cursor.split(".")[0])
@@ -447,6 +456,10 @@ def bounded_result(value: dict, source: bytes, *, summary: bool = False, slides:
         return final
     if best is None:
         required = size(page(start + 1))
+        if auto_fragment:
+            from .inspection_fragments import fragment_result
+            return fragment_result(fragment_base, chosen, source, binding, max_output_bytes, None,
+                                   automatic=True, start_index=start)
         raise TaskError(
             f"Next whole slide and metadata need {required} bytes; restart without cursor using --max-output-bytes {required} "
             "(or --full), or use --within-slide / --notes omit / --summary / --slides. No content was truncated.",

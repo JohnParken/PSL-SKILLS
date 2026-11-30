@@ -40,13 +40,24 @@ class DefaultContentTests(unittest.TestCase):
             + '</ofd:Layer></ofd:Content>')
         self.write(files)
         before = hashlib.sha256(self.path.read_bytes()).hexdigest()
-        response = self.cli('input.ofd')
-        self.assertEqual(response.returncode, 0, response.stdout + response.stderr)
-        self.assertEqual(response.stderr, '')
-        view = json.loads(response.stdout)
-        self.assertLessEqual(len(response.stdout), 12000)
-        self.assertEqual(view['records'], [{'page': 1, 'character_offset': 0, 'text': '甲😀' * 5000}])
+        chunks = []
+        args = ['input.ofd']
+        for _ in range(10):
+            response = self.cli(*args)
+            self.assertEqual(response.returncode, 0, response.stdout + response.stderr)
+            self.assertEqual(response.stderr, '')
+            view = json.loads(response.stdout)
+            self.assertLessEqual(len(response.stdout.encode('utf-8')), 32768)
+            for record in view['records']:
+                self.assertEqual(record['page'], 1)
+                self.assertEqual(record['character_offset'], sum(map(len, chunks)))
+                chunks.append(record['text'])
+            if view['done']:
+                break
+            args = ['input.ofd', '--cursor', view['next_cursor']]
         self.assertTrue(view['done'])
+        self.assertEqual(''.join(chunks), '甲😀' * 5000)
+        self.assertGreater(len(chunks), 1)
         with self.assertRaisesRegex(READER.ReadError, 'expanded output'):
             READER.read_ofd_structure(self.path)
         self.assertEqual(hashlib.sha256(self.path.read_bytes()).hexdigest(), before)

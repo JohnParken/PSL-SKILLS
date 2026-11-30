@@ -229,7 +229,7 @@ def check_environment():
     return 0
 
 
-def _transport_page(result, data, options, args, *, max_chars, max_bytes, cache_token=None):
+def _transport_page(result, data, options, args, *, max_chars, max_bytes, cache_token=None, selection=()):
     """Wire-only CLI metadata; keep canonical payload and cursor binding unchanged."""
     from wps_maximum_pages import project
     page_size = DEFAULT_AUTO_PAGE_SIZE if args.page_size is None else args.page_size
@@ -248,9 +248,13 @@ def _transport_page(result, data, options, args, *, max_chars, max_bytes, cache_
         replay.extend(['--profile', args.profile])
     if cache_token is not None:
         replay.append('--cache-token=' + cache_token)
-    return project(result, data, {**options, 'profile': args.profile}, page_size=page_size, cursor=args.cursor,
+    replay.extend(selection)
+    binding = {**options, 'profile': args.profile}
+    if selection:
+        binding['selection'] = list(selection)
+    return project(result, data, binding, page_size=page_size, cursor=args.cursor,
                    max_chars=max_chars, max_bytes=max_bytes, continuation_args=replay,
-                   compact_envelope=args.profile == args.reading_mode == 'content')
+                   compact_envelope=bool(selection) or args.profile == args.reading_mode == 'content')
 
 
 
@@ -361,7 +365,8 @@ def main():
     parser.add_argument('--cursor')
     parser.add_argument('--max-output-chars', type=int)
     parser.add_argument('--max-output-bytes', type=int)
-    parser.add_argument('--all-content', action='store_true', help='Disable default 32 KiB first-screen pagination in content mode')
+    parser.add_argument('--all-content', action='store_true',
+                        help='Return the complete content projection if it fits in 32 KiB; otherwise use default paging')
     cache_options = parser.add_mutually_exclusive_group()
     cache_options.add_argument('--cache', action='store_true', help='Opt into task-local content pagination snapshots')
     cache_options.add_argument('--cache-token', help='Use the cache token from next_arguments only')
@@ -412,12 +417,13 @@ def main():
         validate_argument(args.input)
     view_requested = any((args.summary, args.sheet is not None, args.page_size is not None, args.cursor is not None, args.max_output_chars is not None))
     selective_count = sum((args.heading_only, args.paragraph_range is not None, args.section is not None))
-    if selective_count > 1 or (selective_count and view_requested):
-        parser.error('Choose one selective mode; do not combine selective reading with summary or paged read views')
-    selective_budget = args.max_output_bytes if selective_count else None
-    if selective_budget is not None and (args.format != 'json' or not 512 <= selective_budget <= MAX_JSON_OUTPUT_BYTES):
-        parser.error('Selective max-output-bytes requires JSON and must be 512..16777216')
-    view_requested = view_requested or (not selective_count and args.max_output_bytes is not None)
+    if args.max_output_bytes is not None and not 512 <= args.max_output_bytes <= DEFAULT_OUTPUT_BUDGET:
+        parser.error('max-output-bytes must be 512..32768')
+    if selective_count > 1 or (selective_count and (args.summary or args.sheet is not None)):
+        parser.error('Choose one selective mode; do not combine it with summary or sheet')
+    if selective_count and args.format != 'json' and (view_requested or args.max_output_bytes is not None):
+        parser.error('Selective pagination requires JSON output')
+    view_requested = not selective_count and (view_requested or args.max_output_bytes is not None)
     if args.all_content and (view_requested or selective_count or args.format != 'json'
                              or args.profile != 'content' or args.reading_mode != 'content'):
         parser.error('--all-content requires default JSON content reading without view or selective options')
@@ -439,11 +445,10 @@ def main():
             parser.error('--release-cache is standalone')
         if (args.cache_token is not None) != (args.cursor is not None):
             parser.error('A resumed cache token must accompany its cursor; --cache starts on the first page')
-        if args.max_output_bytes is not None and not 512 <= args.max_output_bytes <= MAX_JSON_OUTPUT_BYTES:
-            parser.error('max-output-bytes must be 512..16777216')
         return _cached_content_cli(args, options, explicit_page=view_requested)
-    effective_max_bytes = args.max_output_bytes
+    effective_max_bytes = args.max_output_bytes or DEFAULT_OUTPUT_BUDGET
     encoded_content = None
+    selected_data = None
     if view_requested:
         from wps_read_view import project
         try:
@@ -458,7 +463,7 @@ def main():
             else:
                 result = project(result, data, options, summary=args.summary, sheet=args.sheet,
                                  page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
-                                 max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=args.max_output_bytes,
+                                 max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=effective_max_bytes,
                                  compact_selection=compact_selection)
         except (ParseError, OSError) as exc:
             result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
@@ -485,8 +490,15 @@ def main():
                 except ParseError as exc:
                     result = failure(exc.status, exc.location, str(exc))
             effective_max_bytes = DEFAULT_OUTPUT_BUDGET
+    elif selective_count:
+        try:
+            selected_data = read_input(args.input)
+            result = read_bytes(selected_data, source=str(args.input),
+                                _heading_selection=args.heading_only or args.section is not None, **options)
+        except (ParseError, OSError) as exc:
+            result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))
     else:
-        result = read(args.input, _heading_selection=args.heading_only or args.section is not None, **options)
+        result = read(args.input, **options)
     if not view_requested and args.profile == 'content' and result.get('schema_version') not in ('wps_content_v1', 'wps_maximum_page_v1'):
         result = project_content(result)
     if selective_count and result.get('status') in ('ok', 'partial'):
@@ -508,46 +520,63 @@ def main():
     if args.format == 'text' and result['status'] in ('ok', 'partial') and 'text' not in result:
         result = failure('unsupported', {'stage': 'output'}, 'Spreadsheet extraction requires JSON output')
     if args.format == 'text' and result['status'] in ('ok', 'partial'):
-        print(text_output(result), end='')
-        if result['status'] == 'partial':
-            print(json.dumps({'status': 'partial', 'issues': result.get('issues', result.get('diagnostics', []))}, ensure_ascii=False), file=sys.stderr)
-    else:
+        text = text_output(result)
+        if len(text.encode('utf-8')) <= effective_max_bytes:
+            if hasattr(sys.stdout, 'buffer'):
+                sys.stdout.buffer.write(text.encode('utf-8'))
+            else:
+                print(text, end='')
+            if result['status'] == 'partial':
+                issues = result.get('issues', result.get('diagnostics', []))
+                diagnostic = json.dumps({'status': 'partial', 'issues': issues}, ensure_ascii=False)
+                if len(diagnostic.encode('utf-8')) + 1 > DEFAULT_OUTPUT_BUDGET:
+                    diagnostic = json.dumps({'status': 'partial', 'issues_omitted': len(issues)})
+                print(diagnostic, file=sys.stderr)
+            return 0 if result['status'] == 'ok' else 3
+        result = failure('output_view_error', {'stage': 'output_view'}, 'Text exceeds 32 KiB; use JSON paging')
+    if args.format == 'json' or result['status'] not in ('ok', 'partial'):
         try:
             if encoded_content is not None:
                 encoded = encoded_content
-            elif selective_budget is not None:
-                from wps_result import encode_result as encode_selective
-                try:
-                    encoded = encode_selective(result, limit=selective_budget - 1, compact=True)
-                except ParseError as exc:
-                    raise ParseError('output_view_error', {'stage': 'output_view'},
-                                     'Selective result exceeds max-output-bytes; increase the budget or narrow the selection') from exc
-            elif compact_selection:
-                from wps_result import encode_result as encode_compact_selection
-                encoded = encode_compact_selection(result, compact=True)
+            elif args.all_content:
+                from wps_result import encode_result as encode_full
+                encoded = encode_full(result, limit=effective_max_bytes - 1)
+            elif selective_count and result['status'] in ('ok', 'partial'):
+                from wps_read_view import encoded as encode_view
+                encoded = encode_view(result) if compact_selection else encode_result(result)
+                char_budget = args.max_output_chars or DEFAULT_OUTPUT_BUDGET
+                if (args.cursor or args.page_size is not None or len(encoded) + 1 > char_budget
+                        or len(encoded.encode('utf-8')) + 1 > effective_max_bytes):
+                    selection = [selection_flags[0]]
+                    if args.paragraph_range is not None:
+                        selection.append(args.paragraph_range)
+                    elif args.section is not None:
+                        selection[0] = '--section=' + args.section
+                    if args.section_index is not None:
+                        selection.extend(['--section-index', str(args.section_index)])
+                    if args.verbose:
+                        selection.append('--verbose')
+                    result = _transport_page(result, selected_data, options, args, max_chars=char_budget,
+                                             max_bytes=effective_max_bytes, selection=selection)
+                    encoded = encode_view(result)
             elif result.get('schema_version') in ('wps_read_view_v1', 'wps_maximum_page_v1'):
                 from wps_read_view import encoded as encode_view
                 encoded = encode_view(result)
             else:
                 encoded = encode_result(result)
         except ParseError as exc:
-            result = failure(exc.status, exc.location, str(exc))
-            encoded = json.dumps(result, ensure_ascii=False)
-        if args.max_output_bytes is not None and args.max_output_bytes >= 512:
-            from wps_read_view import check_serialized_bytes
-            try:
-                check_serialized_bytes(encoded, args.max_output_bytes)
-            except ParseError as exc:
+            if args.all_content and exc.status == 'resource_limit':
+                message = 'Complete content exceeds 32 KiB. Omit --all-content and follow next_arguments to read all pages.'
+                result = failure('output_view_error', {'stage': 'output_view'}, message)
+            else:
                 result = failure(exc.status, exc.location, str(exc))
-                encoded = json.dumps(result, ensure_ascii=False)
+            encoded = json.dumps(result, ensure_ascii=False)
+        if len(encoded.encode('utf-8')) + 1 > effective_max_bytes:
+            result = failure('output_view_error', {'stage': 'output_view'}, 'Result exceeds UTF-8 budget; use bounded JSON reading or narrow the selection')
+            encoded = json.dumps(result, ensure_ascii=False)
         from wps_read_view import print_json_record
-        print_json_record(
-            encoded,
-            max_bytes=effective_max_bytes if effective_max_bytes is not None else (
-                12000 if result.get('schema_version') == 'wps_maximum_page_v1' else None
-            ),
-            stream=sys.stderr if args.format == 'text' else sys.stdout,
-        )
+        print_json_record(encoded, max_bytes=effective_max_bytes,
+                          stream=sys.stderr if args.format == 'text' else sys.stdout)
     return 0 if result['status'] == 'ok' else 3 if result['status'] == 'partial' else 1
 
 

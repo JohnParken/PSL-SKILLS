@@ -56,7 +56,6 @@ for _name, _paths in {
     'xlsx-wps-analysis': ['xlsx/SKILL.md', 'xlsx/references/data-analysis.md'],
     'ofd-summary': ['ofd/SKILL.md', 'ofd/references/output-views.md'],
     'bank-writing': ['bank-writing/SKILL.md'],
-    'artifact-independent': ['artifact-lifecycle/SKILL.md', 'artifact-lifecycle/references/contract.md'],
     'maintenance-only': ['skill-development-standards/SKILL.md'],
 }.items():
     PROFILES[_name] = (_paths, _paths)

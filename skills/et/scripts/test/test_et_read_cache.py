@@ -74,6 +74,50 @@ class ReadCacheTests(unittest.TestCase):
         self.assertIsNone(self.token(nxt))
         self.assertEqual(nxt['start'], page['returned_items'])
 
+    def test_missing_cache_resumes_inside_same_oversized_record_fragment(self):
+        giant = '中' * 14000
+        rows = '<row r="1"><c r="A1"><v>1</v></c><c r="B1" t="s"><v>0</v></c></row>' + \
+               ''.join(f'<row r="{i}"><c r="A{i}"><v>{i}</v></c></row>' for i in range(2, 21))
+        self.source.write_bytes(package(overrides={
+            'xl/worksheets/sheet1.xml': f'<worksheet xmlns="{T}"><sheetData>{rows}</sheetData></worksheet>',
+            'xl/sharedStrings.xml': f'<sst xmlns="{T}" count="1" uniqueCount="1"><si><t>{giant}</t></si></sst>'}))
+        args = ['--content-page', '--sheet=Data', '--range', 'A1:B20', '--page-size', '3',
+                '--max-output-chars', '2900', '--max-output-bytes', '2900']
+        page, size = self.run_et(self.source.name, '--cache', *args)
+        self.assertLessEqual(size, 2900)
+        token = self.token(page)
+        self.assertTrue(token)
+        fragments = []
+        while not fragments:
+            self.assertTrue(page['has_more'])
+            page, size = self.run_et(self.source.name, *page['next_arguments'])
+            self.assertLessEqual(size, 2900)
+            self.assertEqual(self.token(page), token)
+            fragments = [item for item in page['items'] if item['kind'] == 'record_fragment']
+        self.assertEqual(fragments[0]['offset'], 0)
+        self.assertTrue(page['has_more'])
+        self.assertLess(fragments[-1]['offset'] + len(fragments[-1]['text']), fragments[-1]['total_chars'])
+
+        self.assertTrue(self.run_et('--release-cache', token)[0]['cache_released'])
+        next_args = page['next_arguments']
+        while fragments[-1]['offset'] + len(fragments[-1]['text']) < fragments[-1]['total_chars']:
+            page, size = self.run_et(self.source.name, *next_args)
+            self.assertLessEqual(size, 2900)
+            self.assertFalse(any(arg.startswith('--cache-token') for arg in page['next_arguments'] or []))
+            current = [item for item in page['items'] if item['kind'] == 'record_fragment']
+            self.assertTrue(current)
+            self.assertEqual(current[0]['record_id'], fragments[0]['record_id'])
+            self.assertEqual(current[0]['offset'], fragments[-1]['offset'] + len(fragments[-1]['text']))
+            fragments.extend(current)
+            next_args = page['next_arguments']
+
+        text = ''.join(item['text'] for item in fragments)
+        self.assertEqual(len(text), fragments[0]['total_chars'])
+        record = json.loads(text)
+        self.assertEqual(record['kind'], 'row')
+        value = record['cells']['B']['v'] if isinstance(record['cells']['B'], dict) else record['cells']['B']
+        self.assertEqual(value, giant)
+
     def test_change_source_options_link_and_payload_fail_closed(self):
         page, _ = self.run_et(self.source.name, '--cache', *self.initial)
         token = self.token(page)

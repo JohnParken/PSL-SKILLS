@@ -1,6 +1,6 @@
 ---
 name: ofd
-version: "20261129.2132.2945"
+version: "20261130.1920.0700"
 description: 用于读取已有 OFD 1.0、1.1、1.2 文档，并试读其他规范写法的 1.x 的共同子集，默认提取正文文字和页码，支持长文档逐页读取及页内续读，并保留扫描页和内容缺口提示。适合查阅、摘要和文字分析；明确要求时可检查底层结构。只读，不提供创建、编辑、渲染、OCR、验签或格式转换。
 ---
 
@@ -10,7 +10,7 @@ description: 用于读取已有 OFD 1.0、1.1、1.2 文档，并试读其他规�
 
 ## 执行环境约束与首步自检
 
-用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
+**只读结果**　OFD 仅通过 stdout 返回读取结果。按需续读并在回复中提供已核实的内容与缺口，无需保存结果文件、登记清单或归档。
 
 路径占位符说明：由宿主实际读取主入口 `SKILL.md` 的真实 `file_path` 去掉文件名得到 `<skill-root>`（相对路径按本次确认的读取基准解析）。调用前替换整个占位符，安全引用完整路径并转义外层命令字符串。定位、映射或访问失败即停止，不猜路径。
 
@@ -18,11 +18,11 @@ description: 用于读取已有 OFD 1.0、1.1、1.2 文档，并试读其他规�
 
 **部署运行与本地测试：** 部署方预置 `"<skill-root>/scripts/.venv/bin/python"`，保留 `-I -S -B`；缺失、不可执行或不满足条件时停止，不安装、不回退 PATH、不调用外部程序或联网读取输入。本地维护测试用默认 `python3`，不等同部署验收。
 
-**最小必要检查：** 顶层输入可读且自检通过即读，不先探测写入；仅实际写文件时验证写入，不省安全及解析检查。禁主动用 `mount`/`findmnt`/`df`/`env` 或 `/proc/mounts` 侦察，不由根挂载只读推断任务权限；失败只做有界定位，不倾倒日志或无变化重试。 CLI 拒绝各层符号链接；只读 stdout 不归档，保存前读交付参考。
+**最小必要检查：** 顶层输入可读且自检通过即读。OFD 读取无需写权限探针，CLI 拒绝各层符号链接。禁主动用 `mount`/`findmnt`/`df`/`env` 或 `/proc/mounts` 侦察；失败只做有界定位，不倾倒日志或无变化重试。
 
 **宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读准确引用，续读核对覆盖与截断；禁 `execute`、`cat`、Shell、Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、失败或不完整时报告具体缺口并停止依赖；普通业务文件和 Skill 资源保留原有的读取及路径边界。不得用 `read_file` 直接读取 OFD 文档本体。
 
-- 工作目录固定为 `./`，不询问、不另建或切换。普通中间文件仅在顶层定位；上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录，目标不明先澄清，不猜路径。不以绝对数据路径、父目录、符号链接或更换挂载绕过边界；安装目录只读，与任务目录冲突时停止写入。
+- 工作目录固定为 `./`，不询问、不另建或切换。上传文件仅查 `./` 顶层，目标不明先澄清。保持原件和安装目录只读，拒绝绝对数据路径、父目录和符号链接。
 - Python >=3.10、Expat >=2.6.0，内置 zlib 与 XML/Expat；仅标准库，依赖见 `<skill-root>/requirements.txt`。
 - 脚本由宿主 `execute(command=完整非空命令字符串)` 执行，按实际 schema 提交；不要把 execute 调用嵌入命令，动态参数安全引用，外层字符串正确转义。仅确认未启动时修正参数一次，状态未知先核实，不盲目重试。
 - 首次读取先执行下面自检。它实际验证 zlib 往返、`dir_fd`、`O_NOFOLLOW`、`O_DIRECTORY`；要求退出 0 且包含 `environment-ok Python>=3.10 Expat>=2.6.0 stdlib-only`。另有 `check_kind=environment artifact_validation=not_run`；自检不读取或验收产物。失败或标记缺失停止依赖操作，不降低门槛，条件修复后才重检。
@@ -49,7 +49,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" 'input.ofd' --document 1 --page 1 --cursor '返回的实际游标'")
 ```
 
-默认不返回文档元数据、结构、资源、附件、签章或诊断列表。按 `status`、短提示及 `issue_count` 如实说明缺口；无可提取文字不等于文档没有正文。仅排障才从首包以 `--reading-format detail` 读有界诊断。机器消费者沿用 `--reading-format content`（旧标题、诊断字段、默认 all 及同格式旧游标）；Python API 默认不变。`done=false` 时核对 `source_sha256` 并沿用范围、文字层和格式并安全传入 `next_cursor`，按页码和 `character_offset` 拼接；`done=true` 仅指本范围完成。默认预算 12000 字符，不绕过拒绝或把 partial 当完整。
+默认不返回文档元数据、结构、资源、附件、签章或诊断列表。按 `status`、短提示及 `issue_count` 如实说明缺口；无可提取文字不等于文档没有正文。仅排障才从首包以 `--reading-format detail` 读有界诊断。机器消费者沿用 `--reading-format content`（旧标题、诊断字段、默认 all 及同格式旧游标）；Python API 默认不变。`done=false` 时核对 `source_sha256` 并沿用范围、文字层和格式并安全传入 `next_cursor`，按页码和 `character_offset` 拼接；`done=true` 仅指本范围完成。默认同时限制为 12,000 字符和 32 KiB。按完整 UTF-8 JSON 核对字节，包含末尾换行。可用 `--max-output-bytes` 收紧。
 
 | 触发条件 | 只加载所需参考 |
 |---|---|
@@ -58,7 +58,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 | 其他版本或归档子集 | `<skill-root>/references/compatibility.md`，不强改版本或命名空间。 |
 | 扫描件、对象或资源缺口需要详细解释 | 先看默认短提示，排障时显式 detail，必要时 `<skill-root>/references/boundaries.md`。 |
 | 程序 API、批处理、旧接口迁移或回传/失败定位 | `<skill-root>/references/contract.md`。 |
-| 明确要求保存并交付 JSON 文件 | **保存前**读 `<skill-root>/references/task-delivery.md`；普通 stdout 和分析中间结果无需加载或归档。 |
 | 审查兼容证据 | `<skill-root>/references/validation.md`，区分合成行为和真实样本。 |
 
 ## 解释与交付
@@ -68,4 +67,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - `unsupported`/4 为明确不支持的版本、命名空间、加密或压缩；`failed`/1 为结构、安全、资源或读取失败，丢弃该次调用积累的正文；参数错误/2。保留此前独立成功范围，按实际缺口交付；故障缩小范围的条件见 output-views，不绕过文件级安全或公共依赖失败。
 - 保留所选文字层按范围返回的可读文字，按存储顺序连接，不猜空格、段落、表格、不按坐标改排或默认去重。模板来源不代表页眉/水印；默认只省略明确模板层；不猜测或删除普通页面内的附属文字。
 - 局部坐标、CTM、模板顺序不是最终页面位置或绘制顺序；提取可含不可见/遮挡字，不保证脱敏或可见性。不做 OCR、解密、验签、编辑、转 PDF 或渲染；tables 固定空数组，不能猜造表格语义。发现签名不等于有效、可信或未修改；附件不打开、不执行。
-- 只交付核实文字和来源，概况/预览/截断不是全文。纯文本和只读不新增归档；有文件按交付参考核验业务、归档、清理各状态。回执不可整段转贴，用户可见正文及链接均不得含归档路径/目录/任务 ID，archive_output 不可作下载地址；仅用宿主确认的主文件引用，无引用如实说明，不构造链接。失败、partial、跳过、待交接、未知和清理未完成均说明实际影响，不删诊断或修改退出码掩盖。
+- 按用户指定范围交付已核实的文字和来源。概况、预览或截断时说明已读范围，保留失败与 `partial` 诊断。

@@ -21,12 +21,13 @@
 
 ## 默认有界内容页
 
-裸 `et_cli.py run input.et` 或 `read_et.py input.et` 默认返回 `et_content_page_v1`（`projection_revision=3`）：最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
+裸 `et_cli.py run input.et` 或 `read_et.py input.et` 默认返回 `et_content_page_v1`（`projection_revision=4`）最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
 
 `sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式 blank 数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩 blank 数量；当存在非空单元时附带 `non_blank_range` 便于确定区域。首屏还包含 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），用于区分纯元数据/格式差异与真实内容或公式缓存缺口。首屏 `content_scope` 仅保留 `not_rendered` 及 `formula_cache_freshness`，续页省略。静态范围说明见本节，完整 `content_scope` 与 `output_projection` 仍在 `--all-content`；内容页不再回传英文 `continuation`。续页（`start > 0`）省略首屏 `value_read_summary` 及 `sheets[]` 中零计数键。`scope` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
 
 记录按工作表原序，各表先 `worksheet` 信息，再图表、合并/批注/链接、blank 区间及按行列排序聚合的单元内容：
 - **默认紧凑行模式（`kind: "row"`，宽行按 64 列切片带 `col_span`）**：`cells` 为 `{列字母: 格编码}`。无额外字段的纯文本直接存字符串（严格保留 `"001"` 前导零），纯布尔直接存 `true/false`；数值、公式、错误或带解释的格存紧凑字典 `{"t","v","f","cache","recalc","ni"}`，同页重复的 `format_code` 抽至页级 `format_codes`（以 `fc` 引用），固定免责/默认项抽至页级 `numeric_interpretation_defaults`。`merges` 与 `blank_ranges` 按每批至多 64 条聚合且去除内部二进制偏移。可用 `--cell-items` 改回逐格 `kind: "cell"`（原 `merge` / `blank_range` / `cell` 结构）。
+- **超长记录**按列拆分宽行。单个记录过大时返回 `record_fragment`，按 `record_id` 和 Unicode 码点 `offset` 拼接 `text` 到 `total_chars`，再解析一次 JSON。
 - **过滤选项**：`--range A1:H20`（须配 `--sheet`）限定坐标相交记录；`--visible-only` 跳过保存的隐藏工作表和隐藏行列。批注和超链接须在选区中至少覆盖一个可见单元格，并附 `omitted_hidden`；`--search "关键词"` 按大小写不敏感子串返回匹配行（及图表/批注/链接），跳过空白和无匹配表。
 
 图表按 `sheet + chart_index` 归属，`path` 为图表内容对象内的语义路径（字符串键/整数列表位置），不是 XML 路径；将各片段的 `data` 放回对应路径可重组内容投影。空数组/对象显式保留，点的原始 `index` 和原字符串值不变，不填补稀疏点、不重算、不跟随外链。单个图表可跨页，不能只见标题或部分系列即称读完。页面只表示内容投影的交付进度，图表提取限制见 `<skill-root>/references/embedded-charts.md`。
@@ -41,11 +42,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 CLI 内容页以 `next_arguments` 数组提供完整续读参数，不重复返回游标或入口名，末页为 null；参数含 content-page/profile/sheet/range/visible-only/search/cell-items/page-size/双预算和 cursor，不含输入路径、不拼 Shell 命令，字段本身计入预算。逐参数安全传给已定位的 read_et.py 及同一 input；使用 et_cli.py 时保留 run 前缀。若漏开关/高预算，按原完整数组补齐即可续读；scope 或数组已丢失则重取必要结果，不猜参数。三个结果族（内容页、旧单元格视图、预览/分析）的游标不能混用，preview 与 analysis 模式也不可互换。宿主截断 JSON 先恢复完整页，partial3 有可靠数据可继续，不能用 &&/check=True 无条件截断链路。
 
-手动续读显式带 `--content-page`，保持输入、sheet、range、过滤、布局、page-size、解析参数不变，允许调整预算；page-size 为 1..10000，字符 512..2097152，字节 512..67108864。游标绑定输入 SHA256、选择条件和独立投影版本（projection_revision=3），旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 `next_arguments=null`，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
+手动续读显式带 `--content-page`，保持输入、选区、过滤、布局、页长、解析参数和双预算不变。页长为 1 至 10000，字符预算为 512 至 2097152，字节预算为 512 至 32768。游标绑定输入 SHA-256、选项和投影修订号 4，旧修订与旧视图游标拒绝混用；损坏、文件/选项改变时重新开始，不手改游标。只有完整页连续覆盖且 `next_arguments=null`，才取完所选内容记录；has_more/truncated 不改变源 partial，末页不消除源遗漏或未选表。
 
-固定的全部工作表概况和全部源诊断也受同一预算约束，不能保证任意输入都能成功返回首屏。单记录或共同概况/诊断放不下时明确 `output_view_error`，不裁字段、不返回不前进的空续页。提高字符与字节预算，或改用 `--output <裸文件名>` 完整文件；不能把失败当空表。完整读取仍受独立 JSON/输入/解析预算约束。源 ok/partial 分别退出 0/3，视图失败退出 1，参数错误退出 2；宿主截断仍另行核对。
+固定的全部工作表概况和全部源诊断也受同一预算约束，不能保证任意输入都能成功返回首屏。单记录按预算无损分片。必要元数据和推进片段仍放不下时返回 `output_view_error`。可在上限内提高预算，或用 `--output <裸文件名>` 写完整文件。完整读取仍受独立 JSON/输入/解析预算约束。源 ok/partial 分别退出 0/3，视图失败退出 1，参数错误退出 2；宿主截断仍另行核对。
 
-**兼容分流：** `--all-content` 恢复完整 `et_content_v1` stdout；`--output` 依旧写完整 content（或显式 full）。`--profile full`、Python `read/read_bytes` 和公开 read/metadata 协议不变。为保护旧接口，仅传 `--summary/--sheet/--page-size/--cursor/--max-output-*` 且不带 `--content-page`、`--range`、`--visible-only`、`--search` 或 `--cell-items` 时仍选择下节 `wps_read_view_v1`；其中 `--summary` 会附带各表 `non_blank_cells` 与 `non_blank_range`（预算允许时）。完整 JSON 预算/compact 不能隐式取消默认页，应配合 `--all-content`、full 或 output；新内容页不可同时 summary/full/output。
+**兼容分流：** `--all-content` 选择完整内容投影，`--profile full` 选择完整证据投影。两者的 stdout 均须放入 32 KiB，更大的结果可用 `--output` 写文件。Python `read/read_bytes` 和公开 read/metadata 按原完整契约读取。为保护旧接口，仅传 `--summary/--sheet/--page-size/--cursor/--max-output-*` 且不带 `--content-page`、`--range`、`--visible-only`、`--search` 或 `--cell-items` 时仍选择下节 `wps_read_view_v1`；其中 `--summary` 会附带各表 `non_blank_cells` 与 `non_blank_range`（预算允许时）。完整 JSON 预算/compact 不能隐式取消默认页，应配合 `--all-content`、full 或 output；新内容页不可同时 summary/full/output。
 
 **资源口径：** `parse_mode=full_parse_then_output_page`，先完整解析再分页；默认每次续读重扫输入，不宣称恒定内存或毫秒概况。首屏字节减少不等于总体token节省，小文件包装可能比原内容更大。全量统计直接用区域分析器，不遍历所有页。
 
@@ -73,15 +74,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 需要按明确矩形检查候选表头、空位与合并锚点时，使用 `<skill-root>/scripts/analyze_et.py` 的 `--preview --sheet "数据" --range A1:G8`；先完成主入口自检，输入仍为任务目录相对路径。它返回独立 `et_table_preview_v1`，不自动识别表头、不填值、不计算统计，也不替代完整读取 schema。参数、分页、覆盖和遗漏详见 `<skill-root>/references/table-analysis.md#表头区域预览`；不要为定位小块表头逐页取完整工作表。
 
-视图默认最多200个存储单元格，字符预算65536；`--page-size` 为1..10000，`--max-output-chars` 为512..2097152，预算含JSON末尾换行。仅 `--summary` 在完整诊断过大时改为 `diagnostic_summary`：保留源 status/partial、值覆盖风险和 assessment 的核心结论，报告源诊断条目数、至多20类代码样本及省略字段；计数是诊断条目，不是受影响单元格或聚合事件数。摘要不提供完整诊断，`details_omitted=true` 时须按需完整读取或提高预算；摘要本身仍放不下则失败。逐格分页不省略诊断，单格或完整诊断超过预算时返回 output_view_error。字符不是token，完整 JSON 预算也不同于视图预算。
+旧视图修订号为 3，默认最多 200 个存储单元格，字符预算 65536，整次 stdout 最多 32768 字节。`--page-size` 为1..10000，`--max-output-chars` 为512..2097152，预算含JSON末尾换行。仅 `--summary` 在完整诊断过大时改为 `diagnostic_summary`：保留源 status/partial、值覆盖风险和 assessment 的核心结论，报告源诊断条目数、至多20类代码样本及省略字段；计数是诊断条目，不是受影响单元格或聚合事件数。摘要不提供完整诊断，`details_omitted=true` 时须按需完整读取或提高预算；摘要本身仍放不下则失败。逐格分页不省略诊断，单格或完整诊断超过预算时返回 output_view_error。字符不是token，完整 JSON 预算也不同于视图预算。
 
-分页返回total_items/start/returned_items、truncated、next_cursor。truncated只表示当前视图还有后续，不改变源status；概况truncated=false也不表示数据已完整交付。保持文件、所有解析参数、sheet、page-size不变，将完整next_cursor作为正确引用的 `--cursor` 参数续读；允许调整字符预算。只有next_cursor=null才取完所选范围。源字节SHA256或选项变化、游标损坏会拒绝续读；从头重读，不混拼两版数据。游标不是授权或签名。
+分页返回total_items/start/returned_items、truncated、next_cursor。truncated只表示当前视图还有后续，不改变源status；概况truncated=false也不表示数据已完整交付。保持文件、所有解析参数、sheet、page-size不变，将完整next_cursor作为正确引用的 `--cursor` 参数续读；字符预算可调整，字节预算保持不变。只有next_cursor=null才取完所选范围。源字节SHA256或选项变化、游标损坏会拒绝续读；从头重读，不混拼两版数据。游标不是授权或签名。
 
 当前 CLI 默认 `--profile content`：有界视图的 `source_schema_version=et_content_v1`，原解析 schema 和投影遗漏在 `content_profile_projection` 诊断中说明；诊断概况 fallback 仍明确省略详情。保存值与缓存保留，二进制/版式证据不随默认页回传；默认诊断为代码/次数与有界定位，完整诊断或原格证据加 `--profile full`。摘要和逐格分页不返回图表，图表内容使用默认内容页并以 --content-page 续读，或显式 --all-content。游标绑定 profile，不能混用或手改，旧游标重新开始。
 
 ## 完整 JSON 的预算、精简与文件输出
 
-完整读取默认上限 64 MiB。需要更大输出时：
+完整读取的序列化预算与 stdout 的 32 KiB 上限独立执行。完整结果过大时，使用文件输出。
 
 - `--max-json-bytes <字节>`：接受 1048576..268435456（1–256 MiB），显式调整完整 JSON 预算。
 - 超过预算时先自动精简一次：去重原始字节证据并按记录种类汇总未解释元数据，保存值、类型、缓存、合并、可见性、诊断保持不变；结果附 `output_auto_compacted` 并转 partial。不会输出截断 JSON。
@@ -102,21 +103,21 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 任务分流与累计成本
 
-概况用于确定所需表或内容，分页用于抽查或精确局部核对；页越小，工具调用、游标和共同诊断的累计回传可能越多。若必须取完全部内容，不据首屏较小就宣称整个任务节省token。每次CLI续读仍读取并解析完整输入，再生成输出视图；没有跨调用快照缓存，也没有降低解析资源或安全校验。
+概况用于确定所需表，分页用于抽查或精确局部核对。页越小，工具调用、游标和共同诊断的累计回传可能越多。默认续读重读并解析输入。显式缓存命中时跳过解析，源字节仍须核对。
 
 本 Skill 指定区域统计直接调用 `<skill-root>/scripts/analyze_et.py`，无需先输出完整 JSON 或拼接分页。仅外部分析器需要原 schema 时，按电子表格消费（`<skill-root>/references/spreadsheet-consumption.md`）取得同一个原完整提取JSON，交给实际可用的分析器；不拼造原schema、不省略partial/源诊断，不推测相邻技能目录。按需落盘的原结果仍只是本轮受控中间数据，不自动当最终交付物归档。单独概况统计已读保存单元格数量（计入压缩blank），不排序或展开blank，但格式验证和诊断仍来自完整解析。
 
 ## 游标投影版本
 
-视图保留 schema 名和内容记录格式，首屏固定说明减量后使用 `projection_revision=3`；旧游标须从头开始。数字格式默认项仅在该页有相应数字解释时返回（包括非公式日期/数值），不按是否有公式裁掉。新游标同时绑定此投影修订号、输入SHA256及选择/解析参数。缺少修订号的旧游标、不同修订号、非法游标或源/参数变化均明确拒绝续读；不能手改游标或混拼不同版本页，须从头重新读取。Python API 保留完整默认；CLI 当前默认 content，旧完整 CLI 改用 --profile full，已开始的旧视图分页需要重启；以后改变投影顺序/解释时也应升级修订号。
+默认内容页使用投影修订 4，兼容旧视图使用修订 3。旧游标须从首屏重新读取。数字格式默认项仅在该页有相应解释时返回，也覆盖非公式日期和数值。游标绑定投影修订、输入 SHA-256、选项与该入口声明的预算。Python API 保留完整默认，CLI 完整证据视图使用 `--profile full`。
 
 字符预算按实际JSON编码（含转义和末尾换行）核对；多字节UTF-8字节数可能更多，字符不是token。单元格逐项编码累计后仍作最终完整JSON校验，诊断不裁剪；输出超预算保持原明确失败，不以空页或部分值假报成功。
 
 ## 可选 UTF-8 字节预算
 
-为匹配按字节限制的宿主，可添加 `--max-output-bytes 12000`，范围为 512..67108864（64 MiB）。它与原字符预算同时生效，以**真实序列化 JSON 加末尾换行的 UTF-8 字节**计量；emoji、中文、转义和游标都计入。两者不是 token 数。仅指定字节预算也会启用有界视图，默认字符预算为65536，可显式提高。
+为匹配按字节限制的宿主，可添加 `--max-output-bytes 12000`，范围为 512 至 32768 字节。它与原字符预算同时生效，以**真实序列化 JSON 加末尾换行的 UTF-8 字节**计量；emoji、中文、转义和游标都计入。两者不是 token 数。仅指定字节预算也会启用有界视图，默认字符预算为65536，可显式提高。
 
-分页新增 `has_more`，与本页 `next_cursor != null` 一致；旧 `truncated`、`coverage` 和所有来源诊断保留。概况的 `has_more=false` 只表示概况无后续页，不表示已经返回值或全文。续读可调整字符/字节预算，文件、选择和解析参数仍必须保持不变。末页移除游标后可能比前一候选页更小，实现会单独核对整个不超 page-size 的尾页。
+分页新增 `has_more`，与本页 `next_cursor != null` 一致；旧 `truncated`、`coverage` 和所有来源诊断保留。概况的 `has_more=false` 只表示概况无后续页，不表示已经返回值或全文。旧视图续读可调整字符预算，字节预算、文件、选择和解析参数保持不变。末页移除游标后可能比前一候选页更小，实现会单独核对整个不超 page-size 的尾页。
 
 来源追踪见 `<skill-root>/references/read-view-runtime.json`，它是维护信息，普通读取无需预读。
 

@@ -130,7 +130,7 @@ class Workflow:
                   'next': 'Continue names with the same path and sha256; inspect this file for source diagnostics and sheet previews'}
         for name in names[offset:offset + limit]:
             result['names'].append(name)
-            if len(encode(result)) > 23000:
+            if len(encode(result).encode('utf-8')) + 1 > 23000:
                 result['names'].pop()
                 break
         consumed = offset + len(result['names'])
@@ -492,17 +492,18 @@ class Workflow:
         try:
             candidate.save(output_path)
             self.publication['output_written'] = True
-            self.api.assert_written(candidate, output_path)
+            written_sha256 = self.api.assert_written(candidate, output_path)
             self.unchanged_inputs()
             self.publication['verification'] = 'workbook_and_inputs_passed'
             report['verification'] = 'written_package_and_inputs_passed'
-            report['output_sha256'] = hashlib.sha256(output_path.read_bytes()).hexdigest()
+            report['output_sha256'] = written_sha256 or hashlib.sha256(output_path.read_bytes()).hexdigest()
             raw = encode(report).encode('utf-8')
             require(len(raw) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB')
             with audit_path.open('xb') as stream:
                 self.publication['audit_written'] = 'incomplete'
                 stream.write(raw)
             require(audit_path.read_bytes() == raw, 'Audit readback failed')
+            audit_sha256 = hashlib.sha256(raw).hexdigest()
             self.publication.update(audit_written=True, verification='written_package_and_inputs_passed')
         except Exception as exc:
             if self.publication['output_written'] is False and output_path.exists():
@@ -515,14 +516,15 @@ class Workflow:
             raise WorkflowError('Delivery incomplete; retain existing outputs for inspection, do not regenerate blindly',
                                 {'reason': str(exc), 'output_exists': output_path.exists(), 'audit_exists': audit_path.exists()}) from exc
         delivery = {}
-        for path in (output_path, audit_path):
-            result = {}
+        for path, digest in ((output_path, report['output_sha256']), (audit_path, audit_sha256)):
+            result = {'sha256': digest}
             try:
                 self.api.finish_delivery(result, str(path), [*self.snapshots, *(str(other) for other in (output_path, audit_path) if other != path)])
-                delivery[path.as_posix()] = result['delivery']
+                delivery[path.as_posix()] = result['delivery'] | {'archive_attempted': True, 'sha256': digest}
             except Exception as exc:
                 delivery[path.as_posix()] = {
                     'archive_status': 'failed', 'reason_code': 'delivery_call_failed', 'files': [],
+                    'archive_attempted': None, 'sha256': digest,
                     'archive_user_notice': '交付文件归档未完成，请保留主文件后重试归档。',
                     'warnings': [str(exc)]}
         residuals = any(item.get('temporary_residuals') for item in delivery.values())
@@ -558,9 +560,13 @@ class Workflow:
                 'calculation': report['calculation'], 'provenance': 'full definitions, input fingerprints and group row membership in audit on apply'}
 
 
-def bounded_result(result, limit=24000):
+def bounded_result(result, limit=24000, *, max_bytes=None):
     """Bound stdout without pretending a projection is full computation evidence."""
-    if len(encode(result)) <= limit:
+    def fits(value):
+        text = encode(value)
+        return len(text) <= limit and (max_bytes is None or len(text.encode('utf-8')) + 1 <= max_bytes)
+
+    if fits(result):
         return result
     original = len(encode(result))
     result = dict(result)
@@ -583,7 +589,7 @@ def bounded_result(result, limit=24000):
                 result.pop(key)
     result['projection_truncated'] = True
     result['original_characters'] = original
-    if len(encode(result)) <= limit:
+    if fits(result):
         return result
     # Projection must never turn an already published result into a new failure
     # or erase its file identities/partial/cleanup state because diagnostics grew.
@@ -606,8 +612,18 @@ def bounded_result(result, limit=24000):
     if 'files' in result:
         compact['files'] = [{key: item[key] for key in ('path', 'sha256', 'source_status')} for item in result['files'][:3]]
         compact['files_omitted_due_to_budget'] = max(0, len(result['files']) - 3)
-    require(len(encode(compact)) <= limit, 'Core result identities exceed output budget')
+    require(fits(compact), 'Core result identities exceed output budget')
     return compact
+
+
+def write_read_result(result):
+    text = encode(bounded_result(result, max_bytes=32768)) + '\n'
+    if hasattr(sys.stdout, 'buffer'):
+        sys.stdout.buffer.write(text.encode('utf-8'))
+        sys.stdout.buffer.flush()
+    else:
+        sys.stdout.write(text)
+        sys.stdout.flush()
 
 
 def main():
@@ -643,7 +659,7 @@ def main():
         if (args.command == 'apply' and not args.verbose and not result['delivery_incomplete']
                 and result.get('status') != 'partial'):
             result['delivery'] = {
-                path: {'archive_status': item['archive_status']}
+                path: {key: item[key] for key in ('archive_status', 'archive_attempted', 'sha256')}
                 for path, item in result['delivery'].items()
             }
             result['archive_user_notice'] = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
@@ -652,9 +668,12 @@ def main():
                     'delivery_incomplete', 'cleanup', 'write_count', 'archive_user_notice', 'warning_count',
                     'warnings_preview', 'warnings_omitted', 'checks_failed', 'checks_unassessed'}
             result = {key: value for key, value in result.items() if key in keep}
-        bounded = bounded_result(result)
-        print(json.dumps(bounded, ensure_ascii=False, allow_nan=False, default=str, separators=(',', ':'))
-              if args.command == 'apply' else encode(bounded), flush=True)
+        if args.command in ('inspect', 'names'):
+            write_read_result(result)
+        else:
+            bounded = bounded_result(result)
+            print(json.dumps(bounded, ensure_ascii=False, allow_nan=False, default=str, separators=(',', ':'))
+                  if args.command == 'apply' else encode(bounded), flush=True)
         return 3 if result.get('status') == 'partial' or result.get('delivery_incomplete') else 0
     except Exception as exc:
         diagnostics = dict(getattr(exc, 'diagnostics', {}))
@@ -665,7 +684,10 @@ def main():
         if workflow is not None:
             result.update(workflow.publication, warning_count=len(workflow.warnings), warnings_preview=workflow.warnings[:3],
                           warnings_omitted=max(0, len(workflow.warnings) - 3))
-        print(encode(bounded_result(result)), flush=True)
+        if args.command in ('inspect', 'names'):
+            write_read_result(result)
+        else:
+            print(encode(bounded_result(result)), flush=True)
         return 1
     finally:
         if dependencies is not None:

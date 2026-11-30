@@ -17,6 +17,19 @@ sys.path[:0] = [str(SCRIPTS_ROOT), str(SCRIPTS_ROOT / "_engine")]
 from pptx_core.inspection import DEFAULT_MAX_OUTPUT_BYTES, MAX_MAX_OUTPUT_BYTES, MIN_MAX_OUTPUT_BYTES
 from pptx_core.runtime import RESULT_SCHEMA, TaskError, check, create, environment, read_presentation
 
+CLI_INSPECT_OUTPUT_LIMIT = DEFAULT_MAX_OUTPUT_BYTES
+
+
+def _write_inspect_stdout(response: str) -> None:
+    """Write one CLI inspect line as exact UTF-8 bytes when available."""
+    line = response + "\n"
+    binary = getattr(sys.stdout, "buffer", None)
+    if binary is not None:
+        binary.write(line.encode("utf-8"))
+        binary.flush()
+    else:
+        sys.stdout.write(line)
+
 
 class CommandParser(argparse.ArgumentParser):
     """Keep argument failures inside the JSON result contract."""
@@ -48,16 +61,16 @@ def parser() -> argparse.ArgumentParser:
             command_parser.add_argument("--notes", choices=("include", "omit"), default="include")
             command_parser.add_argument(
                 "--max-output-bytes", type=int,
-                help=f"Whole JSON UTF-8 budget including newline ({MIN_MAX_OUTPUT_BYTES}..{MAX_MAX_OUTPUT_BYTES}; default {DEFAULT_MAX_OUTPUT_BYTES} unless --full)",
+                help=f"Whole JSON UTF-8 budget including newline ({MIN_MAX_OUTPUT_BYTES}..{CLI_INSPECT_OUTPUT_LIMIT}; default {DEFAULT_MAX_OUTPUT_BYTES})",
             )
             command_parser.add_argument("--cursor", help="Opaque continuation; repeat all original options")
             command_parser.add_argument(
                 "--within-slide", action="store_true",
-                help=f"Opt in to lossless JSON-text fragments within a slide (uses --max-output-bytes or default {DEFAULT_MAX_OUTPUT_BYTES})",
+                help=f"Explicitly use lossless JSON-text fragments within every selected slide (uses --max-output-bytes or default {DEFAULT_MAX_OUTPUT_BYTES})",
             )
             command_parser.add_argument(
                 "--full", action="store_true",
-                help="Return unbounded full output without default pagination cap; incompatible with --max-output-bytes, --cursor, --within-slide",
+                help="Return the existing full schema when it fits the 32 KiB CLI limit; incompatible with --max-output-bytes, --cursor, --within-slide",
             )
             command_parser.add_argument(
                 "--view", choices=("compact", "standard"), default="compact",
@@ -108,11 +121,18 @@ def _write_receipt(value: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    command = None
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    command = "inspect" if raw_argv[:1] == ["inspect"] else None
     args = None
     try:
-        args = parser().parse_args(argv)
+        args = parser().parse_args(raw_argv)
         command = args.command
+        if (command == "inspect" and args.max_output_bytes is not None
+                and args.max_output_bytes > CLI_INSPECT_OUTPUT_LIMIT):
+            raise TaskError(
+                f"--max-output-bytes must not exceed {CLI_INSPECT_OUTPUT_LIMIT}; larger CLI budgets are rejected",
+                "invalid_budget",
+            )
         environment()
         if command == "check":
             value = check(write_probe=args.write_probe)
@@ -134,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
                     "max_output_bytes": effective_budget,
                     "cursor": args.cursor,
                     "within_slide": args.within_slide,
+                    "auto_fragment": not args.full and not args.within_slide,
                     "view": args.view,
                     "search": args.search,
                 }
@@ -143,8 +164,23 @@ def main(argv: list[str] | None = None) -> int:
                                       inspection_options=options)
         if command == "create" and not args.verbose and not args.dry_run:
             value = _write_receipt(value)
-        print(json.dumps({"schema": RESULT_SCHEMA, "ok": True, "command": command, **value}, ensure_ascii=False, allow_nan=False,
-                         separators=(",", ":") if command == "create" else None))
+        response = json.dumps({"schema": RESULT_SCHEMA, "ok": True, "command": command, **value},
+                              ensure_ascii=False, allow_nan=False,
+                              separators=(",", ":") if command == "create" else None)
+        if command == "inspect" and len((response + "\n").encode("utf-8")) > CLI_INSPECT_OUTPUT_LIMIT:
+            if args.full:
+                raise TaskError(
+                    f"--full output exceeds the {CLI_INSPECT_OUTPUT_LIMIT}-byte CLI limit; rerun inspect without --full to use ordinary pagination",
+                    "output_budget_exceeded",
+                )
+            raise TaskError(
+                f"Inspection JSON exceeds the {CLI_INSPECT_OUTPUT_LIMIT}-byte CLI limit; narrow the selection or use a smaller page budget",
+                "output_budget_exceeded",
+            )
+        if command == "inspect":
+            _write_inspect_stdout(response)
+        else:
+            print(response)
         return 3 if value.get('structural_validation') == 'partial' else 0
     except (ValueError, RuntimeError, OSError, OverflowError, RecursionError, TypeError, KeyError, IndexError) as error:
         if isinstance(error, TaskError):
@@ -162,20 +198,28 @@ def main(argv: list[str] | None = None) -> int:
         # Avoid exposing machine-specific installation paths from lower layers.
         message = message.replace(str(SCRIPTS_ROOT.parent), "<skill-root>")
         raw_budget = getattr(args, "max_output_bytes", None)
-        if command == "inspect" and raw_budget is None and not getattr(args, "full", False):
-            budget = DEFAULT_MAX_OUTPUT_BYTES
+        if command == "inspect":
+            budget = (raw_budget if isinstance(raw_budget, int)
+                      and MIN_MAX_OUTPUT_BYTES <= raw_budget <= CLI_INSPECT_OUTPUT_LIMIT
+                      else CLI_INSPECT_OUTPUT_LIMIT)
+            bounded_error = True
         else:
             budget = raw_budget
-        bounded_error = isinstance(budget, int) and MIN_MAX_OUTPUT_BYTES <= budget <= MAX_MAX_OUTPUT_BYTES
-        if not bounded_error:
-            message = message[:4000]
+            bounded_error = isinstance(budget, int) and MIN_MAX_OUTPUT_BYTES <= budget <= MAX_MAX_OUTPUT_BYTES
+            if not bounded_error:
+                message = message[:4000]
         failure = {"schema": RESULT_SCHEMA, "ok": False, "command": command, "error": {"code": code, "message": message}}
+        response = json.dumps(failure, ensure_ascii=False) + "\n"
         if bounded_error:
-            while len((json.dumps(failure, ensure_ascii=False) + "\n").encode("utf-8")) > budget:
+            while len(response.encode("utf-8")) > budget:
                 failure["error"]["message"] = failure["error"]["message"][:-32]
                 failure["error"]["message_truncated"] = True
                 failure["error"]["full_diagnostic"] = "stderr"
-        print(json.dumps(failure, ensure_ascii=False))
+                response = json.dumps(failure, ensure_ascii=False) + "\n"
+        if command == "inspect":
+            _write_inspect_stdout(response[:-1])
+        else:
+            print(response, end="")
         print(f"pptx: {code}: {message}", file=sys.stderr)
         return 2
 

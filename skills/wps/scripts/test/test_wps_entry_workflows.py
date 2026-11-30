@@ -76,8 +76,19 @@ class EntryWorkflowsTests(unittest.TestCase):
             process = self.cli(script, argument)
             self.assertEqual(process.returncode, 0, process.stderr)
             self.assertIn("environment-ok", process.stdout)
-        compact, raw_compact = self.create()
-        self.assertLess(len(raw_compact.strip()), 400)
+        compact, _ = self.create()
+        archive_fields = {
+            'sha256': hashlib.sha256((self.task / "通知.wps").read_bytes()).hexdigest(),
+            'archive_verified': False,
+            'cleanup_complete': True,
+            'reason_code': 'current_question_id_unavailable',
+            'fallback_reason': 'missing_router_config',
+            'archive_failures': [{'output': '通知.wps', 'reason_code': 'current_question_id_unavailable'}],
+        }
+        self.assertEqual({key: compact[key] for key in archive_fields}, archive_fields)
+        earlier_fields = {key: value for key, value in compact.items() if key not in archive_fields}
+        earlier_size = len(json.dumps(earlier_fields, ensure_ascii=False, separators=(',', ':')))
+        self.assertLess(earlier_size, 400)
         self.assertEqual(compact["status"], "success")
         self.assertEqual(compact["output"], "通知.wps")
         self.assertEqual(compact["archive_status"], "failed")

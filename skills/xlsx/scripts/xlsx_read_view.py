@@ -12,12 +12,14 @@ MAX_OUTPUT_CHARS = 2 * 1024 * 1024
 PROJECTION_REVISION = 2
 
 
-def snapshot(path):
+def snapshot(path, *, limit=None):
     """Read one bounded regular-file snapshot for both parsing and fingerprinting."""
+    if limit is None:
+        limit = MAX_SOURCE_BYTES
     with open(path, 'rb') as handle:
         before = os.fstat(handle.fileno())
-        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_SOURCE_BYTES:
-            raise ValueError('Read view requires a regular file within 128 MiB')
+        if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+            raise ValueError(f'Read view requires a regular file within {limit} bytes')
         data = handle.read(before.st_size + 1)
         after = os.fstat(handle.fileno())
     if len(data) != before.st_size or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
@@ -55,10 +57,14 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, default=str, allow_nan=False, separators=(',', ':'))
 
 
-def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_size=200, cursor=None, max_chars=12000):
+def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_size=200, cursor=None, max_chars=12000, max_bytes=None):
     """Return a valid bounded JSON projection in deterministic sheet/row/column order."""
     if not 1 <= page_size <= 10000 or not 512 <= max_chars <= MAX_OUTPUT_CHARS:
         raise ValueError('page-size must be 1..10000; max-output-chars must be 512..2097152')
+    def fits(value):
+        text = encode(value)
+        return len(text) + 1 <= max_chars and (max_bytes is None or len(text.encode('utf-8')) + 1 <= max_bytes)
+
     if summary and (cell_range or cursor):
         raise ValueError('summary cannot be combined with range or cursor')
     if cell_range and sheet is None:
@@ -92,7 +98,7 @@ def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_si
               'sheets': [{'name': item['name'], 'stored_cells': len(item['cells'])} for item in selected]}
     if summary:
         result.update(coverage='overview_only_no_cell_values', truncated=False, next_cursor=None)
-        if len(encode(result)) + 1 > max_chars:
+        if not fits(result):
             raise ValueError('Summary exceeds output budget; select one sheet or increase max-output-chars')
         return result
     entries = []
@@ -116,25 +122,64 @@ def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_si
         token_chars = 4 if result['next_cursor'] is None else len(result['next_cursor']) + 2
         return len(str(result['returned_items'])) + (4 if result['truncated'] else 5) + token_chars
     finish(start)
-    initial_size = len(encode(result)) + 1
-    fixed_size = initial_size - variable_size()
-    if initial_size > max_chars:
+    empty = encode(result)
+    fixed_size = len(empty) + 1 - variable_size()
+    fixed_bytes = len(empty.encode('utf-8')) + 1 - variable_size()
+    if not fits(result):
         raise ValueError('View metadata exceeds output budget')
-    item_size = 0
+    item_size = item_bytes = 0
     for index in range(start, min(len(entries), start + page_size)):
         entry = entries[index]
-        encoded_size = len(encode(entry))
+        text = encode(entry)
+        encoded_size = len(text)
+        encoded_bytes = len(text.encode('utf-8'))
         finish(index + 1)
         count = index + 1 - start
         projected_size = fixed_size + variable_size() + item_size + encoded_size + max(0, count - 1)
-        if projected_size > max_chars:
+        projected_bytes = fixed_bytes + variable_size() + item_bytes + encoded_bytes + max(0, count - 1)
+        if projected_size > max_chars or (max_bytes is not None and projected_bytes > max_bytes):
             finish(index)
             if index == start:
                 raise ValueError('Single cell exceeds output budget; increase max-output-chars or narrow range')
             break
         result['items'].append(entry)
         item_size += encoded_size
+        item_bytes += encoded_bytes
     # The actual canonical encoder remains the authoritative final budget check.
-    if len(encode(result)) + 1 > max_chars:
+    if not fits(result):
         raise ValueError('Final view exceeds output budget')
     return result
+
+
+def fragment_read_result(text, data, options, budget, cursor):
+    """Transport an oversized legacy read without changing its reconstructed schema."""
+    identity = hashlib.sha256(encode([hashlib.sha256(data).hexdigest(), options]).encode('utf-8')).hexdigest()
+    start = 0
+    if cursor:
+        match = re.fullmatch(r'json-v1\.([1-9][0-9]{0,11})\.([0-9a-f]{64})', cursor)
+        if match is None or match[2] != identity:
+            raise ValueError('Invalid cursor or source/options changed; restart the read')
+        start = int(match[1])
+    if start >= len(text):
+        raise ValueError('Cursor exceeds the read result')
+
+    def frame(end):
+        return {'schema_version': 'xlsx_read_fragment_v1', 'status': 'ok', 'start': start,
+                'end': end, 'total_chars': len(text), 'payload_fragment': text[start:end],
+                'next_cursor': f'json-v1.{end}.{identity}' if end < len(text) else None}
+
+    low, high = start, min(len(text), start + budget)
+    if high == len(text):
+        terminal = frame(high)
+        if len(encode(terminal).encode('utf-8')) + 1 <= budget:
+            return terminal
+        high -= 1
+    while low < high:
+        mid = (low + high + 1) // 2
+        if len(encode(frame(mid)).encode('utf-8')) + 1 <= budget:
+            low = mid
+        else:
+            high = mid - 1
+    if low == start:
+        raise ValueError('Output budget cannot fit a read fragment')
+    return frame(low)

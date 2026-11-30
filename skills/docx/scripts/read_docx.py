@@ -610,7 +610,7 @@ def _read_snapshot(raw, read):
 
 def read_docx_page(path: str | Path, *, max_output_bytes=12000, cursor=None, mode="compact",
                    revisions="accepted", include_related=False, paragraph_range=None, section=None,
-                   section_occurrence=None, tables="summary"):
+                   section_occurrence=None, tables="summary", _fragment=False):
     """Return a UTF-8-bounded compact page bound to source bytes and view options.
 
     Source paths are relative to the confirmed task directory. Budgets may change
@@ -649,11 +649,11 @@ def read_docx_page(path: str | Path, *, max_output_bytes=12000, cursor=None, mod
     if data.get("omitted_object_nodes"):
         omissions.append("stored-drawing-elements-omitted")
     omissions.append("related-counts-or-previews" if include_related else "related-parts-not-requested")
-    return bounded_page(data, position, max_output_bytes, tables=tables, omissions=omissions)
+    return bounded_page(data, position, max_output_bytes, tables=tables, omissions=omissions, fragment=_fragment)
 
 
 def read_docx_report(path: str | Path, *, max_output_bytes=12000, cursor=None, revisions="accepted", header_rows=None,
-                     section=None, section_occurrence=None, _content=False):
+                     section=None, section_occurrence=None, _content=False, _fragment=False):
     """Read report elements for the document or a heading, with reusable pagination."""
     from docx_read_elements import ReportReader
 
@@ -697,7 +697,7 @@ def read_docx_report(path: str | Path, *, max_output_bytes=12000, cursor=None, r
         options.update(section=section, section_occurrence=section_occurrence)
     raw = _snapshot_input(path)
     position = bind_page(hashlib.sha256(raw).hexdigest(), options, cursor)
-    return report_page(position, max_output_bytes, lambda: _read_snapshot(raw, read))
+    return report_page(position, max_output_bytes, lambda: _read_snapshot(raw, read), fragment=_fragment)
 
 
 def _limited_text(value, max_chars):
@@ -852,6 +852,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--format json with selective reading requires --compact-json")
     if args.delivery and (args.check or args.output is None):
         parser.error("--delivery requires -o and cannot be used with --check")
+    if args.output is None and args.max_output_bytes is not None and args.max_output_bytes > 32768:
+        parser.error("stdout --max-output-bytes must be at most 32768")
     if args.check or args.release_cursor is not None:
         if (args.input is not None or args.output is not None or args.revisions is not None
                 or args.include_related or args.format is not None or using_fastpath
@@ -879,16 +881,20 @@ def main(argv: list[str] | None = None) -> int:
         if args.delivery and args.output.exists():
             raise ValueError('Delivery output already exists; choose a new filename')
         if report_mode:
-            budget = 12000 if bound_page and args.max_output_bytes is None else args.max_output_bytes
+            budget = args.max_output_bytes
+            if budget is None and (bound_page or args.output is None):
+                budget = 12000 if args.report else 32768
             data = read_docx_report(args.input, max_output_bytes=budget,
                                     cursor=args.cursor, revisions=args.revisions or "accepted", header_rows=overrides,
-                                    section=args.section, section_occurrence=args.section_occurrence, _content=not args.report)
+                                    section=args.section, section_occurrence=args.section_occurrence, _content=not args.report, _fragment=args.output is None)
             if data.get("page_cache") in ("stored", "reused"):
                 unpublished_cursor = data["next_cursor"]
             if args.report:
                 text = serialize_docx_page(data)
             else:
                 from docx_read_content import serialize_content_page
+                if not bound_page and not data["has_more"] and "block_fragment" not in data:
+                    data["bounded"] = False
                 text = serialize_content_page(data)
         elif using_fastpath:
             paragraph_range = None
@@ -899,7 +905,7 @@ def main(argv: list[str] | None = None) -> int:
                 paragraph_range = (int(match.group(1)), int(match.group(2)))
             mode = "summary" if args.summary else "headings" if args.heading_only else "compact"
             reader = read_docx_page if bound_page else read_docx_compact
-            extra = {"max_output_bytes": args.max_output_bytes if args.max_output_bytes is not None else 12000, "cursor": args.cursor} if bound_page else {}
+            extra = {"max_output_bytes": args.max_output_bytes if args.max_output_bytes is not None else 12000, "cursor": args.cursor, "_fragment": args.output is None} if bound_page else {}
             data = reader(args.input, mode=mode, revisions=args.revisions or "accepted",
                                      include_related=args.include_related, paragraph_range=paragraph_range,
                                      section=args.section, section_occurrence=args.section_occurrence,
@@ -924,6 +930,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("full structure exceeds --max-output-chars; use --compact-json or a scoped read")
         else:
             text = _limited_text(read_docx(args.input, revisions=args.revisions, include_related=args.include_related), args.max_output_chars)
+        if args.output is None and len(text.encode("utf-8")) > (args.max_output_bytes or 32768):
+            raise ValueError("Read result exceeds the stdout byte budget. Use paged reading or an explicit -o export")
         if args.output:
             atomic_write_bytes(args.output, text.encode("utf-8"))
             if args.delivery:
@@ -935,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
                     result["format"] = "docx-compact" if args.compact_json or args.summary else args.format or "text"
                 result["output_written"] = True
                 print(json.dumps(result, ensure_ascii=False))
-        elif (report_mode or bound_page) and hasattr(sys.stdout, "buffer"):
+        elif hasattr(sys.stdout, "buffer"):
             sys.stdout.buffer.write(text.encode("utf-8"))
             if unpublished_cursor is not None:
                 sys.stdout.buffer.flush()

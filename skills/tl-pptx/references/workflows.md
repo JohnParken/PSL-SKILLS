@@ -49,9 +49,17 @@ build/rebuild 在支持的上游契约内处理普通文本备注、无声转场
 - 新建 SVG：每批 1–50 页，单页 4 MiB；XML 每页 20,000 节点、深度 80，path/points 50,000 词法 token；use 展开前限制累计 20,000 节点和 32 MiB UTF-8 内容。内嵌 PNG/JPEG/SVG，栅格 1,600 万像素，嵌套深度 4。convert 拒绝外部资源和 data-icon；build 仅通过显式 resources 名单展开 PNG/JPEG/SVG 与项目图标，不扫描目录。全部入口拒绝 DTD/实体和脚本；普通 `convert/build` 不接受任意外置 native payload 或 source_package 路径。
 - build 可显式提供 UTF-8 `.md` 主题规范（最多 1 MiB），保留上游字体/母版文字样式/颜色解析。本版不接受新音频、转场音效或旁白时间配置；不得将其静默丢弃后继续。
 - PPTX/工作区 ZIP 经包成员、路径、关系和累计预算检查；`rebuild` 从已验证原始 PPTX 再建私有基线，不信任上传 backing/config 的文件访问权限。只应用明确声明的编辑和覆盖，不承诺任意对象、SVG/CSS、动画或整包无损。各入口预算与未支持范围见 usage。
-- 不修改/覆盖用户源文件或安装目录。高级操作的独占私有目录在创建前登记、固定身份并于生产结束后清理；替换、异常链接或清理失败则保留并报告。不扫描历史文件。私有目录是一个受控整体，不支持同一用户并发注入文件；进程强杀不保证清理。私有任务工作区由公开 runner 管理；模型自建 SVG/JSON 若属临时输入，创建前通过已定位的公共生命周期能力登记，完成后按原清单收尾，不能事后认领或扫描历史文件。
+- 不修改/覆盖用户源文件或安装目录。高级操作的独占私有目录在创建前登记、固定身份并于生产结束后清理；替换、异常链接或清理失败则保留并报告。不扫描历史文件。私有目录是一个受控整体，不支持同一用户并发注入文件；进程强杀不保证清理。私有任务工作区由公开 runner 管理；模型自建 SVG/JSON 若属临时输入，创建前用本包清理入口登记，完成后按原清单收尾，不能事后认领或扫描历史文件。
 - 对写文件命令检查 `status=verified`、`publication.published=true`、实际主文件以及 `validation` 的结构结果。结构验收不代表视觉验收；紧凑回执省略固定的未运行视觉验收字段，缺失按未运行处理；`visual_validation=not_run` 不能改写为视觉通过。按用户任务核对页序、文字、数据、可编辑对象和版式，客户端不可用时明确未验证。
-- `inspect` 只核对页码、内容范围、退出码及分页是否完成，不要求发布回执。默认回传预算 32 KiB，单页过大用 `--within-slide`；退出 3 保留已读内容并说明遗漏，不能当全文。点位、缺值与重组方式见 `<skill-root>/references/usage.md#inspect-只读提取与分页`。
-- 业务、归档和清理独立核对。`cleanup.cleanup_complete=false` 时说明收尾未完成，不扫描删除未知文件。生成失败不称交付成功；主文件已生成而归档失败时保留主文件，只重试归档，不重跑转换。
+- `inspect` 只核对页码、内容范围、退出码及分页是否完成，不要求发布回执。默认与最大回传预算均为 32 KiB；单页自身过大时按原命令和游标自动返回无损片段，完成后恢复整页分页，显式 `--within-slide` 仍可对全部选中页分片。退出 3 保留已读内容并说明遗漏，不能当全文。点位、缺值与重组方式见 `<skill-root>/references/usage.md#inspect-只读提取与分页`。
+- 业务、归档和清理独立核对。自动归档以已验证发布回执中的原始 SHA-256 绑定主文件；独占发布链接前比对源与完整候选，摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核。`cleanup.cleanup_complete=false` 时说明收尾未完成，不扫描删除未知文件。生成失败不称交付成功；主文件已生成而归档失败时保留主文件，只按 `<skill-root>/references/usage.md#预算回执与恢复` 的原始摘要重试归档，不重跑转换。
 - 紧凑回执使用顶层归档和清理状态；`--verbose` 及异常使用原嵌套对象。仅在完整归档成功时提示去云空间。详细及异常回执保留 `archive_message`，按真实 `archive_user_notice` 说明失败或部分成功；这不表示验证过云上传。
 - 不向最终用户展示归档目录、任务 ID、快照路径或原始内部日志。只使用宿主确认可交付的主文件链接，不把归档副本地址或猜测路径当下载链接。已有自动收尾不重复登记、归档或清理。
+
+## 临时输入清理
+
+随包清理模块的来源见 `<skill-root>/references/cleanup-upstream.json`。
+
+自行创建临时 SVG 或 JSON 时，先运行本包 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/lifecycle.py" check`，核对退出 0、`status=environment-ok` 和 `task_writable=true`。保持任务目录，通过同一脚本调用 `plan 清单.json --file 临时.svg --deliverable 演示.pptx`；按需重复 `--file`，用 `--protect` 保留用户原件。先确认清单和临时名尚不存在，退出 0 后才创建临时输入。
+
+业务进程退出且验收通过后，调用 `seal 清单.json --outcome success --verified --archive-status 实际归档状态`；业务失败则用 `seal 清单.json --outcome failed`。再调用 `clean 清单.json`，核对退出 0、`cleanup_complete=true` 和 `manifest_removed=true`。清理失败只按原清单恢复。此入口管理调用方登记的临时项，归档和 runner 私有工作区仍由业务入口处理。

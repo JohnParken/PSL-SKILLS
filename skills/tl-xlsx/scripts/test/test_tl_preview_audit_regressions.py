@@ -44,7 +44,7 @@ class PreviewAuditTests(unittest.TestCase):
     def test_documented_read_budgets_and_full_schema(self):
         reference = (CLI.parents[1] / 'references/bounded-reading.md').read_text(encoding='utf-8')
         budget_line = next(line for line in reference.splitlines() if '预算与辅助模式' in line)
-        options = re.findall(r'`(--[a-z-]+)`（([0-9]+)\.\.([0-9]+)，默认 ([0-9]+)）', budget_line)
+        options = re.findall(r'`(--[a-z-]+)`（([0-9]+)(?:\.\.| 至 )([0-9]+)，默认 ([0-9]+)）', budget_line)
         self.assertEqual(len(options), 2)
         wb = Workbook()
         wb.active['A1'] = 'ok'
@@ -54,7 +54,8 @@ class PreviewAuditTests(unittest.TestCase):
             self.assertEqual(self.invoke('read', flag, default)['mode'], 'content_page')
             self.assertEqual(self.invoke('read', flag, maximum)['mode'], 'content_page')
             invalid = self.invoke('read', flag, str(int(minimum) - 1), expected=1)
-            self.assertIn(minimum + '..' + maximum, invalid['message'])
+            self.assertIn(minimum, invalid['message'])
+            self.assertIn(flag.lstrip('-'), invalid['message'])
         full = self.invoke('read', '--all-content')
         self.assertIn('返回 `' + full['schema_version'] + '`', budget_line)
 

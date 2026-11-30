@@ -156,6 +156,29 @@ class ReadViewTests(unittest.TestCase):
             self.assertEqual(child.returncode, 1)
             self.assertFalse(failed['output_written'])
 
+    def test_legacy_cli_enforces_utf8_bytes_and_rejects_budget_above_stdout_cap(self):
+        script = str((Path(__file__).resolve().parents[1] / 'stdlib_xlsx.py'))
+        with TaskDirectory() as tmp:
+            self.book({f'A{i}': {'value': '中文' * 30} for i in range(1, 20)}).save(Path(tmp) / 'source.xlsx')
+            bounded = subprocess.run(
+                [sys.executable, '-I', '-B', script, 'read', './source.xlsx', '--legacy-view',
+                 '--page-size', '100', '--max-output-bytes', '1800'],
+                cwd=tmp, capture_output=True,
+            )
+            self.assertEqual(bounded.returncode, 0, bounded.stderr)
+            self.assertLessEqual(len(bounded.stdout), 1800)
+            page = json.loads(bounded.stdout)
+            self.assertTrue(page['truncated'])
+
+            rejected = subprocess.run(
+                [sys.executable, '-I', '-B', script, 'read', './source.xlsx', '--legacy-view',
+                 '--max-output-bytes', '65536'],
+                cwd=tmp, capture_output=True,
+            )
+            self.assertEqual(rejected.returncode, 2)
+            self.assertEqual(rejected.stdout, b'')
+            self.assertIn(b'max-output-bytes', rejected.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -12,6 +12,7 @@ from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 from read_wps import read_bytes
 from wps_access import ParseError
+from wps_content_view import project_content
 from wps_maximum_pages import assemble_pages, canonical, project, read_page
 from test_wps import document, synthetic_cfb
 from test_wps_ooxml_related import package, paragraph
@@ -279,10 +280,13 @@ class MaximumPagesTests(unittest.TestCase):
                 [sys.executable, "-I", "-S", "-B", script, "large.wps", "--all-content"],
                 cwd=directory, capture_output=True, text=True, check=False,
             )
-            self.assertIn(full_proc.returncode, (0, 3), full_proc.stderr + full_proc.stdout)
-            self.assertGreater(len(full_proc.stdout.encode("utf-8")), 32768)
-            full_json = json.loads(full_proc.stdout)
-            self.assertEqual(full_json["schema_version"], "wps_content_v1")
+            self.assertEqual(full_proc.returncode, 1, full_proc.stderr + full_proc.stdout)
+            full_error = json.loads(full_proc.stdout)
+            self.assertEqual(full_error["status"], "output_view_error")
+            self.assertIn("Omit --all-content and follow next_arguments", full_error["message"])
+            self.assertLessEqual(len(full_proc.stdout.encode("utf-8")), 32768)
+            full_json = project_content(read_bytes(large_data, source="large.wps", reading_mode="content",
+                                                   compatibility="data"))
 
             fragments, flags = [], []
             for _ in range(100):

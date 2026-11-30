@@ -19,6 +19,7 @@ sys.path.insert(0, str(SCRIPTS))
 import stdlib_xlsx
 import tl_cli_runner
 from tl_content import _interpret_number, extract_workbook_content
+from task_directory import TaskDirectory
 
 
 def _run_cli(cwd, *args):
@@ -155,7 +156,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             self.assertEqual(first_result.returncode, 0, first_result.stdout + first_result.stderr)
             first = json.loads(first_result.stdout)
-            self.assertEqual(first['projection_revision'], 5)
+            self.assertEqual(first['projection_revision'], 6)
             self.assertTrue(first['has_more'])
             self.assertEqual(
                 first['scope']['parse_options'],
@@ -200,6 +201,88 @@ class ProjectionRegressionTests(unittest.TestCase):
             result_text = json.dumps(result, ensure_ascii=False)
             self.assertIn('snapshot-value', result_text)
             self.assertNotIn('disk-value', result_text)
+
+    def test_wide_row_cells_and_full_stdout_cap(self):
+        from stdlib_xlsx import Workbook
+        from tl_content_page import expand_row_cells
+
+        letters = []
+        for number in range(1, 65):
+            value = number
+            col = ''
+            while value:
+                value, digit = divmod(value - 1, 26)
+                col = chr(65 + digit) + col
+            letters.append(col)
+        values = '中' * 450
+        cells = {f'{col}1': {'value': values} for col in letters}
+        with TaskDirectory() as temp_dir:
+            Workbook.create({'sheets': [{'name': 'Wide', 'cells': cells}]}).save('wide.xlsx')
+            arguments = ['read', 'wide.xlsx']
+            found = {}
+            page = None
+            for _ in range(20):
+                child = _run_cli(temp_dir, *arguments)
+                self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+                self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+                page = json.loads(child.stdout)
+                for item in page['items']:
+                    if item['kind'] == 'row':
+                        found.update({ref: data['value'] for ref, data in expand_row_cells(item).items()})
+                    elif item['kind'] == 'record_fragment':
+                        self.fail('A 450-character cell should remain an ordinary row cell record')
+                if not page['has_more']:
+                    break
+                arguments = ['read', 'wide.xlsx', *page['next_arguments']]
+            else:
+                self.fail('Wide row cursor did not terminate')
+            self.assertEqual(set(found), set(cells))
+            self.assertTrue(all(found[ref] == values for ref in cells))
+            self.assertIsNone(page['next_arguments'])
+
+            cell_arguments = ['read', 'wide.xlsx', '--cell-items']
+            cell_refs = []
+            while True:
+                child = _run_cli(temp_dir, *cell_arguments)
+                self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+                self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+                page = json.loads(child.stdout)
+                cell_refs.extend(item['cell'] for item in page['items'] if item['kind'] == 'cell')
+                if not page['has_more']:
+                    self.assertIsNone(page['next_arguments'])
+                    break
+                cell_arguments = ['read', 'wide.xlsx', *page['next_arguments']]
+            self.assertEqual(cell_refs, [f'{col}1' for col in letters])
+
+            giant_value = '中' * 15000
+            Workbook.create({'sheets': [{'name': 'Huge', 'cells': {'A1': {'value': giant_value}}}]}).save('giant.xlsx')
+            giant_arguments = ['read', 'giant.xlsx', '--cell-items']
+            giant_parts = []
+            while True:
+                child = _run_cli(temp_dir, *giant_arguments)
+                self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+                self.assertLessEqual(len(child.stdout.encode('utf-8')), 32768)
+                page = json.loads(child.stdout)
+                giant_parts.extend(item for item in page['items'] if item['kind'] == 'record_fragment')
+                if not page['has_more']:
+                    self.assertIsNone(page['next_arguments'])
+                    break
+                giant_arguments = ['read', 'giant.xlsx', *page['next_arguments']]
+            self.assertGreater(len(giant_parts), 1)
+            giant_parts.sort(key=lambda item: item['offset'])
+            self.assertEqual([item['offset'] for item in giant_parts],
+                             [sum(len(part['text']) for part in giant_parts[:index]) for index in range(len(giant_parts))])
+            giant_record = json.loads(''.join(item['text'] for item in giant_parts))
+            self.assertEqual(giant_record['cell'], 'A1')
+            self.assertEqual(giant_record['data']['value'], giant_value)
+
+            # Full stdout modes retain their schema when small and fail explicitly when oversized.
+            large_cells = {f'A{row}': {'value': '中文' * 1000} for row in range(1, 20)}
+            Workbook.create({'sheets': [{'name': 'Large', 'cells': large_cells}]}).save('large.xlsx')
+            oversized = _run_cli(temp_dir, 'read', 'large.xlsx', '--all-content')
+            self.assertEqual(oversized.returncode, 1)
+            self.assertLessEqual(len(oversized.stdout.encode('utf-8')), 32768)
+            self.assertEqual(json.loads(oversized.stdout)['error_code'], 'output_view_error')
 
 
 if __name__ == '__main__':

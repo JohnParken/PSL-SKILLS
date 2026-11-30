@@ -1,10 +1,12 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261130.0606.3867`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261130.2103.3618`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
 新建时若使用无参数默认布局，识别出的合计、小计等行将细下边框延至对应连续表头区间末列，不填值、不覆盖显式单元格样式。
+
+创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
 ## 依赖与运行环境
 
@@ -14,14 +16,16 @@
 
 ## 架构与核心能力
 
+常用写入的精简回执保留实际文件名、发布摘要、最终清单、归档调用与核验状态，以及可用的失败码。主文件已写入但公式计算 `incomplete` 时仍退出 2。核对归档和清理后交付已核验的主文件，并说明公式缺口。默认回执提供诊断分组与省略数量，`--verbose` 返回逐格诊断和清理明细。分步发布后传原发布摘要调用 `delivery`，补归档时使用 `archive_delivery.py --sha256`。摘要不符会在归档副本发布前拦截。 [交付契约](../../skills/tl-xlsx/references/delivery-lifecycle.md)
+
 `tl-xlsx` 完整复刻了原有 `xlsx` 的创建、指定单元格编辑（保留未改 ZIP 部件、样式与 XLSM 宏）、`Decimal` 公式子集计算、CSV/TSV 交换、ET 完整提取 JSON 消费、各类专项分析、`run_xlsx_task.py` 自动归档与清理 runner 以及 v2 能力协议（`xlsx_cli.py`，`skill=tl-xlsx`），移除了旧版已禁用的 legacy 脚本，并将 42 份旧参考合并重构为 7 份去重中文单跳参考文档；核心增强包括：
 
-1. **ET 风格紧凑行分页读取（`tl_xlsx_content_page_v1`，`projection_revision=5`（流式为 4））**
+1. **ET 风格紧凑行分页读取（`tl_xlsx_content_page_v1`，`projection_revision=6`（流式为 5））**
    - 由 [tl_ooxml_charts.py](../../skills/tl-xlsx/scripts/tl_ooxml_charts.py)、[tl_content.py](../../skills/tl-xlsx/scripts/tl_content.py) 与 [tl_content_page.py](../../skills/tl-xlsx/scripts/tl_content_page.py) 实现；
    - 进入 `openpyxl` / `pandas` 前，所有 ZIP 包边界与每个 XML/rels 成员均通过 Expat ≥2.6.0 禁 DTD/实体校验。加载前核对全簿合并面积（上限 200000 个坐标），建图前按系列累计引用范围（上限 100000 点）。可见性过滤覆盖隐藏行列中的批注和链接；
-   - 默认 `read` 返回每页最多 100 条记录、32768 字符与 32768 UTF-8 字节双预算的内容页，采用**紧凑无损行分组 `kind: "row"`**（同物理行聚合、宽行按 64 格切片、纯文本保留前导零直接存字符串、纯布尔直接存 `bool`、省略非公式格冗余 `cache_status`；续读页自动省略静态元数据与 0 值计数键；加 `--cell-items` 可切回逐格 `kind: "cell"`）；
+   - 默认 `read` 返回每页最多 100 条记录、32768 字符与 32768 UTF-8 字节双预算的内容页，采用**紧凑无损行分组 `kind: "row"`**（同物理行聚合、宽行按 64 格切片、纯文本保留前导零直接存字符串、纯布尔直接存 `bool`、省略非公式格冗余 `cache_status`；续读页自动省略静态元数据与 0 值计数键；加 `--cell-items` 可切回逐格 `kind: "cell"`，流式路径按实际单元格或片段推进游标）；
    - 在 `worksheet`、`chart_fragment`（引用链可见 OOXML 图表无损分片）、`merge`、`comment`、`hyperlink`、`blank_range` 之外，新增提取**绘图形状/文本框（`textbox`）**、**Excel 结构化表（`table` / ListObject）**与**命名区域/常量（`defined_name`）**；
-   - 普通和流式内容页只用 `next_arguments` 续读，逐参数追加至同一入口与源文件，末页为 null；显式 `--legacy-view` 属于独立旧协议。普通 XLSX/XLSM 可选任务内 `--cache`，末页或 `release-cache` 清理，不改源文件或默认页预算。已有未过滤的普通读缓存时，末页之前可把 `next_arguments` 中的 `--cache-token=…` 单独交给 `preview` 跨表跳读。
+   - 普通和流式内容页只用 `next_arguments` 续读，逐参数追加至同一入口与源文件，末页为 null；显式 `--legacy-view` 保留独立旧协议并对整次 stdout 执行同一字节上限。普通 XLSX/XLSM 可选任务内 `--cache`，末页或 `release-cache` 清理，不改源文件或默认页预算。已有未过滤的普通读缓存时，末页之前可把 `next_arguments` 中的 `--cache-token=…` 单独交给 `preview` 跨表跳读。
    - 支持 `--sheet`、`--range`、`--visible-only`（显式报告 `omitted_hidden`）、`--summary`（表名、行列规模及已知计数，目录每页 ≤ 4 KiB）、`--all-content`、`--profile full` 及 `--legacy-view`；支持 `.xlsx`、`.xlsm`、`.csv`、`.tsv`。
 2. **二维布局预览、pandas 画像与静态公式审计（`preview` / `pandas-profile` / `audit-formulas`）**
    - [tl_xlsx_preview_audit.py](../../skills/tl-xlsx/scripts/tl_xlsx_preview_audit.py) 提供二维有界预览 `preview`（`tl_xlsx_table_preview_v1`，`--max-rows` 1..50，最多 64 列，附交叠合并、结构表与公式格摘要）与只读静态公式审计 `audit-formulas`（`tl_xlsx_formula_audit_v1`，检出 `#REF!` 等错误值、断链工作表引用、孤立共享公式及未定义名称告警）；
@@ -35,5 +39,6 @@
 - 显式运行包白名单：[packaging/runtime-manifests/tl-xlsx.json](../../packaging/runtime-manifests/tl-xlsx.json)（排除 `scripts/test/` 与缓存，保留随包 `_artifact_runtime` 及 [lifecycle-upstream.json](../../skills/tl-xlsx/references/lifecycle-upstream.json) 来源追踪）。
 - 打包命令：`python3 -I -S -B tools/package_skills.py tl-xlsx`
 - 本地回归：`uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tl-xlsx/scripts/test`
+- 公式输入告警及默认列间距的实际页面验收见 [Calc 渲染复验](../maintenance/tl-xlsx/write-visual-20261130.md)。
 
 同一次读取需要表目录和首表左上角摘要时，用 `read --summary --preview-rows 5`；这不改变目录预算，也不代替完整范围读取。

@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261130.0555.3979"
+version: "20261130.2103.3618"
 description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
 ---
 
@@ -10,7 +10,7 @@ description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及
 
 ## 执行环境约束与首步自检
 
-用户任务材料和交付参数传顶层裸文件名（如 `报告 甲.xlsx`），不要求 `./` 前缀；命令中将含空格的文件名作为一个参数引用。此约定不替换已确认的安装路径、内部状态路径或宿主结果引用。
+**交付与归档文件名**　只传裸文件名（如 `报告.wps`），禁止拼接 `./` 或目录。Python 脚本在宿主确认的任务目录 `./` 写入。显式归档和重试传实际产出的裸文件名；含空格时完整引用。
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
@@ -34,7 +34,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 始终保留的边界
 
 - 按内容识别 RTF、MS-DOC/CFB、OOXML Word 子集；原生 DOCX 常规任务交 `tl-docx`，`.et/.ett` 交 `et`，XLSX/XLSM 交 `tl-xlsx`，不自动转换。内容与宏/域一律作不可信数据，不执行。
-- 创建/重排仅输出 `.wps/.rtf`（实际 `output_format=rtf`、`native_wps=false`），只接受未占用新裸文件名；`.doc` 须经 LibreOffice 实际转换。编辑只做受控重排副本，默认拒绝 partial 输入，只有用户明确接受损失才加 `--allow-lossy-reflow`（退出 3）。
+- 创建/重排仅输出 `.wps/.rtf`（实际 `output_format=rtf`、`native_wps=false`），只接受未占用新裸文件名；`.doc` 须经 LibreOffice 实际转换。编辑只做受控重排副本，默认拒绝 partial 输入，只有用户明确接受损失才加 `--allow-lossy-reflow`。授权重排时转换从源文件恢复的控制字符，回执以 `source_text_controls_normalized` 记录实际转换次数并标记 partial（退出 3）。
 
 ## 读取与基础创建（仅本入口）
 
@@ -44,7 +44,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")
 ```
 
-默认 32 KiB；超限或显式分页返回 `wps_maximum_page_v1`。逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
+每次 stdout 最多 32 KiB。默认正文、JSON 章节/段落选读及大纲在超限时返回 `wps_maximum_page_v1`。逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --compact-receipt <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、总体情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"table\",\"rows\":[[\"事项\",\"状态\"],[\"联调\",\"通过\"]]}\n]}\nJSON\n")
@@ -70,5 +70,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 结果判断与交付
 
 - **退出码**：读取 0（ok）/ 3（partial）/ 1（失败）/ 2（参数错误）；创建与编辑 0（成功）/ 3（有损重排或 partial）/ 1（失败）/ 2（参数错误）；导出 0/3/1/2。
-- **默认精简回执与 `--verbose`**：创建/编辑/导出成功且清理完成时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice` 及非空 `warnings`/`issues_summary`）；排障或需完整校验明细时加 `--verbose`。`publication_uncertain` 或结果不明先核对，不重跑生成；纯stdout不新增归档。
-- **归档展示边界**：不整段转贴回执或日志，正文与链接不得含归档路径、目录或任务 ID。仅按完整结果使用 `archive_user_notice`（全量 `success` 才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”），主文件仅用宿主确认的真实引用。
+- **默认精简回执与 `--verbose`**：创建/编辑/导出成功且清理完成时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code`、`fallback_reason`，归档失败按文件提供仅含 `output`、`reason_code` 的 `archive_failures` 和可选 `archive_temp_residual_count`）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。失败、partial 与收尾异常保留原诊断边界；需完整校验明细时加 `--verbose`。`publication_uncertain` 或结果不明先核对，不重跑生成；纯stdout不新增归档。
+- **归档展示边界**：归档以已验证发布文件的原始 SHA-256 绑定源文件与完整候选；独占发布链接前摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核。不整段转贴回执或日志，正文与链接不得含归档路径、目录或任务 ID。仅按完整结果使用 `archive_user_notice`（全量 `success` 才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”），主文件仅用宿主确认的真实引用。细节及安全重试见 `<skill-root>/references/delivery.md`。

@@ -27,7 +27,7 @@ from tl_content_page import (
 from xlsx_read_view import bounds as parse_range_bounds, snapshot
 from xlsx_xml import parse_xml
 
-PROJECTION_REVISION = 4
+PROJECTION_REVISION = 5
 MAX_BATCH_FILES = 16
 
 
@@ -191,13 +191,13 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
 
 def _read_stream_cursor(cursor, digest, binding, start_row):
     if cursor is None:
-        return start_row
+        return {'next_row': start_row, 'next_cell': 0, 'fragment_offset': 0, 'record_id': None}
     try:
         if not isinstance(cursor, str) or len(cursor) > 1024:
             raise ValueError('Cursor too long')
         token = json.loads(base64.b64decode(cursor.encode('ascii'), altchars=b'-_', validate=True))
         if (not isinstance(token, dict)
-                or set(token) != {'source', 'scope', 'next_row', 'revision', 'schema'}
+                or set(token) != {'source', 'scope', 'next_row', 'next_cell', 'fragment_offset', 'record_id', 'revision', 'schema'}
                 or token['schema'] != 'tl_xlsx_streaming_page_v1'
                 or token['revision'] != PROJECTION_REVISION
                 or token['source'] != digest
@@ -205,7 +205,13 @@ def _read_stream_cursor(cursor, digest, binding, start_row):
                 or type(token['next_row']) is not int
                 or token['next_row'] < start_row):
             raise ValueError('Cursor mismatch')
-        return token['next_row']
+        if (type(token['next_cell']) is not int or token['next_cell'] < 0
+                or type(token['fragment_offset']) is not int or token['fragment_offset'] < 0
+                or (token['record_id'] is not None and not isinstance(token['record_id'], str))
+                or (token['fragment_offset'] > 0 and not token['record_id'])
+                or (token['fragment_offset'] == 0 and token['record_id'] is not None)):
+            raise ValueError('Cursor position mismatch')
+        return {key: token[key] for key in ('next_row', 'next_cell', 'fragment_offset', 'record_id')}
     except (ValueError, TypeError, UnicodeError, KeyError) as exc:
         raise OutputViewError('Invalid streaming content-page cursor or options changed') from exc
 
@@ -256,9 +262,12 @@ def streaming_read_sheet_page(
             'page_size': page_size,
             'cell_layout': cell_layout,
             'streaming': True,
+            'max_output_chars': max_chars,
+            'max_output_bytes': max_bytes,
         }
         binding = hashlib.sha256(encode_compact(scope).encode('utf-8')).hexdigest()
-        cur_start = _read_stream_cursor(cursor, digest, binding, r1)
+        cursor_position = _read_stream_cursor(cursor, digest, binding, r1)
+        cur_start = cursor_position['next_row']
         if r2 is not None and cur_start > r2:
             raise OutputViewError('Cursor exceeds worksheet row range')
 
@@ -277,9 +286,78 @@ def streaming_read_sheet_page(
                 'message': f'Streaming mode read only first sheet "{target_sheet}"; pass --sheet to inspect others.',
             })
 
+        is_first = cursor is None
+        compact_sheets = False
         items = []
-        last_emitted_row = cur_start - 1
-        has_more = False
+        next_row = cur_start
+        next_cell = cursor_position['next_cell']
+        fragment_offset = cursor_position['fragment_offset']
+        fragment_record_id = cursor_position['record_id']
+
+        def make_view(candidate_items, row, cell, offset, record_id, has_more, *, compact=None):
+            return _build_streaming_view(
+                source, digest, target_sheet, scope, sheets_meta, issues,
+                candidate_items, row, cell, offset, record_id, has_more,
+                continuation_args, is_first,
+                compact_sheets=compact_sheets if compact is None else compact,
+            )
+
+        def fits(candidate_items, row, cell, offset, record_id, has_more, *, compact=None):
+            probe = make_view(candidate_items, row, cell, offset, record_id, has_more, compact=compact)
+            text = encode_compact(probe) + '\n'
+            return len(text) <= max_chars and (max_bytes is None or len(text.encode('utf-8')) <= max_bytes)
+
+        if not fits([], cur_start, next_cell, fragment_offset, fragment_record_id, True):
+            compact_sheets = True
+            if not fits([], cur_start, next_cell, fragment_offset, fragment_record_id, True):
+                raise OutputViewError('Streaming page metadata exceeds output budget; select a sheet or increase --max-output-chars')
+
+        def record_identity(text):
+            return hashlib.sha256((digest + ':' + binding + ':' + text).encode('utf-8')).hexdigest()[:24]
+
+        def position_after(row, cell_index, cell_count):
+            if cell_index < cell_count:
+                return row, cell_index, True
+            following_row = row + 1
+            return following_row, 0, (r2 is None or row < r2)
+
+        def largest_fragment(record_text, record_kind, record_id, offset, start_cell, cell_count):
+            remaining = len(record_text) - offset
+            if remaining <= min(max_chars, max_bytes if max_bytes is not None else max_chars):
+                terminal_item = {
+                    'kind': 'record_fragment', 'record_kind': record_kind, 'record_id': record_id,
+                    'offset': offset, 'total_chars': len(record_text), 'text': record_text[offset:],
+                }
+                terminal_row, terminal_cell, terminal_more = position_after(
+                    phys_row, start_cell + cell_count, len(non_empty)
+                )
+                if fits([*items, terminal_item], terminal_row, terminal_cell, 0, None, terminal_more):
+                    return (terminal_item, False, terminal_row, terminal_cell, 0, None)
+            low, high = 1, min(remaining - 1, max_chars, max_bytes if max_bytes is not None else max_chars)
+            best = None
+            while low <= high:
+                middle = (low + high) // 2
+                chunk = record_text[offset:offset + middle]
+                incomplete = offset + middle < len(record_text)
+                fragment_item = {
+                    'kind': 'record_fragment', 'record_kind': record_kind, 'record_id': record_id,
+                    'offset': offset, 'total_chars': len(record_text), 'text': chunk,
+                }
+                if incomplete:
+                    probe_row, probe_cell, more = phys_row, start_cell, True
+                    next_offset, next_id = offset + middle, record_id
+                else:
+                    probe_row, probe_cell, more = position_after(phys_row, start_cell + cell_count, len(non_empty))
+                    next_offset, next_id = 0, None
+                probe = [*items, fragment_item]
+                if fits(probe, probe_row, probe_cell, next_offset, next_id, more):
+                    best = (fragment_item, incomplete, probe_row, probe_cell, next_offset, next_id)
+                    low = middle + 1
+                else:
+                    high = middle - 1
+            return best
+
+        stopped = False
         row_iter = ws.iter_rows(min_row=cur_start, max_row=r2, min_col=c1, max_col=c2)
         for offset_row, row_cells in enumerate(row_iter):
             phys_row = cur_start + offset_row
@@ -291,54 +369,183 @@ def streaming_read_sheet_page(
                 col_let = _col_name(col_idx)
                 converted = _cell_from_openpyxl(cell_obj, date1904)
                 non_empty.append((col_let, converted))
+            cell_index = next_cell if phys_row == cur_start else 0
+            if cell_index > len(non_empty):
+                raise OutputViewError('Streaming cursor cell offset exceeds the saved row')
             if not non_empty:
-                last_emitted_row = phys_row
+                next_row, next_cell, fragment_offset, fragment_record_id = phys_row + 1, 0, 0, None
                 continue
 
-            if cell_layout == 'cells':
-                candidate_items = [
-                    {'kind': 'cell', 'sheet': target_sheet, 'cell': f'{col_let}{phys_row}', 'data': cdata}
-                    for col_let, cdata in non_empty
-                ]
-            else:
-                compact_pairs = [(col_let, _compact_cell_value(cdata)) for col_let, cdata in non_empty]
-                candidate_items = []
-                for start_i in range(0, len(compact_pairs), MAX_CELLS_PER_ROW_SLICE):
-                    chunk = compact_pairs[start_i:start_i + MAX_CELLS_PER_ROW_SLICE]
-                    rec = {'kind': 'row', 'sheet': target_sheet, 'row': phys_row, 'cells': dict(chunk)}
-                    if len(compact_pairs) > MAX_CELLS_PER_ROW_SLICE:
-                        rec['col_span'] = f'{chunk[0][0]}:{chunk[-1][0]}'
-                    candidate_items.append(rec)
+            while cell_index < len(non_empty):
+                resume_fragment = (
+                    fragment_offset > 0
+                    and phys_row == cur_start
+                    and cell_index == cursor_position['next_cell']
+                )
+                if cell_layout == 'cells' or resume_fragment:
+                    raw_chunk = non_empty[cell_index:cell_index + 1]
+                    if cell_layout == 'cells':
+                        raw_item = {
+                            'kind': 'cell', 'sheet': target_sheet,
+                            'cell': f'{raw_chunk[0][0]}{phys_row}', 'data': raw_chunk[0][1],
+                        }
+                    else:
+                        col, cell = raw_chunk[0]
+                        raw_item = {'kind': 'row', 'sheet': target_sheet, 'row': phys_row,
+                                    'cells': {col: _compact_cell_value(cell)}}
+                        if len(non_empty) > MAX_CELLS_PER_ROW_SLICE:
+                            alternative = {**raw_item, 'col_span': f'{col}:{col}'}
+                            alternatives = (raw_item, alternative)
+                            raw_item = next((candidate for candidate in alternatives
+                                             if record_identity(encode_compact(candidate)) == fragment_record_id), None)
+                            if raw_item is None:
+                                raise OutputViewError('Streaming fragment cursor no longer matches its record')
+                else:
+                    raw_chunk = non_empty[cell_index:cell_index + MAX_CELLS_PER_ROW_SLICE]
+                    compact_pairs = [(col, _compact_cell_value(cell)) for col, cell in raw_chunk]
+                    raw_item = {'kind': 'row', 'sheet': target_sheet, 'row': phys_row, 'cells': dict(compact_pairs)}
+                    if len(non_empty) > MAX_CELLS_PER_ROW_SLICE:
+                        raw_item['col_span'] = f'{compact_pairs[0][0]}:{compact_pairs[-1][0]}'
 
-            if len(items) + len(candidate_items) > page_size and items:
-                has_more = True
-                break
-            test_items = items + candidate_items
-            probe_view = _build_streaming_view(
-                source, digest, target_sheet, scope, sheets_meta, issues,
-                test_items, phys_row + 1, (r2 is None or phys_row < r2), continuation_args, cur_start == r1,
-            )
-            encoded = encode_compact(probe_view) + '\n'
-            if len(encoded) > max_chars or (max_bytes is not None and len(encoded.encode('utf-8')) > max_bytes):
-                if not items:
-                    raise OutputViewError('Single streaming row exceeds output budget; narrow --range or increase --max-output-chars')
-                has_more = True
-                break
-            items = test_items
-            last_emitted_row = phys_row
+                encoded_record = encode_compact(raw_item)
+                record_id = record_identity(encoded_record)
+                active_offset = fragment_offset if resume_fragment else 0
+                active_record_id = fragment_record_id if active_offset else None
+                if active_offset and active_record_id != record_id:
+                    raise OutputViewError('Streaming fragment cursor no longer matches its record')
 
-        next_row = last_emitted_row + 1
-        return _build_streaming_view(
-            source, digest, target_sheet, scope, sheets_meta, issues,
-            items, next_row, has_more, continuation_args, cur_start == r1,
-        )
+                def add_candidate(candidate, end_cell):
+                    probe_row, probe_cell, more = position_after(phys_row, end_cell, len(non_empty))
+                    probe_items = [*items, candidate]
+                    return fits(probe_items, probe_row, probe_cell, 0, None, more), probe_row, probe_cell, more
+
+                # A first frame with a large workbook directory retries with just the selected sheet.
+                if active_offset:
+                    piece = largest_fragment(encoded_record, raw_item['kind'], record_id,
+                                             active_offset, cell_index, len(raw_chunk))
+                    if piece is None and not items and is_first and not compact_sheets:
+                        compact_sheets = True
+                        piece = largest_fragment(encoded_record, raw_item['kind'], record_id,
+                                                 active_offset, cell_index, len(raw_chunk))
+                    if piece is None:
+                        raise OutputViewError('Streaming record fragment exceeds output budget; narrow --range or increase the output budget')
+                    fragment_item, incomplete, probe_row, probe_cell, next_offset, next_id = piece
+                    items.append(fragment_item)
+                    if incomplete:
+                        next_row, next_cell = phys_row, cell_index
+                        fragment_offset, fragment_record_id = next_offset, next_id
+                        stopped = True
+                        break
+                    cell_index += len(raw_chunk)
+                    next_row, next_cell, fragment_offset, fragment_record_id = probe_row, probe_cell, 0, None
+                else:
+                    fits_candidate, probe_row, probe_cell, more = add_candidate(raw_item, cell_index + len(raw_chunk))
+                    if not fits_candidate and not items and is_first and not compact_sheets:
+                        compact_sheets = True
+                        fits_candidate, probe_row, probe_cell, more = add_candidate(raw_item, cell_index + len(raw_chunk))
+                    if fits_candidate:
+                        items.append(raw_item)
+                        cell_index += len(raw_chunk)
+                        next_row, next_cell, fragment_offset, fragment_record_id = probe_row, probe_cell, 0, None
+                    elif items:
+                        next_row, next_cell, fragment_offset, fragment_record_id = phys_row, cell_index, 0, None
+                        stopped = True
+                        break
+                    elif cell_layout == 'rows' and len(raw_chunk) > 1:
+                        # Preserve every value while advancing by physical cell within an oversized row.
+                        chunk_start = cell_index
+                        for one_offset, (col, cell) in enumerate(raw_chunk):
+                            one_item = {'kind': 'row', 'sheet': target_sheet, 'row': phys_row, 'cells': {col: _compact_cell_value(cell)}}
+                            one_index = chunk_start + one_offset
+                            one_record = encode_compact(one_item)
+                            one_id = record_identity(one_record)
+                            one_fits, one_row, one_cell, one_more = add_candidate(one_item, one_index + 1)
+                            if not one_fits and not items and is_first and not compact_sheets:
+                                compact_sheets = True
+                                one_fits, one_row, one_cell, one_more = add_candidate(one_item, one_index + 1)
+                            if one_fits:
+                                items.append(one_item)
+                                cell_index = one_index + 1
+                                next_row, next_cell = one_row, one_cell
+                                if len(items) >= page_size and one_more:
+                                    stopped = True
+                                    break
+                                continue
+                            if items:
+                                # Retry this cell at the beginning of the next bounded page.
+                                next_row, next_cell = phys_row, one_index
+                                fragment_offset, fragment_record_id = 0, None
+                                stopped = True
+                                break
+                            # The cell itself is indivisible by table structure; page its JSON text.
+                            piece = largest_fragment(one_record, 'row', one_id, 0, one_index, 1)
+                            if piece is None and is_first and not compact_sheets:
+                                compact_sheets = True
+                                piece = largest_fragment(one_record, 'row', one_id, 0, one_index, 1)
+                            if piece is None:
+                                raise OutputViewError('Single streaming cell exceeds output budget; narrow --range or increase the output budget')
+                            fragment_item, incomplete, frag_row, frag_cell, next_offset, next_id = piece
+                            items.append(fragment_item)
+                            if incomplete:
+                                next_row, next_cell = phys_row, one_index
+                                fragment_offset, fragment_record_id = next_offset, next_id
+                                stopped = True
+                                break
+                            cell_index = one_index + 1
+                            next_row, next_cell = frag_row, frag_cell
+                        if not stopped and cell_index >= len(non_empty):
+                            next_row, next_cell, fragment_offset, fragment_record_id = phys_row + 1, 0, 0, None
+                        if not stopped and len(items) >= page_size and (cell_index < len(non_empty) or phys_row < (r2 or phys_row)):
+                            next_row, next_cell = (phys_row, cell_index) if cell_index < len(non_empty) else (phys_row + 1, 0)
+                            stopped = True
+                    else:
+                        # One cell (or one metadata record) is too large as a normal JSON item.
+                        piece = largest_fragment(encoded_record, raw_item['kind'], record_id,
+                                                 0, cell_index, len(raw_chunk))
+                        if piece is None and is_first and not compact_sheets:
+                            compact_sheets = True
+                            piece = largest_fragment(encoded_record, raw_item['kind'], record_id,
+                                                     0, cell_index, len(raw_chunk))
+                        if piece is None:
+                            raise OutputViewError('Single streaming record exceeds output budget; narrow --range or increase the output budget')
+                        fragment_item, incomplete, frag_row, frag_cell, next_offset, next_id = piece
+                        items.append(fragment_item)
+                        if incomplete:
+                            next_row, next_cell = phys_row, cell_index
+                            fragment_offset, fragment_record_id = next_offset, next_id
+                            stopped = True
+                            break
+                        cell_index += len(raw_chunk)
+                        next_row, next_cell, fragment_offset, fragment_record_id = frag_row, frag_cell, 0, None
+
+                if stopped:
+                    break
+                if len(items) >= page_size:
+                    more_within_row = cell_index < len(non_empty)
+                    more_rows = r2 is None or phys_row < r2
+                    if more_within_row or more_rows:
+                        next_row, next_cell = (phys_row, cell_index) if more_within_row else (phys_row + 1, 0)
+                        fragment_offset, fragment_record_id = 0, None
+                        stopped = True
+                        break
+            if stopped:
+                break
+            next_row, next_cell, fragment_offset, fragment_record_id = phys_row + 1, 0, 0, None
+
+        has_more = stopped
+        final = make_view(items, next_row, next_cell, fragment_offset, fragment_record_id, has_more)
+        final_text = encode_compact(final) + '\n'
+        if len(final_text) > max_chars or (max_bytes is not None and len(final_text.encode('utf-8')) > max_bytes):
+            raise OutputViewError('Final streaming page exceeds output budget')
+        return final
     finally:
         wb.close()
 
 
 def _build_streaming_view(
     source, digest, target_sheet, scope, sheets_meta, issues,
-    items, next_row, has_more, continuation_args, is_first,
+    items, next_row, next_cell, fragment_offset, record_id, has_more, continuation_args, is_first,
+    compact_sheets=False,
 ):
     binding = hashlib.sha256(encode_compact(scope).encode('utf-8')).hexdigest()
     next_cursor = None
@@ -347,6 +554,9 @@ def _build_streaming_view(
             'source': digest,
             'scope': binding,
             'next_row': next_row,
+            'next_cell': next_cell,
+            'fragment_offset': fragment_offset,
+            'record_id': record_id,
             'revision': PROJECTION_REVISION,
             'schema': 'tl_xlsx_streaming_page_v1',
         }
@@ -362,7 +572,8 @@ def _build_streaming_view(
         'source_sha256': digest,
         'projection_revision': PROJECTION_REVISION,
         'scope': scope,
-        'sheets': sheets_meta if is_first else [{'name': target_sheet}],
+        'sheets': (sheets_meta if is_first and not compact_sheets
+                   else [item for item in sheets_meta if item.get('name') == target_sheet] or [{'name': target_sheet}]),
         'cell_value_coverage': 'streaming_slice_only_not_full_workbook',
         'omissions_affect_cell_values': False,
         'issues': issues,
@@ -372,6 +583,9 @@ def _build_streaming_view(
         'next_arguments': [*continuation_args, '--cursor', next_cursor] if has_more else None,
         'items': items,
     }
+    if is_first and compact_sheets:
+        view['sheet_count'] = len(sheets_meta)
+        view['sheet_coverage'] = 'selected_sheet_only_other_sheet_metadata_omitted_to_fit_output_budget'
     return view
 
 

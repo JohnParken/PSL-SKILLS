@@ -70,6 +70,7 @@ def _archive_output_path(task_dir: Path, location: OutputLocation, file_name: st
 
 def _copy_main_to_archive(task_dir: Path, main_output: Path, location: OutputLocation,
                           file_name: str, input_path: Path, image_paths: list[Path],
+                          *, verify_candidate=None,
                           ) -> Path:
     """Publish a complete copy exclusively; never overwrite an existing archive."""
     archive_output = _archive_output_path(task_dir, location, file_name, input_path, image_paths)
@@ -100,6 +101,8 @@ def _copy_main_to_archive(task_dir: Path, main_output: Path, location: OutputLoc
         current = os.stat(temporary_name, follow_symlinks=False)
         if (current.st_dev, current.st_ino) != temporary_identity:
             raise OSError("temporary file identity changed; retained")
+        if verify_candidate is not None:
+            verify_candidate(Path(temporary_name).relative_to(task_dir))
         try:
             # Publication refuses a target appearing after validation. Never replace.
             os.link(temporary_name, archive_path, follow_symlinks=False)

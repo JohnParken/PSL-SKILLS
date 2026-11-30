@@ -72,15 +72,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## inspect 只读提取与分页
 
-默认预算为 32 KiB。续读沿用原预算；仍需 64 KiB 或接续旧版默认预算的游标时，显式传 `--max-output-bytes 65536`。
+CLI 输出硬上限为 32 KiB（含末尾换行）。默认预算为 32 KiB；`--max-output-bytes` 接受 512–32768，更大值返回有界错误，不会钳制。续读必须沿用原预算与选项。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" inspect \"原稿.pptx\" --slides 1-5 --notes include --max-output-bytes 32768")
 ```
 
-`inspect` 只向 stdout 输出 JSON，不写探针、文件或归档，不受 SVG 转换的 50 页限制。按演示文稿声明顺序编号（从 1 开始），失效或重复的页引用拒绝读取，即使指定范围不含坏页。支持 `--summary`、`--slides 1-3,5`、`--notes include|omit`。预算计完整 UTF-8 stdout 及末尾换行，默认 65,536 字节，可选 512..67,108,864；预算太小明确报错，不截断。结构、媒体关系与图片不等于客户端显示，图片不做 OCR。
+`inspect` 只向 stdout 输出 JSON，不写探针、文件或归档，不受 SVG 转换的 50 页限制。按演示文稿声明顺序编号（从 1 开始），失效或重复的页引用拒绝读取，即使指定范围不含坏页。支持 `--summary`、`--slides 1-3,5`、`--notes include|omit`。预算计完整 UTF-8 stdout 及末尾换行，默认及最大值 32,768 字节，最小 512 字节；超出上限拒绝，不截断。结构、媒体关系与图片不等于客户端显示，图片不做 OCR。
 
-- 普通响应按整页续读。单页过大时，从第一页重新用 `--within-slide`；返回 `fragment_schema=psl.tl_pptx.slide_json_text.v1`。同一 `path` 的 `text` 按 `start/end`（Unicode 字符偏移）依次拼接至 `total` 后，再解析为一页 JSON；`source_slide` 为原页码，片段本身不是完整页。保留原参数和预算、原样传回 `next_cursor`，直到 `complete=true`。游标绑定源文件字节和参数，不接受旧片段格式的游标。
+- 普通响应在页能放入预算时保留原有完整 `slides` 形状。若整页游标指向的下一页自身超出预算，CLI 自动切换到 lossless `fragment_schema=psl.tl_pptx.slide_json_text.v1`；同一 `path` 的 `text` 按 `start/end`（Unicode 字符偏移）依次拼接至 `total` 后，再解析为一页 JSON，片段本身不是完整页。原样回传游标并继续使用同一命令、预算和选项；片段完成后游标恢复整页分页，因此周围较小的页仍以普通页返回。若当前响应余量不足而下一页单独可放入预算，则下次按整页返回。显式 `--within-slide` 仍会对所有选中页使用片段模式。游标绑定源文件字节和参数，不接受其他片段格式的游标。
 - 结果 `inspection_schema=psl.tl_pptx.inspect.v2`。各图表系列的 `category_data`、`value_data` 或坐标字段分别标明来源、已声明的点数、格式（可用时）与 `points`；每点用从 0 开始的 `index` 和原始 `value` 对齐。缺点不补零，显式零和原始精度保留；只有能安全顺序对齐时才返回 `raw_values` 或共享 `categories`。公式和缓存均来自已保存 XML，不重算或联网；ChartEx、不可读缓存或异常点位会保留限制说明，选中内容发生此类缺口时返回 `status=partial`、退出 3，仍按游标续读可用内容。只有完整读取才可称为本子集完整，不承诺所有对象或视觉覆盖。
 - AlternateContent 按命名空间 URI 选择可读分支，公式文字只做扁平化（见 `text_assessment`）。不提供 PNG 尾部放宽选项，不用旧读取器回退。
 
@@ -193,12 +193,13 @@ create/register 的输入是已明确编写、符合工作区契约的 ZIP，不
 - PPTX/工作区压缩包最多 128 MiB、单成员 32 MiB、累计解压 256 MiB/10,000 成员，XML 累计 300,000 节点/深度 100；嵌套包共享预算。拒绝重复/歧义路径、符号链接、加密及逃逸；超限明确失败，不截断。
 - 受控执行返回单 JSON，宿主须回传 stdout/stderr/真实退出码和截断状态。0 为业务与收尾完成或自检通过；1 为失败；2 为参数错；3 为主业务完成但归档/清理未完整完成。主文件已发布而归档失败不得重新生成。
 - 成功核对 `status=verified`、`publication.published`、`validation`、SHA-256、实际主文件、归档与清理状态（精简回执为顶层字段；失败或 `--verbose` 保留原对象）。不同命令的 validation 字段不同；结构通过不是视觉、听觉或服务通过，没有视觉回执时按未运行报告。
+- 自动归档以本次已验证发布文件的原始 SHA-256 为期望摘要；独占发布链接前核对源文件与完整写入的候选，摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核归档对象。
 - 仅使用本轮宿主最新 questionId，缺失导致归档失败但保留主文件。仅完整非空清单全 copied/already_archived 才提示去云空间。隐藏归档/快照路径及任务 ID，不声称云上传已经验证。
 
-已验收主文件仅重试归档：
+已验收主文件仅重试归档，使用实际主文件裸文件名和原始发布回执的 `sha256`。独立单文件命令的 `--sha256` 为可选参数，省略仍兼容原有调用：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" \"汇报.pptx\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" \"汇报.pptx\" --sha256 \"<原始发布回执中的 SHA-256>\"")
 ```
 
 归档 CLI 退出 0/3/1/2 分别为成功或明确无需、部分、失败、参数错误，与业务退出 3 分开解释。失败只按原登记清单清理自己的临时项；强杀、身份变化和未知历史项保留并报告，不能扫描认领。

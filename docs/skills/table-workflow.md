@@ -1,6 +1,6 @@
 # table-workflow：多源表格分析与模板填报
 
-> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261130.0345.3484`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
+> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261130.1920.0700`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -84,7 +84,9 @@ flowchart TD
 3. **识别。** 表多时先用 `names` 获取完整表名分页，再按 sheet/range 定位。`inspect` stdin 只接明确的文件列表，可限定 sheet/range。默认每表前 4 行、8 列，每文件最多 8 表，保留 SHA、截断与遗漏计数。它不是计算输入；任何 ET 来源 partial 会使 inspect 同样 partial/退出 `3`。
 4. **映射和试算。** 使用真实 SHA 构造计划，仅在歧义处询问。`plan` 在内存完整计算全部声明区域、生成候选并验证，不写文件。stdout 仅摘要，不能拿预览代替统计。
 5. **填报。** 业务口径明确后，用同一计划执行 `apply --output ... --audit ...`。apply 会重新读取与核验 SHA、重新准备，不信任过期试算。只有两个最终文件落盘；不外包 runner 重算，也不重复生命周期登记。
-6. **交付。** XLSX 发布回读、输入指纹复核、审计回读分别成功后，才按各自实际状态交付。归档通过 XLSX `delivery` 分别处理两个最终文件。
+6. **交付。** XLSX 发布回读、输入指纹复核、审计回读分别成功后，才按各自实际状态交付。归档通过 XLSX `delivery` 分别处理两个最终文件。使用提供方声明的摘要核验能力时，归档调用分别绑定工作簿和审计文件的已验收 SHA-256。
+
+调用方确需先创建临时辅助文件时，使用随包的 `scripts/lifecycle.py`，按 [临时辅助文件](../../skills/table-workflow/references/plan-contract.md#临时辅助文件) 登记并清理。
 
 ## 输入计划与输出
 
@@ -115,7 +117,7 @@ flowchart TD
 
 ### 输出层次
 
-- `names`：`table_workflow_names_v1`，单文件 path，可选 limit（默认32，1..100）、offset 和 sha256；非零 offset 必须带前页 SHA。返回原序完整名称、total_names、next_offset、names_omitted 和源状态，partial 保持退出3。按约23000字符预算提前结束，单名称放不下时拒绝，不能截断名称或产生不推进页。
+- `names`：`table_workflow_names_v1`，单文件 path，可选 limit（默认32，1..100）、offset 和 sha256；非零 offset 必须带前页 SHA。返回原序完整名称、total_names、next_offset、names_omitted 和源状态，partial 保持退出3。按约23000 UTF-8 字节预算提前结束，单名称放不下时拒绝，不能截断名称或产生不推进页。
 - `inspect`：`table_workflow_inspection_v1`，文件指纹与结构视图，`complete_data_for_computation=false`。
 - `plan/apply` stdout：`table_workflow_receipt_v1`，状态、验证、写入计数及前 10 项预览、告警/检查摘要、公式报告等。stdout 最多 24000 字符，逐步缩减投影仍保留关键状态，不截断 JSON。
 - apply 审计：`table_workflow_audit_v1`，完整计划、来源 SHA、依赖 Skill 指纹与能力接口、来源区域、表头、lookup 行对、事实守恒、分组物理行成员、每格未舍入/舍入值、业务检查和保护验证。

@@ -7,11 +7,24 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / 'skills'
-BUSINESS = ('artifact-lifecycle', 'docx', 'dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps', 'xlsx')
+BUSINESS = ('docx', 'dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps', 'xlsx')
 EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf')
 
 
 class ExecuteExampleTests(unittest.TestCase):
+    def test_file_deliveries_use_bare_name_in_main_entry(self):
+        """Keep the output and archive rule visible before loading optional references."""
+        skills = ('bank-writing', 'docx', 'et', 'pptx', 'table-workflow',
+                  'tl-docx', 'tl-pptx', 'tl-xlsx', 'wps', 'xlsx')
+        for name in skills:
+            with self.subTest(skill=name):
+                text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
+                notes = [line for line in text.splitlines() if '**交付与归档文件名**' in line]
+                self.assertEqual(len(notes), 1)
+                self.assertIn('只传裸文件名', notes[0])
+                self.assertIn('禁止拼接 `./` 或目录', notes[0])
+                self.assertIn('任务目录 `./` 写入', notes[0])
+
     def test_runtime_command_fences_use_execute(self):
         for name in EXECUTE_FENCE_SKILLS:
             for path in (SKILLS / name).rglob('*.md'):

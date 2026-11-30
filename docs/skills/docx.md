@@ -1,6 +1,6 @@
 # DOCX：标准库文档生成、读取与受控编辑
 
-> 本轮在 `a05a1d5` 基线上复核读取自检提示（2026-11-18），当前 Skill 版本为 `20261129.0338.1875`。运行约束见 [SKILL.md](../../skills/docx/SKILL.md)。
+> 本轮在 `a05a1d5` 基线上复核读取自检提示（2026-11-18），当前 Skill 版本为 `20261130.1920.0700`。运行约束见 [SKILL.md](../../skills/docx/SKILL.md)。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -161,7 +161,7 @@ JSON
 - 旧 `--summary` 是概览，不含全文；最多返回 100 个标题，超出以 `headings_truncated` 标示。新 `--summary --max-output-bytes N` 可分页取全部识别标题，但仍不是正文全文。
 - `--paragraph-range` 的索引为 **1-based 且两端包含**，只计正文级段落，不计表格单元格或附加部件。章节要求精确标题，重复标题使用 `--section-occurrence` 消歧。
 - `docx-compact` 是有损只读视图；表格默认只预览前两行。需要完整表格可用全文文本，或 `--compact-json --tables rows` 配合下述源绑定游标续读；旧字符预算模式继续使用 `next_block`。`truncated/total_blocks` 必须保留。
-- 旧精简 JSON 默认上限 12,000 字符，`--max-output-chars` 可设 128–2,000,000；按完整块分页，单块超限失败。`next_block/--start-block` 不绑定源身份，仅为兼容入口。纯文本默认不限长，字符截断带显式标记且没有游标；全结构 JSON 超字符预算失败，不交付半截 JSON。
+- 旧精简 JSON 默认上限 12,000 字符，`--max-output-chars` 可设 128–2,000,000；按完整块分页，单块超限失败。`next_block/--start-block` 不绑定源身份，仅为兼容入口。普通正文 stdout 默认 32 KiB，超长块自动片段续读。显式旧文本视图的字符截断带标记；全结构 JSON 超字符预算失败，不交付半截 JSON。
 - `docx-structure` 的 `schema_version=1` 描述显式 XML；未知元素以 opaque 节点保留。样式继承、自动编号、域结果和页面顺序未计算，不能直接作为生成器输入或无损编辑格式。
 - `--revisions accepted/original/all` 只控制读取视图，不能表述为已保存净稿。
 - 文件名默认返回可读全文，包含支持的表格和图表等内容；加 `--section '完整标题'` 只读对应章节及下级章节。显式 `--report` 返回版本 1 `docx-report` 结构 JSON；旧轻量文字仍用 `--format text`。章节中的附加内容引用随正文返回，关联部件正文须用全文读取。 [复杂报告读取契约](../../skills/docx/references/inspection.md#复杂报告读取)
@@ -175,8 +175,8 @@ JSON
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_docx.py" input.docx --compact-json --tables rows --max-output-bytes 6000 --cursor '上次next_cursor原值'
 ```
 
-- 字节分页适用于默认要素、`--compact-json` 和 `--summary`，预算 128–2,000,000 **UTF-8 字节**，包含元数据、诊断及末尾换行。兼容参数 `--report` 和单独的 `--cursor` 使用 12,000 字节默认页预算。分页与 `--max-output-chars`、`--start-block`（包括 0）、`--delivery` 互斥。
-- 按完整块分页；元数据或单块放不下时 stdout 为空，完整错误在 stderr，不能裁剪诊断凑预算。该预算不约束 stderr，也不保证宿主回传不会截断。
+- 字节分页适用于默认要素、`--compact-json` 和 `--summary`，stdout 预算为 128 至 32768 **UTF-8 字节**，包含元数据、诊断及末尾换行；使用 `-o` 的文件预算可放宽至 2,000,000 字节。默认内容及其后续页用 32768 字节，兼容参数 `--report` 默认用 12000 字节。分页与 `--max-output-chars`、`--start-block`（包括 0）、`--delivery` 互斥。
+- 优先返回完整块。超长块使用同一游标续读，正文视图标注字符区间，JSON 视图返回 `block_fragment`，拼齐后解码一次。元数据和推进片段均无法装入时 stdout 为空，stderr 提供具体原因。该预算不约束 stderr，也不保证宿主回传不会截断。
 - 结果增加 `page_version=1`、`source_sha256`、`has_more`、`next_cursor` 和 `coverage`。原样传递游标，保持模式、修订、相关部件、范围、章节及表格选项不变，**字节预算可以调整**。源字节变化、选项变化或损坏游标拒绝，不降级为旧数字索引。
 - 按 `coverage.block_start/block_end_exclusive` 的零起算半开范围收集连续块，核对 `selected_total_blocks`，直到 `has_more=false`、`next_cursor=null`。`selected_view_complete` 仅表示本次响应是否覆盖整个所选视图；末页不等于已收集前页。
 - `coverage.document_complete` 始终 false。保留 `limitations/omissions`：默认表格两行预览、相关部件计数或 200 字符预览不会因分页结束变成全文；完整表格文本需 `--tables rows`，仍非布局或合并保真。

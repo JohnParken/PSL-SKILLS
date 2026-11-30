@@ -96,10 +96,23 @@ class BoundPageTests(unittest.TestCase):
         exact = self.cli("--compact-json", "--max-output-bytes", str(size))
         self.assertEqual(exact.returncode, 0, exact.stderr)
         self.assertEqual(exact.stdout, result.stdout)
-        short = self.cli("--compact-json", "--max-output-bytes", str(size - 1))
-        self.assertNotEqual(short.returncode, 0)
-        self.assertEqual(short.stdout, "")
-        self.assertIn("--max-output-bytes", short.stderr)
+        options = ["--compact-json", "--max-output-bytes", str(size - 1)]
+        fragments = []
+        continuation = []
+        for _ in range(20):
+            short = self.cli(*options, *continuation)
+            self.assertEqual(short.returncode, 0, short.stderr)
+            self.assertLessEqual(len(short.stdout.encode("utf-8")), size - 1)
+            page = json.loads(short.stdout)
+            fragment, = page["blocks"]
+            self.assertEqual(fragment["type"], "block_fragment")
+            fragments.append(fragment["json_fragment"])
+            if page["next_cursor"] is None:
+                break
+            continuation = ["--cursor", page["next_cursor"]]
+        else:
+            self.fail("fragment continuation did not finish")
+        self.assertEqual([json.loads("".join(fragments))], json.loads(result.stdout)["blocks"])
         self.replace_body(para("🙂" * 5000))
         with self.assertRaisesRegex(ValueError, "single block exceeds"):
             self.page(max_output_bytes=2000)
