@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261130.2103.3618"
+version: "20261201.0502.1551"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -37,7 +37,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用读取、预览与公式审计（仅本入口）
 
-常用读表无需预读。默认 `read` 返回 `tl_xlsx_content_page_v1`，每页默认最多 100 条。整次读取 stdout 最多 32 KiB，含 JSON 转义、游标与换行。紧凑行聚合保留前导零，宽行和超长单条可自动分片。概况加 `--summary`（表目录每页 ≤ 4 KiB），同时看首表开头用 `--summary --preview-rows 5`，复杂表头用 `preview`，多份盘点用 `batch-summary`，分布查 `pandas-profile`，公式查 `audit-formulas`。将 `next_arguments` 逐元素追加至原入口和源文件，末页为 null。超过 20 万格进入流式路径，`--cell-items` 按实际单元格推进。旧版游标须从首屏读取。普通原生表反复翻页或跨表预览时，按 `<skill-root>/references/bounded-reading.md` 选用 `--cache`。
+常用读表无需预读。已知位置直接用 `read --sheet 表名 --range A1:H20` 取所需单元格；只需目录用 `--summary`（每页 ≤ 4 KiB），定位表头可同时加 `--preview-rows 5`。复杂表头用 `preview`，多份盘点用 `batch-summary`，分布查 `pandas-profile`，公式查 `audit-formulas`。默认 `read` 返回 `tl_xlsx_content_page_v1`，每页最多 100 条，stdout 最多 32 KiB，含 JSON 转义、游标与换行。紧凑行聚合保留前导零，宽行和超长单条可自动分片。将 `next_arguments` 逐元素追加至原入口和源文件，末页为 null。超过 20 万格进入流式路径，`--cell-items` 按实际单元格推进。旧版游标须从首屏读取。普通原生表反复翻页或跨表预览时，按 `<skill-root>/references/bounded-reading.md` 选用 `--cache`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")

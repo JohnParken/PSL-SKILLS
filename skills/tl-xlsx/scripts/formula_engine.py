@@ -79,7 +79,7 @@ MAX_CRITERIA_MATCH_WORK = 10_000_000
 CONDITIONAL_FUNCTIONS = frozenset({"SUMIF", "SUMIFS", "COUNTIF", "COUNTIFS"})
 _RANGE_FUNCTIONS = CONDITIONAL_FUNCTIONS | {"SUMPRODUCT"}
 _SCALAR_FUNCTIONS = frozenset({
-    "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "ROUND",
+    "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX", "ROUND", "CEILING",
     "ABS", "INT", "AND", "OR", "NOT", "INDEX", "MATCH", "VLOOKUP",
 })
 
@@ -108,6 +108,59 @@ def _exact_sum(values: list[Decimal]) -> Decimal:
             "calculation_error",
             "Aggregate exceeds the 1000-digit exact accumulation limit",
         )
+
+
+def _strip_decimal_trailing_zeros(value: Decimal) -> Decimal:
+    """Remove insignificant trailing coefficient zeros without context rounding."""
+    sign, digits, exponent = value.as_tuple()
+    last = len(digits)
+    while last > 1 and digits[last - 1] == 0:
+        last -= 1
+        exponent += 1
+    return Decimal((sign, digits[:last], exponent))
+
+
+def _ceiling(number: Decimal, significance: Decimal) -> Decimal:
+    """Apply legacy Excel CEILING semantics with bounded exact Decimal steps."""
+    if number == 0 or significance == 0:
+        return Decimal(0)
+    if number > 0 and significance < 0:
+        raise _error(
+            "calculation_error",
+            "CEILING does not allow negative significance for a positive number",
+        )
+
+    # Legacy CEILING rounds negative numbers away from zero only when the
+    # significance is negative; a positive significance rounds them toward zero.
+    round_away_from_zero = number > 0 or significance < 0
+    number_magnitude = _strip_decimal_trailing_zeros(number.copy_abs())
+    significance_magnitude = _strip_decimal_trailing_zeros(
+        significance.copy_abs()
+    )
+    if (
+        len(number_magnitude.as_tuple().digits) > AGGREGATE_PRECISION
+        or len(significance_magnitude.as_tuple().digits) > AGGREGATE_PRECISION
+    ):
+        raise _error(
+            "calculation_error",
+            "CEILING exceeds the 1000-digit exact calculation limit",
+        )
+
+    try:
+        with localcontext(_new_decimal_context(AGGREGATE_PRECISION, (Inexact,))):
+            quotient, remainder = divmod(number_magnitude, significance_magnitude)
+            if remainder and round_away_from_zero:
+                quotient += Decimal(1)
+            result = quotient * significance_magnitude
+    except DecimalException:
+        raise _error(
+            "calculation_error",
+            "CEILING exceeds the 1000-digit exact calculation limit",
+        )
+
+    if result == 0:
+        return Decimal(0)
+    return result if number > 0 else result.copy_negate()
 
 
 _CRITERIA_NUMBER_RE = re.compile(
@@ -541,6 +594,9 @@ class _Evaluator:
                     return result
             except DecimalException:
                 raise _error("calculation_error", "ROUND result is outside supported Decimal precision")
+        if name == "CEILING":
+            self._check_arity(name, args, 2)
+            return _ceiling(_number(args[0]), _number(args[1]))
 
         numeric: list[Decimal] = []
         for arg in args:

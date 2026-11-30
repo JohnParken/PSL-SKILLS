@@ -37,7 +37,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - **字面量与运算符**：十进制数值、双引号文本（`""` 转义引号）、`TRUE`/`FALSE`；括号、一元 `+/-`、算术 `+ - * /`、比较 `= <> < <= > >=`（文本比较大小写不敏感，禁止文本与数值或布尔跨类型比较，不支持 `&` 拼接、`^` 幂运算与 `%` 后缀）。
 - **引用语法**：A1 单格与矩形区域（支持 `$` 绝对引用、大小写不敏感表名与单引号表名 `'Sales Data'!A1:B10`）；不支持命名区域求值、结构化表引用 `Table1[Col]`、整列引用 `A:A`、三维跨表引用 `Sheet1:Sheet3!A1` 与外部工作簿引用。
-- **函数白名单**：`SUM`、`COUNT`、`COUNTA`、`AVERAGE`、`MIN`、`MAX`、`ABS`、`INT`、`ROUND(num, digits)`（`ROUND_HALF_UP` 四舍五入）、`IF(cond, true_val, false_val)`（惰性分支求值）、`IFERROR(expr, fallback)`（仅捕获计算错误，循环与不支持错误仍透传）、`AND`/`OR`/`NOT`、`INDEX(range, row[, col])`、`MATCH(val, range1D[, 0])`（仅支持精确匹配 `0`）、`VLOOKUP(val, table, col_idx, FALSE)`（要求显式精确匹配 `FALSE`/`0`）、`SUMIF`、`SUMIFS`、`COUNTIF`、`COUNTIFS`（所有条件区域与求和区域尺寸必须严格一致，最多 127 组条件，支持 `*`/`?` 通配与 `~` 转义，数值条件与文本条件严格区分存储类型）、逗号分隔 `SUMPRODUCT(range1, range2, ...)`（不支持 `A1:A3*B1:B3` 数组乘法写法）。
+- **函数白名单**：`SUM`、`COUNT`、`COUNTA`、`AVERAGE`、`MIN`、`MAX`、`ABS`、`INT`、`ROUND(num, digits)`（`ROUND_HALF_UP` 四舍五入）、`CEILING(number, significance)`、`IF(cond, true_val, false_val)`（惰性分支求值）、`IFERROR(expr, fallback)`（仅捕获计算错误，循环与不支持错误仍透传）、`AND`/`OR`/`NOT`、`INDEX(range, row[, col])`、`MATCH(val, range1D[, 0])`（仅支持精确匹配 `0`）、`VLOOKUP(val, table, col_idx, FALSE)`（要求显式精确匹配 `FALSE`/`0`）、`SUMIF`、`SUMIFS`、`COUNTIF`、`COUNTIFS`（所有条件区域与求和区域尺寸必须严格一致，最多 127 组条件，支持 `*`/`?` 通配与 `~` 转义，数值条件与文本条件严格区分存储类型）、逗号分隔 `SUMPRODUCT(range1, range2, ...)`（不支持 `A1:A3*B1:B3` 数组乘法写法）。
+- **向上取整**：支持 `CEILING(number, significance)`。负数在正步长时向零取整、负步长时远离零取整，正数配负步长报计算错误；数值或步长为零时返回零。取整使用有界的十进制商和余数，超过计算精度限制时报告缺口。
 - **十进制精度**：`SUM`/`SUMPRODUCT` 与均值分子在 1000 位有效数字内精确累加；标量算术与除法采用 `Decimal` 28 位有效数字、`ROUND_HALF_EVEN`。所有计算结果均标记 `excel_equivalence_verified=false`，不等同 Excel 二进制浮点计算。
 
 ## 退出码、受控运行器与结果核对

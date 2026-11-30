@@ -307,6 +307,36 @@ class FormulaFunctionTests(unittest.TestCase):
         )
         self.assert_error('IF(FALSE,COUNTIF(B1:B8,"A*"),1/0)', "calculation_error")
 
+    def test_ceiling_legacy_sign_rules_and_exact_multiples(self):
+        self.assertEqual(self.value("CEILING(4.1,2)"), Decimal(6))
+        self.assertEqual(self.value("CEILING(-4.1,-2)"), Decimal(-6))
+        self.assertEqual(self.value("CEILING(-4.1,2)"), Decimal(-4))
+        self.assertEqual(self.value("CEILING(0.3,0.1)"), Decimal("0.3"))
+        self.assertEqual(self.value("CEILING(-0.3,-0.1)"), Decimal("-0.3"))
+        self.assertEqual(self.value("CEILING(-0.3,0.1)"), Decimal("-0.3"))
+        self.assert_error("CEILING(4.1,-2)", "calculation_error")
+
+    def test_ceiling_noninteger_significance_zero_and_numeric_coercion(self):
+        self.assertEqual(self.value("CEILING(5.3,2.5)"), Decimal("7.5"))
+        self.assertEqual(self.value("CEILING(-5.3,-2.5)"), Decimal("-7.5"))
+        self.assertEqual(self.value("CEILING(-5.3,2.5)"), Decimal("-5.0"))
+        self.assertEqual(self.value("CEILING(5,0)"), Decimal(0))
+        self.assertEqual(self.value("CEILING(0,-2)"), Decimal(0))
+        self.assertEqual(self.value('CEILING("1.2","0.5")'), Decimal("1.5"))
+
+    def test_ceiling_does_not_round_a_near_multiple_before_ceiling(self):
+        self.assertEqual(
+            self.value("CEILING(1.0000000000000000000000000000001,0.1)"),
+            Decimal("1.1"),
+        )
+
+    def test_ceiling_arity_and_exact_precision_limit(self):
+        self.assert_error("CEILING(1)", "calculation_error")
+        self.assert_error("CEILING(1,1,1)", "calculation_error")
+        out_of_range = "9" * 1001
+        error = self.assert_error(f"CEILING({out_of_range},1)", "calculation_error")
+        self.assertIn("1000-digit", str(error))
+
 
 if __name__ == "__main__":
     unittest.main()
