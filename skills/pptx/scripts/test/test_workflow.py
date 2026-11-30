@@ -486,7 +486,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_readonly_installation_and_environment_shadowing(self) -> None:
         installation = self.root / "installed"
-        shutil.copytree(SKILL_ROOT, installation)
+        shutil.copytree(SKILL_ROOT, installation, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         before = snapshot(installation)
         # An empty PATH and -I -S exclude executable fallbacks, PYTHONPATH and
         # task-directory module shadowing; readonly mode also checks invariance.

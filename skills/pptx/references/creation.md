@@ -45,6 +45,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 
 默认 `create` 短回执保留主文件名、幻灯片数、SHA-256、结构/视觉验证状态与归档状态和用户提示，以及实际请求的回读或布局诊断。仅缺少有效当前 questionId 时短回执仍报告 `archive_status=failed` 和 `reason_code=current_question_id_unavailable`；不重新生成、不给成功提示。其他失败、清理残留和 `--verbose` 保留详细回执；`--dry-run` 不受影响。
 
+`--readback` 会追加散列核对和逐页结构摘要，体积随幻灯片页数增长。需要交付前验收时使用该选项。调用方已有独立回读、此次只消费发布与归档回执时可省略该选项。
+
 ## 自动归档与安全重试
 
 自动归档以本次已验证发布文件的原始 `sha256` 为期望摘要。归档入口在独占发布链接前复核源文件和完整写入的归档候选；任一摘要不符都以 `archive_digest_mismatch` 拒绝发布。链接发布后仍复核归档对象。归档失败保留主文件，不重建产物。

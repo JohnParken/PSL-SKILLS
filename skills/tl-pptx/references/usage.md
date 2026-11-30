@@ -108,7 +108,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 页序选择/重复可在 `rebuild.json` 加 `"page_plan":"pages.json"`，两页原稿的 `pages.json` 例子：
 
 ```json
-{"pages":[{"source_slide":2},{"source_slide":1},{"source_slide":2}]}
+{"schema":"ppt-master.roundtrip-page-plan.v1","pages":[{"source_slide":2},{"source_slide":1},{"source_slide":2}]}
 ```
 
 页号为源 PPTX 的 1-based 页号，必须存在；总数 1–50。重复页由适配器生成唯一名称。`notes` 可按实际输出 SVG stem 映射字符串，`animation_config` 可提供受支持的运动覆盖；不凭空猜造 slide/group ID。受影响页、passthrough/patch 和最终结构检查独立核对。无编辑保留语义并不承诺整个 ZIP 字节相同。

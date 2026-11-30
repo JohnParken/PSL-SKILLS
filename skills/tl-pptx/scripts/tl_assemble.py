@@ -103,7 +103,19 @@ def _content_types(entries):
 
 
 def _add_content_types(entries, additions, extensions):
-    root, defaults, overrides = _content_types(entries)
+    source_root, defaults, overrides = _content_types(entries)
+    # Keep this manifest's namespace serialization local. ElementTree's
+    # process-wide registry may map CT_NS to a prefix such as ``ct``; some
+    # consumers require the package content-types namespace as the default.
+    attributes = dict(source_root.attrib)
+    attributes['xmlns'] = CT_NS
+    root = ET.Element('Types', attributes)
+    root.text, root.tail = source_root.text, source_root.tail
+    for declaration in source_root:
+        local_name = 'Default' if declaration.tag == f'{{{CT_NS}}}Default' else 'Override'
+        copied = ET.Element(local_name, dict(declaration.attrib))
+        copied.text, copied.tail = declaration.text, declaration.tail
+        root.append(copied)
     for extension in sorted(extensions):
         content_type = MEDIA_TYPES.get(extension)
         if not content_type:
@@ -111,13 +123,13 @@ def _add_content_types(entries, additions, extensions):
         if extension in defaults and defaults[extension] != content_type:
             raise ValueError('Conflicting default content type')
         if extension not in defaults:
-            ET.SubElement(root, f'{{{CT_NS}}}Default', Extension=extension, ContentType=content_type)
+            ET.SubElement(root, 'Default', Extension=extension, ContentType=content_type)
     for name, content_type in sorted(additions.items()):
         name = _part_name(name.removeprefix('/'))
         if name in overrides and overrides[name] != content_type:
             raise ValueError('Conflicting content-type override')
         if name not in overrides:
-            ET.SubElement(root, f'{{{CT_NS}}}Override', PartName='/' + name, ContentType=content_type)
+            ET.SubElement(root, 'Override', PartName='/' + name, ContentType=content_type)
     entries['[Content_Types].xml'] = _xml_bytes(root)
 
 

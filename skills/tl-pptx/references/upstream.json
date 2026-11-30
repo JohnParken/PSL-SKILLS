@@ -20379,8 +20379,8 @@
     },
     {
       "target": "scripts/tl_assemble.py",
-      "sha256": "79a899f0f563d4daf7a1dfed22b28e0d58b25c97f6163bd289bb519a246f4f4a",
-      "bytes": 15761,
+      "sha256": "32f1b4e9aa3c93d0aeef834b5189d196bd8c5cdc507af6c0801920ece52874cd",
+      "bytes": 16437,
       "stage1_record": {
         "target": "scripts/tl_assemble.py",
         "sha256": "891b59a724019ae9b58d2c57babd19d85679c936eb3b9392f290324f5af9f091",
@@ -20391,7 +20391,7 @@
       "classification": "new_local_adapter_or_guard",
       "origin": {
         "kind": "new local",
-        "description": "New memory-only basic assembler using full native converter; OPC validation and bytes return; separate from the complete builder."
+        "description": "New memory-only basic assembler using full native converter; OPC validation and bytes return; separate from the complete builder. Serializes the content-types manifest with a local default namespace for Impress compatibility."
       },
       "derived_from": [
         {
@@ -20475,7 +20475,7 @@
     {
       "target": "scripts/tl_inspect.py",
       "origin": "psl_adapter",
-      "sha256": "90c9fd3d38449a5953b7d9d94606e157a834d5a8d8ad3276e8db662b838168ee"
+      "sha256": "aa079cb27da82432c9fcebe753fb9f8ee5a133aef4108df3b02e3752a55507fd"
     },
     {
       "target": "scripts/tl_package_guard.py",
@@ -20506,8 +20506,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "e3496430c6f51ef7d76c91dad634edf97396305746db3411729a775ff60ca1ca",
-      "bytes": 33341,
+      "sha256": "46609125e388c76a0cea8595c30da99b5805e1e86d6580545c7f7660baf61dbd",
+      "bytes": 34982,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
@@ -20526,7 +20526,8 @@
         "Seven-dependency and native-object release; see current contract and tests.",
         "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
         "Reviewed three-way merge: retain concurrent Mac/Linux fixes with seven-dependency scope; 2026-11-18.",
-        "Pass the verified artifact SHA-256 to automatic archive publication."
+        "Pass the verified artifact SHA-256 to automatic archive publication.",
+        "Bound CLI inspect stdout at 32 KiB and resume oversized slides with automatic fragments."
       ]
     },
     {

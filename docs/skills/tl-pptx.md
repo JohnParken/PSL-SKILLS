@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261130.1920.0700`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261201.0502.1551`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 ## 目标和当前能力
 
@@ -11,6 +11,8 @@ Skill 版本：`20261130.1920.0700`。第二阶段离线精简版，已改为独
 ## 路由与组件
 
 [任务路由](../../skills/tl-pptx/references/workflows.md) 覆盖普通、Quick、图片页面重建、美化、Brand/Style/Layout/Deck 和原生编辑；[使用契约](../../skills/tl-pptx/references/usage.md) 提供 build/rebuild 可复制例子。保留四类模板、普通备注和受控无声动画，实际支持仍服从上游对象契约和已开放安全接口。
+
+Quick `convert` 以默认命名空间写入包内 `[Content_Types].xml`，兼容 LibreOffice Impress。使用 `rebuild` 调整页序时，页序 JSON 须声明 `"schema":"ppt-master.roundtrip-page-plan.v1"`。
 
 调用方自建的临时 SVG、JSON 由随包 `scripts/lifecycle.py` 登记和清理。原生生成及最终产物归档继续由主入口负责。见 [临时输入清理](../../skills/tl-pptx/references/workflows.md#临时输入清理)。
 

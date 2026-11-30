@@ -5,12 +5,13 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pptx import Presentation
-from tl_assemble import OFFICE_REL_NS, REL_NS, assemble_pptx
+from tl_assemble import CT_NS, OFFICE_REL_NS, REL_NS, assemble_pptx
 
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><rect width="100" height="50" fill="#ff0000"/></svg>'
 SLIDE = '''<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -65,6 +66,25 @@ class AssemblyTests(unittest.TestCase):
         self.assertIn('中文 speaker notes', presentation.slides[0].notes_slide.notes_text_frame.text)
         self.assertEqual(report['visual_validation'], 'not_run')
         self.assertEqual(list(self.root.iterdir()), [self.svg])
+
+    def test_manifest_uses_default_namespace_with_registered_ct_prefix(self):
+        with patch.dict(ET._namespace_map):
+            ET.register_namespace('ct', CT_NS)
+            payload, _report = self.assemble()
+
+        with zipfile.ZipFile(io.BytesIO(payload)) as package:
+            manifest = package.read('[Content_Types].xml')
+        self.assertIn(b'<Types xmlns="' + CT_NS.encode('ascii') + b'">', manifest)
+        root = ET.fromstring(manifest)
+        self.assertEqual(root.tag, f'{{{CT_NS}}}Types')
+        declarations = {
+            (element.tag.rsplit('}', 1)[-1], tuple(sorted(element.attrib.items())))
+            for element in root
+        }
+        self.assertIn(('Default', (('ContentType', 'application/vnd.openxmlformats-package.relationships+xml'), ('Extension', 'rels'))), declarations)
+        self.assertIn(('Default', (('ContentType', 'application/xml'), ('Extension', 'xml'))), declarations)
+        self.assertIn(('Override', (('ContentType', 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml'), ('PartName', '/ppt/presentation.xml'))), declarations)
+        self.assertIn(('Override', (('ContentType', 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml'), ('PartName', '/ppt/slides/slide1.xml'))), declarations)
 
     def test_generated_parts_and_notes_relationship_collision(self):
         def converter(path, **options):
