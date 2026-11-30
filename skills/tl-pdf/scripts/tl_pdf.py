@@ -16,7 +16,7 @@ from pdf_input import (InputError, MAX_BATCH_BYTES, MAX_FILE_BYTES, MAX_FILES, b
                        read_batch, supports_safe_open, validate_names)
 from pdf_paging import (DEFAULT_BUDGET, MAX_BUDGET, MAX_PAGES, MIN_BUDGET, PAGE_WORK, REVISION,
                         RequestError, add_fragment, cursor_for, encode, envelope, fits, parse_ranges,
-                        read_cursor)
+                        read_cursor, view_fingerprint)
 
 DEPENDENCIES = {'pdfplumber': ('pdfplumber', '0.11.9'),
                 'pdfminer.six': ('pdfminer', '20251230'), 'pypdfium2': ('pypdfium2', '5.7.0')}
@@ -38,6 +38,7 @@ def options(argv):
     modes.add_argument('--check', action='store_true', help='Check deployed reader and dependencies')
     modes.add_argument('--capabilities', action='store_true', help='Print the supported CLI contract and limits')
     modes.add_argument('--summary', action='store_true', help='Return file names and page counts only')
+    parser.add_argument('--view', choices=('standard', 'compact'), help='Table row representation for reads')
     parser.add_argument('--pages', metavar='RANGE', help='Physical pages for each input, e.g. 1,3-5')
     parser.add_argument('--cursor', metavar='TOKEN', help='Opaque next_cursor from the previous response')
     parser.add_argument('--max-output-bytes', type=int, metavar='N', help='UTF-8 response budget, including newline')
@@ -46,13 +47,15 @@ def options(argv):
     args = parser.parse_intermixed_args(argv[:separator])
     args.files.extend(argv[separator + 1:])
     custom_read = args.pages is not None or args.cursor is not None or args.max_output_bytes is not None
+    view_selected = args.view is not None
     if args.check or args.capabilities:
-        if args.files or custom_read:
+        if args.files or custom_read or view_selected:
             raise RequestError('invalid_arguments')
     else:
         validate_names(args.files)
-        if args.summary and custom_read:
+        if args.summary and (custom_read or view_selected):
             raise RequestError('invalid_arguments')
+    args.view = args.view or 'standard'
     args.budget = DEFAULT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
     if not MIN_BUDGET <= args.budget <= MAX_BUDGET:
         raise RequestError('invalid_output_budget')
@@ -64,7 +67,9 @@ def capabilities():
     return {
         'api_version': 1,
         'projection_revision': REVISION,
-        'features': ['batch', 'summary', 'physical_page_ranges', 'tables', 'byte_cursor'],
+        'views': ['standard', 'compact'],
+        'features': ['batch', 'summary', 'physical_page_ranges', 'tables', 'byte_cursor', 'compact_table_rows',
+                     'compact_footer_numbers'],
         'limits': {'files': MAX_FILES, 'file_bytes': MAX_FILE_BYTES, 'batch_bytes': MAX_BATCH_BYTES,
                    'pdf_pages': MAX_PAGES, 'pages_per_call': PAGE_WORK,
                    'default_output_bytes': DEFAULT_BUDGET, 'min_output_bytes': MIN_BUDGET,
@@ -141,26 +146,27 @@ def summarize(snapshots):
     return envelope(items)
 
 
-def page_content(page):
-    from pdf_projection import project_page
+def page_content(page, view):
+    from pdf_projection import project_page_with_metadata
     from pdf_visibility import ContentPage
 
     content = ContentPage(page.pdf, page.page_obj, page.page_number, page.initial_doctop)
     try:
-        blocks, issues = project_page(content)
+        blocks, issues, footer = project_page_with_metadata(content, separate_footer=view == 'compact')
         if content.hidden_text:
             issues = sorted({*issues, 'hidden_text_omitted'})
-        return blocks, issues
+        return blocks, issues, footer
     except MemoryError:
         raise
     except Exception:  # A bad page is reported without echoing parser internals.
-        return [], ['page_unreadable']
+        return [], ['page_unreadable'], None
     finally:
         content.close()
 
 
 def read_content(snapshots, args):
     fingerprint = batch_fingerprint(snapshots, args.ranges, REVISION)
+    fingerprint = view_fingerprint(fingerprint, args.view)
     position = read_cursor(args.cursor, fingerprint, len(snapshots))
     work = PAGE_WORK
     items = []
@@ -183,19 +189,22 @@ def read_content(snapshots, args):
             selection = args.ranges or range(1, len(doc.pages) + 1)
             if position.page >= len(selection):
                 raise RequestError('invalid_cursor')
-            items, position, work = read_document(doc, selection, snapshot.name, args.budget, items, position, work)
+            items, position, work = read_document(doc, selection, snapshot.name, args.budget, items,
+                                                  position, work, args.view)
     token = cursor_for(fingerprint, position) if position.document < len(snapshots) else None
     return envelope(items, token)
 
 
-def read_document(doc, selection, name, budget, items, position, work):
+def read_document(doc, selection, name, budget, items, position, work, view):
     while work:
         page_number = selection[position.page]
         page = {'file': name, 'page': page_number}
-        blocks, issues = page_content(doc.pages[page_number - 1])
+        blocks, issues, footer = page_content(doc.pages[page_number - 1], view)
         if issues:
             page['issues'] = issues
-        fragment, next_position = add_fragment(items, page, blocks, position, budget)
+        if footer is not None and not (position.block or position.offset):
+            page['footer_number'] = footer
+        fragment, next_position = add_fragment(items, page, blocks, position, budget, view)
         if fragment is None:
             if not items:
                 raise InputError('output_item_too_large')

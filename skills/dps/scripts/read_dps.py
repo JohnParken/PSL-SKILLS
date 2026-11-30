@@ -6,6 +6,10 @@ import sys
 import zipfile
 import zlib
 
+if __name__ == "__main__":
+    print("Use dps_cli.py for command-line reading.", file=sys.stderr)
+    raise SystemExit(2)
+
 if __package__ in ("", None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 

@@ -1,6 +1,6 @@
 # OFD：默认文本读取
 
-文档核对日期：2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.1920.0700`。业务执行以本轮所需 Skill 及参考为准；本文说明当前只读路径。
+文档核对日期：2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261201.0502.1551`。业务执行以本轮所需 Skill 及参考为准；本文说明当前只读路径。
 
 读取脚本只通过 stdout 返回结果。OFD 读取无需创建结果文件、写入探针或归档清单。
 
@@ -106,7 +106,7 @@ CLI 默认返回 `ofd-body-1`：按页连接的非模板层文字、来源指纹
 
 默认 reading 对缺失且所选页未使用的模板成员保留正文并返回 partial，诊断为 missing_unselected_template；所选页实际引用该模板仍失败。模板引用路径、目录目标、重复 ID 和引用预算仍校验，full 仍拒绝缺失模板。
 
-资源索引方面，只有 `PublicRes`、`DocumentRes`、`PageRes` 索引成员确实缺失才可恢复：记录 `resource_gaps` 并返回 partial，保留独立可读的 XML/文字。现存但损坏的索引、缺失资源载荷、非法路径、必需文档/页面/模板引用失败仍拒绝，不能搜索替代文件。空文本永不判为完整，扫描图像仅提示 OCR 需求，不自动执行 OCR。
+缺失 `PublicRes`、`DocumentRes`、`PageRes` 索引时记录 `resource_gaps` 并返回 partial，保留独立可读的 XML/文字。多媒体 JPG/JPEG 缺少精确路径时，只恢复完整 ASCII 路径仅大小写不同、唯一匹配且有 JPEG 签名的成员，返回 partial 并记录 `jpeg_resource_case_mismatch`。其他资源载荷缺失、索引损坏、非法路径及必需文档/页面/模板引用失败仍拒绝。空文本永不判为完整，扫描图像仅提示 OCR 需求。
 
 普通阅读默认额外试读根属性的规范 ASCII 1.x 声明（小版本 1–3 位、无前导零）的安全共同子集（partial）；结构视图及显式 `--version-policy known` 仍只接受 1.0/1.1/1.2；显式 `compatible` 可尝试规定范围内未知 1.x 共同子集，但必须 partial。OFD-A 的存储读取不等于归档规范认证，详见 [兼容策略](../../skills/ofd/references/compatibility.md)。
 

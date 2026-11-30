@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pdf_projection import MAX_PAGE_CHARACTERS, project_page
+from pdf_projection import MAX_PAGE_CHARACTERS, project_page, project_page_with_metadata
 
 import pdfplumber
 
@@ -158,6 +158,26 @@ class PageProjectionTests(unittest.TestCase):
         blocks, issues = self._project_pdf(content)
         self.assertEqual(blocks, ["Before table", [["Name", "Value"], ["Ada", "42"]]])
         self.assertEqual(issues, [])
+
+    def test_only_clear_numeric_footer_after_table_is_separated(self):
+        content = _pdf_text(50, 280, "Top") + _pdf_text(50, 220, "42")
+        for x in (40, 180, 360):
+            content += _pdf_line(x, 180, x, 300)
+        for y in (180, 240, 300):
+            content += _pdf_line(40, y, 360, y)
+
+        for x, y, footer in ((197, 25, "007"), (50, 25, None), (197, 160, None)):
+            with self.subTest(x=x, y=y), pdfplumber.open(
+                io.BytesIO(_minimal_pdf(content + _pdf_text(x, y, "007")))
+            ) as pdf:
+                page = pdf.pages[0]
+                standard, _ = project_page(page)
+                blocks, issues, label = project_page_with_metadata(page, separate_footer=True)
+                self.assertEqual(standard[-1], "007")
+                self.assertEqual(standard[0], [["Top", ""], ["42", ""]])
+                self.assertEqual(issues, [])
+                self.assertEqual(label, footer)
+                self.assertEqual(blocks, standard if footer is None else standard[:-1])
 
     def test_mixed_cell_glyphs_are_removed_before_prose_word_grouping(self):
         content = "".join(_pdf_line(x, 100, x, 230) for x in (40, 200, 360))

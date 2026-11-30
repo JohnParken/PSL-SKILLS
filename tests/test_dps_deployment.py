@@ -4,7 +4,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import platform
 import subprocess
 import sys
 import tempfile
@@ -28,7 +27,7 @@ class DpsDeployment(unittest.TestCase):
     def test_production_slot_reads_without_write_permission(self):
         builder = module_at("package_dps", ROOT/"tools/package_skills.py")
         fixture = module_at("dps_fixture", ROOT/"skills/dps/scripts/test/dps_fixtures.py")
-        print(platform.system(), platform.machine(), sys.version.split()[0], expat.EXPAT_VERSION, "uid", os.getuid())
+        print(sys.platform, sys.version.split()[0], expat.EXPAT_VERSION, "uid", os.getuid())
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             package = root/"runtime.zip"

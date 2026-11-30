@@ -36,6 +36,8 @@ reading 使用轻量解析：保留全量容器安全检查、所选 XML 的解�
 
 默认 reading 对缺失且所选页未使用的模板成员保留正文并返回 partial，诊断为 missing_unselected_template；所选页实际引用该模板仍失败。模板引用路径、目录目标、重复 ID 和引用预算仍校验，full 仍拒绝缺失模板。
 
+多媒体资源的 `MediaFile` 引用精确匹配优先。精确成员缺失时，只有完整 ASCII 路径仅大小写不同、唯一匹配且有 JPEG 文件签名的 JPG/JPEG 成员可恢复。此时全局为 `partial`，用 `jpeg_resource_case_mismatch` 记录原路径和实际成员。正文仍按原契约返回，图像未解码。
+
 ## 读取状态与字段
 
 | status | 退出码 | 含义 |

@@ -11,6 +11,18 @@ import tempfile
 import unittest
 
 ENTRY = Path(__file__).resolve().parents[1] / 'tl_pdf.py'
+sys.path.insert(0, str(ENTRY.parent))
+from pdf_paging import Position, add_fragment
+
+
+def restore_sparse_rows(rows):
+    restored = []
+    for mask, *values in rows:
+        values = iter(values)
+        restored.append([next(values) if state == 'v' else {'-': None, 'e': ''}[state] for state in mask])
+        if next(values, None) is not None:
+            raise AssertionError('Sparse row has values without columns')
+    return restored
 
 
 def stream_text(text, y, x=38, mode=0, size=10):
@@ -71,12 +83,21 @@ class PDFCommandTests(unittest.TestCase):
         capabilities = self.read('--capabilities')
         self.assertEqual(capabilities['limits']['default_output_bytes'], 16384)
         self.assertEqual(capabilities['projection_revision'], 2)
+        self.assertEqual(capabilities['views'], ['standard', 'compact'])
+        self.assertIn('compact_table_rows', capabilities['features'])
+        self.assertIn('compact_footer_numbers', capabilities['features'])
         for args in (('--pages', '1-0', 'a.pdf'), ('../a.pdf',), ('a.pdf', 'a.pdf'),
                      ('--max-output-bytes', '4000', 'a.pdf')):
             with self.subTest(args=args):
                 failed = self.run_cli(*args)
                 self.assertEqual((failed.returncode, failed.stdout), (2, b''))
                 self.assertTrue(failed.stderr)
+        for args in (('--check', '--view', 'compact'), ('--capabilities', '--view', 'standard'),
+                     ('--summary', '--view', 'compact', 'a.pdf')):
+            with self.subTest(args=args):
+                failed = self.run_cli(*args)
+                self.assertEqual((failed.returncode, failed.stdout, failed.stderr),
+                                 (2, b'', b'invalid_arguments\n'))
 
     def test_batch_summary_ranges_source_order_and_no_metadata(self):
         self.write('甲 报告.pdf', stream_text(b'FIRST', 720), stream_text(b'SECOND', 720))
@@ -117,9 +138,19 @@ class PDFCommandTests(unittest.TestCase):
         first = self.run_cli(*args, '--max-output-bytes', '4096')
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertLessEqual(len(first.stdout), 4096)
+        explicit_standard = self.run_cli(*args, '--max-output-bytes', '4096', '--view', 'standard')
+        self.assertEqual((explicit_standard.returncode, explicit_standard.stdout), (0, first.stdout))
         data = json.loads(first.stdout)
         start_token = data['next_cursor']
         self.assertIsInstance(start_token, str)
+        compact = self.run_cli(*args, '--max-output-bytes', '4096', '--view', 'compact')
+        self.assertEqual(compact.returncode, 0, compact.stderr)
+        compact_token = json.loads(compact.stdout)['next_cursor']
+        self.assertNotEqual(compact_token, start_token)
+        for view, token in (('compact', start_token), ('standard', compact_token)):
+            switched = self.run_cli(*args, '--max-output-bytes', '4096', '--view', view, '--cursor', token)
+            self.assertEqual((switched.returncode, switched.stdout, switched.stderr),
+                             (2, b'', b'cursor_scope_changed\n'))
         pieces = [data['items'][0]['content'][0]]
         token = start_token
         repeated = set()
@@ -175,6 +206,8 @@ class PDFCommandTests(unittest.TestCase):
         self.write('ledger.pdf', b''.join(grid))
         base = ('--max-output-bytes', '4096', 'ledger.pdf')
         first = self.read(*base)
+        explicit_standard = self.read(*base, '--view', 'standard')
+        self.assertEqual(explicit_standard, first)
         self.assertTrue(first['next_cursor'])
         second = self.read(*base, '--cursor', first['next_cursor'])
         self.assertIsNone(second['next_cursor'])
@@ -185,6 +218,100 @@ class PDFCommandTests(unittest.TestCase):
         self.assertEqual(initial_table['row'], 1)
         self.assertEqual(remaining_table['row'], 1 + len(initial_table['rows']))
         self.assertEqual(initial_table['rows'] + remaining_table['rows'], rows)
+
+    def test_compact_sparse_rows_round_trip_nulls_empty_cells_and_ragged_widths(self):
+        first = [None] * 15
+        first[0], first[5], first[14] = '起', '', '終'
+        second = [None] * 11
+        second[2], second[6] = '中', ''
+        original = [first, second]
+        fragment, next_position = add_fragment([], {'file': 'x.pdf', 'page': 1}, [original], Position(),
+                                               16384, 'compact')
+        table = fragment['content'][0]
+        self.assertIn('sparse_rows', table)
+        self.assertNotIn('rows', table)
+        self.assertEqual(restore_sparse_rows(table['sparse_rows']), original)
+        self.assertEqual(table['sparse_rows'], [['v----e--------v', '起', '終'], ['--v---e----', '中']])
+        self.assertEqual(next_position.page, 1)
+
+    def test_compact_dense_table_uses_standard_rows(self):
+        rows = [[f'{index:02d}-dense-cell' for index in range(8)] for _ in range(3)]
+        fragment, _ = add_fragment([], {'file': 'x.pdf', 'page': 1}, [rows], Position(), 16384, 'compact')
+        table = fragment['content'][0]
+        self.assertEqual(table['rows'], rows)
+        self.assertNotIn('sparse_rows', table)
+
+    def test_compact_footer_is_returned_only_on_first_page_fragment(self):
+        grid = [b'0.65 w\n']
+        for y in range(700, 99, -12):
+            grid.append(b'32 %d m 580 %d l S\n' % (y, y))
+        for x in (32, 306, 580):
+            grid.append(b'%d 700 m %d 100 l S\n' % (x, x))
+        for index in range(50):
+            for x, character in ((39, b'A'), (315, b'B')):
+                grid.append(stream_text(character * 60, 692 - 12 * index, x=x, size=6))
+        self.write('footer.pdf', b''.join(grid) + stream_text(b'007', 30, x=299))
+        args = ('footer.pdf', '--max-output-bytes', '4096')
+        first = self.read(*args, '--view', 'compact')
+        self.assertEqual(first['items'][0]['footer_number'], '007')
+        self.assertTrue(first['next_cursor'])
+        second = self.read(*args, '--view', 'compact', '--cursor', first['next_cursor'])
+        self.assertIsNone(second['next_cursor'])
+        self.assertNotIn('footer_number', second['items'][0])
+        self.assertNotIn('007', second['items'][0]['content'])
+        standard = self.read(*args)
+        last = self.read(*args, '--cursor', standard['next_cursor'])
+        self.assertEqual(last['items'][0]['content'][-1], '007')
+
+    def test_compact_table_budget_and_page_cursor_preserve_all_content(self):
+        row_count = 49
+        rows = []
+        grid = [b'0.65 w\n']
+        for height in range(700, 700 - 12 * (row_count + 1), -12):
+            grid.append(b'32 %d m 580 %d l S\n' % (height, height))
+        for x in (32, 306, 580):
+            grid.append(b'%d 700 m %d %d l S\n' % (x, x, 700 - 12 * row_count))
+        for index in range(row_count):
+            left = f'L{index:02d}' + 'A' * 42
+            right = f'R{index:02d}' + 'B' * 40
+            rows.append([left, right])
+            grid.append(stream_text(left.encode(), 692 - 12 * index, x=39, size=8))
+            grid.append(stream_text(right.encode(), 692 - 12 * index, x=314, size=8))
+        self.write('ledger.pdf', b''.join(grid), stream_text(b'PAGE TWO', 720))
+
+        output_rows = []
+        pages = []
+        table_fragments = 0
+        token = None
+        seen_cursors = set()
+        while True:
+            args = ('--view', 'compact', '--max-output-bytes', '4096', 'ledger.pdf')
+            if token:
+                self.assertNotIn(token, seen_cursors)
+                seen_cursors.add(token)
+                args += ('--cursor', token)
+            result = self.run_cli(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertLessEqual(len(result.stdout), 4096)
+            data = json.loads(result.stdout)
+            for item in data['items']:
+                pages.append(item['page'])
+                for block in item['content']:
+                    if not isinstance(block, dict) or block.get('table') != 1:
+                        continue
+                    table_fragments += 1
+                    self.assertEqual(block['row'], len(output_rows) + 1)
+                    if 'sparse_rows' in block:
+                        output_rows.extend(restore_sparse_rows(block['sparse_rows']))
+                    else:
+                        output_rows.extend(block['rows'])
+            token = data['next_cursor']
+            if token is None:
+                break
+        self.assertGreater(table_fragments, 1)
+        self.assertEqual(output_rows, rows)
+        self.assertIn(2, pages)
+        self.assertIn('PAGE TWO', [item['content'][0] for item in data['items'] if item['page'] == 2])
 
     def test_links_fifo_and_special_files_are_rejected_without_touching_original(self):
         self.write('original.pdf', stream_text(b'ORIGINAL', 720))

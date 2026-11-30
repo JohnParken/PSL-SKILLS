@@ -131,6 +131,16 @@ class PresentationTests(unittest.TestCase):
                 return subprocess.run([sys.executable, "-I", "-S", "-B", str(HERE.parent/"dps_cli.py"), *args], cwd=root,
                                       env={**os.environ, "PATH": ""}, capture_output=True, check=False)
 
+            def run_library(*args):
+                return subprocess.run([sys.executable, "-I", "-S", "-B", str(HERE.parent/"read_dps.py"), *args],
+                                      cwd=root, env={**os.environ, "PATH": ""}, capture_output=True, check=False)
+
+            for arguments in ((), ("deck.dps",), ("--check",), ("deck.dps", "--slides", "1")):
+                direct = run_library(*arguments)
+                self.assertEqual(direct.returncode, 2)
+                self.assertEqual(direct.stdout, b"")
+                self.assertEqual(direct.stderr, b"Use dps_cli.py for command-line reading.\n")
+
             check = run("--check")
             self.assertEqual((check.returncode, check.stdout.strip()), (0, b"environment-ok"))
             for suffix in ("dps", "dpt", "ppt", "pot"):

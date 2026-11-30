@@ -49,39 +49,47 @@ def project_page(page: Any) -> tuple[list[Any], list[str]]:
     restricted to its CropBox when available. Parser and extraction errors are
     allowed to propagate to the caller for its normal error handling.
     """
+    blocks, issues, _ = project_page_with_metadata(page)
+    return blocks, issues
+
+
+def project_page_with_metadata(
+    page: Any, *, separate_footer: bool = False
+) -> tuple[list[Any], list[str], str | None]:
+    """Project the page, optionally separating a clear centered numeric footer."""
     issues: set[str] = set()
     page_bbox = _read_bbox(getattr(page, "bbox", None))
     if page_bbox is None or not _safe_bbox(page_bbox):
-        return [], ["page_limit"]
+        return [], ["page_limit"], None
 
     crop_bbox = _read_bbox(getattr(page, "cropbox", None)) or page_bbox
     visible_bbox = _intersection(page_bbox, crop_bbox)
     if visible_bbox is None or not _safe_bbox(visible_bbox):
-        return [], ["page_limit"]
+        return [], ["page_limit"], None
 
     visible_page = page.crop(visible_bbox, strict=False)
     width = visible_bbox[2] - visible_bbox[0]
     height = visible_bbox[3] - visible_bbox[1]
     if width <= 0 or height <= 0 or max(width, height) > MAX_PAGE_DIMENSION:
-        return [], ["page_limit"]
+        return [], ["page_limit"], None
 
     chars = visible_page.chars
     if len(chars) > MAX_PAGE_CHARACTERS:
-        return [], ["page_limit"]
+        return [], ["page_limit"], None
     for char in chars:
         if not _safe_object_bbox(char, visible_bbox):
-            return [], ["page_limit"]
+            return [], ["page_limit"], None
 
     images = visible_page.images
     if images:
         issues.add("images_unread")
     if len(images) > MAX_PAGE_IMAGES:
         issues.add("page_limit")
-        return [], sorted(issues)
+        return [], sorted(issues), None
     for image in images:
         if not _safe_object_bbox(image, visible_bbox):
             issues.add("page_limit")
-            return [], sorted(issues)
+            return [], sorted(issues), None
 
     lines = visible_page.lines
     rects = visible_page.rects
@@ -152,6 +160,12 @@ def project_page(page: Any) -> tuple[list[Any], list[str]]:
         normalized_words.append({"text": text, "bbox": bbox})
 
     text_lines = _group_words_into_lines(normalized_words)
+    table_boxes = [bbox for bbox, _ in accepted_tables]
+    footer = None
+    if separate_footer and table_boxes and text_lines:
+        footer = _centered_numeric_footer(text_lines, table_boxes, visible_bbox)
+        if footer is not None:
+            text_lines.pop()
     has_tables = bool(accepted_tables)
     column_split = None if has_tables else _safe_column_split(text_lines, width)
     text_items: list[tuple[float, float, Any]] = []
@@ -180,7 +194,6 @@ def project_page(page: Any) -> tuple[list[Any], list[str]]:
         if right_lines:
             column_blocks.append("\n".join(item[2] for item in sorted(right_lines)))
 
-    table_boxes = [bbox for bbox, _ in accepted_tables]
     residual_drawings = _residual_drawing_count(lines, rects, curves, table_boxes)
     has_text = bool(normalized_words)
     has_vector_graphic = _has_recognizable_vector_graphic(
@@ -209,8 +222,29 @@ def project_page(page: Any) -> tuple[list[Any], list[str]]:
             blocks.append("\n".join(prose_lines))
     if len(json.dumps(blocks, ensure_ascii=False, separators=(",", ":"))) > MAX_OUTPUT_CHARACTERS:
         issues.add("page_limit")
-        blocks = []
-    return blocks, sorted(issues)
+        return [], sorted(issues), None
+    return blocks, sorted(issues), footer
+
+
+def _centered_numeric_footer(
+    text_lines: list[dict[str, Any]], table_boxes: list[BBox], page_bbox: BBox
+) -> str | None:
+    line = text_lines[-1]
+    if len(line["words"]) != 1:
+        return None
+    text = line["words"][0]["text"]
+    if re.fullmatch(r"[0-9]{1,4}", text) is None:
+        return None
+    px0, ptop, px1, pbottom = page_bbox
+    if line["top"] < pbottom - 0.12 * (pbottom - ptop):
+        return None
+    if abs((line["x0"] + line["x1"]) - (px0 + px1)) > 0.06 * (px1 - px0):
+        return None
+    previous_bottom = max((item["bottom"] for item in text_lines[:-1]), default=ptop)
+    content_bottom = max(previous_bottom, max(box[3] for box in table_boxes))
+    if line["top"] - content_bottom < max(10, line["height"]):
+        return None
+    return text
 
 
 def _read_bbox(value: Any) -> tuple[float, float, float, float] | None:

@@ -28,7 +28,8 @@ compatible 是用户理解缺口后显式选择的未知小版本存储结构试
 ## 扩大的解析范围
 
 - PageRes 与公共/文档资源使用相同的安全引用入口；资源 ID 在文档公共作用域及当前页/模板作用域中查找，页级声明不泄漏到其他页。冲突定义失败，同一资源文件重复引用不重复声明。
-- PublicRes、DocumentRes、PageRes 索引成员确实缺失时保留其他可读 XML / TextCode，记录 resource_gaps 与 missing_resource_index，结构和全局结果为 partial；文字可能缺少复合资源内容。仍累计引用预算，不扫描同名路径、不合并未知资源。目标为目录、路径越界、现存 XML 损坏、DTD/实体、角色冲突或载荷缺失仍失败；此机制不适用于文档/页面/模板/签名/附件索引。
+- PublicRes、DocumentRes、PageRes 索引成员确实缺失时保留其他可读 XML / TextCode，记录 resource_gaps 与 missing_resource_index，结构和全局结果为 partial；文字可能缺少复合资源内容。仍累计引用预算，不扫描同名路径、不合并未知资源。目标为目录、路径越界、现存 XML 损坏、DTD/实体、角色冲突或载荷缺失仍失败。多媒体 JPEG 的大小写兼容见下一条。
+- 仅在合法的 ASCII `MediaFile` 引用缺少精确成员时，接受完整路径仅大小写不同、唯一匹配且以 JPEG 签名开头的 JPG/JPEG 成员。目录项、歧义及其他载荷仍按原拒绝契约处理，XML 路径始终精确匹配。成功恢复后以 `jpeg_resource_case_mismatch` 诊断并返回 partial。
 - Font、MultiMedia、CompositeGraphicUnit、DrawParam、ColorSpace 元数据及字体/媒体包内引用；不解码字体或图像，不应用绘制参数。
 - CompositeObject 通过 ResourceID 展开 CompositeGraphicUnit/Content 内的 TextObject；嵌套最多16层，循环失败，共享资源每个实际出现各提取一次，不将重复出现误当作重复数据删除。节点和输出预算继续累计。
 - text_runs 中的 occurrence 保存外到内的复合对象引用链，ancestry 保存当前源 XML 中的原始祖先属性。复合资源中的 source 指向资源 XML。原始坐标不做缩放、CTM、裁剪或可见性计算；复合几何缺口明确 partial。

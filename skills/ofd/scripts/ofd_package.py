@@ -62,12 +62,16 @@ class Package:
         self.expected_roots = {}
         self.payload_classified = set()
         self.xml_modes = {}
+        self.jpeg_case_matches = None
+        self.jpeg_case_recoveries = {}
 
-    def reference(self, source, value, *, missing_ok=False):
+    def reference(self, source, value, *, missing_ok=False, media_payload=False):
         self.references += 1
         if self.references > LIMITS['references']:
             raise ReadError('limit: references')
         target = resolve(source, value)
+        if media_payload and target not in self.members and target + '/' not in self.members:
+            target = self._recover_jpeg_case(source, target)
         if target not in self.members:
             if target + '/' in self.members:
                 raise ReadError('package reference points to directory: ' + target)
@@ -81,6 +85,30 @@ class Package:
             self.account(record)
             self.evidence.append(record)
         return target
+
+    def _recover_jpeg_case(self, source, target):
+        # Some generators vary the case of a JPEG's directory or filename.
+        # Match only a unique, safe archive member and leave XML routes exact.
+        if not target.isascii() or not target.lower().endswith(('.jpg', '.jpeg')):
+            return target
+        key = (source, target)
+        if key in self.jpeg_case_recoveries:
+            return self.jpeg_case_recoveries[key]
+        if self.jpeg_case_matches is None:
+            self.jpeg_case_matches = {}
+            for name in self.members:
+                if not name.isascii():
+                    continue
+                folded = name.rstrip('/').lower()
+                self.jpeg_case_matches[folded] = None if folded in self.jpeg_case_matches else name
+        candidate = self.jpeg_case_matches.get(target.lower())
+        if candidate is None or self.members[candidate].is_dir():
+            return target
+        with self.archive.open(self.members[candidate]) as payload:
+            if payload.read(3) != b'\xff\xd8\xff':
+                return target
+        self.jpeg_case_recoveries[key] = candidate
+        return candidate
 
     def xml(self, name, expected=None, *, require_ofd=True):
         if name in self.opaque_members:
@@ -313,7 +341,8 @@ def declare_payloads(package, source, root):
               and parent is not None and parent.tag == q('Attachment') and grandparent is root):
             role = 'attachment'
         if role and text_of(node):
-            target = package.reference(anchor, text_of(node))
+            media = role == 'resource_payload' and name == 'MediaFile'
+            target = package.reference(anchor, text_of(node), media_payload=media)
             if target in package.cache:
                 raise ReadError('conflicting XML part and opaque payload roles')
             package.opaque_members.setdefault(target, role)

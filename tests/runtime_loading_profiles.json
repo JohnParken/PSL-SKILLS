@@ -1318,9 +1318,9 @@
         "files": [
           {
             "path": "ofd/SKILL.md",
-            "chars": 4682,
-            "bytes": 9418,
-            "sha256": "4d5e4928be641ec3928be3bfa3f998c926363489b35b518470f76e27fa5cde9d",
+            "chars": 4671,
+            "bytes": 9463,
+            "sha256": "446440200b737db56ecb193c395f43702fdcd813aa0140757f009a0466c67968",
             "tokens": null
           },
           {
@@ -1333,13 +1333,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 10197,
-        "bytes": 21003,
+        "chars": 10186,
+        "bytes": 21048,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 2786,
-        "bytes": 4926,
+        "chars": 2775,
+        "bytes": 4971,
         "tokens": null,
         "read_events": 0
       }
@@ -2273,21 +2273,21 @@
         "files": [
           {
             "path": "ofd/SKILL.md",
-            "chars": 4682,
-            "bytes": 9418,
-            "sha256": "4d5e4928be641ec3928be3bfa3f998c926363489b35b518470f76e27fa5cde9d",
+            "chars": 4671,
+            "bytes": 9463,
+            "sha256": "446440200b737db56ecb193c395f43702fdcd813aa0140757f009a0466c67968",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 4682,
-        "bytes": 9418,
+        "chars": 4671,
+        "bytes": 9463,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -9141,
-        "bytes": -19382,
+        "chars": -9152,
+        "bytes": -19337,
         "tokens": null,
         "read_events": -1
       }
@@ -2330,9 +2330,9 @@
         "files": [
           {
             "path": "ofd/SKILL.md",
-            "chars": 4682,
-            "bytes": 9418,
-            "sha256": "4d5e4928be641ec3928be3bfa3f998c926363489b35b518470f76e27fa5cde9d",
+            "chars": 4671,
+            "bytes": 9463,
+            "sha256": "446440200b737db56ecb193c395f43702fdcd813aa0140757f009a0466c67968",
             "tokens": null
           },
           {
@@ -2352,13 +2352,13 @@
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 14335,
-        "bytes": 30202,
+        "chars": 14324,
+        "bytes": 30247,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 3739,
-        "bytes": 7315,
+        "chars": 3728,
+        "bytes": 7360,
         "tokens": null,
         "read_events": 0
       }

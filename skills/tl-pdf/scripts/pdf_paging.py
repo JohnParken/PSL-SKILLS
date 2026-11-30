@@ -2,6 +2,7 @@
 import base64
 import binascii
 from dataclasses import dataclass
+import hashlib
 import json
 import re
 
@@ -58,6 +59,13 @@ def cursor_for(fingerprint, position):
     return base64.urlsafe_b64encode(encode(data)).decode('ascii').rstrip('=')
 
 
+def view_fingerprint(fingerprint, view):
+    """Keep the revision-2 standard scope stable and isolate other projections."""
+    if view == 'standard':
+        return fingerprint
+    return hashlib.sha256(encode([fingerprint, view])).hexdigest()
+
+
 def read_cursor(cursor, fingerprint, documents):
     if cursor is None:
         return Position()
@@ -94,7 +102,7 @@ def fits(items, budget):
     return len(encode(trial)) <= budget
 
 
-def add_fragment(items, page, blocks, position, budget):
+def add_fragment(items, page, blocks, position, budget, view='standard'):
     """Return a fitted page fragment and the exact next position."""
     start, offset = position.block, position.offset
     if (start > len(blocks) or (start == len(blocks) and (offset or start))
@@ -114,7 +122,7 @@ def add_fragment(items, page, blocks, position, budget):
         block = blocks[block_index]
         if isinstance(block, list):
             table += 1
-        taken = fit_block(items, part, block, table, offset, budget)
+        taken = fit_block(items, part, block, table, offset, budget, view)
         if taken < len(block) - offset:
             if not part['content']:
                 return None, position
@@ -123,10 +131,19 @@ def add_fragment(items, page, blocks, position, budget):
     return part, position.next_page()
 
 
-def fit_block(items, part, block, table, offset, budget):
+def fit_block(items, part, block, table, offset, budget, view='standard'):
+    sparse_block = sparse_rows_for(block) if view == 'compact' and isinstance(block, list) else None
+
     def fragment(size):
         value = block[offset:offset + size]
-        return value if isinstance(value, str) else {'table': table, 'row': offset + 1, 'rows': value}
+        if isinstance(value, str):
+            return value
+        table_fragment = {'table': table, 'row': offset + 1, 'rows': value}
+        if sparse_block is not None:
+            sparse = sparse_block[offset:offset + size]
+            if len(encode(sparse)) + len('sparse_rows') < len(encode(value)) + len('rows'):
+                table_fragment = {'table': table, 'row': offset + 1, 'sparse_rows': sparse}
+        return table_fragment
 
     content = part['content']
     content.append(fragment(len(block) - offset))
@@ -146,3 +163,21 @@ def fit_block(items, part, block, table, offset, budget):
     else:
         content.pop()
     return low
+
+
+def sparse_rows_for(rows):
+    """Encode row text and a position mask that distinguishes null and empty cells."""
+    sparse = []
+    for row in rows:
+        mask = []
+        values = []
+        for value in row:
+            if value is None:
+                mask.append('-')
+            elif value == '':
+                mask.append('e')
+            else:
+                mask.append('v')
+                values.append(value)
+        sparse.append([''.join(mask), *values])
+    return sparse

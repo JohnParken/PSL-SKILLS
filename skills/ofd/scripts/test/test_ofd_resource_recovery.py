@@ -1,4 +1,4 @@
-"""Recover only absent resource indexes, retaining explicit storage gaps."""
+"""Recover selected resource issues while retaining explicit storage gaps."""
 import sys
 from pathlib import Path
 
@@ -96,6 +96,51 @@ class ResourceRecoveryTests(unittest.TestCase):
                                           '<ofd:FontFile>absent.ttf</ofd:FontFile></ofd:Font></ofd:Fonts>')
         with self.assertRaisesRegex(READER.ReadError, 'missing package reference'):
             self.read(files)
+
+    def jpeg_files(self):
+        files = self.files()
+        files['Doc/Missing.xml'] = BASE.xml(
+            'Res', '<ofd:MultiMedias><ofd:MultiMedia ID="17" Type="Image">'
+            '<ofd:MediaFile>/Doc/Res/Photo.JPEG</ofd:MediaFile></ofd:MultiMedia></ofd:MultiMedias>')
+        files['DOC/Res/Photo.JPEG'] = b'\xff\xd8\xff\xd9'
+        return files
+
+    def test_unique_jpeg_case_variant_keeps_text_and_reports_resolved_member(self):
+        result = self.read(self.jpeg_files())
+        self.assertEqual(result['status'], 'partial')
+        document = result['documents'][0]
+        self.assertEqual([run['text'] for run in document['pages'][0]['text_runs']], ['甲乙'])
+        self.assertEqual(document['resources'][0]['files'], ['DOC/Res/Photo.JPEG'])
+        diagnostics = [item for item in result['diagnostics'] if item['code'] == 'jpeg_resource_case_mismatch']
+        self.assertEqual(len(diagnostics), 1)
+        self.assertIn('Doc/Res/Photo.JPEG -> DOC/Res/Photo.JPEG', diagnostics[0]['detail'])
+
+    def test_cli_detail_reports_jpeg_recovery_and_keeps_readable_text(self):
+        BASE.write_package(self.path, self.jpeg_files())
+        command = [sys.executable, '-I', '-S', '-B', str(Path(READER.__file__)), self.path.name,
+                   '--view', 'full']
+        run = subprocess.run(command, cwd=self.directory, capture_output=True, check=False)
+        self.assertEqual(run.returncode, 3, run.stderr)
+        result = json.loads(run.stdout)
+        self.assertEqual(result['status'], 'partial')
+        self.assertIn('jpeg_resource_case_mismatch', {item['code'] for item in result['diagnostics']})
+        self.assertIn('甲乙', run.stdout.decode())
+
+    def test_exact_jpeg_reference_takes_precedence(self):
+        files = self.jpeg_files()
+        files['Doc/Res/Photo.JPEG'] = files['DOC/Res/Photo.JPEG']
+        result = self.read(files)
+        self.assertEqual(result['documents'][0]['resources'][0]['files'], ['Doc/Res/Photo.JPEG'])
+        self.assertNotIn('jpeg_resource_case_mismatch', {item['code'] for item in result['diagnostics']})
+
+    def test_ambiguous_or_non_jpeg_case_alias_is_rejected(self):
+        for name, payload in (('doc/Res/Photo.JPEG', b'\xff\xd8\xff\xd9'),
+                              ('DOC/Res/Photo.JPEG', BASE.xml('Res', ''))):
+            with self.subTest(name=name):
+                files = self.jpeg_files()
+                files[name] = payload
+                with self.assertRaisesRegex(READER.ReadError, 'missing package reference'):
+                    self.read(files)
 
     def test_missing_document_page_and_template_remain_hard_failures(self):
         for missing in ('Doc/Document.xml', 'Doc/Pages/P.xml'):

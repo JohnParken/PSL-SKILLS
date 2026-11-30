@@ -154,7 +154,8 @@ def _load_doc_resources(package, doc, source, value, ids, definitions, resource_
             files = []
             for child in node:
                 if child.tag in (q('FontFile'), q('MediaFile')) and text_of(child):
-                    files.append(package.reference(anchor, text_of(child)))
+                    media = node.tag == q('MultiMedia') and child.tag == q('MediaFile')
+                    files.append(package.reference(anchor, text_of(child), media_payload=media))
             if not text_only:
                 append_to(doc['resources'], dict(source=res_path, kind=local(node.tag),
                                                  attributes=dict(node.attrib), files=files, scope=scope))
@@ -460,6 +461,8 @@ def _finalize_ofd_assessment(package, result, ranged, range_document, page_start
     package.account(result['text_assessment'])
     for (source, tag), count in package.namespace_issues.items():
         issue('foreign_namespace', source, tag + ' count=' + str(count))
+    for (source, requested), target in package.jpeg_case_recoveries.items():
+        issue('jpeg_resource_case_mismatch', source, requested + ' -> ' + target)
     result['references'] = package.evidence
     result['parsed_xml'] = list(package.cache)
     result['unparsed_members'] = [name for name in package.members if name not in package.cache]

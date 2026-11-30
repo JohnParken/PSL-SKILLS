@@ -1,6 +1,6 @@
 ---
 name: dps
-version: "20261130.1920.0700"
+version: "20261130.2146.2134"
 description: 只读查看金山 WPS 演示文稿和模板（.dps、.dpt）及旧版 PowerPoint（.ppt、.pot），按当前页序提取标题、正文、文本框、备注、可辨识的表格和图表保存值，支持按页查阅和全文检索，并指出读取缺口。原生 PPTX 交给 tl-pptx。
 ---
 
@@ -29,6 +29,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 按任务读取
 
 默认直接读取内容。将示例文件名替换为本轮确认的附件。整个 UTF-8 回包最多 32 KiB，可据返回游标继续同一请求。超大单页自动分片。
+命令行统一使用 `dps_cli.py`。直接执行库模块 `read_dps.py` 会在 stderr 给出入口提示并退出 2。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/dps_cli.py\" \"工作汇报.dps\"")
