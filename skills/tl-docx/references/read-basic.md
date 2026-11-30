@@ -16,6 +16,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 普通任务默认首页自动使用 32,768 字节（32 KiB）预算（含 JSON 和末尾换行），推荐按需显式传 `--max-output-bytes 12000`；确需一次输出全部内容 JSON 时加 `--all-content`。`has_more=true` 时将 `next_arguments` 的所有元素原序安全传给同一 `read`（在 `-- 原文件名` 前）；它包含原预算、全部读取选项及游标，是唯一续读入口，不要追加首批参数或用空格直接拼接。逐批核对 `start` 接前批 `end`、源与范围，直到 `has_more=false` 且 `next_arguments=null`，仍须检查 coverage/partial。详见 `<skill-root>/references/continuation.md`。失败看 `error_code`、`retryable` 和 `next_action`；允许按提示修正后重试不等于允许自动重复写入。不能拼接被宿主截断的 JSON 或以首批代替全文。单记录超限、导出、其他格式和专项报告按读取参考处理。该视图调整不等于流式解析，也不承诺固定 token 降幅。
 
+仅查看标题和覆盖时可选 `--summary`，其 stdout 每页硬上限为 32 KiB，按同一 `next_arguments` 方式续读。分片和导出见 `<skill-root>/references/reading.md#普通阅读默认内容优先`。
+
 对用户回答文档内容与具体缺口，不堆砌部件路径、XML 或格式内部信息；需要来源追溯时再取详细视图。局部非关键部件损坏可以保留其他可读内容，DTD、危险关系、加密及资源安全失败仍阻断。
 
 **连续翻页才考虑缓存。** 预计反复读取同一原件且任务目录可写时，首个 JSON stdout 读取加 `--cache`。默认不写缓存。续读照传 `next_arguments`（含缓存 token），末页自动释放；提前结束取 token 调 `release-cache TOKEN`。命中仍重读并核验来源与包，短任务或小预算不保证更快。

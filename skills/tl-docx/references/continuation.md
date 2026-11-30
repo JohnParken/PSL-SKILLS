@@ -15,7 +15,7 @@
 | `invalid_package`、`invalid_input` | 分别核对输入文件、按具体诊断检查输入。 |
 | `invalid_cursor`、`cursor_out_of_range` | `restart_read`。 |
 | `cursor_mismatch` | `restore_original_read_options`；旧分片游标按上方迁移重读。 |
-| `output_budget_exceeded` | 增大预算或从首批启用分片；分片预算错误必须从首批重启。 |
+| `output_budget_exceeded` | 按 `next_action` 调整预算、重启分片或导出。概况 stdout 最多 32 KiB，单条标题过长可从首批分片，固定元数据超限可导出。分片预算变化必须从首批重启。 |
 | `io_error` | 只在read的EAGAIN/EINTR/EBUSY时提示retry_read；其他情形先inspect_operation_state。 |
 | `operation_failed` | 先inspect_operation_state，不推断重新生成安全。 |
 

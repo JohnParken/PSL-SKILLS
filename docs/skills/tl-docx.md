@@ -2,7 +2,7 @@
 
 本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制；当前实际依赖仍以下方说明及 `requirements.txt` 为准。本次政策调整未新增组件，不扩大已实现能力，路径、安全与归档清理约束不变。
 
-当前 Skill 版本 `20261130.0337.4762`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261130.1122.0630`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
@@ -83,7 +83,7 @@
 
 ## 有界普通读取与指导文档
 
-推荐命令显式传入 12000 字节预算；无预算 CLI/API 的完整首读默认行为保持兼容。按返回的 `next_arguments` 续读并核对连续覆盖，首批、局部范围和摘要不能冒充全文。预算分页不再先序列化全部剩余记录，但局部读取仍先生成全文报告，不是流式解析、整体加速或 token 成本保证。
+普通内容 stdout 默认使用 32 KiB 预算，推荐按需显式传入 12000 字节。标题概况 `read --summary` 的 stdout 每页硬上限为 32 KiB，预算含 JSON、诊断、续读参数和末尾换行。显式预算可收紧，完整概况可用 `--summary -o 概况.json` 导出。按 `next_arguments` 续读并核对连续覆盖。分页只序列化可能放入本页的记录，选区读取仍先生成全文报告。
 
 读取支持 DOCX/DOTX；创建和通用 edit 输出 DOCX，模板替换与批注按各自契约支持 DOTX。新建参数与已有文档受控编辑分开选路，不把创建样式参数当作任意现存文档格式编辑能力。详见[指导与有界读取验收清单](../maintenance/tl-docx/acceptance-bounded-read-20261117.md)。
 
