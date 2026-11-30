@@ -39,8 +39,10 @@ class MinimalRuntimeChecks(unittest.TestCase):
                 marker = "**最小必要检查：**"
                 self.assertIn(marker, text, f"{name}: 缺少最小必要检查段落标题")
                 section = text.split(marker, 1)[1].split("\n", 1)[0]
-                for phrase in ("不先测试写入", "`mount`", "`ro`", "安全", "实际", "不倾倒系统日志"):
+                for phrase in ("不先测试写入", "mount", "安全", "实际"):
                     self.assertIn(phrase, section)
+                self.assertTrue("`ro`" in section or "根挂载只读" in section)
+                self.assertTrue("不倾倒系统日志" in section or "不倾倒日志" in section)
                 self.assertIn("顶层", section)
 
     def test_scriptless_and_lifecycle_are_not_misclassified(self):
@@ -50,7 +52,7 @@ class MinimalRuntimeChecks(unittest.TestCase):
         navigation = (ROOT / "skills/document-navigation/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("导航无脚本，不创建文件或写入探针", navigation)
         self.assertLess(navigation.index("`ls -la`"), navigation.index("禁止用 `read_file`"))
-        for route in ("DOCX/DOTX", "ET/ETT", "PDF → 宿主已安装", "不递归", "不保证宿主的实际加载顺序"):
+        for route in ("DOCX/DOTX", "ET/ETT", "PDF 读取 → `tl-pdf`", "不递归", "不保证宿主的实际加载顺序"):
             self.assertIn(route, navigation)
         self.assertIn("不用通用读取工具回退", navigation)
         self.assertFalse((ROOT / "skills/artifact-lifecycle").exists())
