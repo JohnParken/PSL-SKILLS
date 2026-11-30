@@ -72,7 +72,27 @@ def cursor_start(cursor, binding):
                         {'action': 'restore_original_read_options'})
 
 
-def page(meta, records, budget, cursor, binding, continuation=None):
+def budget_error(budget, summary_stdout, *, fragmenting=False):
+    """Describe the recovery options available for an undersized read page."""
+    if summary_stdout and budget == DEFAULT_OUTPUT_BUDGET:
+        message = 'Summary metadata or the next record exceeds the 32 KiB stdout budget. Export with -o'
+        if not fragmenting:
+            message += ' or restart with --fragment-records for oversized records'
+        return ContractError('output_budget_exceeded', message + '.',
+                             {'action': 'export_summary' if fragmenting else 'export_summary_or_fragment',
+                              'restart_required': True}, retryable=True)
+    if fragmenting:
+        return ContractError('output_budget_exceeded', 'Byte budget cannot hold fragment metadata.',
+                             {'action': 'increase_budget', 'restart_required': True}, retryable=True)
+    suggestion = 'increase --max-output-bytes or restart with --fragment-records.' if summary_stdout else (
+        'increase --max-output-bytes or use --summary / --section.')
+    return ContractError('output_budget_exceeded',
+                         'Byte budget cannot hold metadata and the next complete record; ' + suggestion,
+                         {'action': 'increase_budget_or_fragment', 'restart_required_for_fragments': True},
+                         retryable=True)
+
+
+def page(meta, records, budget, cursor, binding, continuation=None, *, summary_stdout=False):
     """Produce the largest contiguous page that fits the UTF-8 byte budget."""
     start = cursor_start(cursor, binding)
     if start and start >= len(records):
@@ -107,11 +127,7 @@ def page(meta, records, budget, cursor, binding, continuation=None):
         # Do not stop at the first non-fitting frame: the terminal frame removes
         # the continuation arguments and can be smaller despite one more record.
     if best_end is None:
-        raise ContractError(
-            'output_budget_exceeded',
-            'Byte budget cannot hold metadata and the next complete record; '
-            'increase --max-output-bytes or use --summary / --section.',
-            {'action': 'increase_budget_or_fragment', 'restart_required_for_fragments': True}, retryable=True)
+        raise budget_error(budget, summary_stdout)
     return frame(best_end)
 
 
@@ -210,14 +226,17 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         and not getattr(args, 'output', None)
         and not getattr(args, 'all_content', False)
     )
+    summary_stdout = args.summary and not getattr(args, 'output', None)
     if args.max_output_bytes is not None:
         budget = args.max_output_bytes
     elif args.cursor is not None:
         budget = 12_000
-    elif default_stdout_content:
+    elif default_stdout_content or summary_stdout:
         budget = DEFAULT_OUTPUT_BUDGET
     else:
         budget = None
+    if summary_stdout:
+        budget = min(budget, DEFAULT_OUTPUT_BUDGET)
     continuation = read_continuation(args, budget, cache_meta)
     if getattr(args, 'fragment_records', False):
         from tl_read_fragments import fragment_records  # pylint: disable=import-outside-toplevel
@@ -230,17 +249,16 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         fragment_flags.extend(['--cache-token=' + 'x' * 232, '--cursor', 'x' * 256])
         fragment_meta = {**meta, 'next_arguments': fragment_flags}
         try:
-            records, _ = fragment_records(records, fragment_meta, args.max_output_bytes)
+            records, _ = fragment_records(records, fragment_meta, budget)
         except ContractError:
             raise
         except ValueError as exc:
-            raise ContractError('output_budget_exceeded', 'Byte budget cannot hold fragment metadata.',
-                                {'action': 'increase_budget', 'restart_required': True}, retryable=True) from exc
-        binding_fields.extend(['json-record-v1', args.max_output_bytes, 'continuation-v2', args.source])
+            raise budget_error(budget, summary_stdout, fragmenting=True) from exc
+        binding_fields.extend(['json-record-v1', budget, 'continuation-v2', args.source])
     if getattr(args, 'fragment_records', False):
         validate_report((records, issues, coverage))
     binding = sha256(encode(binding_fields)).hexdigest()
-    return page(meta, records, budget, args.cursor, binding, continuation)
+    return page(meta, records, budget, args.cursor, binding, continuation, summary_stdout=summary_stdout)
 
 
 def cached_read(root, package, args, delivery=None):
@@ -713,7 +731,7 @@ def arguments(argv):
     reader = actions.add_parser('read')
     reader.add_argument('source')
     view = reader.add_mutually_exclusive_group()
-    view.add_argument('--summary', action='store_true')
+    view.add_argument('--summary', action='store_true', help='show document coverage and headings (32 KiB per stdout page)')
     view.add_argument('--headings', action='store_true')
     view.add_argument('--paragraph-range', metavar='START:END')
     view.add_argument('--section', metavar='HEADING')

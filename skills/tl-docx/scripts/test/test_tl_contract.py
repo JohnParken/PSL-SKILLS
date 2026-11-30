@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from docx import Document
+from docx.oxml import OxmlElement
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tl_docx
@@ -167,6 +168,92 @@ class ContinuationTests(unittest.TestCase):
                     ['read', '--all-content', '--full', '--', self.source],
                     ['read', '--all-content', '-o', 'bad.json', '--', self.source]):
             self.invoke(bad, status=2)
+
+    def test_summary_stdout_is_capped_and_preserves_all_headings(self):
+        headings = [f'标题 {index}: ' + '合同条款测试文本' * 18 for index in range(110)]
+        document = Document()
+        for title in headings:
+            document.add_heading(title, level=1)
+        body = document.add_paragraph('Body outside the summary')
+        body.add_run()._r.append(OxmlElement('w:object'))
+        document.save(self.task / self.source)
+
+        exported, _ = self.invoke(['read', '--summary', '-o', 'summary.json', '--', self.source])
+        self.assertEqual(exported['status'], 'exported')
+        summary_file = self.task / 'summary.json'
+        self.assertGreater(summary_file.stat().st_size, 32768)
+        expected = json.loads(summary_file.read_bytes())
+        self.assertEqual([item['text'] for item in expected['records']], headings)
+        self.assertEqual(expected['status'], 'partial')
+        self.assertIn('embedded_object_not_decoded', {issue['code'] for issue in expected['issues']})
+
+        for flags, budget in ((['--cache'], 32768), (['--max-output-bytes=65536'], 32768),
+                              (['--max-output-bytes=12000'], 12000)):
+            with self.subTest(flags=flags):
+                page, process = self.invoke(replay(['--summary', *flags], self.source))
+                self.assertTrue(page['has_more'])
+                records = []
+                while True:
+                    self.assertLessEqual(len(process.stdout), budget)
+                    self.assertEqual(page['start'], len(records))
+                    self.assertGreater(page['end'], page['start'])
+                    self.assertEqual(page['total'], len(headings))
+                    for field in ('status', 'sha256', 'issues', 'coverage', 'summary'):
+                        self.assertEqual(page[field], expected[field], field)
+                    records.extend(page['records'])
+                    self.assertEqual(page['end'], len(records))
+                    if not page['has_more']:
+                        self.assertIsNone(page['next_arguments'])
+                        if '--cache' in flags:
+                            self.assertEqual(page['cache']['status'], 'released')
+                        break
+                    self.assertIn(f'--max-output-bytes={budget}', page['next_arguments'])
+                    self.assertIn('--summary', page['next_arguments'])
+                    page, process = self.invoke(replay(page['next_arguments'], self.source))
+                self.assertEqual(records, expected['records'])
+        self.assertCountEqual([item.name for item in self.task.iterdir()], [self.source, 'summary.json'])
+
+    def test_summary_oversized_record_can_be_fragmented_at_effective_budget(self):
+        title = '超长标题' * 4000
+        document = Document()
+        document.add_heading(title, level=1)
+        document.save(self.task / self.source)
+        options = ['--summary', '--max-output-bytes=65536']
+        failure, process = self.invoke(replay(options, self.source), status=1)
+        self.assertLessEqual(len(process.stdout), 32768)
+        self.assertEqual(failure['error_code'], 'output_budget_exceeded')
+        self.assertEqual(failure['next_action']['action'], 'export_summary_or_fragment')
+
+        page, process = self.invoke(replay([*options, '--fragment-records'], self.source))
+        self.assertTrue(page['has_more'])
+        fragments = []
+        while True:
+            self.assertLessEqual(len(process.stdout), 32768)
+            self.assertEqual(page['source_record_total'], 1)
+            fragments.extend(page['records'])
+            if not page['has_more']:
+                self.assertIsNone(page['next_arguments'])
+                break
+            self.assertIn('--max-output-bytes=32768', page['next_arguments'])
+            page, process = self.invoke(replay(page['next_arguments'], self.source))
+        self.assertTrue(all(item['type'] == 'record_fragment' for item in fragments))
+        self.assertTrue(fragments[-1]['final_fragment'])
+        record = ''.join(item['json_fragment'] for item in fragments)
+        self.assertEqual(sha256(record.encode('utf-8')).hexdigest(), fragments[-1]['source_sha256'])
+        self.assertEqual(json.loads(record)['text'], title)
+
+    def test_summary_oversized_diagnostics_return_a_bounded_error(self):
+        document = Document()
+        for _ in range(400):
+            document.add_paragraph().add_run()._r.append(OxmlElement('w:object'))
+        document.save(self.task / self.source)
+
+        for flags in ([], ['--fragment-records', '--max-output-bytes=65536']):
+            with self.subTest(flags=flags):
+                failure, process = self.invoke(replay(['--summary', *flags], self.source), status=1)
+                self.assertLessEqual(len(process.stdout), 32768)
+                self.assertEqual(failure['error_code'], 'output_budget_exceeded')
+                self.assertNotIn('next_arguments', failure)
 
     def test_long_record_fragments_lossless_with_cache_rebuild(self):
         (self.task / self.source).write_bytes(package_data(long=True))
