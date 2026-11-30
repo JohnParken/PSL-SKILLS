@@ -1,0 +1,5 @@
+# Python >=3.10, deployment on POSIX with dir_fd + O_NOFOLLOW.
+pdfplumber==0.11.9
+pdfminer.six==20251230
+# pdfplumber imports PDFium through its display module. Use the approved version.
+pypdfium2==5.7.0

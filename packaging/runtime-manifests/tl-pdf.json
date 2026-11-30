@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "files": [
+    "SKILL.md",
+    "references/reading-contract.md",
+    "requirements.txt",
+    "scripts/pdf_input.py",
+    "scripts/pdf_paging.py",
+    "scripts/pdf_projection.py",
+    "scripts/pdf_visibility.py",
+    "scripts/tl_pdf.py"
+  ],
+  "exclude_prefixes": ["scripts/test/"],
+  "exclude_files": {}
+}

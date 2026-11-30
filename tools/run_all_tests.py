@@ -1,7 +1,7 @@
 """Run repository regression suites in stratified separate processes; never package tests.
 
 Stdlib skill and repository unit suites run with -I -S -B.
-TL dependency-backed suites (tl-docx, tl-pptx) run with -I -B (site-packages visible)
+TL dependency-backed suites run with -I -B (site-packages visible)
 when dependencies are present or --include-tl is specified.
 Independent runtime/ZIP acceptance suites run when --include-runtime is specified.
 """
@@ -16,6 +16,7 @@ from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
 TL_REQUIREMENTS = {
+    "skills/tl-pdf/scripts/test": ("pdfplumber", "pypdfium2"),
     "skills/tl-docx/scripts/test": ("docx",),
     "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
     "skills/tl-xlsx/scripts/test": ("openpyxl", "pandas"),

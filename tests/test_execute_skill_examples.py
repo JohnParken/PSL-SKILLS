@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / 'skills'
 BUSINESS = ('artifact-lifecycle', 'docx', 'dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps', 'xlsx')
-EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx')
+EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf')
 
 
 class ExecuteExampleTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class ExecuteExampleTests(unittest.TestCase):
     def test_production_python_uses_own_deployment_slot(self):
         """Check shell payloads and inline examples; maintenance commands use the local Python."""
         slot = '"<skill-root>/scripts/.venv/bin/python"'
-        for name in (*BUSINESS, 'tl-docx', 'tl-pptx', 'tl-xlsx'):
+        for name in (*BUSINESS, 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx'):
             directory = SKILLS / name
             flags = ' -I -B' if name.startswith('tl-') else ' -I -S -B'
             seen = 0

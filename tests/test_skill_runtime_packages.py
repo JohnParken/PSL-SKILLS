@@ -28,7 +28,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ('artifact-lifecycle', 'bank-writing', 'document-navigation', 'docx', 'dps', 'et', 'ofd', 'pptx',
-         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-xlsx', 'wps', 'xlsx')
+         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-xlsx', 'wps', 'xlsx')
 
 
 # A Python audit guard makes accidental repository reads and sibling-package
@@ -634,6 +634,26 @@ class SkillRuntimePackages(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(digest(entry.read_bytes()), self.before['document-navigation']['SKILL.md'])
         self.assertEqual(fingerprints(self.work), initial_work)
+
+    def test_tl_pdf_reads_contents_from_isolated_install(self):
+        if any(importlib.util.find_spec(module) is None for module in ('pdfplumber', 'pypdfium2')):
+            self.skipTest('TL-PDF package requires pinned pdfplumber and pypdfium2')
+        fixture_path = ROOT / 'skills/tl-pdf/scripts/test/test_tl_pdf_cli.py'
+        spec = importlib.util.spec_from_file_location('tl_pdf_package_fixtures', fixture_path)
+        fixture = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture)
+        pdf = self.work / 'source.pdf'
+        pdf.write_bytes(fixture.pdf_fixture([fixture.stream_text(b'Isolated PDF text', 720)]))
+        before = fingerprints(self.work)
+        self.work.chmod(0o555)
+        self.addCleanup(self.work.chmod, 0o755)
+        checked = self.invoke('tl-pdf', 'tl_pdf.py', '--check', site_packages=True)
+        self.assertEqual(checked.stdout.strip(), 'environment-ok')
+        data = json.loads(self.invoke('tl-pdf', 'tl_pdf.py', pdf.name, site_packages=True).stdout)
+        self.assertEqual(data, {'status': 'ok', 'items': [
+            {'file': 'source.pdf', 'page': 1, 'content': ['Isolated PDF text']},
+        ], 'next_cursor': None})
+        self.assertEqual(fingerprints(self.work), before)
 
     def test_tl_xlsx_reads_creates_and_edits_from_isolated_install(self):
         entry = 'xlsx_cli.py'
