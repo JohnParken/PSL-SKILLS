@@ -384,6 +384,8 @@ class InstalledRuntimeTests(unittest.TestCase):
                                 for name in names:
                                     expected[W + name] = formatting[field]
                                     expected.pop(W + name + 'Theme', None)
+                        if 'font_east_asia' in formatting:
+                            expected[W + 'hint'] = 'eastAsia'
                         self.assertEqual(right_props.find(W + 'rFonts').attrib, expected)
                     changed = {W + 'sz', W + 'szCs'} if label == 'size' else {W + 'rFonts'}
                     for properties in (left_props, right_props):
@@ -459,6 +461,7 @@ class InstalledRuntimeTests(unittest.TestCase):
         props = run.getElementsByTagNameNS(uri, 'rPr')[0]
         fonts = dom.createElementNS(uri, 'w:rFonts')
         fonts.setAttributeNS(uri, 'w:eastAsia', '黑体')
+        fonts.setAttributeNS(uri, 'w:hint', 'eastAsia')
         props.insertBefore(fonts, props.firstChild)
         parts['word/document.xml'] = dom.toxml(encoding='UTF-8', standalone=dom.standalone)
         candidate = self.work / 'guard-candidate.docx'

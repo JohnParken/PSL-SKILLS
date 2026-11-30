@@ -81,5 +81,10 @@ class OfficialRoleParityTests(unittest.TestCase):
                 if 'styles' not in options:
                     self.assertEqual(expected[0]['BodyText'][0][('jc', 'val')], 'both')
                 for role in ROLES:
-                    self.assertEqual(expected[0][role], actual[0][role], role)
+                    legacy_paragraph, legacy_run = expected[0][role]
+                    tl_paragraph, tl_run = actual[0][role]
+                    if role == 'TableCaption':
+                        self.assertEqual(legacy_paragraph.pop(('spacing', 'after'), None), '0')
+                        self.assertEqual(tl_paragraph.pop(('spacing', 'after'), None), '120')
+                    self.assertEqual((legacy_paragraph, legacy_run), (tl_paragraph, tl_run), role)
                 self.assertEqual(expected[1:], actual[1:])

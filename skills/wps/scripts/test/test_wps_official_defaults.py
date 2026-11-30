@@ -8,6 +8,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -174,19 +175,28 @@ class OfficialDefaultsTests(unittest.TestCase):
         self.assertEqual(read_bytes(legacy, reading_mode='standard')['paragraphs'][0]['text'], 'old')
 
     def test_actual_cli_creates_readable_default_and_custom_files(self):
+        question_id = 'wps-official-cli-test'
+        environment = dict(os.environ, ROUTER_CONFIG_VARIABLES=json.dumps({
+            'commonParam': [{'name': 'questionId', 'value': question_id}],
+        }))
         with tempfile.TemporaryDirectory(prefix='wps-official-cli-') as directory:
+            root = Path(directory)
             for name, extra in (('default.wps', {}), ('custom.rtf', {'page_numbering': True})):
                 spec = {'blocks': [{'type': 'title', 'text': '标题'}, {'type': 'paragraph', 'text': TEXT}], **extra}
                 result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), 'create', name, '--compact-receipt', '--verbose'],
-                                        input=json.dumps(spec), text=True, capture_output=True, cwd=directory, check=False)
+                                        input=json.dumps(spec), text=True, capture_output=True, cwd=directory,
+                                        env=environment, check=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 receipt = json.loads(result.stdout)
                 self.assertEqual(receipt['content_validation']['status'], 'verified_within_scope')
                 self.assertEqual(receipt['layout_verification'], 'not_run')
                 self.assertFalse(receipt['native_wps'])
                 self.assertEqual(receipt['partial'], bool(extra))
-                self.assertEqual(read_bytes((Path(directory) / name).read_bytes(), reading_mode='standard')['paragraphs'][-1]['text'], TEXT)
-            self.assertEqual({path.name for path in Path(directory).iterdir()}, {'default.wps', 'custom.rtf'})
+                artifact = (root / name).read_bytes()
+                self.assertEqual(read_bytes(artifact, reading_mode='standard')['paragraphs'][-1]['text'], TEXT)
+                self.assertEqual(receipt['delivery']['archive_status'], 'success')
+                self.assertEqual((root / 'output' / question_id / name).read_bytes(), artifact)
+            self.assertEqual({path.name for path in root.iterdir()}, {'default.wps', 'custom.rtf', 'output'})
 
     def test_east_asia_curly_quotes_bound_to_east_asia_font_in_official_rtf(self):
         spec = {
