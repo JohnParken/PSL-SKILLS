@@ -3,6 +3,9 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import pyexpat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -34,6 +37,32 @@ class RuntimePackagerTests(unittest.TestCase):
 
     def build(self, name="package.zip"):
         return PACKAGER.build_package(self.source, self.work / name, self.manifest)
+
+    @unittest.skipUnless(sys.version_info >= (3, 10) and pyexpat.version_info >= (2, 6, 0),
+                         'fixture requires a supported shared interpreter')
+    def test_shared_interpreter_provisioning_refuses_an_existing_other_slot(self):
+        install = self.work / 'installed'
+        environment = self.work / 'shared'
+        (environment / 'bin').mkdir(parents=True)
+        (environment / 'bin/python').symlink_to(sys.executable)
+        for skill in ('wps', 'et'):
+            (install / skill / 'scripts').mkdir(parents=True)
+            (install / skill / 'SKILL.md').touch()
+        wps_slot = install / 'wps/scripts/.venv'
+        et_slot = install / 'et/scripts/.venv'
+        et_slot.mkdir()
+        command = [sys.executable, '-I', '-S', '-B', str(REPO / 'tools/provision_skill_python.py'),
+                   '--skills-root', str(install), '--python-env', str(environment), 'wps', 'et']
+        rejected = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(rejected.returncode, 1, rejected.stderr)
+        self.assertFalse(wps_slot.is_symlink())
+        self.assertTrue(et_slot.is_dir())
+        et_slot.rmdir()
+        for expected in ('linked', 'already_provisioned'):
+            result = subprocess.run(command, capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(result.stdout)['skills'], {'wps': expected, 'et': expected})
+            self.assertEqual(wps_slot.resolve(), environment.resolve())
+            self.assertEqual(et_slot.resolve(), environment.resolve())
 
     def test_deterministic_exact_members_and_source_bytes(self):
         first = self.build()

@@ -90,6 +90,12 @@ TL-PPTX 完整性、DOCX 入口预算和 WPS 临时文件保护的相关回归�
 
 ## 环境要求
 
+部署解压后的 WPS、ET、OFD、DPS 与旧 PPTX 可以共享宿主已准备好的标准库解释器。安装阶段用 [解释器配置工具](tools/provision_skill_python.py) 将指定环境接入各包的 `scripts/.venv/bin/python`，再按各入口做自检。发布 ZIP 继续独立分发业务源码和资源。
+
+```console
+python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installed-skills --python-env /path/to/provisioned-python-env wps et ofd dps pptx
+```
+
 **TL 系列依赖政策：** 名称以 `tl-` 开头的 Skill 可按需使用第三方组件，不限于 Python 标准库。实际依赖、版本和部署条件须在各 Skill 的依赖清单、入口与自检中明确；允许使用不代表组件已安装或能力已实现。非 `tl-` Skill 继续遵守各自原有约束，独立运行、路径、归档清理和验收规则不变。维护要求见 [AGENTS.md](AGENTS.md#tl-系列-skill-的组件依赖)。
 
 - **document-navigation**：只有 `SKILL.md`；使用宿主已有的上下文、技能目录和读取/列目录能力，无脚本及 Python 依赖。所选格式 Skill 的执行条件另行自检。
