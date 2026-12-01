@@ -68,6 +68,8 @@ python -I -S -B "<repo_dir>/tools/run_skill_check.py" skill-structure --skill do
 
 模型同时检查执行状态、真实退出码、成功标记和检查范围，缺字段或缺少工具返回时报告无法确认，不重跑生成来掩盖不确定性。最终用户只看到必要结论，内部路径、配置、敏感正文和完整诊断不直接转贴。现有归档提示边界继续适用。
 
+仓库维护者可按需执行[单次请求的多文件生成与归档验收](../tests/model_driven_delivery/README.md)。它使用真实 Luna low、Fast 回合驱动独立 Skill 安装包，并按文件复核原回执、生成内容及归档字节。
+
 ## 历史验证证据与限制（2026-10-29）
 
 2026-10-29，macOS，宿主提供Python3.12.14、Expat2.8.3，全部命令在仓库根运行并保留`-I -S -B`，未新增依赖。以下`python`为该已确认解释器，不是系统默认旧版Python：
