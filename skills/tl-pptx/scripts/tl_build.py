@@ -42,10 +42,15 @@ def _unique_object(pairs):
 def load_manifest(name):
     """Read bounded JSON, rejecting ambiguous keys and excessive structures."""
     payload = read_local(name, '.json', 2 * 1024 * 1024)
+    return decode_manifest(payload)
+
+
+def decode_manifest(payload, label='Build manifest'):
+    """Decode bounded file or stdin JSON using the same structural checks."""
     try:
         manifest = json.loads(payload, parse_constant=_constant_error, object_pairs_hook=_unique_object)
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
-        raise ContractError('Invalid build manifest JSON') from exc
+        raise ContractError(f'Invalid {label.lower()} JSON') from exc
     pending = [(manifest, 0)]
     nodes = 0
     while pending:
@@ -60,7 +65,7 @@ def load_manifest(name):
         elif isinstance(value, list):
             pending.extend((child, depth + 1) for child in value)
     if not isinstance(manifest, dict):
-        raise ContractError('Build manifest must be an object')
+        raise ContractError(f'{label} must be an object')
     return manifest
 
 

@@ -21,9 +21,10 @@ from xml.etree import ElementTree as ET
 from .images import ImageValidationError, inspect_image
 from .content import ContentReader
 from .office_compat import (
-    CUSTOM_XML, OFFICE_EMBEDDED_FONT_TYPES, OFFICE_PASSIVE_ACTIONS, OFFICE_PASSIVE_MEDIA_TYPES,
+    CUSTOM_XML, OFFICE_EMBEDDED_FONT_TYPES, OFFICE_PASSIVE_MEDIA_TYPES,
     PI_RESERVED_PREFIX, PRINTER, PROCESSING_INSTRUCTION, THUMBNAIL,
-    allowed_metadata_target, jpeg_thumbnail_has_bounded_padding, metadata_role, png_trailing_zero_padding,
+    allowed_metadata_target, jpeg_thumbnail_has_bounded_padding, metadata_role, passive_office_hyperlink,
+    png_trailing_zero_padding,
 )
 
 
@@ -358,7 +359,7 @@ def _external_link(target: str, kind: str, label: str) -> None:
 
 
 def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
-                        diagnostics: list | None = None) -> None:
+                        diagnostics: list | None = None, metadata_counts: Counter | None = None) -> None:
     for name, root in package.xml.items():
         if not name.endswith(".rels"):
             continue
@@ -387,12 +388,11 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
             if not target or any(ord(character) < 32 or ord(character) == 127 for character in target):
                 raise ValidationError(f"{package.label}: invalid relationship target")
             if mode == "External":
-                if (allow_office_compat and kind == REL_BASE + "hyperlink"
-                        and target.split("?", 1)[0].casefold() in OFFICE_PASSIVE_ACTIONS):
-                    if diagnostics is not None:
-                        diagnostics.append({"code": "office_action_link_skipped", "owner": owner, "target": target})
-                    entries[identifier] = _Relationship(kind, target, True)
-                    continue
+                if allow_office_compat and kind == REL_BASE + "hyperlink":
+                    retained = passive_office_hyperlink(target, owner, diagnostics, metadata_counts)
+                    if retained is not None:
+                        entries[identifier] = _Relationship(kind, retained, True)
+                        continue
                 _external_link(target, kind, package.label)
                 entries[identifier] = _Relationship(kind, target, True)
                 continue
@@ -434,6 +434,10 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
         for element in root.iter():
             for attribute, identifier in element.attrib.items():
                 if attribute in XML_REFERENCE_ATTRIBUTES and identifier not in entries:
+                    if (allow_office_compat and not identifier and attribute == "{" + R_NS + "}id"
+                            and element.tag == "{" + A_NS + "}hlinkClick"
+                            and element.get("action") == "ppaction://noaction"):
+                        continue
                     raise ValidationError(f"{package.label}: XML references an unresolved relationship")
 
 
@@ -499,7 +503,8 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
                 package.ignored_metadata[name] = CUSTOM_XML
         else:
             raise ValidationError(f"{label}: unsupported binary package content ({name}: {content_type})")
-    _load_relationships(package, allow_office_compat=allow_office_compat and not workbook, diagnostics=diagnostics)
+    _load_relationships(package, allow_office_compat=allow_office_compat and not workbook,
+                        diagnostics=diagnostics, metadata_counts=metadata_counts)
     if metadata_counts is not None:
         scope = "embedded_xlsx" if workbook else "presentation"
         metadata_counts.update((scope, kind) for kind in package.ignored_metadata.values())

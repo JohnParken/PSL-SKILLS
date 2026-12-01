@@ -22,6 +22,7 @@ from tl_guard import (ContractError, MAX_SLIDES, MAX_TOTAL_BYTES, bare_name,
 
 API_VERSION = '1.0'
 CLI_INSPECT_OUTPUT_LIMIT = 32 * 1024
+COMPACT_WRITE_COMMANDS = ('convert', 'build', 'rebuild', 'quick')
 
 
 class ArgumentError(ValueError):
@@ -115,11 +116,44 @@ def delivery_notice(result, outputs=None):
     return '无需归档' if result.get('archive_status') == 'not_required' else '归档未完成'
 
 
+def _delivery_complete(result, output):
+    archive = result['archive']
+    cleanup = result['cleanup']
+    if archive.get('temporary_residuals'):
+        cleanup.update(status='incomplete', cleanup_complete=False)
+    return cleanup['cleanup_complete'] and delivery_notice(archive, [output]) == ARCHIVE_SUCCESS_NOTICE
+
+
+def _validate_conversion_sources(sources):
+    if sum(map(len, sources)) > MAX_TOTAL_BYTES:
+        raise ContractError('Combined SVG byte budget exceeded')
+    checks = [validate_svg(data) for data in sources]
+    if sum(item['resource_bytes'] for item in checks) > MAX_TOTAL_BYTES:
+        raise ContractError('Combined decoded resource budget exceeded')
+
+
+def _assemble_conversion_sources(sources, notes=None):
+    from tl_assemble import assemble_pptx
+    from tl_workspace import private_workspace
+
+    with private_workspace(prefix='tl-pptx-convert-') as workspace:
+        root = workspace.resolve()
+        staged = []
+        for index, data in enumerate(sources, 1):
+            target = root / f'slide_{index:02d}.svg'
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(descriptor, 'wb') as handle:
+                handle.write(data)
+            staged.append(target)
+        payload, verification = assemble_pptx(staged, resource_root=Path.cwd(), notes=notes)
+    verification.pop('conversion_trace', None)
+    return payload, verification
+
+
 def convert(inputs, output, notes=None):
     """Validate inputs, snapshot privately, assemble, publish and archive without overwrites."""
     from archive_delivery import archive_delivery
-    from tl_assemble import assemble_pptx
-    from tl_workspace import check_task_root, lifecycle, private_workspace, receipt
+    from tl_workspace import check_task_root, lifecycle, receipt
     check_task_root()
     bare_name(output, '.pptx')
     if not 1 <= len(inputs) <= MAX_SLIDES or len(set(inputs)) != len(inputs):
@@ -127,27 +161,12 @@ def convert(inputs, output, notes=None):
     if os.path.lexists(output):
         raise ContractError('Output already exists; choose a new filename')
     sources = [read_local(name, '.svg') for name in inputs]
-    if sum(map(len, sources)) > MAX_TOTAL_BYTES:
-        raise ContractError('Combined SVG byte budget exceeded')
-    checks = [validate_svg(data) for data in sources]
-    if sum(item['resource_bytes'] for item in checks) > MAX_TOTAL_BYTES:
-        raise ContractError('Combined decoded resource budget exceeded')
+    _validate_conversion_sources(sources)
     with lifecycle() as journal:
         try:
-            with private_workspace(prefix='tl-pptx-convert-') as workspace:
-                root = workspace.resolve()
-                staged = []
-                for index, data in enumerate(sources, 1):
-                    target = root / f'slide_{index:02d}.svg'
-                    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-                    with os.fdopen(descriptor, 'wb') as handle:
-                        handle.write(data)
-                    staged.append(target)
-                # Upstream diagnostics cannot pollute the single JSON stdout contract.
-                diagnostic_stream = io.StringIO()
-                with redirect_stdout(diagnostic_stream):
-                    payload, verification = assemble_pptx(staged, resource_root=Path.cwd(), notes=notes)
-            verification.pop('conversion_trace', None)
+            diagnostic_stream = io.StringIO()
+            with redirect_stdout(diagnostic_stream):
+                payload, verification = _assemble_conversion_sources(sources, notes)
             publication = publish_exclusive(output, payload)
             result = {'status': 'verified', 'api_version': API_VERSION,
                       'publication': publication, 'validation': verification,
@@ -160,8 +179,7 @@ def convert(inputs, output, notes=None):
             except Exception as exc:  # Archive errors never erase a verified publication receipt.
                 result['archive'] = {'archive_status': 'failed', 'files': [],
                                      'reason_code': 'archive_exception', 'error_type': type(exc).__name__}
-            complete = result['cleanup']['cleanup_complete'] and delivery_notice(result['archive'], [output]) == ARCHIVE_SUCCESS_NOTICE
-            return result, 0 if complete else 3
+            return result, 0 if _delivery_complete(result, output) else 3
         except Exception as exc:  # Preserve cleanup information for every failed conversion.
             return {'status': 'error', 'error_type': type(exc).__name__,
                     'message': str(exc)[:1000], 'cleanup': receipt(journal),
@@ -203,8 +221,7 @@ def _produce_artifact(output, suffix, protected, producer, journal):
     except Exception as exc:  # Archive errors never erase a verified publication receipt.
         result['archive'] = {'archive_status': 'failed', 'files': [],
                              'reason_code': 'archive_exception', 'error_type': type(exc).__name__}
-    complete = result['cleanup']['cleanup_complete'] and delivery_notice(result['archive'], [output]) == ARCHIVE_SUCCESS_NOTICE
-    return result, 0 if complete else 3
+    return result, 0 if _delivery_complete(result, output) else 3
 
 
 def build(manifest_name, output):
@@ -213,6 +230,21 @@ def build(manifest_name, output):
     prepared = prepare_build(load_manifest(manifest_name))
     return run_artifact(output, '.pptx', [manifest_name, *prepared['snapshots']],
                         lambda: build_package(prepared))
+
+
+def quick(output, stream):
+    """Compose a small deck from stdin and use the normal native artifact pipeline."""
+    from tl_quick import LayoutOverflow, compose, read_spec
+    bare_name(output, '.pptx')
+    if os.path.lexists(output):
+        raise ContractError('Output already exists; choose a new filename')
+    try:
+        sources = compose(read_spec(stream))
+    except LayoutOverflow as exc:
+        return {'status': 'error', 'error_type': type(exc).__name__, 'message': str(exc),
+                'layout_warnings': [exc.warning], 'api_version': API_VERSION}, 1
+    _validate_conversion_sources(sources)
+    return run_artifact(output, '.pptx', (), lambda: _assemble_conversion_sources(sources))
 
 
 def rebuild(manifest_name, output):
@@ -513,6 +545,8 @@ def main(argv=None):
     advanced = sub.add_parser('build')
     advanced.add_argument('output')
     advanced.add_argument('manifest')
+    quick_deck = sub.add_parser('quick', help='create cover and native-table slides from stdin JSON')
+    quick_deck.add_argument('output')
     for command in ('analyze', 'import'):
         operation = sub.add_parser(command)
         operation.add_argument('output')
@@ -549,7 +583,7 @@ def main(argv=None):
     svg_check = sub.add_parser('svg-check')
     svg_check.add_argument('inputs', nargs='+')
     svg_check.add_argument('--quick', action='store_true')
-    for name in ('convert', 'build', 'rebuild', 'svg-check'):
+    for name in (*COMPACT_WRITE_COMMANDS, 'svg-check'):
         sub.choices[name].add_argument('--verbose', action='store_true')
     inspector = sub.add_parser('inspect')
     inspector.add_argument('input')
@@ -559,6 +593,8 @@ def main(argv=None):
     inspector.add_argument('--max-output-bytes', type=int, default=None)
     inspector.add_argument('--cursor', default=None)
     inspector.add_argument('--within-slide', action='store_true')
+    inspector.add_argument('--allow-office-compat', action='store_true',
+                           help='Omit passive local attachment links during read-only inspection')
     measure = sub.add_parser('text-measure')
     measure.add_argument('text', nargs='?', default=None)
     measure.add_argument('--manifest', default=None)
@@ -608,6 +644,7 @@ def main(argv=None):
                 cursor=args.cursor,
                 within_slide=args.within_slide,
                 auto_fragment=not args.within_slide,
+                allow_office_compat=args.allow_office_compat,
             )
             code = 3 if result['status'] == 'partial' else 0
         elif args.command == 'svg-check':
@@ -623,6 +660,8 @@ def main(argv=None):
                 result, code = select_assets(args.manifest, args.output)
             elif args.command == 'build':
                 result, code = build(args.manifest, args.output)
+            elif args.command == 'quick':
+                result, code = quick(args.output, sys.stdin.buffer)
             elif args.command == 'rebuild':
                 result, code = rebuild(args.manifest, args.output)
             elif args.command.startswith('template-'):
@@ -640,13 +679,15 @@ def main(argv=None):
     except Exception as exc:  # Keep unexpected library failures in the structured CLI contract.
         result, code = {'status': 'error', 'error_type': type(exc).__name__,
                         'message': str(exc)[:1000], 'api_version': API_VERSION}, 1
-    if (code == 0 and getattr(args, 'command', None) in ('convert', 'build', 'rebuild')
+    if (code == 0 and getattr(args, 'command', None) in COMPACT_WRITE_COMMANDS
             and not args.verbose and result.get('status') == 'verified'):
         archive, cleanup = result.pop('archive'), result.pop('cleanup')
         checks = result['validation']
         result['validation'] = {key: checks[key] for key in
                                 ('structural_validation', 'visual_validation')
                                 if key in checks and not (key == 'visual_validation' and checks[key] == 'not_run')}
+        if args.command == 'quick':
+            result['validation']['slide_count'] = checks['slide_count']
         result['validation'].setdefault('structural_validation', 'passed')
         result.pop('source_count', None)
         result.pop('upstream_diagnostics_present', None)
@@ -655,7 +696,7 @@ def main(argv=None):
                       archive_user_notice=archive['archive_user_notice'],
                       cleanup_complete=cleanup['cleanup_complete'])
     output_command = getattr(args, 'command', None) or command_hint
-    compact = output_command in ('convert', 'build', 'rebuild', 'inspect')
+    compact = output_command in (*COMPACT_WRITE_COMMANDS, 'inspect')
     response = json.dumps(result, ensure_ascii=False, separators=(',', ':') if compact else None) + '\n'
     if output_command == 'inspect' and len(response.encode('utf-8')) > CLI_INSPECT_OUTPUT_LIMIT:
         result = {

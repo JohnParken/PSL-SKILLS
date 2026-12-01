@@ -560,6 +560,7 @@ def inspect_pptx(
     cursor: str | None = None,
     within_slide: bool = False,
     auto_fragment: bool = False,
+    allow_office_compat: bool = False,
 ) -> dict[str, Any]:
     """Perform read-only, byte-bounded PPTX inspection without disk writes."""
     if notes not in ('include', 'omit'):
@@ -570,7 +571,7 @@ def inspect_pptx(
         raise ContractError('max-output-bytes must be between 512 and 67108864')
 
     payload = read_local(input_name, '.pptx')
-    package = inspect_package(payload)
+    package = inspect_package(payload, omit_local_hyperlinks=allow_office_compat)
     entries = {safe_part_name(name): data for name, data in package['entries'].items()}
 
     slide_parts = _slide_roster(entries)
@@ -579,7 +580,8 @@ def inspect_pptx(
     selected = select_pages(slides, slide_count)
 
     chosen: list[dict[str, Any]] = []
-    incomplete = False
+    omitted_local_hyperlinks = package.get('omitted_local_hyperlinks', 0)
+    incomplete = bool(omitted_local_hyperlinks)
     issue_groups = {}
     for num in selected:
         slide = _inspect_slide(entries, slide_parts[num - 1], num, include_notes=(notes == 'include'))
@@ -628,6 +630,8 @@ def inspect_pptx(
             'not_returned_is_missing': False,
         },
     }
+    if omitted_local_hyperlinks:
+        issue_groups['local_hyperlink_target_omitted'] = {'count': omitted_local_hyperlinks, 'samples': []}
     if issue_groups and max_output_bytes >= 1536:
         total = sum(group['count'] for group in issue_groups.values())
         groups = {}
@@ -644,14 +648,17 @@ def inspect_pptx(
             base.pop('issues_summary')
     fragment_base = {**base, 'coverage': {**base['coverage'], 'representation': 'json_text_fragments'}}
 
-    binding = _encoded({
+    cursor_scope = {
         'version': 2,
         'slides': selected,
         'summary': summary,
         'notes': notes,
         'budget': max_output_bytes,
         'input': input_name,
-    }).encode('utf-8')
+    }
+    if allow_office_compat:
+        cursor_scope['office_compat'] = True
+    binding = _encoded(cursor_scope).encode('utf-8')
     key = hashlib.sha256(b'psl.tl_pptx.inspect.v1\0' + payload).digest()
 
     if within_slide:

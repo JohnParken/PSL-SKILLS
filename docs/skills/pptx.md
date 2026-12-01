@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期：2026-11-29；卡片排版基于 `1ad7160` 加本轮变更。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.2146.2134`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261201.0653.0720`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 声明式饼图默认显示底部分类图例与扇区外的百分比，使用主题文字颜色；显式隐藏或自定义设置优先。非饼图的默认图例规则不变。
 
@@ -13,6 +13,8 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 宿主返回的 `/large_tool_results/` 是结果引用，仅使用宿主 `read_file` 和实际 schema 补读并核对覆盖；不交给 execute、cat、Shell 或 Python，不猜映射或使用路径掩码。读取工具缺失或结果不完整时报告缺口并停止依赖。普通业务文件和 Skill 资源仍遵循各自路径规则。
 
 ## 功能与适用范围
+
+显式只读兼容可省略本地附件的超链接目标并返回正文，结果以 `local_hyperlink_target_omitted` 汇总次数并标为 partial。创建时，内置表格布局按连续文本长度分配列宽，右侧要点卡按所需文字高度排版。 [读取契约](../../skills/pptx/references/bounded-reading.md)
 
 PPTX Skill 将已确认内容与受限 SVG 页面转换为新 `.pptx`。文本、形状、图片、有限原生图表、语义表格和 Office 数学对象可在兼容客户端中继续编辑。JSON 负责稿件配置与备注，SVG 负责显式页面布局，转换器生成 DrawingML 并在内存组装 OOXML 包。
 
@@ -139,6 +141,8 @@ flowchart TD
 
 创建回执包含 `output`、`bytes`、`sha256`、`slide_count` 和 `structural_validation=passed`；`visual_validation=not_run` 与 `temporary_files` 报告的未清理暂存数量必须保留；强杀后状态未知不能据此断言无残留。创建入口自动调用随包归档运行时；归档状态与业务验收分别核对。
 
+声明式原生表格优先为较长连续文件名预留列宽和边距，再分配可换行说明文字所需空间。列宽不足时仍按实际客户端渲染核对换行。
+
 `inspect` 已执行结构验证，额外返回标题及逐页 `text`、`notes`、`objects` 和非空的 `tables/charts/notes_tables/notes_charts`；只需要结构结论时使用 `validate`，无需为同一结论重复执行两种读取。二者均返回页数、部件数、画布及哈希，不渲染页面，不验证全部 OOXML 语义。
 
 读取有以下重要限制：
@@ -186,7 +190,7 @@ flowchart TD
 
 ## 归档结果与用户提示
 
-短回执核对 `archive_status=success` 后可采用 `archive_user_notice`；完整回执另核对非空 `files` 均已验证且状态为 `copied/already_archived`。若仅缺有效当前 questionId，短回执显式返回 `archive_status=failed` 和 `reason_code=current_question_id_unavailable`，主文件仍保留；归档排障可用 `--verbose` 获取完整结构（不要为补回执重建已有主文件）。归档成功即提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”，无需等待宿主云空间映射确认，不宣称已验证上传完成或展示时效。失败、部分成功、跳过、待交接和未知分别如实报告，不套用全部成功；业务与清理状态独立，主业务失败不称生成成功。隐藏归档路径、目录、ID及原始日志，保留真实主文件链接，不虚构下载。
+短回执核对 `archive_status=success` 且 `archive_verified=true` 后采用 `archive_user_notice`。完整回执可另核对实际 `files` 列表。单独检查 `cleanup_complete`，存在暂存残留时该字段为 false。缺少有效当前 questionId 时，短回执显式返回 `archive_status=failed`、`archive_verified=false` 和 `reason_code=current_question_id_unavailable`，主文件保留。归档排障从原始回执取证，发布时可用 `--verbose` 获取完整结构。归档成功提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。按实际回执说明清理和归档状态，隐藏归档路径、目录、ID 及原始日志，使用真实主文件链接。
 
 执行调用维护：业务脚本示例使用宿主的 `execute(command=...)`，执行前核对完整命令、stdin、路径及结果；这不改变 CLI 或协议，不代表真实宿主链路已经验收。
 

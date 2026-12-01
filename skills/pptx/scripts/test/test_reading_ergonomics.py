@@ -409,6 +409,46 @@ class ReadingErgonomicsTests(unittest.TestCase):
         (self.root / "ole-embed.pptx").write_bytes(zipped(non_xlsx))
         self.assert_failure("inspect", "ole-embed.pptx", "--allow-office-compat")
 
+    def test_office_compat_omits_local_link_targets_but_keeps_text(self):
+        shape = SHAPE.replace(
+            '<p:cNvPr id="2" name="Text"/>',
+            '<p:cNvPr id="2" name="Text"><a:hlinkClick r:id="" action="ppaction://noaction"/></p:cNvPr>',
+        )
+        parts = read_parts(build_presentation([ConvertedSlide(slide_xml(SHAPE))]))
+        parts["ppt/slides/slide1.xml"] = slide_xml(shape).encode("utf-8")
+        rel_path = "ppt/slides/_rels/slide1.xml.rels"
+        rels = ET.fromstring(parts[rel_path])
+        relationship = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
+        base = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+        targets = ("attachments/sample.pdf", "file:///C:\\reports\\sample.doc")
+        for i, target in enumerate(targets):
+            ET.SubElement(rels, relationship, Id=f"rLocal{i}", Type=base + "hyperlink",
+                          Target=target, TargetMode="External")
+        parts[rel_path] = ET.tostring(rels)
+        source_data = zipped(parts)
+        path = self.root / "local-links.pptx"
+        path.write_bytes(source_data)
+
+        self.assert_failure("inspect", path.name)
+        self.assert_failure("validate", path.name)
+        proc, result = self.invoke("inspect", path.name, "--allow-office-compat")
+        self.assertEqual(proc.returncode, 3, result)
+        self.assertEqual(result["slides"][0]["text"], ["季度收入 & Growth"])
+        self.assertEqual(result["diagnostics"], [
+            {"code": "local_hyperlink_target_omitted", "scope": "presentation", "count": 2},
+        ])
+        self.assertEqual(path.read_bytes(), source_data)
+        self.assertNotIn("sample.pdf", proc.stdout)
+        self.assertNotIn("sample.doc", proc.stdout)
+
+        for kind, target in (("hyperlink", "//example.invalid/share.pdf"), ("image", "attachments/local.png")):
+            with self.subTest(kind=kind, target=target):
+                ET.SubElement(rels, relationship, Id="rRejected", Type=base + kind,
+                              Target=target, TargetMode="External")
+                parts[rel_path] = ET.tostring(rels)
+                path.write_bytes(zipped(parts))
+                self.assert_failure("inspect", path.name, "--allow-office-compat")
+                rels.remove(rels[-1])
 
 if __name__ == "__main__":
     unittest.main()

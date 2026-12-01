@@ -11,6 +11,7 @@
 ## 目录
 
 - 公共约束与自检
+- quick 速览
 - convert 与 build
 - inspect 只读提取与分页
 - analyze、import 与 rebuild
@@ -30,6 +31,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 `optional_capabilities` 只报告当前依赖与功能边界，不验证 Office 许可证或字体可读性，不安装其他组件。全部写产物命令还会进行写入自检。受保护操作验证独立发行完整性及各自部署条件，不直接调用内部脚本绕过。
+
+## quick 速览
+
+通过 `quick OUTPUT.pptx` 从 stdin 提交主入口示例的 `tl-pptx.quick.v1` JSON。封面支持标题、副标题。表格支持标题、表头、等长数据行和短要点。单元格保留字符串、前导零和显式换行。副标题最多 240 字符，标题 180，表头 100，单元格 420，单条要点 180。总输入上限 256 KiB，最多 12 页。
+
+列宽和行高按文字估算，短要点可放在侧栏，表格需更多宽度时可将要点放在表格下方。内容无法安全放入页面时，退出 1 并回传 `layout_warnings`，本次不发布。告警中的 `slide` 和数据行 `row` 从 1 起，`row=0` 代表表头。实际字体、换行和显示用目标客户端复核。
+
+成功条件和归档回执沿用下文规则。精简成功回执包含 `validation.slide_count`，需要重新取证时用 `inspect`。现有文件、复杂表格、素材、模板及动画继续使用相应专用入口。
 
 ## convert 与 build
 
@@ -73,6 +82,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## inspect 只读提取与分页
 
 CLI 输出硬上限为 32 KiB（含末尾换行）。默认预算为 32 KiB；`--max-output-bytes` 接受 512–32768，更大值返回有界错误，不会钳制。续读必须沿用原预算与选项。
+
+遇到引用本地附件的超链接时，可用 `inspect INPUT.pptx --allow-office-compat` 获取正文。该选项只省略外层演示中无越界段的相对附件路径和无主机的本地 `file:///` 超链接目标，按 `local_hyperlink_target_omitted` 汇总次数并返回 `partial`（退出 3）。目标既不访问也不回显。续读保留原选项，外部资源关系、网络共享、嵌入包、导入及生成仍按严格契约处理。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" inspect \"原稿.pptx\" --slides 1-5 --notes include --max-output-bytes 32768")

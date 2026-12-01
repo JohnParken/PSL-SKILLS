@@ -7,10 +7,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import io
+import re
 import stat
 import struct
 import unicodedata
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 import zlib
 import zipfile
 
@@ -161,7 +162,27 @@ def _content_types(entries, budget):
     return defaults, overrides
 
 
-def _relationships(name, root, names):
+def _local_attachment_target(target):
+    """Recognize local attachments eligible for omission, never resolution."""
+    if re.match(r'file:///[A-Za-z]:\\', target, re.IGNORECASE):
+        target = target.replace('\\', '/')
+    if not target.isprintable() or any(c.isspace() or c in "\\?#" for c in target):
+        return False
+    try:
+        uri = urlsplit(target)
+        path = unquote(uri.path, errors='strict')
+    except ValueError:
+        return False
+    if uri.netloc or not path.isprintable() or any(c in "\\%?#" for c in path):
+        return False
+    if uri.scheme == 'file' and target.lower().startswith('file:///'):
+        path = re.sub(r'^/(?:[A-Za-z]:/)?', '', path, count=1)
+    elif uri.scheme or path.startswith('/'):
+        return False
+    return ':' not in path and all(segment not in ('', '.', '..') for segment in path.split('/'))
+
+
+def _relationships(name, root, names, *, omit_local_hyperlinks=False):
     """Verify graph edges, preserving passive links without fetching them."""
     name = safe_part_name(name)
     if name != '_rels/.rels':
@@ -174,6 +195,7 @@ def _relationships(name, root, names):
     if root.tag != f'{{{REL_NS}}}Relationships':
         raise ContractError('Invalid OPC relationships root')
     seen = set()
+    omitted = []
     for relationship in root:
         ident = relationship.get('Id')
         target = relationship.get('Target', '')
@@ -183,11 +205,19 @@ def _relationships(name, root, names):
             raise ContractError('Invalid or duplicate package relationship')
         seen.add(ident)
         if mode == 'External':
-            if (relationship.get('Type') != HYPERLINK_REL_TYPE
-                    or parse_hyperlink_target(target).kind != 'external'):
+            if relationship.get('Type') != HYPERLINK_REL_TYPE:
+                raise ContractError('External resource relationship requires explicit local materialization')
+            if (omit_local_hyperlinks and len(relationship) == 0
+                    and set(relationship.attrib) <= {'Id', 'Type', 'Target', 'TargetMode'}
+                    and _local_attachment_target(target)):
+                omitted.append(relationship)
+            elif parse_hyperlink_target(target).kind != 'external':
                 raise ContractError('External resource relationship requires explicit local materialization')
         elif resolve_internal_opc_target(name, target) not in names:
             raise ContractError('Dangling or unsafe package relationship')
+    for relationship in omitted:
+        root.remove(relationship)
+    return len(omitted)
 
 
 def _preflight_directory(payload, remaining_members):
@@ -240,13 +270,16 @@ def _preflight_directory(payload, remaining_members):
         raise ContractError('ZIP central directory member count mismatch')
 
 
-def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentation=True):
+def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentation=True,
+                    omit_local_hyperlinks=False):
     """Read a bounded package into memory and return structural evidence.
 
     ZIP metadata and actual decompressed length are both checked. Nested ZIPs
     share the parent budget and are never unpacked onto disk. External images,
     linked workbooks and other fetchable resources stop preflight rather than
     being silently removed; supported user-authored hyperlinks remain passive.
+    Only the text inspector opts into dropping local attachment relationships
+    from the outer package's in-memory view.
     """
     if len(payload) > MAX_ARCHIVE_BYTES or depth > 3:
         raise ContractError('Archive size or nesting budget exceeded')
@@ -301,21 +334,27 @@ def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentatio
     defaults, overrides = _content_types(entries, budget)
     if set(overrides) - names:
         raise ContractError('Dangling content-type override')
+    omitted_count = 0
     for name, content in entries.items():
         key = safe_part_name(name)
         content_type = overrides.get(key, defaults.get(key.rsplit('.', 1)[-1]))
         if is_xml_part(name, content, content_type):
-            roots[key] = _safe_xml(content, budget)
-    for name, root in roots.items():
-        if name.endswith('.rels'):
-            _relationships(name, root, names)
+            root = roots[key] = _safe_xml(content, budget)
+            if key.endswith('.rels'):
+                count = _relationships(key, root, names, omit_local_hyperlinks=omit_local_hyperlinks)
+                if count:
+                    omitted_count += count
+                    entries[name] = etree.tostring(root, encoding='UTF-8')
     presentation = roots.get('ppt/presentation.xml')
     slide_count = None
     if presentation is not None:
         if presentation.tag != f'{{{PML_NS}}}presentation':
             raise ContractError('Invalid presentation XML root')
         slide_count = len(presentation.findall(f'{{{PML_NS}}}sldIdLst/{{{PML_NS}}}sldId'))
-    return {'entries': entries, 'part_count': len(entries), 'slide_count': slide_count,
-            'expanded_bytes': budget.expanded, 'nested_archives': budget.archives - 1,
-            'xml_nodes': budget.xml_nodes, 'structural_validation': 'passed',
-            'visual_validation': 'not_run', 'malware_scan': 'not_run'}
+    result = {'entries': entries, 'part_count': len(entries), 'slide_count': slide_count,
+              'expanded_bytes': budget.expanded, 'nested_archives': budget.archives - 1,
+              'xml_nodes': budget.xml_nodes, 'structural_validation': 'partial' if omitted_count else 'passed',
+              'visual_validation': 'not_run', 'malware_scan': 'not_run'}
+    if omitted_count:
+        result['omitted_local_hyperlinks'] = omitted_count
+    return result

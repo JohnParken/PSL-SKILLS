@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261130.2146.2134"
+version: "20261201.0653.0720"
 description: 根据已有材料制作可编辑的 PPTX 汇报和演示文稿；也可先读总览再默认分页读取现有 PPTX 的文字、备注、结构化表格与图表保存值。适用于受支持格式子集的制作、内容分析与结构检查；不做任意旧稿编辑、页面渲染或精确公式转录。
 ---
 
@@ -37,7 +37,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 最短任务路径
 
 - **创建：** 自检 `check --write-probe` 后，默认用 `layout` JSON 经 stdin 创建并回读。封面使用 `cover`，表格页直接填写 `columns` 和 `rows`。更多版式、大表或已有配置的 `--dry-run` 见 `<skill-root>/references/creation.md`。自定义 SVG、图片、合并格、公式先看 `<skill-root>/references/input-contract.md`，需要示例再读 `<skill-root>/assets/example.json`。
-- **读取：** 自检 `check` 后，先 `inspect report.pptx --summary` 总览；再默认 32 KiB 整页分页与 `compact` 视图按需读。单页自身超出预算时，CLI 自动改用无损页内片段；按原命令带回游标续读，片段完成后继续整页分页。需要时仍可显式用 `--within-slide` 对所有选中页分片。可用 `--slides` 精读、`--search` 定位、`validate` 仅验结构。范围、分页、分片及显式只读兼容见 `<skill-root>/references/bounded-reading.md`；表图字段查 `<skill-root>/references/reading-content.md`。仅做来源审查才读 `<skill-root>/references/provenance.md`。
+- **读取：** 自检 `check` 后，先 `inspect report.pptx --summary` 总览；再默认 32 KiB 整页分页与 `compact` 视图按需读。遇到本地附件超链接或有限 Office 媒体兼容问题，可用 `inspect --allow-office-compat` 提取正文，省略的本地链接只报告数量。单页自身超出预算时，CLI 自动改用无损页内片段；按原命令带回游标续读，片段完成后继续整页分页。需要时仍可显式用 `--within-slide` 对所有选中页分片。可用 `--slides` 精读、`--search` 定位、`validate` 仅验结构。范围、分页、分片及显式只读兼容见 `<skill-root>/references/bounded-reading.md`；表图字段查 `<skill-root>/references/reading-content.md`。仅做来源审查才读 `<skill-root>/references/provenance.md`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - deck.pptx --readback <<'JSON'\n{\"schema\":\"psl.pptx.v1\",\"slides\":[{\"layout\":\"bullets\",\"title\":\"季度结论\",\"bullets\":[\"跟进核心指标\"]}]}\nJSON\n")
@@ -49,6 +49,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 1. stdout 为单个 `psl.pptx.result.v1` JSON（通过退出 0，只读兼容 partial 退出 3，失败退出 2）；核对真实退出码与完整回传，工具层 success 不等于业务成功，截断或状态未知时停止依赖。
 2. `inspect` stdout（含换行）不得超过 32 KiB；须核对 `pagination.complete=true` 且 `next_cursor=null`，未完成须带原参数与 `--cursor` 续读。单页自动分片时按片段偏移完整拼接并解析一次，继续使用相同命令与返回游标；不把 `--summary`（含 80 字 `heading_preview`）、选区或末页当作全文。
 3. 创建核对退出 0、`ok=true`、`structural_validation=passed` 与 `--readback`（`verified=true`、`sha256_match=true` 及逐页摘要，无需再跑 `inspect`）；哈希不符停止交付，如实报告 `visual_validation=not_run` 与客户端未验证范围。
-4. 自动随包归档以本次已验证发布文件的原始 SHA-256 为期望值；在独占发布归档链接前核对源文件和完整候选，摘要不符以 `archive_digest_mismatch` 拒绝，并在链接发布后再次核验。失败保留主文件，仅按 `<skill-root>/references/creation.md#自动归档与安全重试` 重试归档，不重建。仅当 `archive_status=success` 且精简回执确认完整归档（详细回执则核对非空完整 `files` 全为 `copied/already_archived` 并已校验） 才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”（不宣称云上传已验证）；**归档隐私：** 正文/链接不得暴露归档路径、目录或任务 ID，只交付真实主文件链接。
+4. 自动随包归档以本次已验证发布文件的原始 SHA-256 为期望值；在独占发布归档链接前核对源文件和完整候选，摘要不符以 `archive_digest_mismatch` 拒绝，并在链接发布后再次核验。失败保留主文件，仅按 `<skill-root>/references/creation.md#自动归档与安全重试` 重试归档，不重建。核对 `archive_status=success` 和 `archive_verified=true` 后才用成功提示。另看 `cleanup_complete`，为 false 时说明清理待处理。**归档隐私：** 正文/链接不得暴露归档路径、目录或任务 ID，只交付真实主文件链接。
 
 `create` 清洁归档成功、或仅因缺少有效宿主 questionId 而未归档时，默认返回短回执；后者仍是 `archive_status=failed`，并附原因码。其他归档失败保留诊断，`--verbose` 取完整回执；`validate` 仍为只读。

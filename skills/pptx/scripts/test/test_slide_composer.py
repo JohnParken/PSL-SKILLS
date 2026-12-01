@@ -359,6 +359,41 @@ class SlideComposerTests(unittest.TestCase):
         self.assertIn("项目", [node.text for node in table_slide.findall(".//a:t", NAMESPACES)])
         self.assertIn("示例项目", [node.text for node in table_slide.findall(".//a:t", NAMESPACES)])
 
+    def test_table_redistributes_space_for_long_unbroken_filenames(self) -> None:
+        filename = "bank_big4_2026_governance_deck.dps"
+        longer_filename = "cn_gov_procurement_change_design.pptx"
+        slide = {"layout": "table", "title": "格式核验", "columns": ["文件", "格式", "状态", "备注"],
+                 "rows": [[filename, "DPS", "已读", "正文"],
+                          [longer_filename, "PPTX", "兼容 partial", "80页，本地链接省略17处，部分EMF媒体跳过"]],
+                 "bullets": ["核对格式与覆盖"]}
+        control = {**slide, "rows": [["报告", "DPS", "已读", "正文"]]}
+        proc, result = self.invoke("create", "-", "widths.pptx", "--readback",
+                                   payload={"schema": "psl.pptx.v1", "slides": [slide, control]})
+        self.assertEqual(proc.returncode, 0, result)
+        archive_parts = parts((self.root / "widths.pptx").read_bytes())
+        root = ET.fromstring(archive_parts["ppt/slides/slide1.xml"])
+        widths = [int(col.get("w")) for col in root.findall(".//a:tblGrid/a:gridCol", NAMESPACES)]
+        short_root = ET.fromstring(archive_parts["ppt/slides/slide2.xml"])
+        short = [int(col.get("w")) for col in short_root.findall(".//a:tblGrid/a:gridCol", NAMESPACES)]
+        self.assertEqual(len(widths), 4)
+        self.assertAlmostEqual(sum(widths), sum(short), delta=4)
+        self.assertLessEqual(max(short) - min(short), 1)
+        self.assertGreater(widths[0], short[0] * 1.5)
+        self.assertGreaterEqual(widths[0] / 9525, len(longer_filename) * 15 * 0.56 + 2 * 9.6)
+        self.assertGreaterEqual(min(widths), short[0] * 0.60)
+        table = root.find(".//p:graphicFrame/p:xfrm", NAMESPACES)
+        top = table.find("a:off", NAMESPACES).get("y")
+        table_x = int(table.find("a:off", NAMESPACES).get("x"))
+        panel = next(transform for transform in root.findall(".//p:sp/p:spPr/a:xfrm", NAMESPACES)
+                     if transform.find("a:off", NAMESPACES).get("y") == top
+                     and int(transform.find("a:off", NAMESPACES).get("x")) > table_x)
+        table_height = int(table.find("a:ext", NAMESPACES).get("cy"))
+        self.assertLess(int(panel.find("a:ext", NAMESPACES).get("cy")), table_height / 2)
+        text = [n.text for n in root.findall(".//a:t", NAMESPACES)]
+        self.assertIn(filename, text)
+        self.assertIn(longer_filename, text)
+        self.assertIn("核对格式与覆盖", text)
+
     def test_cards_timeline_table_bullets_and_theme_styling(self) -> None:
         deck = {
             "schema": "psl.pptx.v1",

@@ -17,6 +17,7 @@ sys.path.insert(0, str(SCRIPT_ROOT))
 import tl_inspect
 import tl_pptx
 from tl_guard import ContractError
+from tl_package_guard import inspect_package
 
 
 @contextlib.contextmanager
@@ -187,6 +188,52 @@ def _minimal_pptx(
 
 
 class InspectTests(unittest.TestCase):
+    def test_office_compat_strips_local_targets_and_preserves_body(self):
+        with task_directory() as work:
+            deck = work / 'local.pptx'
+            relation_path = 'ppt/slides/_rels/slide1.xml.rels'
+            relative, local_file = 'attachments/sample.pdf', 'file:///C:\\reports\\sample.doc'
+
+            def build_deck(links):
+                with zipfile.ZipFile(io.BytesIO(_minimal_pptx())) as original, zipfile.ZipFile(deck, 'w') as updated:
+                    for part in original.namelist():
+                        updated.writestr(part, original.read(part))
+                    relationships = ''.join(
+                        f'<Relationship Id="rLocal{i}" Type="{tl_inspect.R_NS}/{kind}" '
+                        f'Target="{escape(target)}" TargetMode="External"/>'
+                        for i, (kind, target) in enumerate(links)
+                    )
+                    updated.writestr(relation_path, f'<Relationships xmlns="{tl_inspect.REL_NS}">'
+                                                   + relationships + '</Relationships>')
+                return deck.read_bytes()
+
+            links = [('hyperlink', relative), ('hyperlink', local_file)]
+            original = build_deck(links)
+            with self.assertRaises(ValueError):
+                inspect_package(original)
+            package = inspect_package(original, omit_local_hyperlinks=True)
+            self.assertEqual(package['omitted_local_hyperlinks'], 2)
+            self.assertNotIn(b'rLocal', package['entries'][relation_path])
+
+            out = io.StringIO()
+            with patch.object(tl_pptx, 'environment_check'), patch('sys.stdout', out):
+                code = tl_pptx.main(['inspect', deck.name, '--allow-office-compat'])
+            self.assertEqual(code, 3, out.getvalue())
+            report = json.loads(out.getvalue())
+            self.assertEqual(report['status'], 'partial')
+            self.assertEqual(report['structural_validation'], 'partial')
+            self.assertEqual(report['slides'][0]['text'], ['Slide 1 body'])
+            self.assertEqual(report['issues_summary']['groups']['local_hyperlink_target_omitted']['count'], 2)
+            self.assertNotIn('sample.pdf', out.getvalue())
+            self.assertNotIn('sample.doc', out.getvalue())
+            self.assertEqual(deck.read_bytes(), original)
+
+            for kind, target in (('hyperlink', '//example.invalid/share.pdf'), ('image', relative)):
+                with self.subTest(kind=kind):
+                    build_deck([*links, (kind, target)])
+                    with self.assertRaises(ValueError):
+                        tl_inspect.inspect_pptx(deck.name, allow_office_compat=True)
+
     def test_cli_inspect_is_readonly_without_write_probe_or_archive(self):
         with task_directory() as work:
             pptx_path = work / 'deck.pptx'

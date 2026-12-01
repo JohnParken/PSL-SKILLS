@@ -615,7 +615,7 @@ def render_deck(deck: Deck) -> bytes:
                 detail = str(error)
                 if not detail.startswith(f"Slide {index}"):
                     detail = f"Slide {index}: {detail}"
-                code = error.code if isinstance(error, TaskError) else "conversion_or_validation_failed"
+                code = getattr(error, "code") if isinstance(error, TaskError) else "conversion_or_validation_failed"
                 if code in ("task_boundary", "input_missing", "resource_limit"):
                     message = "; ".join([*errors, detail]) if errors else detail
                     raise TaskError(message, code) from error
@@ -725,9 +725,18 @@ def create(config: str, output: str, *, dry_run: bool = False, readback: bool = 
     publish_exclusive(destination, data)
     from archive_delivery import archive_delivery
     delivery = archive_delivery([output_name], [] if config == "-" else [config], expected_sha256=digest)
+    files = delivery["files"]
+    archive_verified = (
+        delivery["archive_status"] == "success" and len(files) == 1
+        and files[0].get("output") == output_name
+        and files[0].get("archive_status") in ("copied", "already_archived")
+        and files[0].get("archive_verified") is True
+    )
+    temporary_files = len(delivery.get("temporary_residuals", []))
     result = {
         "output": output_name, "bytes": len(data), "sha256": digest, **summary,
-        **delivery, "temporary_files": len(delivery.get("temporary_residuals", [])),
+        **delivery, "archive_verified": archive_verified,
+        "temporary_files": temporary_files, "cleanup_complete": temporary_files == 0,
     }
     if deck.sanitize_control_chars:
         result["sanitized_control_chars"] = deck.sanitized_control_chars

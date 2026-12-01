@@ -163,11 +163,11 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
                             'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [
                                 {'name': 'questionId', 'value': 'tl-pptx-package-acceptance'}]})}
 
-    def invoke(self, *args, expected=0, script='tl_pptx.py'):
+    def invoke(self, *args, expected=0, script='tl_pptx.py', stdin=None):
         """Execute the installed interpreter and retain stdout, stderr and exit code."""
         completed = subprocess.run([str(self.interpreter), '-I', '-B', '-c', AUDIT_RUNNER,
                                     str(self.installation / 'scripts' / script), str(ROOT), *args],
-                                   cwd=self.task, env=self.environment, capture_output=True,
+                                   cwd=self.task, env=self.environment, capture_output=True, input=stdin,
                                    timeout=120, check=False)
         self.assertEqual(completed.returncode, expected,
                          f'exit={completed.returncode}\nstdout={completed.stdout}\nstderr={completed.stderr}')
@@ -180,6 +180,23 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
                     budget = requested
             self.assertLessEqual(len(completed.stdout), budget)
         return json.loads(completed.stdout)
+
+    def test_quick_stdin_writes_editable_native_table_without_leftovers(self):
+        spec = {'schema': 'tl-pptx.quick.v1', 'slides': [
+            {'layout': 'cover', 'title': '公告速览'},
+            {'layout': 'table', 'title': '公告对比', 'columns': ['来源', '编号'], 'rows': [['公告甲', '001']]},
+        ]}
+        receipt = self.invoke('quick', 'quick.pptx', stdin=json.dumps(spec, ensure_ascii=False).encode())
+        self.assertTrue(receipt['publication']['published'])
+        self.assertTrue(receipt['cleanup_complete'])
+        self.assertEqual(receipt['archive_status'], 'success')
+        self.assertEqual(receipt['validation']['slide_count'], 2)
+        self.assertEqual({item.name for item in self.task.iterdir()}, {'output', 'quick.pptx'})
+        with zipfile.ZipFile(self.task / 'quick.pptx') as package:
+            page = ET.fromstring(package.read('ppt/slides/slide2.xml'))
+        table = page.find('.//{http://schemas.openxmlformats.org/drawingml/2006/main}tbl')
+        self.assertIsNotNone(table)
+        self.assertIn('001', list(table.itertext()))
 
     def write_svg(self, name='page.svg', title='Independent native slide'):
         """Write a synthetic fixture into this test's registered temporary directory."""

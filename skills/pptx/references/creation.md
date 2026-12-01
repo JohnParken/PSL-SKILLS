@@ -19,6 +19,8 @@
 
 普通 stdin JSON 按主入口的 `create - "<新裸文件名.pptx>" --readback` 一次创建并回读；不要先运行 `--dry-run`。
 
+`table` 布局优先为文件名等连续长词预留列宽和单元格边距，再把余宽分给可换行文字。普通短内容仍采用等宽列。右侧要点卡按文字所需高度排版。多个长词列竞争宽度或版心不足时，请在目标演示客户端核对换行。
+
 ## 已有配置文件创建与预检
 
 已有可复用的 `.json` 配置文件时用文件名模式；常规 stdin 声明式建稿直接按主入口 `create - "<新裸文件名.pptx>" --readback`，避免重复生成与输出整份配置。
@@ -43,7 +45,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 - **公式与图片**：`inspect` 读出的 OMML 文本已扁平有损，不得作精确 LaTeX 回填；`inspect` 不导出原 PPTX 媒体字节，配图只用任务 `./` 内真实存在的 PNG/JPEG。
 - **命名、定位与清理**：输出必须是尚不存在的 `.pptx` 裸文件名（不与源文档重名、不带 `./`）。多页校验失败会聚合报告 `Slide N:`（最多 10 条及码点/XML 行列定位）。若编排过程确需额外中间脚本或临时 JSON，创建前须登记任务根目录裸文件名、保护用户输入与主文件，进程退出后按原清单清理（归档目录及子目录禁建临时文件；无法控制外部工具临时文件时不宣称已清理）。
 
-默认 `create` 短回执保留主文件名、幻灯片数、SHA-256、结构/视觉验证状态与归档状态和用户提示，以及实际请求的回读或布局诊断。仅缺少有效当前 questionId 时短回执仍报告 `archive_status=failed` 和 `reason_code=current_question_id_unavailable`；不重新生成、不给成功提示。其他失败、清理残留和 `--verbose` 保留详细回执；`--dry-run` 不受影响。
+默认 `create` 短回执保留主文件名、幻灯片数、SHA-256、结构/视觉验证状态、`archive_status`、`archive_verified`、`cleanup_complete` 和用户提示，以及实际请求的回读或布局诊断。缺少有效当前 questionId 时，短回执报告 `archive_status=failed`、`archive_verified=false` 和 `reason_code=current_question_id_unavailable`。归档临时文件有残留时返回详细回执，`cleanup_complete=false`。`--verbose` 保留详细回执，`--dry-run` 只走内存检查。
 
 `--readback` 会追加散列核对和逐页结构摘要，体积随幻灯片页数增长。需要交付前验收时使用该选项。调用方已有独立回读、此次只消费发布与归档回执时可省略该选项。
 

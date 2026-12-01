@@ -79,11 +79,15 @@ class WorkflowTests(unittest.TestCase):
         process, result = self.invoke('create', '-', 'report.pptx', payload=config())
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertEqual(result['archive_status'], 'success', result)
+        self.assertIs(result['archive_verified'], True)
+        self.assertIs(result['cleanup_complete'], True)
         self.assertNotIn('files', result)
         self.assertNotIn('archive_message', result)
         self.assertIn('请到云空间查看', result['archive_user_notice'])
         verbose, details = self.invoke('create', '-', 'detailed.pptx', '--verbose', payload=config())
         self.assertEqual(verbose.returncode, 0, verbose.stderr)
+        self.assertIs(details['archive_verified'], True)
+        self.assertIs(details['cleanup_complete'], True)
         self.assertTrue(details['files'][0]['archive_verified'])
         self.assertLess(len(process.stdout.encode('utf-8')), len(verbose.stdout.encode('utf-8')))
         self.assertEqual((self.root/'report.pptx').read_bytes(),
@@ -96,6 +100,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["structural_validation"], "passed")
         self.assertEqual(result["archive_status"], "failed")
+        self.assertIs(result["archive_verified"], False)
+        self.assertIs(result["cleanup_complete"], True)
         self.assertEqual(result["reason_code"], "current_question_id_unavailable")
         self.assertNotIn("请到云空间查看", result["archive_user_notice"])
         self.assertNotIn("files", result)
@@ -108,6 +114,37 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(details["files"][0]["reason_code"], result["reason_code"])
         self.assertIn("warnings", details)
 
+    def test_create_preserves_failed_cleanup_receipt_and_main_file(self):
+        from pptx import _write_receipt
+        from pptx_core.runtime import create
+
+        (self.root / "deck.json").write_text(json.dumps(config()), encoding="utf-8")
+        environment = {'ROUTER_CONFIG_VARIABLES': json.dumps(
+            {'commonParam': [{'name': 'questionId', 'value': 'archive-cleanup'}]})}
+        real_unlink = os.unlink
+
+        def deny_archive_temporary_unlink(path, *args, **kwargs):
+            if Path(path).name.startswith(".archive-"):
+                raise PermissionError("simulated archive temporary cleanup failure")
+            return real_unlink(path, *args, **kwargs)
+
+        previous = Path.cwd()
+        try:
+            os.chdir(self.root)
+            with patch.dict(os.environ, environment), patch.object(os, "unlink", side_effect=deny_archive_temporary_unlink):
+                result = _write_receipt(create("deck.json", "review.pptx"))
+        finally:
+            os.chdir(previous)
+        self.assertEqual(result["archive_status"], "failed")
+        self.assertIs(result["archive_verified"], False)
+        self.assertIs(result["cleanup_complete"], False)
+        self.assertEqual(result["temporary_files"], 1)
+        (residual,) = result["temporary_residuals"]
+        self.assertTrue((self.root / residual).is_file())
+        self.assertEqual(result["structural_validation"], "passed")
+        self.assertTrue((self.root / "review.pptx").is_file())
+        self.assertNotIn("请到云空间查看", result["archive_user_notice"])
+
     def test_current_question_archive_conflict_keeps_main_file(self):
         """A real conflicting final name in an isolated task never signals archive success."""
         self.environment['ROUTER_CONFIG_VARIABLES'] = json.dumps(
@@ -118,6 +155,8 @@ class WorkflowTests(unittest.TestCase):
         process, report = self.invoke('create', '-', 'conflict.pptx', payload=config())
         self.assertEqual(process.returncode, 0, process.stderr)  # Main output state is independent.
         self.assertEqual(report['archive_status'], 'failed')
+        self.assertIs(report['archive_verified'], False)
+        self.assertIs(report['cleanup_complete'], True)
         self.assertEqual(report['files'][0]['reason_code'], 'archive_conflict')
         self.assertNotIn('请到云空间查看', report['archive_user_notice'])
         self.assertEqual(report['structural_validation'], 'passed')

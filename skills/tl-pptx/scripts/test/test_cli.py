@@ -51,6 +51,57 @@ class CliRegressionTests(unittest.TestCase):
         self.assertEqual(result['status'], 'error')
         self.assertEqual(len(completed.stdout.strip().splitlines()), 1)
 
+    def test_quick_native_table_layout_and_readback(self):
+        from pptx import Presentation
+
+        detail = '第一行：核对原件\n第二行：明确期限\n第三行：检查披露\n第四行：保留来源'
+        spec = {'schema': 'tl-pptx.quick.v1', 'slides': [
+            {'layout': 'cover', 'title': '公告 & 数据 <速览>'},
+            {'layout': 'table', 'title': '两份公告对比', 'columns': ['文件', '编号', '要点'],
+             'rows': [['公告甲', '001', '核对日期'], ['公告乙', '002', detail]], 'bullets': ['核对原件']},
+        ]}
+        stream = io.TextIOWrapper(io.BytesIO(json.dumps(spec, ensure_ascii=False).encode()))
+        stdout = io.StringIO()
+        with task_directory() as task, patch.object(tl_pptx, 'environment_check'), patch('sys.stdin', stream):
+            with contextlib.redirect_stdout(stdout):
+                code = tl_pptx.main(['quick', 'result.pptx'])
+            receipt = json.loads(stdout.getvalue())
+            self.assertEqual(code, 3, receipt)  # No host archive ID in the standalone test.
+            self.assertEqual(receipt['status'], 'verified')
+            self.assertTrue(receipt['cleanup']['cleanup_complete'])
+            self.assertEqual({item.name for item in task.iterdir()}, {'result.pptx'})
+            presentation = Presentation('result.pptx')
+            self.assertEqual(len(presentation.slides), 2)
+            self.assertIn('公告 & 数据 <速览>', [shape.text for shape in presentation.slides[0].shapes if shape.has_text_frame])
+            table_shape = next(shape for shape in presentation.slides[1].shapes if shape.has_table)
+            table = table_shape.table
+            self.assertEqual(table.cell(1, 1).text, '001')
+            self.assertEqual(table.cell(2, 2).text, detail)
+            self.assertGreater(table.rows[2].height, table.rows[1].height * 2)
+            self.assertGreater(table.cell(2, 2).margin_bottom, 0)
+            card = max((shape for shape in presentation.slides[1].shapes
+                        if shape.left > table_shape.left + table_shape.width), key=lambda shape: shape.height)
+            self.assertGreater(card.height, 20 * 9525)
+            self.assertLess(card.height, table_shape.height / 2)
+
+    def test_quick_rejects_overflow_and_unsafe_request_before_publication(self):
+        spec = {'schema': 'tl-pptx.quick.v1', 'slides': [
+            {'layout': 'table', 'title': '容量', 'columns': ['正文'],
+             'rows': [['第一行\n第二行\n第三行\n第四行']] * 12},
+        ]}
+        with task_directory() as task:
+            result, code = tl_pptx.quick('overflow.pptx', io.BytesIO(json.dumps(spec).encode()))
+            self.assertEqual(code, 1)
+            warning, = result['layout_warnings']
+            self.assertEqual(warning['code'], 'quick_layout_overflow')
+            self.assertEqual(warning['slide'], 1)
+            self.assertGreater(warning['row'], 0)
+            with self.assertRaises(ContractError):
+                tl_pptx.quick('unsafe.pptx', io.BytesIO(b'{"schema":"tl-pptx.quick.v1","slides":[],"slides":[]}'))
+            with self.assertRaises(ContractError):
+                tl_pptx.quick('../outside.pptx', io.BytesIO(b''))
+            self.assertEqual(list(task.iterdir()), [])
+
     def test_archive_exception_preserves_verified_publication(self):
         """Archive failure is partial delivery, not an unreported output file."""
         archive_module = types.ModuleType('archive_delivery')
@@ -71,6 +122,17 @@ class CliRegressionTests(unittest.TestCase):
             self.assertEqual(Path('result.pptx').read_bytes(), b'verified bytes')
             self.assertEqual(Path('input.svg').read_text(encoding='utf-8'), SVG)
             self.assertEqual({item.name for item in workspace.iterdir()}, {'input.svg', 'result.pptx'})
+
+    def test_archive_residual_marks_verified_quick_cleanup_incomplete(self):
+        with task_directory(), patch('archive_delivery.archive_delivery', return_value={
+            'archive_status': 'failed', 'files': [], 'temporary_residuals': ['example.tmp'],
+        }):
+            spec = b'{"schema":"tl-pptx.quick.v1","slides":[{"layout":"cover","title":"Report"}]}'
+            result, code = tl_pptx.quick('result.pptx', io.BytesIO(spec))
+            self.assertEqual(code, 3, result)
+            self.assertTrue(result['publication']['published'])
+            self.assertFalse(result['cleanup']['cleanup_complete'])
+            self.assertEqual(result['cleanup']['status'], 'incomplete')
 
     @unittest.skipUnless(hasattr(os, 'mkfifo'), 'POSIX FIFO test')
     def test_fifo_rejected_without_blocking(self):

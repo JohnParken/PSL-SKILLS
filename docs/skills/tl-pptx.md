@@ -1,18 +1,20 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261201.0502.1551`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261201.0723.0970`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 ## 目标和当前能力
 
 基于 [ppt-master](https://github.com/hugohe3/ppt-master) 默认 main 在 2026-11-17 固定的 `7e0df6705de0cd24345210d31f07fcb5a32b6900`，保留原生生成、模板、往返编辑、普通文本备注与无声动画；移除旁白、字幕和视频处理，使用七项精确直接依赖，按导航约定作为 PPTX 首选入口（原 `pptx` 视作废弃版本）。
 
-当前公开入口为 `check`、`inspect`、`text-measure`、`svg-check`、`convert`、`build`、`analyze`、`import`、`rebuild`，`boolean`、`text-outline`、`asset-query/select`，以及 `template-import/create/register/apply/preview`。`inspect` 提供不写探针、不落盘、不归档、不受 50 页限制的纯只读 stdout JSON 提取；默认和最大均为 32 KiB（整次 UTF-8 stdout，含换行），坏页引用明确失败，图表保留系列及点位，长页自动进入无损片段续读。结果只覆盖可读子集；template-import 提取参考事实和authoring材料，后四分别检查独立发行完整性、模板质量及输入。build 调完整原生 builder，import/rebuild 支持安全原生工作区；analyze 输出支持的逐页文本/表格/图表/SmartArt及主题/备注/诊断，不宣称任意对象全覆盖。模板不再证明上游官方发行身份；服务、授权与平台另验。不能因代码已迁入或依赖存在就声称这些 CLI 可用，也不能绕过门禁。
+当前公开入口为 `check`、`inspect`、`text-measure`、`svg-check`、`quick`、`convert`、`build`、`analyze`、`import`、`rebuild`，`boolean`、`text-outline`、`asset-query/select`，以及 `template-import/create/register/apply/preview`。`inspect` 提供不写探针、不落盘、不归档、不受 50 页限制的纯只读 stdout JSON 提取；默认和最大均为 32 KiB（整次 UTF-8 stdout，含换行），坏页引用明确失败，图表保留系列及点位，长页自动进入无损片段续读。结果只覆盖可读子集。遇到本地附件超链接可显式用 `inspect --allow-office-compat` 省略目标，按代码汇总次数并返回 partial。template-import 提取参考事实和authoring材料，后四分别检查独立发行完整性、模板质量及输入。build 调完整原生 builder，import/rebuild 支持安全原生工作区；analyze 输出支持的逐页文本/表格/图表/SmartArt及主题/备注/诊断，不宣称任意对象全覆盖。模板不再证明上游官方发行身份；服务、授权与平台另验。不能因代码已迁入或依赖存在就声称这些 CLI 可用，也不能绕过门禁。
 
 ## 路由与组件
 
 [任务路由](../../skills/tl-pptx/references/workflows.md) 覆盖普通、Quick、图片页面重建、美化、Brand/Style/Layout/Deck 和原生编辑；[使用契约](../../skills/tl-pptx/references/usage.md) 提供 build/rebuild 可复制例子。保留四类模板、普通备注和受控无声动画，实际支持仍服从上游对象契约和已开放安全接口。
 
-Quick `convert` 以默认命名空间写入包内 `[Content_Types].xml`，兼容 LibreOffice Impress。使用 `rebuild` 调整页序时，页序 JSON 须声明 `"schema":"ppt-master.roundtrip-page-plan.v1"`。
+`quick` 从 stdin 读取 `tl-pptx.quick.v1`，生成封面和原生表格。表格按行内容分配高度，短提示随空间放在侧栏或表下。排不下时报页与字段，修正后再发布。见 [主入口示例](../../skills/tl-pptx/SKILL.md#任务路由与最短闭环)。
+
+`convert` 以默认命名空间写入包内 `[Content_Types].xml`，兼容 LibreOffice Impress。使用 `rebuild` 调整页序时，页序 JSON 须声明 `"schema":"ppt-master.roundtrip-page-plan.v1"`。
 
 调用方自建的临时 SVG、JSON 由随包 `scripts/lifecycle.py` 登记和清理。原生生成及最终产物归档继续由主入口负责。见 [临时输入清理](../../skills/tl-pptx/references/workflows.md#临时输入清理)。
 
@@ -40,7 +42,7 @@ flowchart LR
     T["模板与无声动画"] -.->|"门禁与部署条件未满足则停止"| W
 ```
 
-- tl_pptx 为公开JSON入口；tl_guard/tl_package_guard负责输入、ZIP/XML与发布保护；tl_build负责manifest白名单、素材快照与完整builder。
+- tl_pptx 为公开 JSON 入口，tl_quick 处理有界速览版式；tl_guard/tl_package_guard负责输入、ZIP/XML与发布保护；tl_build负责manifest白名单、素材快照与完整builder。
 - build 的可选 spec_lock 接收任务裸 `.md`（UTF-8、最多 1 MiB），复用原主题字体、母版文字样式和颜色解析。主题 XML 保存字体/颜色不代表客户端视觉已验收。本版拒绝新增音频、旁白时间和声音配置；普通文本备注不受此裁剪影响。
 - build resources 将明确逻辑路径映射到任务裸 PNG/JPEG/SVG，私有快照展开 image/data-icon；已有 SVG path、普通原生形状和文字保留。text-outline 仅支持用户授权本地静态 TTF/OTF 的单行 ASCII/基本汉字，输出 SVG 路径后可 convert 为可编辑形状，不是复杂 shaping 或可编辑文字；几何布尔仅支持直接子级轴对齐实心矩形的 union/intersect/subtract/combine，不支持 fragment、通用曲线/文字布尔；严格限制见 usage。
 - 离线模板/图标为独立可选数据包，asset-query 只读有界分页，asset-select 按精确 ID 新建工作区并保留许可/署名。主包仅清单/选择器，不自动下载。

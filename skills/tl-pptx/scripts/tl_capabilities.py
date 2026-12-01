@@ -23,6 +23,7 @@ def capability_status():
         "optional_executables": {},
         "shape_boolean": "limited_axis_aligned_solid_rectangles",
         "text_outline": "explicit_static_font_simple_ascii_basic_cjk_paths",
+        "quick_authoring": "tl-pptx.quick.v1",
         "svg_png_compatibility": "unavailable_no_equivalent_renderer_verified",
         "office_vector_preview": "unavailable_original_vector_preserved",
         "narration_subtitles_video": "removed",

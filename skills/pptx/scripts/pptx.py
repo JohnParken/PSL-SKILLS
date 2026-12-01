@@ -91,18 +91,13 @@ def parser() -> argparse.ArgumentParser:
 
 def _write_receipt(value: dict) -> dict:
     """Project only verified clean writes and the known missing-host-config case."""
-    if (value.get("structural_validation") != "passed" or value.get("temporary_files")
-            or value.get("temporary_residuals")):
+    if value.get("structural_validation") != "passed" or value.get("cleanup_complete") is not True:
         return value
     files = value.get("files") or []
     if len(files) != 1 or files[0].get("output") != value["output"]:
         return value
     item = files[0]
-    success = (
-        value.get("archive_status") == "success" and not value.get("warnings")
-        and item.get("archive_verified") is True
-        and item.get("archive_status") in ("copied", "already_archived")
-    )
+    success = value.get("archive_verified") is True and not value.get("warnings")
     missing_host = (
         value.get("archive_status") == item.get("archive_status") == "failed"
         and value.get("reason_code") == item.get("reason_code") == "current_question_id_unavailable"
@@ -112,7 +107,7 @@ def _write_receipt(value: dict) -> dict:
         return value
     fields = (
         "output", "slide_count", "sha256", "structural_validation", "visual_validation",
-        "archive_status", "archive_user_notice", "reason_code", "readback",
+        "archive_status", "archive_verified", "cleanup_complete", "archive_user_notice", "reason_code", "readback",
         "layout_warnings", "sanitized_control_chars", "diagnostics",
     )
     if missing_host:

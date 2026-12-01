@@ -20415,8 +20415,8 @@
     },
     {
       "target": "scripts/tl_build.py",
-      "sha256": "af76345436e98e9bf596e17863e7f946f95c81c838ceab24b67b6c591e9c14b0",
-      "bytes": 11932,
+      "sha256": "09570f718e64b19ec2b7bd8321a336039869c49bf581a61ec634ad601f5af30a",
+      "bytes": 12098,
       "classification": "new_local_adapter_or_guard",
       "origin": {
         "kind": "new local",
@@ -20424,13 +20424,14 @@
       },
       "changes": [
         "Fixed host ./; registered owned workspace lifecycle and truthful outcome reporting where applicable.",
-        "Seven-dependency and native-object release; see current contract and tests."
+        "Seven-dependency and native-object release; see current contract and tests.",
+        "Share the bounded JSON parser with the quick stdin request."
       ]
     },
     {
       "target": "scripts/tl_capabilities.py",
-      "sha256": "e269911ff563591edb06b5d5e1124e89cd04d127f8ef109a1d7d9952660dd343",
-      "bytes": 1517,
+      "sha256": "0d37d96fa662c90c11a0a7bbef0074d1ce122045746d0977d122702da0dee17e",
+      "bytes": 1564,
       "classification": "new_local_adapter_or_guard",
       "origin": {
         "kind": "new local",
@@ -20438,7 +20439,8 @@
       },
       "changes": [
         "Seven-dependency and native-object release; see current contract and tests.",
-        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution."
+        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
+        "Advertise the bounded quick authoring schema."
       ]
     },
     {
@@ -20475,12 +20477,12 @@
     {
       "target": "scripts/tl_inspect.py",
       "origin": "psl_adapter",
-      "sha256": "aa079cb27da82432c9fcebe753fb9f8ee5a133aef4108df3b02e3752a55507fd"
+      "sha256": "66c3ce5d3ed02bf19e631720d029691c397a34fa68efef1512b024970acd9c7c"
     },
     {
       "target": "scripts/tl_package_guard.py",
-      "sha256": "0f7668d92e3a7d84ad19cc2b9274161a5691809c8e1b93271bcd542755437d3c",
-      "bytes": 15375,
+      "sha256": "5a36a45b9e04d3e0c687261e822427572f7f89273d5c5398af1bc4dcbf6319a0",
+      "bytes": 17268,
       "classification": "new_local_adapter_or_guard",
       "origin": {
         "kind": "new local",
@@ -20506,8 +20508,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "46609125e388c76a0cea8595c30da99b5805e1e86d6580545c7f7660baf61dbd",
-      "bytes": 34982,
+      "sha256": "1d40206cea213a3f135d912df7a1c4b74db9d359300adeb1b5f05e406e22ce5c",
+      "bytes": 36540,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
@@ -20527,7 +20529,21 @@
         "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
         "Reviewed three-way merge: retain concurrent Mac/Linux fixes with seven-dependency scope; 2026-11-18.",
         "Pass the verified artifact SHA-256 to automatic archive publication.",
-        "Bound CLI inspect stdout at 32 KiB and resume oversized slides with automatic fragments."
+        "Bound CLI inspect stdout at 32 KiB and resume oversized slides with automatic fragments.",
+        "Share native conversion with quick authoring and report archive residuals in cleanup."
+      ]
+    },
+    {
+      "target": "scripts/tl_quick.py",
+      "sha256": "ac67506193f306db647c2dc5af0c6b6e03aa99b5d00d11c6c575f449fc4d3700",
+      "bytes": 10664,
+      "classification": "new_local_adapter_or_guard",
+      "origin": {
+        "kind": "new local",
+        "description": "Bounded stdin layout adapter for editable cover and native table slides."
+      },
+      "changes": [
+        "Reuse the bundled text estimator and existing native converter; retain original cell text."
       ]
     },
     {
@@ -20797,7 +20813,7 @@
     "verifier": "scripts/tl_release_integrity.py"
   },
   "coverage": {
-    "runtime_resource_license_targets": 518,
+    "runtime_resource_license_targets": 519,
     "unknown_targets": [],
     "classifications": {
       "upstream_byte_identical": 190,
@@ -20805,10 +20821,10 @@
       "upstream_adapted_or_split": 302,
       "shared_lifecycle_unchanged": 4,
       "adapted": 1,
-      "new_local_adapter_or_guard": 18
+      "new_local_adapter_or_guard": 19
     }
   },
-  "skill_version": "20261122.1022.1078",
+  "skill_version": "20261201.0723.0970",
   "removed_from_runtime": [
     {
       "target": "scripts/narration_sync.py",

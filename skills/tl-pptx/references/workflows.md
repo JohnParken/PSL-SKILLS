@@ -4,6 +4,8 @@
 
 ## 新建：普通与 Quick
 
+只有封面、简单表格和短要点的速览，按 `<skill-root>/SKILL.md#任务路由与最短闭环` 的 `quick` stdin 示例直接生成。运行器管理转换所需临时资源。
+
 普通流程先根据已有材料确定受众、沟通目标、页序、证据、图表口径及版式，再编写完整 SVG 页面，**导出前可用 `text-measure` 估算文本换行与边界、用 `svg-check` 预检单页 SVG**，通过 convert/build 导出。运行环境完全离线，严禁尝试联网检索或发送资料；只基于用户提供的本地材料创作，缺少会影响结论的事实时直接标注缺口或向用户确认。SVG 必须承载全部可见设计，spec/模板不能补足导出时缺失的页面内容；需要图表或风格参考时可按需查阅 `<skill-root>/assets/visualizations/charts/charts_index.json` 与 `<skill-root>/assets/template-catalogs/`。
 
 明确要求快速、直接 SVG→PPTX 或跳过策略时采用 Quick：减少规划文档和互动，直接完成有依据的页序、SVG、质量核对与导出；不能跳过事实、路径、资源、许可证和交付验证。页数少不是自动选择 Quick 的理由。上游 Confirm UI、模板库自动发现和服务器不是本包默认操作。

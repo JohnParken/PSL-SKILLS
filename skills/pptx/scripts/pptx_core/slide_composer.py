@@ -152,6 +152,44 @@ def _char_width(ch: str, font_size: float) -> float:
 _WORD_OR_CHAR_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/%+-]*|\s+|.")
 
 
+def _table_column_weights(columns, rows, count, width, font_size):
+    """Reserve space for unbroken tokens before sharing the rest with prose."""
+    if count < 2:
+        return None
+    average = width / count
+    floor = max(average * 0.62, font_size * 4.5)
+    if floor >= average:
+        return None
+    # Native table font sizes are authored in pixels. Unspecified DrawingML
+    # left and right cell margins are 0.1 inch each.
+    margins_px = 2 * 9.6
+    line_targets = [floor] * count
+    token_targets = [floor] * count
+    for row_index, row in enumerate([columns, *rows]):
+        size_px = font_size + (1 if row_index == 0 else 0)
+        for i, text in enumerate(row):
+            for line in text.splitlines():
+                words = _WORD_OR_CHAR_RE.findall(line)
+                widths = [sum(_char_width(ch, size_px) for ch in word) for word in words]
+                unbroken = max((w for word, w in zip(words, widths) if len(word) > 1 and not word.isspace()), default=0)
+                line_targets[i] = max(line_targets[i], min(average, sum(widths) + margins_px))
+                token_targets[i] = max(token_targets[i], min(average * 2.25, unbroken * 1.05 + margins_px))
+    if max(token_targets) <= average:
+        return None
+    budget = width - count * floor
+    token_needs = [target - floor if target > average else 0.0 for target in token_targets]
+    token_total = sum(token_needs)
+    if token_total >= budget:
+        return [round(floor + budget * need / token_total, 2) for need in token_needs]
+    reserved = [floor + need for need in token_needs]
+    remaining = budget - token_total
+    line_needs = [max(0.0, target - current) for target, current in zip(line_targets, reserved)]
+    line_total = sum(line_needs)
+    line_scale = min(1.0, remaining / line_total) if line_total else 0.0
+    extra = (remaining - line_scale * line_total) / count
+    return [round(current + line_scale * need + extra, 2) for current, need in zip(reserved, line_needs)]
+
+
 def _wrap_text(text: str, max_px: float, font_size: float) -> list[str]:
     """Wrap paragraphs with ASCII word/number boundary awareness and CJK character wrapping."""
     lines: list[str] = []
@@ -661,16 +699,22 @@ def compose_layout_slide(
         }
         if columns:
             table_payload["columns"] = columns
+        weights = _table_column_weights(columns, rows, max_cols, table_w, font_size)
+        if weights is not None:
+            table_payload["column_widths"] = weights
         out.append('<g data-pptx-replace-with="table" data-pptx-native-authority="json">'
                    f'<metadata type="application/json">{escape(json.dumps(table_payload, ensure_ascii=False))}</metadata></g>')
         if bullets:
             panel_x = 64 * sx + table_w + 24 * sx
             panel_w = width - 64 * sx - panel_x
+            text_w, bullet_size = panel_w - 40 * sx, 16 * smin
+            panel_h = min(table_h, max(120.0, 50 * sy + _bullets_height(bullets, text_w, bullet_size, smin)))
             out.append(f'<rect x="{_fmt(panel_x)}" y="{_fmt(top_y)}" width="{_fmt(panel_w)}" '
-                       f'height="{_fmt(max(120.0, max_y - top_y))}" rx="{_fmt(12 * smin)}" '
+                       f'height="{_fmt(panel_h)}" rx="{_fmt(12 * smin)}" '
                        f'fill="{palette["card"]}" stroke="{palette["border"]}" stroke-width="1"/>')
-            _render_bullets(out, bullets, panel_x + 20 * sx, top_y + 36 * sy, panel_w - 40 * sx, max_y - 14 * sy,
-                            base_size=16 * smin, palette=palette, scale_min=smin,
+            _render_bullets(out, bullets, panel_x + 20 * sx, top_y + 36 * sy, text_w,
+                            min(max_y, top_y + panel_h) - 14 * sy,
+                            base_size=bullet_size, palette=palette, scale_min=smin,
                             warnings_out=warnings_out, slide_index=slide_index, field="bullets")
     elif layout == "chart":
         if not native_objects:

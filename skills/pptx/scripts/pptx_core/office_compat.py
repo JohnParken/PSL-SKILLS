@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import unquote, urlsplit
 
 from .images import MAX_IMAGE_BYTES, ImageValidationError, inspect_image
 
@@ -28,6 +29,39 @@ PRINTER_PATH = re.compile(r"ppt/printerSettings/printerSettings[1-9][0-9]*\.bin\
 CUSTOM_XML_PATH = re.compile(r"customXml/item[1-9][0-9]*\.xml\Z")
 PROCESSING_INSTRUCTION = re.compile(r"<\?(?!xml(?:\s|\?>))", re.IGNORECASE)
 PI_RESERVED_PREFIX = "xml"
+
+
+def _local_attachment_target(target: str) -> bool:
+    """Recognize local attachments eligible for omission, never resolution."""
+    if re.match(r"file:///[A-Za-z]:\\", target, re.IGNORECASE):
+        target = target.replace("\\", "/")
+    if not target.isprintable() or any(c.isspace() or c in "\\?#" for c in target):
+        return False
+    try:
+        uri = urlsplit(target)
+        path = unquote(uri.path, errors="strict")
+    except ValueError:
+        return False
+    if uri.netloc or not path.isprintable() or any(c in "\\%?#" for c in path):
+        return False
+    if uri.scheme == "file" and target.lower().startswith("file:///"):
+        path = re.sub(r"^/(?:[A-Za-z]:/)?", "", path, count=1)
+    elif uri.scheme or path.startswith("/"):
+        return False
+    return ":" not in path and all(segment not in ("", ".", "..") for segment in path.split("/"))
+
+
+def passive_office_hyperlink(target, owner, diagnostics, metadata_counts):
+    """Return the retained target, an empty marker for omission, or None."""
+    if _local_attachment_target(target):
+        if metadata_counts is not None:
+            metadata_counts[("presentation", "local_hyperlink_target_omitted")] += 1
+        return ""
+    if target.split("?", 1)[0].casefold() in OFFICE_PASSIVE_ACTIONS:
+        if diagnostics is not None:
+            diagnostics.append({"code": "office_action_link_skipped", "owner": owner, "target": target})
+        return target
+    return None
 
 
 def metadata_role(name: str, content_type: str, *, workbook: bool) -> str | None:

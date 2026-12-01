@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261201.0502.1551"
+version: "20261201.0723.0970"
 description: 创建可编辑的 PPTX 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、按模板制作、图片页重建及版式美化，支持图表、表格、公式、演讲者备注与受控动画；不支持联网检索、旁白字幕或视频导出；.dps/.dpt 与旧版 .ppt/.pot 交 dps。
 dependency:
   python:
@@ -43,7 +43,15 @@ dependency:
 
 ## 任务路由与最短闭环
 
-先确定受众、内容来源与交付目的。新建普通演示、明确 Quick、图片页面重建、美化、四类可复用模板及原生编辑的选择见 `<skill-root>/references/workflows.md`；本版移除旁白、字幕和视频处理，普通文本备注保留；不要把迁入库代码当作所有业务入口已可运行。
+简单速览可在 `check --write` 通过后直接用 `quick`，从 stdin 提交可追溯的标题、表头和数据，生成可编辑文字和原生表格。逐页只用 `cover`（可选 `subtitle`）或 `table`（可选 `bullets`）。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" quick \"公告速览.pptx\" <<'JSON'\n{\"schema\":\"tl-pptx.quick.v1\",\"slides\":[\n  {\"layout\":\"cover\",\"title\":\"两份公告速览\"},\n  {\"layout\":\"table\",\"title\":\"公告对比\",\"columns\":[\"来源\",\"要点\"],\"rows\":[[\"公告甲，第1页\",\"核对原文\"],[\"公告乙，第1页\",\"跟进事项\"]],\"bullets\":[\"保留来源页码\"]}\n]}\nJSON\n")
+```
+
+输入限 256 KiB UTF-8 JSON、1–12 页。每个表格有 1–5 列、1–12 条数据行，各行与表头等长，单元格用字符串保留原文。可选要点最多 3 条。按 `layout_warnings` 指明的页、字段或数据行精简或拆页后再提交。发布后用 `inspect` 核对页序、表格数据和来源。
+
+普通演示、图片页面重建、美化、模板及原生编辑见 `<skill-root>/references/workflows.md`。
 
 | 任务 | 当前公开命令 |
 | --- | --- |
@@ -54,8 +62,9 @@ dependency:
 | 离线文本宽/换行/边框估算 | `text-measure TEXT --size N [...]` 或 `text-measure --manifest MEASURE.json`（批量最多 500 项） |
 | 单页/批量 SVG 合规预检 | `svg-check INPUT.svg... [--quick]`（1–50 页，含跨页 `viewBox` 检查）；不修改输入、不产生输出 |
 | 自包含 SVG 快速新建 | `convert OUTPUT.pptx INPUT.svg...` |
+| 封面或表格速览 | `quick OUTPUT.pptx`，从 stdin 读取上例 JSON |
 | 原生 builder，普通备注/动画/转场 | `build OUTPUT.pptx MANIFEST.json` |
-| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes include|omit --max-output-bytes N --cursor TOKEN --within-slide]`；纯 stdout JSON，不写盘不归档 |
+| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes MODE --max-output-bytes N --cursor TOKEN --within-slide]`；遇到本地附件超链接时可加 `--allow-office-compat` 省略目标并返回 partial。纯 stdout JSON，不写盘不归档 |
 | 逐页正文/表格/图表/SmartArt及结构、备注与诊断（写盘归档） | `analyze OUTPUT.json INPUT.pptx`；保留覆盖与编辑能力诊断 |
 | 原生 PPTX 导入可编辑工作区 | `import OUTPUT.zip INPUT.pptx` |
 | 原生工作区编辑、页序/重复、备注与运动覆盖 | `rebuild OUTPUT.pptx MANIFEST.json` |
