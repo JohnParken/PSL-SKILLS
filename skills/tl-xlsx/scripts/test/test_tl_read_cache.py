@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """Exercise task-local parsed snapshots through the CLI and filesystem boundary."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -131,6 +132,25 @@ class ReadCacheTests(unittest.TestCase):
         self.assertEqual(set(self.root.iterdir()), {self.source})
         self.assertTrue(nxt['next_arguments'])
         self.assertFalse(any(arg.startswith('--cache-token') for arg in nxt['next_arguments']))
+
+    def test_previous_projection_cache_cannot_be_reused_but_can_be_released(self):
+        source_hash = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        legacy_binding = hashlib.sha256(json.dumps(
+            [source_hash, self.source.name, False, 8], separators=(',', ':'),
+        ).encode()).hexdigest()
+        snapshot = {'schema_version': 'tl_xlsx_content_v1', 'status': 'ok', 'sheets': []}
+        cache = tl_read_cache.ReadCache()
+        try:
+            token = cache.store(legacy_binding, snapshot)
+            self.assertIsNotNone(token)
+            cache.handoff()
+        finally:
+            cache.close()
+        stale, _ = self.invoke('preview', 'source.xlsx', '--cache-token', token, status=1)
+        self.assertIn('restart the read', stale['message'])
+        self.cache_file()
+        self.assertEqual(self.invoke('release-cache', token)[0]['status'], 'released')
+        self.assertEqual(set(self.root.iterdir()), {self.source})
 
     def test_missing_cache_resumes_inside_same_oversized_record_fragment(self):
         from openpyxl import load_workbook

@@ -17,7 +17,7 @@
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用），创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
 2. **输出防覆盖与自动版本递增**：显式提供时，`output` 与 `arguments` 中的输出文件名必须完全一致；两者均须通过任务根 `./` 下裸文件名校验。仅对 `stdlib_xlsx.py` 写入命令省略 `output` 时，使用命令已有的输出参数并执行同一校验。若主目录或本轮归档目录已存在同名文件，自动递增为 `报告_第2版.xlsx`、`报告_第3版.xlsx`（最多尝试 1000 个候选），绝不覆盖旧文件；后续回读验收与交付均以回执返回的实际 `output` 为准。
-3. **自动收尾与精简回执**：子进程退出后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
+3. **自动收尾与精简回执**：子进程退出后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
 
 当公式计算为 `incomplete`、主文件已写入且收尾状态确定时，直接写入命令与任务运行器默认输出精简回执，仍退出 2。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。需要全部逐格诊断或清理明细时用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果；归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。如果清理异常或发布结果不明，检查原回执和原清理清单。
 

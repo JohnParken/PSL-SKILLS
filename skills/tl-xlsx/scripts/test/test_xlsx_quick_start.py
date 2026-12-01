@@ -146,6 +146,8 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(compact['status'], 'calculated_subset')
         self.assertEqual(compact['archive_status'], 'failed')
+        self.assertIs(compact['archive_verified'], False)
+        self.assertIs(compact['cleanup_complete'], True)
         self.assertIn('archive_user_notice', compact)
         self.assertFalse(compact['archive_verified'])
         self.assertTrue(compact['archive_attempted'])
@@ -174,14 +176,14 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(read.returncode, 0, read.stderr)
         data = json.loads(read.stdout)
         self.assertEqual(data['schema_version'], 'tl_xlsx_content_page_v1')
-        self.assertEqual(data['projection_revision'], 6)
+        self.assertEqual(data['projection_revision'], 9)
         self.assertEqual(data['scope']['cell_layout'], 'rows')
         self.assertEqual(data['sheets'][0]['name'], '清单')
         rows = {item['row']: item['cells'] for item in data['items'] if item['kind'] == 'row'}
         self.assertEqual(rows[1]['A'], '编号')
         self.assertEqual(rows[1]['B'], '数量')
         self.assertEqual(rows[2]['A'], '001')
-        self.assertEqual(rows[2]['B'], {'t': 'n', 'v': '12'})
+        self.assertEqual(rows[2]['B'], {'t': 'n', 'v': '12', 'fmt': '0'})
         self.assertEqual(sum(len(cols) for cols in rows.values()), 4)
         cell_mode = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--cell-items')
         self.assertEqual(cell_mode.returncode, 0, cell_mode.stderr)
@@ -216,6 +218,8 @@ class QuickStartTests(unittest.TestCase):
             self.assertEqual(fill.find(ns + 'patternFill/' + ns + 'fgColor').get('rgb'), 'FFDCEAF7')
             font = styles.find(ns + 'fonts')[int(style.get('fontId'))]
             self.assertIsNotNone(font.find(ns + 'b'))
+            self.assertEqual(font.find(ns + 'name').get('val'), '宋体')
+            self.assertEqual(font.find(ns + 'color').get('rgb'), 'FF000000')
             border = styles.find(ns + 'borders')[int(style.get('borderId'))]
             self.assertEqual(border.find(ns + 'bottom').get('style'), 'thin')
             self.assertEqual(style.find(ns + 'alignment').get('horizontal'), 'center')
@@ -255,7 +259,22 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(compact['archive_verified'])
         self.assertEqual(compact['archive_status'], 'success')
+        self.assertIs(compact['cleanup_complete'], True)
+        self.assertNotIn('cleanup', compact)
         self.assertEqual(compact['final_deliverables'], [compact['output']])
+
+    def test_compact_success_with_external_spec_reports_no_intermediates(self):
+        self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'external'}]})
+        spec_file = self.cwd / 'spec.json'
+        spec_file.write_text(self.spec_text, encoding='utf-8')
+        request = {'arguments': ['create', 'spec.json', 'report.xlsx']}
+        child = self.command('run_xlsx_task.py', stdin=json.dumps(request))
+        self.assertEqual(child.returncode, 0, child.stderr or child.stdout)
+        receipt = json.loads(child.stdout)
+        self.assertIs(receipt['archive_verified'], True)
+        self.assertIs(receipt['cleanup_complete'], True)
+        self.assertEqual(spec_file.read_text(encoding='utf-8'), self.spec_text)
+        self.assertEqual(set(path.name for path in self.cwd.iterdir()), {'output', 'report.xlsx', 'spec.json'})
 
     def test_compact_standalone_conflict_preserves_per_file_reason(self):
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'conflict'}]})
@@ -269,6 +288,7 @@ class QuickStartTests(unittest.TestCase):
         result = json.loads(child.stdout)
         self.assertEqual(result['archive_status'], 'failed')
         self.assertFalse(result['archive_verified'])
+        self.assertNotIn('cleanup_complete', result)
         self.assertEqual(result['archive_failures'], [{'output': 'report.xlsx', 'reason_code': 'archive_conflict'}])
         self.assertEqual(result['sha256'], hashlib.sha256((self.cwd / 'report.xlsx').read_bytes()).hexdigest())
         self.assertEqual(target.read_bytes(), b'prior archive')

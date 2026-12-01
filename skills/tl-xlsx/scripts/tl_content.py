@@ -11,7 +11,7 @@ sheet/row/col states, compressed explicit blank ranges, and OOXML chart caches.
 """
 from collections import Counter
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 import io
 from pathlib import Path
 import re
@@ -30,6 +30,13 @@ MAX_DEFINED_NAMES = 1000
 MAX_TABLES_PER_SHEET = 256
 MAX_CF_PER_SHEET = 256
 MAX_DV_PER_SHEET = 256
+MAX_PERCENT_FORMAT_CHARS = 120
+FORMAT_SECTION_TOKENS = re.compile(r'"(?:\\.|[^"\\])*"|[\\_*].|\[[^\]]*\]|[;"\[\\_*]', re.DOTALL)
+PERCENT_FORMAT = re.compile(
+    r'(?:\[(?:Black|Blue|Cyan|Green|Magenta|Red|White|Yellow|Color(?:[1-9]|[1-4][0-9]|5[0-6]))\])?'
+    r'(?P<prefix>[-+(]?)0(?:\.(?P<decimals>0+#*|#+))?%(?P<suffix>\)?)(?:_.)?',
+    re.IGNORECASE,
+)
 
 
 def _column_name(col_index):
@@ -84,13 +91,26 @@ def _compact_col_ranges(col_indices):
     return ranges
 
 
-def _number_format_fields(fmt, value):
+def _number_format_sections(fmt):
+    """Split on unescaped section separators and flag conditions or malformed tokens."""
+    if len(fmt) > MAX_PERCENT_FORMAT_CHARS:
+        return fmt.split(';'), False
+    sections = []
+    start = 0
+    positional = True
+    for match in FORMAT_SECTION_TOKENS.finditer(fmt):
+        token = match[0]
+        if token == ';':
+            sections.append(fmt[start:match.start()])
+            start = match.end()
+        elif len(token) == 1 or (token.startswith('[') and token[1:].lstrip().startswith(('<', '>', '='))):
+            positional = False
+    sections.append(fmt[start:])
+    return sections, positional and len(sections) <= 4
+
+
+def _number_format_fields(section):
     """Return active format text and elapsed-time units from the selected numeric section."""
-    sections = fmt.split(';')
-    section_index = 1 if value < 0 and len(sections) > 1 else (
-        2 if value == 0 and len(sections) > 2 else 0
-    )
-    section = sections[section_index]
     active = []
     elapsed_units = []
     in_quote = False
@@ -141,17 +161,49 @@ def _clock_text(total_seconds, *, cumulative=False):
     return f'{sign}{hours:02d}:{minutes:02d}:{seconds:02d}'
 
 
+def _percentage_text(value, section, *, negative_section):
+    if not value.is_finite() or value.adjusted() > 308:
+        return None
+    pattern = PERCENT_FORMAT.fullmatch(section)
+    if pattern is None:
+        return None
+    prefix, suffix = pattern['prefix'], pattern['suffix']
+    if (prefix == '(') != (suffix == ')'):
+        return None
+    if value < 0 and not negative_section:
+        prefix = '-' + prefix
+    decimals = pattern['decimals'] or ''
+    places = len(decimals)
+    with localcontext() as context:
+        # Round the stored fraction before scaling, with room for a carry.
+        context.prec = max(context.prec, value.adjusted() + places + 4)
+        quantum = Decimal(1).scaleb(-places - 2)
+        percent = value.copy_abs().quantize(quantum, rounding=ROUND_HALF_UP).scaleb(2)
+    digits = f'{percent:.{places}f}'
+    optional = decimals.count('#')
+    if optional:
+        digits = digits[:-optional] + digits[-optional:].rstrip('0')
+        digits = digits.removesuffix('.')
+    return f'{prefix}{digits}%{suffix}'
+
+
 def _interpret_number(value, number_format, date1904):
     """Return a bounded, non-rendering numeric interpretation when format is unambiguous."""
     if not isinstance(value, Decimal) or not number_format or number_format == 'General':
         return None
-    cleaned, elapsed_units = _number_format_fields(number_format, value)
+    sections, positional = _number_format_sections(number_format)
+    section_index = 1 if value < 0 and len(sections) > 1 else (
+        2 if value == 0 and len(sections) > 2 else 0
+    )
+    section = sections[section_index]
+    cleaned, elapsed_units = _number_format_fields(section)
     lower = cleaned.lower()
     if '%' in cleaned:
+        display = _percentage_text(value, section, negative_section=section_index == 1) if positional else None
         return {
             'kind': 'percentage',
             'format_code': number_format[:120],
-            'interpreted_value': str(value * Decimal('100')) + '%',
+            'interpreted_value': display if display is not None else str(value * Decimal(100)) + '%',
             'not_excel_rendering': True,
         }
     has_date = re.search(r'[yd]', lower) is not None or ('m' in lower and '/' in lower)

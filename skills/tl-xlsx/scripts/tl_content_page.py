@@ -17,7 +17,7 @@ import re
 from stdlib_xlsx import address
 from xlsx_read_view import bounds as parse_range_bounds
 
-PROJECTION_REVISION = 6
+PROJECTION_REVISION = 9
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 SUMMARY_OUTPUT_BUDGET = 4096

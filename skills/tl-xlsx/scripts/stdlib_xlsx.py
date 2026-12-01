@@ -263,7 +263,7 @@ class Workbook:
             ET.SubElement(properties, NS + "pageSetUpPr", {"fitToPage": "1"})
             ET.SubElement(worksheet, NS + "sheetData")
             print_setup = {"fitToWidth": "1", "fitToHeight": "0"}
-            if sheet.get("charts"):
+            if appearance is None or sheet.get("charts"):
                 print_setup.update(paperSize="9", orientation="landscape")
             ET.SubElement(worksheet, NS + "pageSetup", print_setup)
             parts[part] = encoded_xml(worksheet)

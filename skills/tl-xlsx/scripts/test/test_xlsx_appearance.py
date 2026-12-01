@@ -55,6 +55,11 @@ class AppearanceTests(unittest.TestCase):
         font=styles.find(NS+'fonts')[int(header.get('fontId'))]
         self.assertEqual(font.find(NS+'color').get('rgb'),HEADER_TEXT_COLOR)
         self.assertIsNotNone(font.find(NS+'b'))
+        border = styles.find(NS+'borders')[int(header.get('borderId'))]
+        self.assertEqual(border.find(NS+'bottom').get('style'), 'thin')
+        self.assertEqual(border.find(NS+'bottom/'+NS+'color').get('rgb'), 'FFDEE5ED')
+        for side in ('left', 'right', 'top'):
+            self.assertIsNone(border.find(NS+side).get('style'))
         self.assertEqual(header.find(NS+'alignment').get('wrapText'),'1')
         styles,body=cell_style(book,'B2')
         fmt=next(item for item in styles.find(NS+'numFmts') if item.get('numFmtId')==body.get('numFmtId'))

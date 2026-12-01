@@ -65,6 +65,11 @@ def compact_write_receipt(result):
     for key in ('sha256', 'archive_attempted', 'final_deliverables'):
         if key in result:
             receipt[key] = result[key]
+    cleanup = result.get('cleanup')
+    if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
+        receipt['cleanup_complete'] = cleanup['cleanup_complete']
+    elif result.get('task_status') == 'no_intermediates' and not delivery.get('temporary_residuals'):
+        receipt['cleanup_complete'] = True
     if result.get('input_warnings'):
         receipt['input_warnings'] = result['input_warnings']
     for key in ('archive_message', 'reason_code', 'fallback_reason'):
@@ -115,11 +120,6 @@ def compact_write_receipt(result):
             receipt['retained_not_refreshed'] = result['retained_not_refreshed']
         if 'task_status' in result:
             receipt['task_status'] = result['task_status']
-        cleanup = result.get('cleanup')
-        if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
-            receipt['cleanup_complete'] = cleanup['cleanup_complete']
-        elif result.get('task_status') == 'no_intermediates' and not delivery.get('temporary_residuals'):
-            receipt['cleanup_complete'] = True
         return receipt
 
     if result.get('issues_summary'):

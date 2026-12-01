@@ -10,8 +10,10 @@ import secrets
 import stat
 from dataclasses import dataclass
 
+from tl_content_page import PROJECTION_REVISION
+
 MAX_BYTES = 16 * 1024 * 1024
-# Bump when the parsed snapshot schema or interpretation changes.
+# The cache envelope version is independent of the projection in its binding.
 CACHE_VERSION = 'tlx1'
 TOKEN_PATTERN = re.compile(r'tlx1\.([a-f0-9]{32})\.([a-f0-9]{64})')
 _PREFIX = '.tl-xlsx-read-'
@@ -46,7 +48,7 @@ def _json(value):
 def workbook_binding(data, input_name, *, visible_only):
     """Bind reusable content to source bytes, input name and parse options, not a selection."""
     return hashlib.sha256(_json([
-        hashlib.sha256(data).hexdigest(), Path(input_name).as_posix(), visible_only,
+        hashlib.sha256(data).hexdigest(), Path(input_name).as_posix(), visible_only, PROJECTION_REVISION,
     ]).encode('utf-8')).hexdigest()
 
 

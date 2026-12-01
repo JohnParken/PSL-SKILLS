@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Regression tests for visible metadata, formatted times, and CSV page cursors."""
+"""Regression tests for formatted numbers, visible metadata, and page cursors."""
 import argparse
 from decimal import Decimal
 import hashlib
@@ -142,6 +142,84 @@ class ProjectionRegressionTests(unittest.TestCase):
             expected = '1904-01-01T12:00:00' if date1904 else '1900-03-01T12:00:00'
             self.assertEqual(cells['B1']['numeric_interpretation']['iso_datetime'], expected)
 
+    def test_percentage_formats_round_in_compact_cell_and_streaming_reads(self):
+        import openpyxl
+
+        expected_cells = {
+            'A1': ('0.78', '0.0%', '78.0%'),
+            'B1': ('0.78', '0.00%', '78.00%'),
+            'C1': ('0.78', '0%', '78%'),
+            'D1': ('0.7805', '0.0%', '78.1%'),
+            'E1': ('0.78', '0.##%', '78%'),
+            'F1': ('0.781', '0.##%', '78.1%'),
+            'G1': ('0.78125', '0.##%', '78.13%'),
+            'H1': ('0.78', '0.0#%', '78.0%'),
+            'I1': ('0.78', '0.##%;[Red](0.00%);0%;@', '78%'),
+            'J1': ('-0.78', '0.##%;[Red](0.00%);0%;@', '(78.00%)'),
+            'K1': ('0', '0.##%;[Red](0.00%);0%;@', '0%'),
+            'L1': ('-0.78', '0.0%', '-78.0%'),
+            'M1': ('-0.78', '0.0%;0.00%', '78.00%'),
+            'N1': ('1.25', '[>=1]0.00%', '125.00%'),
+            'O1': ('0.99996', '0.##%', '100%'),
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / 'percentages.xlsx'
+            workbook = openpyxl.Workbook()
+            sheet = workbook.active
+            sheet.title = 'Percentages'
+            for ref, (value, number_format, _) in expected_cells.items():
+                sheet[ref] = Decimal(value)
+                sheet[ref].number_format = number_format
+            workbook.save(path)
+            workbook.close()
+
+            compact_result = _run_cli(temp_dir, 'read', path.name)
+            self.assertEqual(
+                compact_result.returncode, 0,
+                compact_result.stdout + compact_result.stderr,
+            )
+            compact = json.loads(compact_result.stdout)
+            self.assertEqual(compact['projection_revision'], 9)
+            row = next(item for item in compact['items'] if item['kind'] == 'row')
+            for ref, (value, number_format, interpreted) in expected_cells.items():
+                raw = row['cells'][ref[:-1]]
+                self.assertEqual(raw['v'], value)
+                self.assertEqual(raw['fmt'], number_format)
+                self.assertEqual(raw['pct'], interpreted)
+
+            cell_items_result = _run_cli(temp_dir, 'read', path.name, '--cell-items')
+            self.assertEqual(
+                cell_items_result.returncode, 0,
+                cell_items_result.stdout + cell_items_result.stderr,
+            )
+            cell_items = json.loads(cell_items_result.stdout)
+            cells = {
+                item['cell']: item['data'] for item in cell_items['items']
+                if item['kind'] == 'cell'
+            }
+            for ref, (value, number_format, interpreted) in expected_cells.items():
+                self.assertEqual(cells[ref]['value'], value)
+                self.assertEqual(cells[ref]['number_format'], number_format)
+                self.assertEqual(
+                    cells[ref]['numeric_interpretation']['interpreted_value'],
+                    interpreted,
+                )
+
+            streaming_result = _run_cli(temp_dir, 'read', path.name, '--streaming')
+            self.assertEqual(
+                streaming_result.returncode, 0,
+                streaming_result.stdout + streaming_result.stderr,
+            )
+            streaming = json.loads(streaming_result.stdout)
+            self.assertEqual(streaming['parse_mode'], 'streaming_sheet_slice')
+            self.assertEqual(streaming['projection_revision'], 8)
+            stream_row = next(item for item in streaming['items'] if item['kind'] == 'row')
+            for ref, (value, number_format, interpreted) in expected_cells.items():
+                raw = stream_row['cells'][ref[:-1]]
+                self.assertEqual(raw['v'], value)
+                self.assertEqual(raw['fmt'], number_format)
+                self.assertEqual(raw['pct'], interpreted)
+
     def test_csv_cursor_binds_encoding_and_format_and_continues(self):
         raw = 'name,value\né,1\nsecond,2\n'.encode('utf-8')
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -156,7 +234,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             self.assertEqual(first_result.returncode, 0, first_result.stdout + first_result.stderr)
             first = json.loads(first_result.stdout)
-            self.assertEqual(first['projection_revision'], 6)
+            self.assertEqual(first['projection_revision'], 9)
             self.assertTrue(first['has_more'])
             self.assertEqual(
                 first['scope']['parse_options'],

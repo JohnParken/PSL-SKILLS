@@ -6,7 +6,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import NS, Workbook, xml
-from xlsx_appearance import HEADER_COLOR
 
 
 class DefaultLayoutTests(unittest.TestCase):
@@ -25,6 +24,82 @@ class DefaultLayoutTests(unittest.TestCase):
                     return node.get('formatCode')
         return 'General' if fmt_id == '0' else None
 
+    def _assert_full_border(self, styles, xf):
+        border = styles.find(NS + 'borders')[int(xf.get('borderId'))]
+        for side in ('left', 'right', 'top', 'bottom'):
+            edge = border.find(NS + side)
+            self.assertEqual(edge.get('style'), 'thin')
+            self.assertEqual(edge.find(NS + 'color').get('rgb'), 'FF000000')
+
+    @staticmethod
+    def _report_spec():
+        values = {
+            'A1': '基层信息公开事项汇总表',
+            'A2': '序号', 'B2': '公开事项', 'D2': '说明',
+            'B3': '事项名称', 'C3': '金额（万元）',
+            'A4': 1, 'B4': '政府预算', 'C4': 1234.5,
+            'D4': '具体公开要求详见事项说明。' * 40,
+            'A5': '说明：本表用于本期公开事项汇总。\n金额按万元列示。',
+        }
+        return {'sheets': [{'name': 'Data', 'cells': {
+            ref: {'value': value} for ref, value in values.items()
+        }}]}
+
+    def test_default_report_title_grouped_headers_and_long_notes(self):
+        from xlsx_analysis import typed_value
+        from xlsx_headers import reconstruct
+
+        spec = self._report_spec()
+        input_cells = spec['sheets'][0]['cells']
+        book = Workbook.create(spec)
+        worksheet = xml(book.parts[book.sheets['Data']])
+        self.assertEqual(
+            [item.get('ref') for item in worksheet.find(NS + 'mergeCells')],
+            ['A1:D1', 'A2:A3', 'B2:C2', 'D2:D3', 'A5:D5'],
+        )
+        for ref, entry in input_cells.items():
+            self.assertEqual(book.cells['Data'][ref]['value'], entry['value'])
+        self.assertNotIn('C2', book.cells['Data'])
+        self.assertEqual(self._format_code(book, 'C4'), '#,##0.00')
+        styles, title = self._cell_xf(book, 'A1')
+        title_font = styles.find(NS + 'fonts')[int(title.get('fontId'))]
+        self.assertEqual(title_font.find(NS + 'sz').get('val'), '14')
+        self.assertEqual(title.find(NS + 'alignment').get('horizontal'), 'center')
+        for ref in ('B2', 'C3'):
+            _, header = self._cell_xf(book, ref)
+            fill = styles.find(NS + 'fills')[int(header.get('fillId'))]
+            self.assertEqual(fill.find(NS + 'patternFill/' + NS + 'fgColor').get('rgb'), 'FFDCEAF7')
+            self._assert_full_border(styles, header)
+        _, note = self._cell_xf(book, 'A5')
+        self.assertEqual(note.get('borderId'), '0')
+        for ref in ('A5', 'D4'):
+            _, xf = self._cell_xf(book, ref)
+            alignment = xf.find(NS + 'alignment')
+            self.assertEqual(alignment.get('horizontal'), 'left')
+            self.assertEqual(alignment.get('vertical'), 'top')
+            self.assertEqual(alignment.get('wrapText'), '1')
+        self.assertEqual(worksheet.find(f"{NS}sheetData/{NS}row[@r='4']").get('ht'), '240')
+        schema = reconstruct(book, 'Data', (1, 1, 5, 4), '2:3',
+                             lambda ref: typed_value(book.cells['Data'].get(ref, {})))
+        self.assertEqual([[part['value'] for part in column['path']] for column in schema['columns']],
+                         [['序号'], ['公开事项', '事项名称'], ['公开事项', '金额（万元）'], ['说明']])
+
+    def test_default_report_preserves_protected_note_cells_and_midtable_notes(self):
+        spec = self._report_spec()
+        cells = spec['sheets'][0]['cells']
+        cells['B5'] = {'value': None, 'number_format': '0.00%'}
+        cells['A6'] = {'value': '备注：这是数据之间的说明。'}
+        cells['A7'] = {'value': 2}
+        cells['C7'] = {'value': 567.5}
+        cells['A8'] = {'value': '说明：本期为演示。'}
+        cells['B8'] = {'value': None, 'style': 0}
+        book = Workbook.create(spec)
+        worksheet = xml(book.parts[book.sheets['Data']])
+        merges = {item.get('ref') for item in worksheet.find(NS + 'mergeCells')}
+        self.assertTrue({'A5:D5', 'A6:D6', 'A8:D8'}.isdisjoint(merges))
+        self.assertEqual(self._format_code(book, 'B5'), '0.00%')
+        self.assertEqual(book.cells['Data']['B8']['style'], '0')
+
     def test_sparse_text_lengths_styles_and_formula(self):
         spec = {'sheets': [{'name': 'Data', 'cells': {
             'A1': {'value': '名称'}, 'B1': {'value': 'Description'},
@@ -36,8 +111,6 @@ class DefaultLayoutTests(unittest.TestCase):
         styles = xml(book.parts['xl/styles.xml'])
         sheet = xml(book.parts[book.sheets['Data']])
         header = styles.find(NS + 'cellXfs')[int(book.cells['Data']['A1']['style'])]
-        fill = styles.find(NS + 'fills')[int(header.get('fillId'))]
-        self.assertEqual(fill.find(NS + 'patternFill/' + NS + 'fgColor').get('rgb'), HEADER_COLOR)
         self.assertEqual(book.cells['Data']['A4']['style'], '0')
         self.assertEqual(book.cells['Data']['B4']['formula'], '1+2')
         self.assertEqual(book.cells['Data']['A2']['value'], '中文长文本' * 30)
@@ -47,7 +120,15 @@ class DefaultLayoutTests(unittest.TestCase):
         self.assertEqual(book.cells['Data']['B3']['style'], '0')
         body = styles.find(NS + 'cellXfs')[int(book.cells['Data']['A2']['style'])]
         self.assertEqual(body.find(NS + 'alignment').get('wrapText'), '1')
-        self.assertNotEqual(body.get('borderId'), '0')
+        for xf, bold, background in ((header, True, 'FFDCEAF7'), (body, False, 'FFFFFFFF')):
+            font = styles.find(NS + 'fonts')[int(xf.get('fontId'))]
+            self.assertEqual(font.find(NS + 'name').get('val'), '宋体')
+            self.assertEqual(font.find(NS + 'sz').get('val'), '11')
+            self.assertEqual(font.find(NS + 'color').get('rgb'), 'FF000000')
+            self.assertEqual(font.find(NS + 'b') is not None, bold)
+            fill = styles.find(NS + 'fills')[int(xf.get('fillId'))]
+            self.assertEqual(fill.find(NS + 'patternFill/' + NS + 'fgColor').get('rgb'), background)
+            self._assert_full_border(styles, xf)
 
     def _total_spec(self, blank=None):
         cells = {f'{col}1': {'value': val} for col, val in zip(
@@ -71,8 +152,7 @@ class DefaultLayoutTests(unittest.TestCase):
                 cells = book.cells['Data']
                 for ref in ('B5', 'E5', 'F5'):
                     style = styles.find(NS + 'cellXfs')[int(cells[ref]['style'])]
-                    border = styles.find(NS + 'borders')[int(style.get('borderId'))]
-                    self.assertEqual(border.find(NS + 'bottom').get('style'), 'thin')
+                    self._assert_full_border(styles, style)
                 self.assertIsNone(cells['F5']['value'])
                 self.assertIsNone(cells['F5']['formula'])
                 self.assertEqual(cells['E5']['formula'], 'SUM(E2:E4)')
@@ -119,6 +199,7 @@ class DefaultLayoutTests(unittest.TestCase):
         root = xml(book.parts[book.sheets['Data']])
         self.assertEqual(root.find(NS + 'mergeCells/' + NS + 'mergeCell').get('ref'), 'A1:B1')
         self.assertEqual(root.find(NS + 'cols/' + NS + 'col').get('width'), '18')
+        self.assertEqual(root.find(NS + 'pageSetup').attrib, {'fitToWidth': '1', 'fitToHeight': '0'})
         self.assertEqual(book.cells['Data']['A1']['value'], 'Title')
 
     def test_single_text_and_empty_sheet_are_not_inferred_as_header(self):
@@ -129,8 +210,8 @@ class DefaultLayoutTests(unittest.TestCase):
         ]})
         styles = xml(book.parts['xl/styles.xml'])
         style = styles.find(NS + 'cellXfs')[int(book.cells['Data']['A1']['style'])]
-        fill = styles.find(NS + 'fills')[int(style.get('fillId'))]
-        self.assertNotEqual(fill.find(NS + 'patternFill/' + NS + 'fgColor').get('rgb'), HEADER_COLOR)
+        font = styles.find(NS + 'fonts')[int(style.get('fontId'))]
+        self.assertIsNone(font.find(NS + 'b'))
         self.assertEqual(self._format_code(book, 'A2', 'Amount'), 'General')
         self.assertFalse(book.cells['Empty'])
 
@@ -154,7 +235,7 @@ class DefaultLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(widths[3], 13)
         self.assertGreaterEqual(widths[4], 13)
 
-    def test_interior_empty_cell_gets_bottom_border_and_percentage_gets_right_indent(self):
+    def test_interior_empty_cell_gets_full_border_and_percentage_gets_right_indent(self):
         spec = {
             'sheets': [{
                 'name': 'Summary',
@@ -171,7 +252,7 @@ class DefaultLayoutTests(unittest.TestCase):
         row2_cells = {c.get('r'): c for c in sheet.findall(NS + "sheetData/" + NS + "row[@r='2']/" + NS + "c")}
         self.assertIn('B2', row2_cells)
         gap_style = styles.find(NS + 'cellXfs')[int(row2_cells['B2'].get('s'))]
-        self.assertNotEqual(gap_style.get('borderId'), '0')
+        self._assert_full_border(styles, gap_style)
 
         pct_xf = styles.find(NS + 'cellXfs')[int(book.cells['Summary']['B3']['style'])]
         pct_align = pct_xf.find(NS + 'alignment')

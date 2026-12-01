@@ -18,7 +18,9 @@ from xlsx_headers import reconstruct, resolve_column
 
 
 def merged_book(cells, merges):
-    book = Workbook.create({'sheets': [{'name': '报表', 'cells': {ref: {'value': value} for ref, value in cells.items()}}]})
+    spec = {'sheets': [{'name': '报表', 'cells': {ref: {'value': value} for ref, value in cells.items()}}]}
+    # Reader fixtures need exactly the declared merges, including malformed ones.
+    book = Workbook.create(spec, appearance={'preset': 'readable', 'sheets': {}})
     if merges:
         doc = book.document(book.sheets['报表'])
         container = book.element(doc, 'mergeCells')

@@ -1,10 +1,10 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261201.0723.0970`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261201.1511.4978`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
-新建时若使用无参数默认布局，识别出的合计、小计等行将细下边框延至对应连续表头区间末列，不填值、不覆盖显式单元格样式。
+无 `--appearance` 新建时，默认采用黑色宋体 11 磅、淡蓝表头、白底正文、黑色细实线全网格和 A4 横向一页宽打印。默认布局可安全识别清晰的 2–4 层文字分组表头、单行短标题和表后说明；遇到歧义时沿用普通表头布局，复杂表头可通过 `--appearance` 明确指定，且不改写输入数据或标题文字。显式单元格样式/数字格式优先，既有文件编辑行为不变。详见 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
 创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，自动折行的行高增加 2 磅，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
@@ -18,16 +18,19 @@
 
 普通新建文件用 `run_xlsx_task.py --create 输出.xlsx`，直接从 stdin 提交工作簿规格。写入、归档和清理沿用同一受控运行器。单格编辑也可直接按主入口的 `@patch` 例子提交。受控任务封装中的 `stdlib_xlsx.py` 可省略，输出名可从 `arguments` 取得。旧封装及显式底层选项继续适用。JSON 语法有误时返回一基行、列和 `reason_code=invalid_json`。定向回读用 `--sheet` 和 `--range`，整簿结构诊断 `--profile full` 单独调用。
 
-常用写入的精简回执保留实际文件名、发布摘要、最终清单、归档调用与核验状态，以及可用的失败码。主文件已写入但公式计算 `incomplete` 时仍退出 2。核对归档和清理后交付已核验的主文件，并说明公式缺口。默认回执提供诊断分组与省略数量，`--verbose` 返回逐格诊断和清理明细。分步发布后传原发布摘要调用 `delivery`，补归档时使用 `archive_delivery.py --sha256`。摘要不符会在归档副本发布前拦截。 [交付契约](../../skills/tl-xlsx/references/delivery-lifecycle.md)
+编号等需要保留前导零的值用文本写入，例如 `{"value":"001"}`。显示格式用与 `value` 或 `formula` 同级的 `number_format` 字符串。显式 `style` 只接受已有样式的整数索引。新建时，Skill 根据指标含义为未指定显示格式的金额和百分比公式显式填入 `#,##0.00` 和 `0.0%`，并回读核对。直接提交创建 JSON 的调用方通过单元格、样式或列配置指定格式。 [创建与写入示例](../../skills/tl-xlsx/SKILL.md#常用创建与已知单元格修改仅本入口)
+
+常用写入的精简回执保留实际文件名、发布摘要、最终清单、归档调用与核验状态，以及可用的失败码。任务运行器的精简回执另提供已确认的 `cleanup_complete`。主文件已写入但公式计算 `incomplete` 时仍退出 2。核对归档和清理后交付已核验的主文件，并说明公式缺口。默认回执提供诊断分组与省略数量，`--verbose` 返回逐格诊断和清理明细。分步发布后传原发布摘要调用 `delivery`，补归档时使用 `archive_delivery.py --sha256`。摘要不符会在归档副本发布前拦截。 [交付契约](../../skills/tl-xlsx/references/delivery-lifecycle.md)
 
 公式子集支持数值型 `CEILING(number, significance)`，已求值的数值缓存使用定点十进制。`edit --allow-shared-formulas` 保留未求值的特殊公式和受其影响的依赖公式的已有保存值，并报告保留数量。回读标为 `unverified`，实际结果仍需在桌面表格软件中重算。 [计算与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
 
 `tl-xlsx` 完整复刻了原有 `xlsx` 的创建、指定单元格编辑（保留未改 ZIP 部件、样式与 XLSM 宏）、`Decimal` 公式子集计算、CSV/TSV 交换、ET 完整提取 JSON 消费、各类专项分析、`run_xlsx_task.py` 自动归档与清理 runner 以及 v2 能力协议（`xlsx_cli.py`，`skill=tl-xlsx`），移除了旧版已禁用的 legacy 脚本，并将 42 份旧参考合并重构为 7 份去重中文单跳参考文档；核心增强包括：
 
-1. **ET 风格紧凑行分页读取（`tl_xlsx_content_page_v1`，`projection_revision=6`（流式为 5））**
+1. **ET 风格紧凑行分页读取（`tl_xlsx_content_page_v1`，普通修订 9，流式修订 8）**
    - 由 [tl_ooxml_charts.py](../../skills/tl-xlsx/scripts/tl_ooxml_charts.py)、[tl_content.py](../../skills/tl-xlsx/scripts/tl_content.py) 与 [tl_content_page.py](../../skills/tl-xlsx/scripts/tl_content_page.py) 实现；
    - 进入 `openpyxl` / `pandas` 前，所有 ZIP 包边界与每个 XML/rels 成员均通过 Expat ≥2.6.0 禁 DTD/实体校验。加载前核对全簿合并面积（上限 200000 个坐标），建图前按系列累计引用范围（上限 100000 点）。可见性过滤覆盖隐藏行列中的批注和链接；
    - 默认 `read` 返回每页最多 100 条记录、32768 字符与 32768 UTF-8 字节双预算的内容页，采用**紧凑无损行分组 `kind: "row"`**（同物理行聚合、宽行按 64 格切片、纯文本保留前导零直接存字符串、纯布尔直接存 `bool`、省略非公式格冗余 `cache_status`；续读页自动省略静态元数据与 0 值计数键；加 `--cell-items` 可切回逐格 `kind: "cell"`，流式路径按实际单元格或片段推进游标）；
+   - 普通与流式回读的 `pct` 支持固定小数位、`#` 可选小数位和正数、负数、零值格式分段。`0.##%` 对 `0.78` 返回 `78%`，对 `0.781` 返回 `78.1%`。底层保存值仍由 `v` 提供；
    - 在 `worksheet`、`chart_fragment`（引用链可见 OOXML 图表无损分片）、`merge`、`comment`、`hyperlink`、`blank_range` 之外，新增提取**绘图形状/文本框（`textbox`）**、**Excel 结构化表（`table` / ListObject）**与**命名区域/常量（`defined_name`）**；
    - 普通和流式内容页只用 `next_arguments` 续读，逐参数追加至同一入口与源文件，末页为 null；显式 `--legacy-view` 保留独立旧协议并对整次 stdout 执行同一字节上限。普通 XLSX/XLSM 可选任务内 `--cache`，末页或 `release-cache` 清理，不改源文件或默认页预算。已有未过滤的普通读缓存时，末页之前可把 `next_arguments` 中的 `--cache-token=…` 单独交给 `preview` 跨表跳读。
    - 支持 `--sheet`、`--range`、`--visible-only`（显式报告 `omitted_hidden`）、`--summary`（表名、行列规模及已知计数，目录每页 ≤ 4 KiB）、`--all-content`、`--profile full` 及 `--legacy-view`；支持 `.xlsx`、`.xlsm`、`.csv`、`.tsv`。

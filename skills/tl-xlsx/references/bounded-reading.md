@@ -12,7 +12,7 @@
 
 ## 紧凑行分页读取与续读
 
-默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（普通 `projection_revision=6`，流式为 5），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
+默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（普通 `projection_revision=9`，流式为 8），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
@@ -36,7 +36,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## 连续阅读缓存（可选）
 
 - 普通原生 XLSX/XLSM 分页预计会翻多页时，可在首屏显式加 `--cache`。完整首屏、普通默认读取、CSV/TSV、概况、原始全量和超限流式不创建快照；不修改工作簿，不写安装目录，不归档缓存。
-- 跨调用只在同一任务目录复用。续页原样逐元素追加 `next_arguments`；数组内如有 `--cache-token=…`，它计入既有预算，无额外回执字段。源字节 SHA-256、输入名、可见性解析选项和任务根绑定缓存；游标继续绑定选区和记录模式。文件变化、快照损坏或权限身份异常立即拒绝，不读取可疑快照、不删除它。
+- 跨调用只在同一任务目录复用。续页原样逐元素追加 `next_arguments`；数组内如有 `--cache-token=…`，它计入既有预算，无额外回执字段。源字节 SHA-256、输入名、可见性解析选项、投影修订和任务根绑定缓存；游标继续绑定选区和记录模式。文件变化、快照损坏或权限身份异常立即拒绝，不读取可疑快照、不删除它。升级后从首页重读，旧缓存仍可使用原 token 执行 `release-cache`。
 - 空间不足、平台无安全文件操作能力、缓存超过 16 MiB 或首批预算容不下携带 token 时，继续无缓存分页。缓存已不存在但普通游标仍有效时重新解析，不重新建缓存。
 - 跨表跳读：已有普通 `read --cache` 的 `next_arguments` 时，把其中单个 `--cache-token=…` 参数交给 `preview input.xlsx --sheet "Budget Summary" --range A1:L10`。同份源、同一目录可换表名和范围，不传读游标。仅复用未加 `--visible-only` 的快照，不能和 `--streaming` 同用；命中与冷读输出同一契约，不消耗快照。缓存已不存在则重新解析、不创建缓存；现存但不匹配或损坏仍拒绝。
 - 末页移除本次验证过的缓存。需要复用时在末页前完成跳读。提前结束时，将最后一个续页参数中的 token 值（不带 `--cache-token=`）作为 `xlsx_cli.py run release-cache TOKEN` 的单个参数移除。任务被强制中止而未释放时由宿主清理任务工作区；不复制、分享或归档缓存。
@@ -44,7 +44,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 可见对象记录结构
 
-`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通内容页使用修订 6，流式内容页使用修订 5，兼容旧视图使用修订 3。旧修订游标须从首屏重读。
+`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通内容页使用修订 9，流式内容页使用修订 8，兼容旧视图使用修订 3。旧修订游标须从首屏重读。
 1. `worksheet`：`hidden_state`（`visible`/`hidden`/`veryHidden`）、`dimension`、`frozen_panes`、`auto_filter`、`hidden_rows`、`hidden_columns`（连续区间压缩如 `"4:6"`）。
 2. `chart` / `chart_fragment`：仅提取 `worksheet -> rels -> drawing -> chart` 引用链可达且未标记 `cNvPr@hidden=1` 的可见图表。紧凑编码 ≤ 4096 字符的图表直接输出单条 `kind="chart"`；超大图表按语义路径 `path` 无损分片输出 `chart_fragment`，保留标题、坐标轴标题、系列名称、引用公式与保存的 `strCache`/`numCache` 点（保留显式 `idx`，稀疏缓存不补零）。隐藏图表或缺失缓存返回 `status="partial"`（退出 3）并在 `issues` 说明。
 3. `textbox` / `image`：`textbox` 提取可见 DrawingML 形状/文本框段落纯文本；`image` 提取可见内嵌图片（`<xdr:pic>`）的 `position`、`anchor_cell`、`name` 与 `description` 元数据（不输出二进制图片字节），跳过隐藏对象。
@@ -54,6 +54,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 7. `row`（默认）或 `cell`（`--cell-items`）：
    - `row` 记录结构：`{"kind": "row", "sheet": "Sheet1", "row": 2, "cells": {"A": "001", "B": {"t": "n", "v": "100.5", "fmt": "#,##0.00"}, "C": {"t": "n", "v": "201", "f": "B2*2", "cache": "unverified"}}}`。其中纯文本格直接为 JSON 字符串，纯布尔格直接为 JSON 布尔值；其他单元格使用紧凑字典（`t` 为 `n`/`inlineStr`/`s`/`str`/`b`/`e`/`blank`，`v` 为保存值，`f` 为保存的公式文本，`cache` 为 `unverified` 或 `missing`，`fmt` 为非 General 数字格式，`pct`/`iso`/`time`/`dur` 分别为百分比、ISO 日期时间、时刻与累计时长解释，`leap=true`/`neg_date=true` 仅在特殊日期时标注，`hidden` 标记隐藏行或列中的单元格）。宽行超过 64 个非空存储格时稳定切片并标注 `col_span`。
    - 宽行可细分到单元格。超长单条返回 `record_fragment`，按 `record_id` 与 Unicode 码点 `offset` 拼接 `text` 到 `total_chars` 后解析 JSON。
+   - `pct` 按百分比段的总小数位四舍五入，保留 `0` 占位的位数并省略 `#` 对应的末尾零。省略后没有小数位时也省略小数点。`0.##%` 对保存值 `0.781` 显示 `78.1%`，对 `0.78` 显示 `78%`。`0.##%;(0.00%);0%` 按正数、负数、零选择格式，`-0.78` 显示 `(78.00%)`，零显示 `0%`。颜色和对齐占位留在 `fmt`。条件表达式等复杂格式沿用数值换算摘要。活动段无百分比符号时不产生 `pct`。`v`、`fmt` 和公式缓存状态独立保留。
    - 需要调用侧辅助展开为标准单元格字典时，Python 内部可调用 `tl_content_page.expand_row_cells(item)`，或直接在 CLI 加 `--cell-items` 获取逐格 `{"kind": "cell", "sheet": ..., "cell": "A2", "data": {...}}`。
 
 ## 二维布局预览与 pandas 画像

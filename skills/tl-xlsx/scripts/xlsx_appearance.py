@@ -20,8 +20,9 @@ MAX_STYLE_COUNT = 4096
 
 
 class StyleRegistry:
-    def __init__(self, root):
+    def __init__(self, root, *, formal=False):
         self.root = root
+        self.formal = formal
         self.fonts = root.find(NS+'fonts')
         self.fills = root.find(NS+'fills')
         self.borders = root.find(NS+'borders')
@@ -39,13 +40,17 @@ class StyleRegistry:
         parent.set('count', str(len(parent)))
         return len(parent)-1
 
-    def font(self, header):
+    def font(self, header, size):
         node = ET.Element(NS+'font')
         if header:
             ET.SubElement(node, NS+'b')
-        ET.SubElement(node, NS+'sz', {'val':'11'})
-        ET.SubElement(node, NS+'name', {'val':'Calibri'})
-        ET.SubElement(node, NS+'color', {'rgb':HEADER_TEXT_COLOR if header else TEXT_COLOR})
+        name = '宋体' if self.formal else 'Calibri'
+        color = HEADER_TEXT_COLOR if header else TEXT_COLOR
+        if self.formal:
+            color = 'FF000000'
+        ET.SubElement(node, NS+'sz', {'val':str(size)})
+        ET.SubElement(node, NS+'name', {'val':name})
+        ET.SubElement(node, NS+'color', {'rgb':color})
         return self.append_unique(self.fonts, node)
 
     def fill(self, color):
@@ -57,10 +62,12 @@ class StyleRegistry:
 
     def border(self):
         node = ET.Element(NS+'border')
-        for side in ('left','right','top'):
-            ET.SubElement(node, NS+side)
-        bottom = ET.SubElement(node, NS+'bottom', {'style':'thin'})
-        ET.SubElement(bottom, NS+'color', {'rgb':'FFDEE5ED'})
+        color = 'FF000000' if self.formal else 'FFDEE5ED'
+        for side in ('left', 'right', 'top', 'bottom'):
+            edge = ET.SubElement(node, NS+side)
+            if self.formal or side == 'bottom':
+                edge.set('style', 'thin')
+                ET.SubElement(edge, NS+'color', {'rgb':color})
         ET.SubElement(node, NS+'diagonal')
         return self.append_unique(self.borders, node)
 
@@ -77,13 +84,15 @@ class StyleRegistry:
         alignment = config.get('header_alignment','center') if header else config.get('body_alignment','general')
         wrap = config.get('wrap_headers',True) if header else config.get('wrap_text',False)
         indent = 0 if header else int(config.get('indent', 0) or 0)
-        key = (color,header,alignment,wrap,config.get('borders',True),number_format,indent)
+        vertical = config.get('vertical', 'center')
+        size = config.get('font_size', 11)
+        key = (color,header,alignment,wrap,config.get('borders',True),number_format,indent,vertical,size)
         if key in self.cache:
             return self.cache[key]
         if len(self.styles) >= MAX_STYLE_COUNT:
             raise ValueError('Appearance exceeds 4096 shared styles')
         node = deepcopy(self.styles[0])
-        node.set('fontId',str(self.font(header)))
+        node.set('fontId',str(self.font(header, size)))
         node.set('fillId',str(self.fill(color)))
         node.set('applyFont','1')
         node.set('applyFill','1')
@@ -95,7 +104,7 @@ class StyleRegistry:
         for child in list(node):
             if child.tag == NS+'alignment':
                 node.remove(child)
-        attrs = {'vertical':'center','wrapText':'1' if wrap else '0'}
+        attrs = {'vertical':vertical,'wrapText':'1' if wrap else '0'}
         if alignment != 'general':
             attrs['horizontal'] = alignment
         if indent:

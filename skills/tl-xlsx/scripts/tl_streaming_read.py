@@ -27,7 +27,7 @@ from tl_content_page import (
 from xlsx_read_view import bounds as parse_range_bounds, snapshot
 from xlsx_xml import parse_xml
 
-PROJECTION_REVISION = 5
+PROJECTION_REVISION = 8
 MAX_BATCH_FILES = 16
 
 
