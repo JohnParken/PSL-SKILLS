@@ -67,9 +67,17 @@ class EntryWorkflowsTests(unittest.TestCase):
         )
 
     def create(self, name="通知.wps", spec=None, extra_args=()):
-        process = self.cli("run_wps_task.py", "create", name, "--compact-receipt", *extra_args, spec=spec or self.spec)
+        process = self.cli("run_wps_task.py", "create", name, *extra_args, spec=spec or self.spec)
         self.assertEqual(process.returncode, 0, process.stderr)
         return json.loads(process.stdout), process.stdout
+
+    def test_reading_multiple_inputs_requires_separate_calls(self):
+        process = self.cli("read_wps.py", "first.wps", "private_second.wps")
+        self.assertEqual(process.returncode, 2)
+        self.assertEqual(process.stdout, "")
+        self.assertIn("Run read_wps.py separately", process.stderr)
+        self.assertNotIn("private_second.wps", process.stderr)
+        self.assertEqual(list(self.task.iterdir()), [])
 
     def test_entry_example_and_reading_modes(self):
         for script, argument in (("read_wps.py", "--check"), ("run_wps_task.py", "check")):
@@ -93,7 +101,7 @@ class EntryWorkflowsTests(unittest.TestCase):
         self.assertEqual(compact["output"], "通知.wps")
         self.assertEqual(compact["archive_status"], "failed")
         self.assertIn("archive_user_notice", compact)
-        receipt, _ = self.create(name="通知_详细.wps", extra_args=("--verbose",))
+        receipt, _ = self.create(name="通知_详细.wps", extra_args=("--compact-receipt", "--verbose"))
         self.assertEqual(receipt["publication_outcome"], "published_verified")
         self.assertTrue(receipt["cleanup_complete"])
         self.assertFalse(receipt["partial"])
@@ -145,6 +153,28 @@ class EntryWorkflowsTests(unittest.TestCase):
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertIn("--compact-receipt", process.stdout)
         self.assertIn("--verbose", process.stdout)
+
+    def test_notice_edit_uses_the_paragraph_numbers_from_readback(self):
+        self.create()
+        source = self.task / "通知.wps"
+        original = source.read_bytes()
+        before = self.cli("read_wps.py", source.name, "--paragraph-range", "1:20")
+        self.assertEqual(before.returncode, 0, before.stderr)
+        paragraphs = json.loads(before.stdout)["paragraphs"]
+        self.assertEqual([(item['index'], item['text']) for item in paragraphs], [
+            (1, '工作情况通报'), (2, '各部门：'), (3, '本阶段工作已完成。'),
+            (4, '综合办公室'), (5, '2026年11月30日'),
+        ])
+        replacement = '本阶段工作已完成，请各部门按要求落实。'
+        revised = self.cli("run_wps_edit.py", "structure", source.name, "通知修订.wps",
+                           "--replace-paragraph", str(paragraphs[2]['index']), "--text", replacement)
+        self.assertEqual(revised.returncode, 0, revised.stderr)
+        self.assertTrue(json.loads(revised.stdout)['cleanup_complete'])
+        after = self.cli("read_wps.py", "通知修订.wps", "--paragraph-range", "1:20")
+        self.assertEqual(after.returncode, 0, after.stderr)
+        paragraphs[2]['text'] = replacement
+        self.assertEqual(json.loads(after.stdout)['paragraphs'], paragraphs)
+        self.assertEqual(source.read_bytes(), original)
 
 
 if __name__ == "__main__":

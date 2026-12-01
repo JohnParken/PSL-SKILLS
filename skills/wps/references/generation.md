@@ -61,7 +61,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 产物验证与交付收尾
 
-`run_wps_task.py` 内置原子写入机制（先写 `.tmp_wps_` 临时文件，再原子替换）和底层只读回读验证（调用 `read_wps.py` 进行魔数与正文回读）。`--compact-receipt` 确保在成功时返回精简 JSON 凭据，避免大模型上下文膨胀。
+`run_wps_task.py` 先在 `.tmp_wps_` 候选中写入，通过格式与内容回读后再独占发布。成功且清理完成时默认返回精简回执，`--compact-receipt` 仍可使用。用 `--verbose` 查看完整校验字段。
 
 ## RTF结构与可验证排版范围
 

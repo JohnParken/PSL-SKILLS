@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261201.0502.1551"
+version: "20261201.0723.0970"
 description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
 ---
 
@@ -38,7 +38,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 读取与基础创建（仅本入口）
 
-默认 `wps_content_v1` 读正文、表格、对象文字及图表保存值；不填零、不反算、不打开外链，不做 OCR。先核对 `current_view_available` 与 `partial`。结构详查用 `--profile full`，PNG/布局证据用 `--reading-mode maximum`，大纲、概况或定向正文分别用 `--heading-only`、`--summary`、`--paragraph-range`、`--section`（均自动选 standard）；JSON 默认去重并汇总诊断；排障或兼容旧字段用 `--verbose`。
+`read_wps.py` 每条命令只接收一份输入；多份比对逐文件调用和续读。默认 `wps_content_v1` 读正文、表格、对象文字及图表保存值；不填零、不反算、不打开外链，不做 OCR。先核对 `current_view_available` 与 `partial`。结构详查用 `--profile full`，PNG/布局证据用 `--reading-mode maximum`，大纲、概况或定向正文分别用 `--heading-only`、`--summary`、`--paragraph-range`、`--section`（均自动选 standard）；JSON 默认去重并汇总诊断；排障或兼容旧字段用 `--verbose`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")
@@ -47,10 +47,16 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 每次 stdout 最多 32 KiB。默认正文、JSON 章节/段落选读及大纲在超限时返回 `wps_maximum_page_v1`。逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --compact-receipt <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、总体情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"table\",\"rows\":[[\"事项\",\"状态\"],[\"联调\",\"通过\"]]}\n]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"paragraph\",\"text\":\"各部门：\",\"first_line_indent_pt\":0},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"signature\",\"text\":\"综合办公室\"},\n  {\"type\":\"date\",\"text\":\"2026年11月30日\"}\n]}\nJSON\n")
 ```
 
 默认 `official` 公文预设，中文正文成对英文双引号自动规范化为 `“”`，默认自然分页（不擅自加分页符）；公文显式开启页码时居中，短落款与日期尽量同页。
+
+修订本技能生成的通知时，首次读取直接加 `--paragraph-range 1:20`，用 `paragraphs[].index` 定位目标再重排为新文件。范围结束号超过总段数时读取至末段。RTF 主文中的非空标题、称谓、署名和日期均计入；表格单元格、空段及页眉页脚另计。核对源读取状态和目标原文后执行，修订版用同一范围回读。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"通知.wps\" \"通知修订.wps\" --replace-paragraph 3 --text \"本阶段工作已完成，请各部门按要求落实。\"")
+```
 
 ## 按需单跳参考
 
@@ -63,7 +69,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 | partial/失败原因、格式能力与专项对象参考 | `<skill-root>/references/reading-assessment.md`；只追当前问题相关链接 |
 | 应用与 DOC 格式版本兼容 | `<skill-root>/references/doc-versions.md` |
 | 自定义版式、列表、页眉页脚、复杂表格 | `<skill-root>/references/generation.md` |
-| 文字/段落/单元格修改或批量重排 | `<skill-root>/references/editing.md` |
+| 其他文字替换、单元格或批量重排 | `<skill-root>/references/editing.md` |
 | DOCX 导出兼容格式或二进制 DOC | `<skill-root>/references/exporting.md` |
 | 落盘配置、归档异常、失败收尾或恢复 | `<skill-root>/references/delivery.md` |
 

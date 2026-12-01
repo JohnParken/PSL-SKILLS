@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261201.0502.1551`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261201.0723.0970`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -148,6 +148,8 @@ JSON
 
 ### 读取状态、partial 与有界输出
 
+`read_wps.py` 单次读取一份文档。多份比对逐文件调用，分别跟踪覆盖和续读参数。一次传入多个文件时，退出 2 并提示拆分调用。
+
 | 入口 | 成功、partial 与失败 |
 | --- | --- |
 | 读取 CLI | `status=ok` / 退出 `0`：声明子集内成功；`partial` / `3`：可靠内容伴随遗漏；读取失败 / `1`；参数错误 / `2`。 |
@@ -178,7 +180,7 @@ JSON
 
 ### 受控重排不等于无损编辑
 
-`run_wps_edit` 的处理链是“读取 → 修改已恢复内容 → 构建新 RTF”。回执明确 `edit_mode=content_reflow_not_lossless`；原格式、域、对象和分页不保留。段落索引为 1-based，表格/行/列索引为 0-based。文字替换作用于段落和表格中的匹配文本，批量操作按顺序应用，应核对 `edit_stats`。
+`run_wps_edit` 的处理链是“读取 → 修改已恢复内容 → 构建新 RTF”。回执明确 `edit_mode=content_reflow_not_lossless`；原格式、域、对象和分页不保留。对本技能生成的 RTF 型通知，先用 `--paragraph-range 1:20` 回读 `paragraphs[].index` 再替换对应段落。段号从 1 起，含非空标题、称谓、落款、成文日期，跳过单元格、空段、页眉页脚。表格/行/列索引为 0-based。文字替换作用于段落和表格中的匹配文本，批量操作按顺序应用，应核对 `edit_stats`。
 
 默认拒绝 partial 输入，以及无法确定段落/表格相对顺序的输入。只有显式 `--allow-lossy-reflow` 才允许将可恢复内容写入未占用的新文件。源文字里的软换行、分页和单元格标记按 RTF 可写的分隔方式转换，其他不支持的 C0 控制字符使用可见占位。发生转换时回执标记 partial，并在 `source_text_controls_normalized` 报告计数。详细回执的 `losses/source_issues/source_omitted_regions/order_status` 继续保留损失信息。 [受控编辑](../../skills/wps/references/editing.md)
 

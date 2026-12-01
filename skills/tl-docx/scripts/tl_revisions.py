@@ -6,6 +6,8 @@ import re
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
+from tl_contract import EditGuardMismatch
+
 REVISION_TAGS = {qn('w:' + name) for name in (
     'ins', 'del', 'moveFrom', 'moveTo', 'pPrChange', 'rPrChange', 'sectPrChange')}
 
@@ -57,7 +59,7 @@ def tracked_replace(document, operation):
         raise ValueError('Revision paragraph index is outside the target range')
     paragraph = paragraphs[position]
     if paragraph.text != operation['expected_text'] or not isinstance(operation['expected_text'], str):
-        raise ValueError('Revision paragraph no longer matches expected text')
+        raise EditGuardMismatch('expected_text', 'Revision paragraph no longer matches expected text')
     element = paragraph._p  # pylint: disable=protected-access
     if any(child.tag not in {qn('w:pPr'), qn('w:r')} for child in element):
         raise ValueError('Revision target contains range anchors, links or existing revisions')
@@ -70,7 +72,7 @@ def tracked_replace(document, operation):
     run = runs[run_index]
     original = run.text
     if not isinstance(operation['expected_run_text'], str) or original != operation['expected_run_text']:
-        raise ValueError('Revision run no longer matches expected text')
+        raise EditGuardMismatch('expected_run_text', 'Revision run no longer matches expected text')
     _text(original, 'original text')
     if original == replacement:
         raise ValueError('Tracked replacement must change the target text')

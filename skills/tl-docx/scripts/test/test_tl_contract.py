@@ -16,7 +16,7 @@ from docx.oxml import OxmlElement
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tl_docx
-from tl_contract import failure, read_continuation
+from tl_contract import ContractError, failure, read_continuation
 from tl_package import Package
 
 
@@ -341,6 +341,15 @@ class ContinuationTests(unittest.TestCase):
                 self.assertNotIn(b'/private/not-public', process.stdout + process.stderr)
                 self.assertFalse(result['retryable'])
 
+    def test_details_view_conflict_explains_how_to_select_edit_locations(self):
+        for view in ('--headings', '--full'):
+            with self.subTest(view=view):
+                result, _ = self.invoke(['read', view, '--details', '--', self.source], status=2)
+                self.assertEqual(result['error_code'], 'invalid_arguments')
+                self.assertEqual(result['next_action']['action'], 'choose_read_view')
+                self.assertIn('--paragraph-range START:END --details', result['error'])
+                self.assertIn('Remove --details', result['error'])
+
     def test_missing_file_does_not_expose_path(self):
         result, process = self.invoke(['read', 'missing/input.docx'], status=1)
         self.assertEqual(result['error_code'], 'input_unavailable')
@@ -405,6 +414,16 @@ class ContractUnitTests(unittest.TestCase):
         self.assertLessEqual(len(tl_docx.encode(result)), 512)
         self.assertTrue(result['error_truncated'])
         self.assertEqual(result['error_code'], 'invalid_input')
+
+    def test_edit_guard_metadata_remains_within_failure_budget(self):
+        error = ContractError('invalid_input', 'safe message ' * 1000, {'action': 'review_input'}, details={
+            'operation_index': 999, 'operation_type': 'replace_run_text', 'failed_field': 'expected_run_text',
+        })
+        result = failure(error, 'edit')
+        self.assertLessEqual(len(tl_docx.encode(result)), 512)
+        self.assertTrue(result['error_truncated'])
+        self.assertEqual((999, 'replace_run_text', 'expected_run_text'),
+                         (result['operation_index'], result['operation_type'], result['failed_field']))
 
     def test_old_fragment_cursor_explicitly_rejected(self):
         package = Package(package_data(long=True))

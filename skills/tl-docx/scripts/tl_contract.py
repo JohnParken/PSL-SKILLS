@@ -13,18 +13,38 @@ from zipfile import BadZipFile
 class ContractError(ValueError):
     """A failure classified at its actual validation boundary."""
 
-    def __init__(self, code, message, next_action, *, retryable=False):
+    def __init__(self, code, message, next_action, *, retryable=False, details=None):
         super().__init__(message)
         self.code = code
         self.next_action = next_action
         self.retryable = retryable
+        self.details = details
+
+
+class EditGuardMismatch(ValueError):
+    """An exact edit precondition failed without copying document text into diagnostics."""
+
+    def __init__(self, field, message='Edit target no longer matches its expected value'):
+        super().__init__(message)
+        self.field = field
+
+
+EDIT_OPERATION_TYPES = frozenset({
+    'add_comment', 'delete_comment', 'delete_row', 'format_cell_run', 'format_run',
+    'format_story_run', 'insert_paragraph', 'insert_row', 'merge_runs', 'replace_cell_run_text',
+    'replace_cell_text', 'replace_image', 'replace_run_text', 'replace_story_run_text',
+    'tracked_replace_run', 'update_comment',
+})
+EDIT_GUARD_FIELDS = frozenset({'expected_text', 'expected_run_text', 'expected_paragraph_after', 'expected_sha256'})
 
 
 class UsageError(SystemExit):
     """Preserve parser callers' SystemExit contract without echoing input."""
 
-    def __init__(self):
+    def __init__(self, message='Invalid command arguments.', *, action='check_help'):
         super().__init__(2)
+        self.message = message
+        self.action = action
 
 
 class ContractParser(argparse.ArgumentParser):
@@ -43,8 +63,7 @@ def failure(exc, action):
     if isinstance(exc, ContractError):
         code, message, retryable, next_action = exc.code, str(exc), exc.retryable, exc.next_action
     elif isinstance(exc, UsageError):
-        code, message, retryable, next_action = ('invalid_arguments', 'Invalid command arguments.', False,
-                                                {'action': 'check_help'})
+        code, message, retryable, next_action = ('invalid_arguments', exc.message, False, {'action': exc.action})
     elif isinstance(exc, ImportError):
         code, message, retryable, next_action = ('dependency_unavailable', 'A required component is unavailable.', False,
                                                 {'action': 'repair_environment'})
@@ -70,6 +89,15 @@ def failure(exc, action):
     safe_message = message.encode('utf-8', errors='replace').decode('utf-8')
     result = {'status': 'error', 'action': action, 'error': safe_message, 'error_code': code,
               'retryable': retryable, 'next_action': next_action}
+    details = getattr(exc, 'details', None)
+    if isinstance(details, dict):
+        operation_index = details.get('operation_index')
+        operation_type = details.get('operation_type')
+        failed_field = details.get('failed_field')
+        if (type(operation_index) is int and operation_index > 0
+                and isinstance(operation_type, str) and operation_type in EDIT_OPERATION_TYPES
+                and isinstance(failed_field, str) and failed_field in EDIT_GUARD_FIELDS):
+            result.update(operation_index=operation_index, operation_type=operation_type, failed_field=failed_field)
     if safe_message != message:
         result['error_encoding_replaced'] = True
     # Failures remain valid JSON even at the minimum supported read budget.

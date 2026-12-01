@@ -83,10 +83,39 @@ class ContentTests(unittest.TestCase):
         self.assertFalse(any(item.get('text') == 'header unique text' for item in selected['records']))
         self.assertIn('document_issues', selected)
 
+    def test_body_paragraph_count_and_numbers_exclude_cells_and_stories(self):
+        doc = Document()
+        doc.add_paragraph('正文一')
+        table = doc.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = '表格单元格'
+        doc.add_paragraph('正文二')
+        doc.sections[0].header.paragraphs[0].text = '页眉文字'
+        stream = BytesIO()
+        doc.save(stream)
+
+        result = read_result(Package(stream.getvalue()), arguments(['read', 'sample.docx']))
+        body = [item for item in result['records'] if item['type'] == 'paragraph' and 'paragraph_number' in item]
+        self.assertEqual(2, result['coverage']['body_paragraph_count'])
+        self.assertEqual([(1, '正文一'), (2, '正文二')],
+                         [(item['paragraph_number'], item['text']) for item in body])
+        self.assertTrue(any(item.get('text') == '页眉文字' and 'paragraph_number' not in item
+                            for item in result['records']))
+        self.assertEqual(result['coverage']['counts']['paragraph'],
+                         sum(item['type'] == 'paragraph' for item in result['records']))
+        self.assertNotEqual(result['coverage']['counts']['paragraph'], result['coverage']['body_paragraph_count'])
+
+        selected = read_result(Package(stream.getvalue()),
+                               arguments(['read', 'sample.docx', '--paragraph-range', '2:2']))
+        self.assertEqual([(2, '正文二')], [(item['paragraph_number'], item['text'])
+                                           for item in selected['records']])
+
     def test_pages_and_details_cursor_binding(self):
         """Pagination covers the projection once and rejects another view."""
         package = self.sample()
         full = read_result(package, arguments(['read', 'sample.docx', '--content']))
+        numbered = [item['paragraph_number'] for item in full['records']
+                    if item['type'] == 'paragraph' and 'paragraph_number' in item]
+        self.assertEqual(list(range(1, full['coverage']['body_paragraph_count'] + 1)), numbered)
         args = arguments(['read', 'sample.docx', '--content', '--max-output-bytes', '4500'])
         first = read_result(package, args)
         self.assertTrue(first['has_more'])

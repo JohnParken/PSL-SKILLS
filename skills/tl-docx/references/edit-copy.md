@@ -1,15 +1,37 @@
 # 修改副本
 
+## 先定位，再编辑
+
+先读取目标段落及其 run 细节，再把读取结果用于编辑请求。`--paragraph-range` 从 1 开始；编辑用 `paragraph_index`、`run_index` 从 0 开始。
+
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" edit \"原报告.docx\" \"修订版.docx\" <<'JSON'\n{\"operations\":[{\"type\":\"format_run\",\"paragraph_index\":0,\"expected_text\":\"原文标题\",\"run_index\":0,\"expected_run_text\":\"原文标题\",\"format\":{\"font_east_asia\":\"黑体\",\"size_pt\":18}}]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"原报告.docx\" --paragraph-range 6:6 --details")
 ```
 
-`operations` 按顺序应用，索引从零开始，按每步当时的位置核对。未另述时段落和表格索引取正文直属元素，run 索引取段落直属 run。错误会使整个批次停止发布。
+在返回记录中核对目标标题和段落文字。若响应有 `has_more=true`，按 `next_arguments` 续读后再选记录；不要用不完整的片段或相邻的同文段落定位。`edit_locator.paragraph_index` 与 `edit_locator.expected_text` 提供段落索引和精确段落原文；选定的 `runs[]` 项提供 `run_index` 与精确 run `text`，分别填入操作的 `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。不得改写预期文本、从展示文字推断 run，或增加读取结果中没有的定位字段。`--details` 提供这些字段；`--full` 是独立的原始记录视图，不会附加 `edit_locator` 或 `runs`。
+
+将读取值代入 `edit` 的 `operations` 后再提交。`text` 只填所选 run 的新文字。先把所有保留和替换的 run 按原顺序拼起来，核对空格、单位和标点。有明确整段目标时，在最后一次修改本段的 `replace_run_text` 加 `expected_paragraph_after`，填用户要求的完整成稿段落。例如旧 run 为 `['(     ', '年度', ')']`，目标 `（2026 年度）`，保留中间 `年度`，首 run 改为 `（2026 `，末 run 改为 `）`。末步的 `expected_text` 使用第一步后的中间段落，`expected_paragraph_after` 用完整目标。下例仅示意字段关系。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" edit \"原报告.docx\" \"修订版.docx\" <<'JSON'\n{\"operations\":[{\"type\":\"replace_run_text\",\"paragraph_index\":5,\"expected_text\":\"第六段原文\",\"run_index\":0,\"expected_run_text\":\"第六段原文\",\"text\":\"替换文字\",\"expected_paragraph_after\":\"替换文字\"},{\"type\":\"add_comment\",\"paragraph_index\":5,\"expected_text\":\"替换文字\",\"run_index\":0,\"expected_run_text\":\"替换文字\",\"text\":\"请核对这处修改。\",\"author\":\"复核人\"}]}\nJSON\n")
+```
+
+`add_comment` 在此批次中创建经典正文批注，第二步以第一步的替换结果重新核对 `expected_text` 和 `expected_run_text`。写入后可用最小列表请求确认格式、批注文字与定位：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" comments \"修订版.docx\" <<'JSON'\n{\"action\":\"list\"}\nJSON\n")
+```
+
+确认返回 `mode=classic` 且列出的批注与目标一致。现代线程批注的新增、回复、解决状态或独立操作按 `<skill-root>/references/comments.md` 处理。
+
+`replace_run_text`、`format_run` 和 `tracked_replace_run` 使用上述段落/run 定位及两项精确预期文本；文字替换传单行 `text`，格式操作传 `format`，修订替换另传 `author` 和 UTC `date`。单元格或页眉页脚 run 操作还须按下表传入 `edit_locator` 提供的相应表格索引或 `part`，并遵循各自限制。`edit_locator.scope` 仅供判断定位范围，不是 `edit` 操作字段。若目标不是普通正文段落，先确认读取记录对应的实际部件和操作类型，再按下表提交。
+
+`operations` 按顺序应用，索引从零开始，按每步当时的位置核对。未另述时段落和表格索引取正文直属元素，run 索引取段落直属 run。正文、run 或批注等预期文字不匹配时返回安全字段 `operation_index`（从 1 开始）、已知的 `operation_type` 和 `failed_field`，不回显原文或预期文本。若编辑结果与 `expected_paragraph_after` 不符，返回 `edit_result_mismatch`、退出 1。任一失败均停止发布和归档，整批不产生副本，可从原件纠正规格后重试。
 
 | 操作 | 定位和允许的修改 |
 | --- | --- |
 | `format_run` | `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。`format` 可选 `font_east_asia`、`font_latin`（兼容别名 `font_ascii`，两者同传须一致）、`size_pt`、`bold`、`italic`、`underline`、`color`，仅改所列属性。 |
-| `replace_run_text` | 同上定位，传单行新 `text`（不含换行符，换行请用 `insert_paragraph`）。目标 run 须为普通文本。 |
+| `replace_run_text` | 同上定位，传单行新 `text`（不含换行符，换行请用 `insert_paragraph`）。目标 run 须为普通文本。可选 `expected_paragraph_after` 核验本步之后的段落全文。 |
 | `tracked_replace_run` | 与 `format_run` 相同定位，另传新 `text`、`author`、UTC `date`（`YYYY-MM-DDTHH:MM:SSZ`）。生成删除/插入修订并保留字体和段落格式；限正文纯文本单 run，目标段已有修订、字段、范围锚点时拒绝。不接受/拒绝既有修订，不创建移动或格式修订。 |
 | `merge_runs` | `paragraph_index`、`expected_text`、`start_run` 及至少两个 `expected_runs` 文本。只合并连续、显式格式及属性相同的纯文本 run，保留原文字节点与空白；有字段、书签、批注范围、修订或分节的段落拒绝，不能跨不同格式合并。 |
 | `insert_paragraph` | `paragraph_index`、`expected_text`、`text`，可选 `style` 和 `position`（`before`、`after`）；省略 `style` 时继承锚点段落的 `w:pPr`（剔除分节、`pageBreakBefore`、编号 `numPr` 与修订）及首 run 的 `w:rPr`；若锚点为标题或列表项，回退到正文样式（`Body Text`）且不继承标题字符格式。 |

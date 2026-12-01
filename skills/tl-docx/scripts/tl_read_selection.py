@@ -12,6 +12,12 @@ def body_paragraphs(records, main):
             and item['type'] == 'paragraph' and BODY_PARAGRAPH.fullmatch(item['path'])]
 
 
+def body_paragraph_numbers(records, main):
+    """Map source paths to 1-based positions in the shared direct-body selector."""
+    return {(item['part'], item['path']): number
+            for number, (_, item) in enumerate(body_paragraphs(records, main), start=1)}
+
+
 def select_body(records, main, args):
     """Select a paragraph range or all objects within the requested heading."""
     paragraphs = body_paragraphs(records, main)
@@ -20,7 +26,10 @@ def select_body(records, main, args):
             raise ValueError('Paragraph range must be inclusive START:END with positive indexes')
         start, end = map(int, args.paragraph_range.split(':'))
         if not start <= end <= len(paragraphs):
-            raise ValueError('Paragraph range exceeds the direct body paragraphs')
+            raise ValueError(
+                f'Requested paragraph range {start}:{end} is outside the direct body paragraphs; '
+                f'maximum valid paragraph number is {len(paragraphs)}'
+            )
         return [item for _, item in paragraphs[start - 1:end]]
     headings = [(index, item) for index, item in paragraphs if item.get('heading_level') is not None]
     matches = [(index, item) for index, item in headings if item['text'].strip() == args.section.strip()]

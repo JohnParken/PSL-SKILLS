@@ -334,7 +334,7 @@ from wps_task_paths import cli_boundary, validate_argument
 @cli_boundary
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('input', nargs='?')
+    parser.add_argument('input', nargs='?', help='Read one WPS, RTF or DOC document per call')
     parser.add_argument('--profile', choices=('content', 'full'), help='Content-focused output (default); full retains machine structure')
     parser.add_argument('--format', choices=('json', 'text'), default='json')
     parser.add_argument('--reading-mode', choices=('standard', 'content', 'maximum'),
@@ -371,7 +371,11 @@ def main():
     cache_options.add_argument('--cache', action='store_true', help='Opt into task-local content pagination snapshots')
     cache_options.add_argument('--cache-token', help='Use the cache token from next_arguments only')
     cache_options.add_argument('--release-cache', help='Remove only this verified task-local snapshot')
-    args = parser.parse_args()
+    args, extra = parser.parse_known_args()
+    if extra:
+        if args.input and all(not value.startswith('-') for value in extra):
+            parser.error('Read one input file per call. Run read_wps.py separately for each document.')
+        parser.error('Unrecognized arguments. See --help for supported options.')
     selection_flags = [
         flag for flag, active in (
             ('--heading-only', args.heading_only), ('--summary', args.summary),

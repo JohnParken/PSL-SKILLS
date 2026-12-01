@@ -16,7 +16,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ### 2. 段落结构修改与追加（Structure Modification）
 
-- **替换指定段落**：按 1-based 序号替换段落内容：
+- **替换指定段落**：对生成的 RTF 型 `.wps`，用 `read_wps.py 输入.wps --paragraph-range 1:20` 先核对 `paragraphs[].index` 和对应原文。编辑序号从 1 起，计入非空标题、称谓、署名和日期，跳过空段、表格单元格及页眉页脚。按确认的序号替换段落内容：
   ```python
   execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"修订后.wps\" \\\n  --replace-paragraph 2 --text \"第二段修改后的全新正文内容。\"")
   ```
@@ -65,4 +65,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 显式授权有损重排时，先转换从源段落和单元格恢复的控制字符。`U+000B` 和 `U+000C` 转为软换行，`U+0007` 转为制表符，其余 RTF 写入不支持的 C0 控制字符以 `U+FFFC` 标示。该转换保留可见文字的分隔，原分页与未识别标记语义仍有损失。精简及详细回执均在 `source_text_controls_normalized` 中按码位统计本次转换，详细回执另在 `losses` 说明损失。新填入的文字仍执行原有控制字符校验。
 
-编辑无 `--compact-receipt` 参数；正常退出0仍检查partial、issues及spec_warnings，不以success代替完整性或视觉验收。生成/编辑均自动归档，分别核对发布、delivery和清理；异常或需要落盘批量配置才读取 `<skill-root>/references/delivery.md`。
+创建和编辑默认使用精简回执，`--compact-receipt` 仍可使用。用 `--verbose` 查看完整回执。正常退出 0 时仍检查 partial、issues 和 spec_warnings，并分别核对发布、归档和清理。异常或需要落盘批量配置时读取 `<skill-root>/references/delivery.md`。

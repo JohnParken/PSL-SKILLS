@@ -37,13 +37,13 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 
 | Skill | 基线版本 | 文档内容与核心边界 |
 | --- | --- | --- |
-| [document-navigation](skills/document-navigation.md) | 20261130.1848.1705 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
+| [document-navigation](skills/document-navigation.md) | 20261201.0653.0720 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
 | [bank-writing](skills/bank-writing.md) | 20261130.1626.3741 | 银行材料写作与错别字核稿，党建表述按原文、主体和时点审校。覆盖月报与跨期经营分析、讲话、客户投诉、公关及邮件。默认交付文本，表格计算按需交接，DOCX 交接至 `tl-docx`。 |
 | [docx](skills/docx.md) | 20261130.2146.2134 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
-| [tl-docx](skills/tl-docx.md) | 20261130.2047.2924 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，整次 stdout 最多 32 KiB，`--full` 获取完整字段，超长记录自动续读；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
+| [tl-docx](skills/tl-docx.md) | 20261201.0723.0970 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，整次 stdout 最多 32 KiB，编辑 run 用 `--details` 定位，超长记录自动续读；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [xlsx](skills/xlsx.md) | 20261130.2146.2134 | 电子表格读取、创建、受控编辑、公式子集及分析（已由 `tl-xlsx` 替代）；不直接读取 ET/ETT。 |
 | [tl-xlsx](skills/tl-xlsx.md) | 20261201.0502.1551 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记、`next_arguments` 为纯选项参数列表）、`preview`、`pandas-profile` 与 `audit-formulas`，支持 `number_format`、原生图表创建与 `--allow-shared-formulas`；不直接读取 ET/ETT。 |
-| [wps](skills/wps.md) | 20261201.0502.1551 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
+| [wps](skills/wps.md) | 20261201.0723.0970 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
 | [et](skills/et.md) | 20261130.1920.0700 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
 | [ofd](skills/ofd.md) | 20261201.0723.0970 | 只读 CLI 按页提取正文和页码，通过 stdout 返回内容、续读游标及有界缺口分类。 |
 | [tl-pdf](skills/tl-pdf.md) | 20261201.0723.0970 | 只读批量 PDF，按物理页返回正文和可识别表格，支持概况、范围、预算续读和紧凑表格视图，首个内容项和页码越界项报告总页数。 |
@@ -93,6 +93,7 @@ flowchart TB
 
 - 实线表示当前调用、能力组合或入口选择；虚线表示条件性交接或维护约束。连线不是无条件自动执行，也不扩张用户授权。
 - 导航是可选的指导步骤；图中的交接由宿主与模型完成，没有新增调度程序。具体选择见 [导航说明](skills/document-navigation.md)，格式 Skill 保留原有自检和独立执行能力。
+- 多份交付先列齐目标，按依赖逐件生成或编辑并核对回执。答复前检查全部实际文件及收尾状态。
 - `table-workflow` 当前默认通过公开 CLI 能力调用提供方；不能把保留的兼容接口或参考中的函数名误读为默认跨包私有导入。
 - bank-writing 的表格连线表示宿主按实际能力组织的可选交接，纯文本分析无需安装提供方；没有新增自动调用接口、私有导入或表格写入授权。
 - 文件型 Skill 使用随包归档；组合型流程可调用已声明提供方。仓库维护基线用于校验随包副本。见 [下架与来源说明](maintenance/artifact-lifecycle/retirement.md)。

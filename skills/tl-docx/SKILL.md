@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261130.2047.2924"
+version: "20261201.0723.0970"
 description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
 dependency:
   python:
@@ -42,6 +42,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 先判定实际操作，再打开表中的对应文件。普通读取、简单新建和编辑副本各只读一份参考；读取结果确有续页时才读续读说明。混合任务取必要分支的并集，不沿链接递归预读。上下文压缩后只恢复本入口和当前分支。创建参数不能用于编辑现有文档，不能用重建冒充保真编辑。
 
+查大纲用 `--headings`，定位可编辑的 run 用 `--paragraph-range START:END --details`。两次读取各选一种视图。多份交付逐件生成或编辑并核对实际文件、回执和收尾，答复前对齐用户原始交付列表。
+
+替换正文时按原 run 逐段拼出预期结果。有明确整段目标时，在该段最后一次 `replace_run_text` 声明 `expected_paragraph_after`，用发布前校验防止漏字或重字。新建来源对照表用短标签和页码作表格内容，完整文件名放在表后来源清单。
+
 | 任务 | 直接入口或一跳参考 |
 | --- | --- |
 | 阅读、总结、问答 | `<skill-root>/references/read-basic.md` |
@@ -53,7 +57,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | DOCX/DOTX 占位文字替换 | `<skill-root>/references/fill-template.md` |
 | 写入中断后的收尾 | `<skill-root>/references/writing.md#原清单恢复`，不重跑生成 |
 | 外部单操作格式候选只读核验 | `<skill-root>/references/external-format-check.md` |
-| 经典批注、现代线程批注与解决状态 | `<skill-root>/references/comments.md` |
+| 经典批注新建或与正文替换同批次 | `<skill-root>/references/edit-copy.md`，使用 `edit` 的 `add_comment` |
+| 批注列表、现代线程批注、回复与解决状态 | `<skill-root>/references/comments.md` |
 | 读取定位、修订、导出、缓存、结构或静态排版检查 | `<skill-root>/references/reading.md` |
 | 部件级解包和重包 | `<skill-root>/references/package-editing.md` |
 

@@ -13,6 +13,7 @@ from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
+from tl_contract import ContractError, EDIT_GUARD_FIELDS, EDIT_OPERATION_TYPES, EditGuardMismatch
 from tl_package import OFFICE_REL, REL, TYPES, Package, parse, rels_member
 from tl_revisions import tracked_replace
 from tl_format_guard import (half_point_val, validate_latin_font_conflict,
@@ -46,10 +47,22 @@ def index(items, position):
     return items[position]
 
 
-def expect(actual, expected):
+def expect(actual, expected, *, field='expected_text'):
     """Require an exact guard value at the selected target."""
     if not isinstance(expected, str) or actual != expected:
-        raise ValueError('Edit target no longer matches its expected value')
+        raise EditGuardMismatch(field)
+
+
+def guard_failure(mismatch, operation_index, operation_type):
+    """Attach only safe operation metadata to a known exact-text guard failure."""
+    details = None
+    if operation_type in EDIT_OPERATION_TYPES and mismatch.field in EDIT_GUARD_FIELDS:
+        details = {'operation_index': operation_index, 'operation_type': operation_type,
+                   'failed_field': mismatch.field}
+    if mismatch.field == 'expected_paragraph_after':
+        return ContractError('edit_result_mismatch', str(mismatch), {'action': 'correct_run_replacement'},
+                             retryable=True, details=details)
+    return ContractError('invalid_input', str(mismatch), {'action': 'review_input'}, details=details)
 
 
 def format_run(run, formatting):
@@ -248,7 +261,7 @@ def addressed_cell_run(document, operation):
     paragraph = Paragraph(index(paragraphs, operation['paragraph_index']), table)
     expect(paragraph.text, operation['expected_text'])
     run = index(paragraph.runs, operation['run_index'])
-    expect(run.text, operation['expected_run_text'])
+    expect(run.text, operation['expected_run_text'], field='expected_run_text')
     return run
 
 
@@ -322,7 +335,7 @@ def edit_story_run(root, operation):
     paragraph = Paragraph(index(root.findall(qn('w:p')), operation['paragraph_index']), None)
     expect(paragraph.text, operation['expected_text'])
     run = index(paragraph.runs, operation['run_index'])
-    expect(run.text, operation['expected_run_text'])
+    expect(run.text, operation['expected_run_text'], field='expected_run_text')
     if formatting:
         format_run(run, operation['format'])
     else:
@@ -332,7 +345,7 @@ def edit_story_run(root, operation):
 def edit_stories(package, operations):
     """Keep story-only batches separate from operations that can change references."""
     roots = {}
-    for operation in operations:
+    for operation_index, operation in enumerate(operations, start=1):
         # Validate fields before accepting any part locator from a request.
         formatting = operation['type'] == 'format_story_run'
         fields(operation, ('type', 'part', 'paragraph_index', 'expected_text', 'run_index',
@@ -342,7 +355,10 @@ def edit_stories(package, operations):
             roots[name] = deepcopy(story_part(package, name))
             verify_xml_preserved(package.xml(name), roots[name])
         before, request = deepcopy(roots[name]), deepcopy(operation)
-        edit_story_run(roots[name], operation)
+        try:
+            edit_story_run(roots[name], operation)
+        except EditGuardMismatch as exc:
+            raise guard_failure(exc, operation_index, operation['type']) from exc
         verifier = verify_format_change if formatting else verify_cell_text_change
         verifier(before, roots[name], request)
     approved = {name: deepcopy(root) for name, root in roots.items()}
@@ -391,7 +407,7 @@ def edit_row(document, operation):
     if repeated[operation['row_index']] or not inserting and repeated.count(False) < 2:
         raise ValueError('Cannot edit a repeating header or delete the last data row')
     if [run.text for run in all_runs[operation['row_index']]] != operation['expected_text']:
-        raise ValueError('Table row no longer matches the expected cells')
+        raise EditGuardMismatch('expected_text', 'Table row no longer matches the expected cells')
     if not inserting:
         element.getparent().remove(element)
         return
@@ -414,7 +430,7 @@ def replace_image(package, operation, read_image, replacements):
     kind = package.types.get(name, '')
     if not kind.startswith('image/') or name in replacements:
         raise ValueError('Image must identify one unmodified internal image part')
-    expect(sha256(package.read(name)).hexdigest(), operation['expected_sha256'])
+    expect(sha256(package.read(name)).hexdigest(), operation['expected_sha256'], field='expected_sha256')
     references = 0
     for source in package.names - {TYPES}:
         rel_ids = [rid for rid, relation in package.relations(source).items()
@@ -558,14 +574,21 @@ def edit_body(document, operation):
         raise ValueError('Unknown edit operation')
     run_keys = target_keys + ('run_index', 'expected_run_text')
     run = index(paragraph.runs, operation.get('run_index'))
-    expect(run.text, operation.get('expected_run_text'))
+    expect(run.text, operation.get('expected_run_text'), field='expected_run_text')
     if kind == 'format_run':
         fields(operation, run_keys + ('format',))
         format_run(run, operation['format'])
     elif kind == 'replace_run_text':
-        fields(operation, run_keys + ('text',))
+        fields(operation, run_keys + ('text',), ('expected_paragraph_after',))
         plain_run(run)
         run.text = text(operation['text'])
+        if 'expected_paragraph_after' in operation:
+            expected = text(operation['expected_paragraph_after'], multiline=True)
+            if paragraph.text != expected:
+                raise EditGuardMismatch(
+                    'expected_paragraph_after',
+                    'Edited paragraph does not match expected_paragraph_after. Check the unchanged runs and the replacement.',
+                )
     else:
         fields(operation, run_keys + ('text', 'author'), ('initials',))
         if not run.text:
@@ -680,20 +703,23 @@ def edit_document(package, spec, read_image):
         raise ValueError('Submit additions and updates/deletions of comments separately')
     comment_name = comments_member(package) if comment_kinds else None
     comment_xml = deepcopy(package.xml(comment_name)) if comment_name else None
-    for operation in operations:
+    for operation_index, operation in enumerate(operations, start=1):
         kind = operation['type']
         guard = (deepcopy(doc.element), deepcopy(operation)) if kind in GUARDED_KINDS else None
-        if kind == 'tracked_replace_run':
-            tracked_replace(doc, operation)
-        elif kind == 'replace_image':
-            replace_image(package, operation, read_image, replacements)
-        elif kind in ('update_comment', 'delete_comment'):
-            change_comment(comment_xml, doc.element, operation)
-        else:
-            edit_body(doc, operation)
-        if guard is not None:
-            verifier = verify_cell_text_change if kind == 'replace_cell_run_text' else verify_format_change
-            verifier(guard[0], doc.element, guard[1])
+        try:
+            if kind == 'tracked_replace_run':
+                tracked_replace(doc, operation)
+            elif kind == 'replace_image':
+                replace_image(package, operation, read_image, replacements)
+            elif kind in ('update_comment', 'delete_comment'):
+                change_comment(comment_xml, doc.element, operation)
+            else:
+                edit_body(doc, operation)
+            if guard is not None:
+                verifier = verify_cell_text_change if kind == 'replace_cell_run_text' else verify_format_change
+                verifier(guard[0], doc.element, guard[1])
+        except EditGuardMismatch as exc:
+            raise guard_failure(exc, operation_index, kind) from exc
     approved_main = deepcopy(doc.element) if GUARDED_KINDS.intersection(kinds) else None
     if set(kinds) - {'replace_image', 'update_comment'}:
         replacements[package.main] = doc.part.blob

@@ -32,7 +32,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 内容视图可结合 `--section`、`--paragraph-range`、`--revisions`、`--body-only`、`--include-related`、JSON 分页、缓存和无损分片。投影在分页前完成；续读保持视图、`--details`、表头范围等选项及预算一致。切换到 `--full` 等其他视图时从首批重读，不能复用旧游标。
 
-下表解释完整记录的字段；内容视图按上述规则隐藏或合并表示，需要来源定位时加 `--details`，需要纯结构定义时使用 `--full`。
+下表解释完整记录的字段；内容视图按上述规则隐藏或合并表示，需要来源定位时加 `--details`。`--full` 是独立的原始记录视图，可用于查看 `part`、`path` 等原始来源字段；它不会添加 run 编辑所需的 `edit_locator` 或 `runs`。
 
 | 记录 | 使用方式 |
 | --- | --- |
@@ -45,7 +45,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 `--summary` 返回文档覆盖、诊断和正文标题记录。`summary.content_records_included=false` 标明正文未包含。直接输出时每页最多 32 KiB，以完整 JSON 的 UTF-8 字节计，包含诊断、续读参数及末尾换行。`--max-output-bytes` 可收紧，超出 32768 字节的显式 stdout 预算将被拒绝。用 `next_arguments` 继续读取其余标题。单条标题超限可从首批加 `--fragment-records --max-output-bytes 32768`。固定元数据超限时可用 `--summary -o 概况.json` 导出，按报告文件预算处理。
 
-`--headings` 只选择识别出的标题段落。`--paragraph-range 2:5` 选择从 1 开始的正文直属段落。此范围仅包含段落文字记录，不承诺返回段落内全部图像、图表或引用；需要这些对象时按章节或全文读取。`--section '章节名称'` 按去除首尾空白后的唯一正文直属标题选择到下一个同级或更高级标题之前。章节的 `coverage`、计数及有定位的 `issues` 只描述所选范围，同时以 `document_coverage`、`document_issues` 保留全篇证据；无位置或可能影响章节边界的问题仍保留。`--format text` 用于浏览正文、文本框和表格文字，机器交接使用 JSON。
+`--headings` 只选择识别出的标题段落。`--paragraph-range 2:5` 选择从 1 开始的正文直属段落。默认 JSON 内容视图中，这些记录带 `paragraph_number`（1-based）；范围和分页保留全文编号，`coverage.body_paragraph_count` 给出全文正文直属段落数，均复用范围选择器且不包含表格单元格或页眉页脚。原 `coverage.counts.paragraph` 继续按记录视图统计。此范围仅包含段落文字记录，不承诺返回段落内全部图像、图表或引用；需要这些对象时按章节或全文读取。超出有效范围的形如 `START:END` 请求会报告原请求及可用的最大正文段落编号。`--section '章节名称'` 按去除首尾空白后的唯一正文直属标题选择到下一个同级或更高级标题之前。章节的 `coverage`、计数及有定位的 `issues` 只描述所选范围，同时以 `document_coverage`、`document_issues` 保留全篇证据；无位置或可能影响章节边界的问题仍保留。`--format text` 用于浏览正文、文本框和表格文字，机器交接使用 JSON。
 
 ## 原始 XML 与修订视图
 
@@ -111,9 +111,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 默认 `content-v2` 保留正文、附加故事、表格行及合并关系、图表点和显式轴标题/自定义标签；不输出文档属性、字段指令、内部部件路径及工作簿单元格定位。字段结果已在原段落时不再重复；编号显示标签保留。`--details` 保留来源与诊断，`--full` 保持完整记录接口。缓存值不等于实时工作簿、渲染标签或隐藏数据的可见性判断；图片文字仍未 OCR，缺失点保持 null，不从外部补取。
 
-`content-v2` 省略可恢复的重复默认值：普通正文记录省略 `story_kind=main`，单元格省略 `colspan=1`/`vmerge=null`，行省略零网格偏移和 `repeat_header=false`。合并关系仍由单元格 `origin`/`row_span`/非默认 `colspan` 表示，不再复制表级和逐行分组标签；表头保留范围、确定性和诊断，实际文字只在原行。图表原值不变的 raw/missing 显示副本省略，格式近似与不支持状态保留；全局 OCR/渲染提示不逐图片重复。高级编辑定位需 `--details` 或 `--full`，不得以默认视图寻找内部图片部件路径。
+`content-v2` 省略可恢复的重复默认值：普通正文记录省略 `story_kind=main`，单元格省略 `colspan=1`/`vmerge=null`，行省略零网格偏移和 `repeat_header=false`。合并关系仍由单元格 `origin`/`row_span`/非默认 `colspan` 表示，不再复制表级和逐行分组标签；表头保留范围、确定性和诊断，实际文字只在原行。图表原值不变的 raw/missing 显示副本省略，格式近似与不支持状态保留；全局 OCR/渲染提示不逐图片重复。高级编辑 run 定位使用 `--details`；`--full` 不含 `edit_locator` 或 `runs`，但仍是查看原始 `part`、`path` 等部件位置字段的可用视图。不要用默认视图寻找内部图片部件路径。
 
-编辑定位先用 `read --details` 缩到目标范围。可精确定位的正文直属段落、正文顶层表格的直属单元格段落、以及页眉页脚直属段落，会提供 `edit_locator` 和物理 `runs`（每项 `run_index`、`text`；空 run 也计数）。`--paragraph-range` 和 XML `path` 从 1 开始，编辑的 `paragraph_index`、`run_index`、`table_index`、`row_index`、`cell_index` 从 0 开始；`cell_index` 数物理单元格，不是显示网格列。选择范围后索引仍相对原文档。编辑以 `edit_locator.expected_text` 和选中 run 的 `text`（传作 `expected_run_text`）作明文保护，不用可能含修订投影的展示正文，不把 `scope` 传给编辑。定位不等于获准编辑；合并单元格、复杂字段、修订、嵌套结构或共享页眉页脚仍按 `<skill-root>/references/edit-copy.md` 核对限制。默认读取不输出这些信息。升级前的 details 游标从首批重读。
+编辑定位先用 `read --paragraph-range N:N --details` 缩到目标范围。可精确定位的正文直属段落、正文顶层表格的直属单元格段落、以及页眉页脚直属段落，会提供 `edit_locator` 和物理 `runs`（每项 `run_index`、`text`；空 run 也计数）。若读取响应分页，按 `next_arguments` 续读并从目标标题及段落文字相符的完整记录取值。`--paragraph-range` 和 XML `path` 从 1 开始，编辑的 `paragraph_index`、`run_index`、`table_index`、`row_index`、`cell_index` 从 0 开始；`cell_index` 数物理单元格，不是显示网格列。选择范围后索引仍相对原文档。编辑以 `edit_locator.expected_text` 和选中 run 的 `text`（传作 `expected_run_text`）作明文保护，不用可能含修订投影的展示正文，不把 `scope` 传给编辑。`--full` 是原始记录视图，不附加上述两个定位字段；需要 `part` 或 `path` 等原始来源字段时仍可使用。定位不等于获准编辑；合并单元格、复杂字段、修订、嵌套结构或共享页眉页脚仍按 `<skill-root>/references/edit-copy.md` 核对限制。默认读取不输出这些信息。升级前的 details 游标从首批重读。
 
 默认内容顶层不回显源 SHA-256 或完整内部选项清单，源摘要仍参与游标绑定；需校验摘要用 `--details`/`--full`。仅显式影响内容范围的 options 保留。`api_version`、覆盖/分页字段用于公开契约和完整性核对；`cache` 仅在主动启用缓存时出现，token 是续页和释放所必需，不属于普通默认输出。
 

@@ -29,7 +29,8 @@ CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', '
                 'native-role-styles', 'parse-cache', 'tracked-text-replacement', 'part-bundle-roundtrip', 'layout-audit', 'lossless-record-fragments', 'content-first-read',
                 'default-content-read', 'full-record-read', 'visible-content-v2', 'stored-chart-annotations',
                 'creation-content-verification', 'format-run-preservation-guard', 'cache-output-handoff', 'addressed-cell-run-edit',
-                'addressed-header-footer-run-edit', 'structured-errors', 'complete-read-continuation', 'external-format-check', 'guarded-merged-cell-origin-edit', 'bounded-resource-screening']
+                'addressed-header-footer-run-edit', 'structured-errors', 'complete-read-continuation', 'external-format-check',
+                'guarded-merged-cell-origin-edit', 'bounded-resource-screening', 'edit-paragraph-postcondition']
 
 
 
@@ -135,7 +136,7 @@ def page(meta, records, budget, cursor, binding, continuation=None, *, summary_s
 def read_result(package, args, raw_report=None, cache_meta=None):
     """Assemble one full or budgeted report with explicit coverage."""
     from tl_read import report  # pylint: disable=import-outside-toplevel
-    from tl_read_selection import body_paragraphs, select_body, selected_issues, scoped_coverage  # pylint: disable=import-outside-toplevel
+    from tl_read_selection import body_paragraph_numbers, body_paragraphs, select_body, selected_issues, scoped_coverage  # pylint: disable=import-outside-toplevel
 
     if args.format == 'structure':
         from tl_read_structure import structure  # pylint: disable=import-outside-toplevel
@@ -161,6 +162,8 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     document_coverage = coverage
     document_issues = issues
     document_counts = dict(Counter(record['type'] for record in records))
+    body_numbers = body_paragraph_numbers(records, package.main) if getattr(args, 'content', False) else {}
+    body_paragraph_count = len(body_numbers)
     selection = args.paragraph_range or args.section or ('headings' if args.headings else 'summary' if args.summary else 'full')
     if args.headings or args.summary:
         records = [item for _, item in body_paragraphs(records, package.main) if item.get('heading_level') is not None]
@@ -171,6 +174,10 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         coverage = scoped_coverage(coverage, records, issues, selection)
     if getattr(args, 'content', False):
         from tl_read_content import add_run_details, content_records  # pylint: disable=import-outside-toplevel
+        for item in records:
+            number = body_numbers.get((item.get('part'), item.get('path'))) if item['type'] == 'paragraph' else None
+            if number is not None:
+                item['paragraph_number'] = number
         if args.details:
             add_run_details(package, records)
         records = content_records(records, details=args.details)
@@ -191,6 +198,8 @@ def read_result(package, args, raw_report=None, cache_meta=None):
         binding_fields.append(options)
     if getattr(args, 'content', False):
         meta.update(view='content', selection=selection, details=args.details, projection='content-v2')
+        if args.format == 'json':
+            meta['coverage']['body_paragraph_count'] = body_paragraph_count
         meta['coverage']['projection'] = {'mode': 'content', 'structural_definitions_omitted': True,
                                           'duplicate_representations_removed': True, 'layout_reproduced': False}
         if not args.details:
@@ -791,7 +800,7 @@ def arguments(argv):
     reader.add_argument('source')
     view = reader.add_mutually_exclusive_group()
     view.add_argument('--summary', action='store_true', help='show document coverage and headings (32 KiB per stdout page)')
-    view.add_argument('--headings', action='store_true')
+    view.add_argument('--headings', action='store_true', help='show outline only, without --details')
     view.add_argument('--paragraph-range', metavar='START:END')
     view.add_argument('--section', metavar='HEADING')
     reader.add_argument('--section-occurrence', type=int)
@@ -815,7 +824,7 @@ def arguments(argv):
     content_view = reader.add_mutually_exclusive_group()
     content_view.add_argument('--content', action='store_true')
     content_view.add_argument('--full', action='store_true')
-    reader.add_argument('--details', action='store_true')
+    reader.add_argument('--details', action='store_true', help='show locations and runs in the default JSON content view')
     cache = reader.add_mutually_exclusive_group()
     cache.add_argument('--cache', action='store_true')
     cache.add_argument('--cache-token')
@@ -858,7 +867,11 @@ def arguments(argv):
             parser.error('--full cannot be combined with another explicit output view')
         args.content = args.content or not (args.full or alternate_view)
         if args.details and not args.content:
-            parser.error('--details requires the content view')
+            raise UsageError(
+                '--details requires the default JSON content view. Remove --details to keep the selected view, '
+                'or use --paragraph-range START:END --details to locate editable runs.',
+                action='choose_read_view',
+            )
         if args.fragment_records and (args.format not in ('json', 'structure') or args.max_output_bytes is None):
             parser.error('--fragment-records requires JSON/structure and an explicit --max-output-bytes')
         if (args.cache or args.cache_token) and (args.format != 'json' or args.output):

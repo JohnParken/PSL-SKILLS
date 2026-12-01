@@ -2,7 +2,7 @@
 
 本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制；当前实际依赖仍以下方说明及 `requirements.txt` 为准。本次政策调整未新增组件，不扩大已实现能力，路径、安全与归档清理约束不变。
 
-当前 Skill 版本 `20261130.2047.2924`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261201.0723.0970`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
@@ -61,7 +61,13 @@
 
 ## 面向内容的读取
 
-普通阅读、总结和问答首批显式使用 `read 文件.docx --max-output-bytes 12000`，结构追溯使用 `--full` 获取完整记录。默认内容视图减少内部结构信息，但不掩盖 partial、遗漏或续读状态；不是视觉渲染结果，也不代表全部 OOXML 内容已支持。
+使用 `--headings` 定位范围后，再单独调用 `--paragraph-range N:N --details` 查编辑位置。两种视图合用会以退出 2 返回带修正提示的 `invalid_arguments`。
+
+普通阅读、总结和问答首批显式使用 `read 文件.docx --max-output-bytes 12000`。run 编辑先用 `--paragraph-range N:N --details` 定位，再从 `edit_locator` 和 `runs[]` 取零基索引与精确预期原文；`--full` 是独立的原始记录视图，不附加这两项 run 编辑定位字段，仍可用于核对 `part`、`path` 等原始来源信息。默认内容视图减少内部结构信息，但不掩盖 partial、遗漏或续读状态；不是视觉渲染结果，也不代表全部 OOXML 内容已支持。
+
+含长正文的政策对照表可按单表设置列宽、表内字体和行距，并启用续行分页。示例将短来源标签放进表格，完整文件名单列在表后。参数见 [长文本对照表示例](../../skills/tl-docx/references/create-basic.md#长文本对照表)。
+
+正文 `replace_run_text` 支持在指定步骤用 `expected_paragraph_after` 校验整段成稿。若仍有重复字或缺字，整批以 `edit_result_mismatch` 退出并停止发布。跨 run 替换时在目标段的最后一步填完整预期文字。示例见 [受控编辑副本](../../skills/tl-docx/references/edit-copy.md#先定位再编辑)。
 
 单元格文字保留段落边界和空段，避免不同段落粘连。图表显示包内保存的系列数据，缺失或稀疏缓存不补值，不读取外部工作簿或重新计算。形状与绘图存在未处理内容时明确诊断，视觉渲染及 OCR 未执行。`header.status` 区分 confirmed/candidate/none，confirmed 只说明显式范围或文档标记依据，不等于业务含义核验。表头候选不是用户确认的列含义，跨行或合并不明时不猜测。内容视图只接受 JSON，保留诊断/覆盖和分页；`--details` 可保留记录定位，其他结构与显式表头任务使用完整报告。
 
@@ -85,7 +91,7 @@
 
 ## 有界普通读取与指导文档
 
-普通内容 stdout 默认使用 32 KiB 预算，推荐按需显式传入 12000 字节。正文与标题概况 `read --summary` 的 stdout 每页硬上限为 32 KiB，超大记录自动分片，预算含 JSON、诊断、续读参数和末尾换行。显式预算可收紧，完整概况可用 `--summary -o 概况.json` 导出。按 `next_arguments` 续读并核对连续覆盖。分页只序列化可能放入本页的记录，选区读取仍先生成全文报告。
+普通内容 stdout 默认使用 32 KiB 预算，推荐按需显式传入 12000 字节。正文与标题概况 `read --summary` 的 stdout 每页硬上限为 32 KiB，超大记录自动分片，预算含 JSON、诊断、续读参数和末尾换行。显式预算可收紧，完整概况可用 `--summary -o 概况.json` 导出。默认内容的 `coverage.body_paragraph_count` 和 `paragraph_number` 对齐 `--paragraph-range` 的正文直属段落口径。经典批注用 `edit add_comment` 与定点替换同批提交，`comments list` 核对模式。编辑预期值不匹配时报告操作序号、类型和字段。按 `next_arguments` 续读并核对连续覆盖。分页只序列化可能放入本页的记录，选区读取仍先生成全文报告。
 
 读取支持 DOCX/DOTX；创建和通用 edit 输出 DOCX，模板替换与批注按各自契约支持 DOTX。新建参数与已有文档受控编辑分开选路，不把创建样式参数当作任意现存文档格式编辑能力。详见[指导与有界读取验收清单](../maintenance/tl-docx/acceptance-bounded-read-20261117.md)。
 

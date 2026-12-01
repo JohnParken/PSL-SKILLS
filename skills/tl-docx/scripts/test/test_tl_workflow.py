@@ -166,6 +166,91 @@ class WorkflowTests(unittest.TestCase):
         self.invoke('read', 'link.docx', expected=1)
         self.invoke('read', '../source.docx', expected=1)
 
+    def test_postcondition_checks_complete_paragraph_before_publication(self):
+        document = Document()
+        paragraph = document.add_paragraph()
+        paragraph.add_run('(     ').bold = True
+        paragraph.add_run('年度').italic = True
+        paragraph.add_run(')')
+        source = self.task / 'source.docx'
+        document.save(source)
+        source_digest = sha256(source.read_bytes()).digest()
+        operations = [
+            {'type': 'replace_run_text', 'paragraph_index': 0, 'run_index': 0,
+             'expected_text': '(     年度)', 'expected_run_text': '(     ', 'text': '（2026 年'},
+            {'type': 'replace_run_text', 'paragraph_index': 0, 'run_index': 2,
+             'expected_text': '（2026 年年度)', 'expected_run_text': ')', 'text': '）',
+             'expected_paragraph_after': '（2026 年度）'},
+        ]
+        rejected, _ = self.invoke('edit', 'source.docx', 'edited.docx', payload={'operations': operations},
+                                  question_id='verify-edit', expected=1)
+        self.assertEqual(rejected['error_code'], 'edit_result_mismatch')
+        self.assertEqual((rejected['operation_index'], rejected['operation_type'], rejected['failed_field']),
+                         (2, 'replace_run_text', 'expected_paragraph_after'))
+        self.assertEqual(rejected['next_action']['action'], 'correct_run_replacement')
+        self.assertEqual([source], list(self.task.iterdir()))
+        operations[0]['text'] = '（2026 '
+        operations[1]['expected_text'] = '（2026 年度)'
+        accepted, _ = self.invoke('edit', 'source.docx', 'edited.docx', payload={'operations': operations},
+                                  question_id='verify-edit')
+        self.assertIs(accepted['archive_verified'], True)
+        updated = Document(self.task / 'edited.docx').paragraphs[0]
+        self.assertEqual(updated.text, '（2026 年度）')
+        self.assertTrue(updated.runs[0].bold)
+        self.assertTrue(updated.runs[1].italic)
+        self.assertEqual(sha256(source.read_bytes()).digest(), source_digest)
+
+    def test_stale_guard_reports_safe_operation_metadata_and_keeps_batch_atomic(self):
+        document = Document()
+        document.add_paragraph('私有原文')
+        document.add_paragraph('另一段实际文字')
+        source = self.task / 'source.docx'
+        document.save(source)
+        source_digest = sha256(source.read_bytes()).digest()
+        operations = [
+            {'type': 'replace_run_text', 'paragraph_index': 0, 'expected_text': '私有原文',
+             'run_index': 0, 'expected_run_text': '私有原文', 'text': '内存中修改'},
+            {'type': 'replace_run_text', 'paragraph_index': 1, 'expected_text': '另一段实际文字',
+             'run_index': 0, 'expected_run_text': '不可回显的错误预期', 'text': '未提交'},
+        ]
+        result, process = self.invoke('edit', 'source.docx', 'edited.docx', payload={'operations': operations},
+                                      expected=1)
+        self.assertEqual('invalid_input', result['error_code'])
+        self.assertEqual('review_input', result['next_action']['action'])
+        self.assertEqual((2, 'replace_run_text', 'expected_run_text'),
+                         (result['operation_index'], result['operation_type'], result['failed_field']))
+        diagnostic = process.stdout + process.stderr
+        for private_text in ('私有原文', '另一段实际文字', '内存中修改', '不可回显的错误预期'):
+            self.assertNotIn(private_text.encode(), diagnostic)
+        self.assertFalse((self.task / 'edited.docx').exists())
+        self.assertEqual(['source.docx'], sorted(item.name for item in self.task.iterdir()))
+        self.assertEqual(source_digest, sha256(source.read_bytes()).digest())
+
+        unknown_kind = 'untrusted-operation-kind'
+        arbitrary, process = self.invoke('edit', 'source.docx', 'other.docx', payload={'operations': [
+            {'type': unknown_kind, 'paragraph_index': 0, 'expected_text': '私有原文'},
+        ]}, expected=1)
+        self.assertNotIn('operation_type', arbitrary)
+        self.assertNotIn(unknown_kind, (process.stdout + process.stderr).decode())
+        self.assertFalse((self.task / 'other.docx').exists())
+
+    def test_classic_comment_can_follow_run_replacement_in_same_batch(self):
+        self.create()
+        operations = [
+            {'type': 'replace_run_text', 'paragraph_index': 0, 'expected_text': '原文字',
+             'run_index': 0, 'expected_run_text': '原文字', 'text': '修订后的正文'},
+            {'type': 'add_comment', 'paragraph_index': 0, 'expected_text': '修订后的正文',
+             'run_index': 0, 'expected_run_text': '修订后的正文', 'text': '请核对这处修改。', 'author': '复核人'},
+        ]
+        receipt, _ = self.invoke('edit', 'source.docx', 'annotated.docx', payload={'operations': operations})
+        self.assertEqual('edited', receipt['status'])
+        edited = Document(self.task / 'annotated.docx')
+        self.assertEqual('修订后的正文', edited.paragraphs[0].text)
+        self.assertEqual('请核对这处修改。', edited.comments.get(0).text)
+        listed, _ = self.invoke('comments', 'annotated.docx', payload={'action': 'list'})
+        self.assertEqual('classic', listed['mode'])
+        self.assertEqual('请核对这处修改。', listed['comments'][0]['text'])
+
     def test_dot_slash_task_relative_input_accepted_while_output_stays_bare(self):
         self.create()
         read_res, _ = self.invoke('read', './source.docx')
@@ -254,6 +339,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('范围外', [item.get('text') for item in selected['records']])
         excerpt, _ = self.invoke('read', 'source.docx', '--paragraph-range', '2:3')
         self.assertEqual(['范围内', '小节'], [item['text'] for item in excerpt['records']])
+        outside, _ = self.invoke('read', 'source.docx', '--paragraph-range', '9:12', expected=1)
+        self.assertEqual('invalid_input', outside['error_code'])
+        self.assertIn('9:12', outside['error'])
+        self.assertIn('maximum valid paragraph number is 6', outside['error'])
         self.invoke('read', 'source.docx', '--paragraph-range', '0:3', expected=1)
 
     def test_insert_and_delete_regular_table_rows(self):
