@@ -7,6 +7,7 @@ Independent runtime/ZIP acceptance suites run when --include-runtime is specifie
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -20,7 +21,9 @@ TL_REQUIREMENTS = {
     "skills/tl-pdf/scripts/test": ("pdfplumber", "pypdfium2"),
     "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
     "skills/tl-xlsx/scripts/test": ("openpyxl", "pandas"),
+    "skills/tll-xlsx/scripts/test": ("openpyxl", "pandas"),
 }
+LEGACY_XLSX_SUITE = "skills/tll-xlsx/scripts/test"
 RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py")
 
 
@@ -89,7 +92,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument("--tl-python", default=sys.executable, help="Python interpreter for TL dependency suites (-I -B).")
-    parser.add_argument("--include-tl", action="store_true", help="Require TL suites to run and fail if deps are missing.")
+    parser.add_argument("--include-tl", action="store_true", help="Require TL suites selected for this run to have their dependencies.")
     parser.add_argument("--include-runtime", action="store_true", help="Include independent runtime/ZIP acceptance suites.")
     args = parser.parse_args(argv)
     if args.report_dir is not None:
@@ -124,10 +127,14 @@ def main(argv=None):
         rel = directory.relative_to(ROOT).as_posix()
         if rel not in TL_REQUIREMENTS:
             continue
+        python_exe = os.environ.get("TLL_XLSX_TEST_PYTHON") if rel == LEGACY_XLSX_SUITE else args.tl_python
+        if not python_exe:
+            reports.append(_not_run(rel, "tl", "set TLL_XLSX_TEST_PYTHON to the separate openpyxl 3.0.7 interpreter"))
+            continue
         modules = TL_REQUIREMENTS[rel]
-        if _has_modules(args.tl_python, modules):
+        if _has_modules(python_exe, modules):
             reports.append(
-                _run_suite(args.tl_python, False, directory, layer="tl", report_dir=args.report_dir)
+                _run_suite(python_exe, False, directory, layer="tl", report_dir=args.report_dir)
             )
         elif args.include_tl:
             reports.append({
@@ -138,7 +145,7 @@ def main(argv=None):
                 "tests": 0,
                 "skipped": 0,
                 "seconds": 0.0,
-                "reason": f"missing TL dependencies ({', '.join(modules)}) in {args.tl_python}",
+                "reason": f"missing TL dependencies ({', '.join(modules)}) in {python_exe}",
             })
             print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
         else:

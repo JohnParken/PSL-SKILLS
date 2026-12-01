@@ -10,11 +10,10 @@ from xml.parsers import expat
 
 from stdlib_xlsx import MAX_CSV_BYTES, Workbook
 from tl_content import validate_openpyxl_input
+from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, USES_LEGACY_OPENPYXL
 
 MIN_PYTHON = (3, 10)
 MIN_EXPAT = (2, 6, 0)
-MIN_OPENPYXL = (3, 1, 0)
-MIN_PANDAS = (2, 0, 0)
 MAX_PREVIEW_ROWS = 20
 
 
@@ -25,12 +24,17 @@ def _version_tuple(version_str):
     return tuple(parts)
 
 
-def check_tl_dependencies():
-    """Verify Python, Expat, openpyxl and pandas with minimum compatible bounds.
+def _require_version(name, version, requirement):
+    operand, expected = requirement[:2], requirement[2:]
+    if operand == '==':
+        if version != expected:
+            raise ValueError(f'{name} == {expected} required; got {version}')
+    elif _version_tuple(version) < _version_tuple(expected):
+        raise ValueError(f'{name} >= {expected} required; got {version}')
 
-    Does not hardcode exact patch versions so pinned versions in requirements.txt
-    can be adjusted smoothly while still catching missing or incompatible installs.
-    """
+
+def check_tl_dependencies():
+    """Verify Python, Expat and the installed XLSX dependency profile."""
     if sys.version_info < MIN_PYTHON:
         raise ValueError(f'Python >= {MIN_PYTHON[0]}.{MIN_PYTHON[1]} required')
     if expat.version_info < MIN_EXPAT:
@@ -46,10 +50,8 @@ def check_tl_dependencies():
 
     openpyxl_ver = getattr(openpyxl, '__version__', '0.0.0')
     pandas_ver = getattr(pd, '__version__', '0.0.0')
-    if _version_tuple(openpyxl_ver) < MIN_OPENPYXL:
-        raise ValueError(f'openpyxl >= 3.1.0 required; got {openpyxl_ver}')
-    if _version_tuple(pandas_ver) < MIN_PANDAS:
-        raise ValueError(f'pandas >= 2.0.0 required; got {pandas_ver}')
+    _require_version('openpyxl', openpyxl_ver, OPENPYXL_REQUIRED)
+    _require_version('pandas', pandas_ver, PANDAS_REQUIRED)
 
     # In-memory round-trip smoke check (zero filesystem writes).
     wb = openpyxl.Workbook()
@@ -83,8 +85,8 @@ def check_tl_dependencies():
             'pandas': pandas_ver,
         },
         'minimum_compatible': {
-            'openpyxl': '>=3.1.0',
-            'pandas': '>=2.0.0',
+            'openpyxl': OPENPYXL_REQUIRED,
+            'pandas': PANDAS_REQUIRED,
         },
     }
 
@@ -95,12 +97,16 @@ def _load_validated_frames(path_str, *, sheet=None, encoding='utf-8-sig'):
     path = Path(path_str)
     suffix = path.suffix.lower()
     if suffix in ('.xlsx', '.xlsm'):
-        from xlsx_read_view import snapshot
+        from xlsx_read_view import WorksheetSelectionError, snapshot
         data = snapshot(path)
         book = Workbook.from_bytes(data, path_str)
         validate_openpyxl_input(book)
         if sheet is not None and sheet not in book.sheets:
-            raise ValueError('Unknown worksheet: ' + sheet)
+            raise WorksheetSelectionError(sheet, book.sheets)
+        if USES_LEGACY_OPENPYXL:
+            from legacy_pandas_frames import load_excel_frames
+
+            return load_excel_frames(data, book, sheet=sheet)
         target = sheet if sheet is not None else None
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')

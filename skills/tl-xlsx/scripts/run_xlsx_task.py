@@ -11,7 +11,7 @@ import secrets
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _artifact_runtime.controlled_cleanup import TaskFiles, plan_cleanup, seal_cleanup, cleanup_task, finalize_failed_cleanup, _unique_object, _normalize_protected_path
 from _artifact_runtime.archive_delivery import validate_output_path, validate_delivery_output, choose_delivery_output
-from xlsx_delivery import compact_issues, compact_write_receipt
+from xlsx_delivery import compact_issues, compact_write_receipt, is_written_partial_edit
 
 SCRIPTS = {'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
            'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
@@ -171,8 +171,7 @@ def _run_task(specification):
             result.update(manifest=manifest, output_may_exist=output.exists())
             return code, result
         delivery = result.get('delivery')
-        verified_edit = (code == 3 and result.get('status') == 'partial' and result.get('output_written') is True
-                         and result.get('retained_special_formulas_unverified') is True)
+        verified_edit = code == 3 and is_written_partial_edit(result)
         verified_incomplete = (
             code == 2 and result.get('status') == 'incomplete'
             and result.get('output_written') is True
@@ -251,7 +250,8 @@ def run_task(spec):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--create', metavar='OUTPUT.xlsx', help='Read a workbook specification with sheets directly from stdin')
+    parser.add_argument('--create', metavar='OUTPUT.xlsx',
+                        help='Read sheets and optional appearance or column_widths from stdin')
     parser.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     args = parser.parse_args()
     verbose = args.verbose
@@ -262,8 +262,19 @@ def main():
         spec = json.loads(raw, object_pairs_hook=_unique_object,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
         if args.create is not None:
-            spec = {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', args.create],
-                    'output': args.create, 'configs': {'spec': spec}}
+            if not isinstance(spec, dict) or 'sheets' not in spec or spec.keys() - {'sheets', 'appearance', 'column_widths'}:
+                raise ValueError('--create requires a JSON object with sheets and optional appearance or column_widths')
+            if 'appearance' in spec and 'column_widths' in spec:
+                raise ValueError('Choose appearance or column_widths, not both')
+            arguments = ['create', '@spec', args.create]
+            configs = {'spec': {'sheets': spec['sheets']}}
+            for field in ('appearance', 'column_widths'):
+                if field in spec:
+                    if not isinstance(spec[field], dict):
+                        raise ValueError(field + ' must be a JSON object')
+                    arguments.extend(['--' + field.replace('_', '-'), '@' + field])
+                    configs[field] = spec[field]
+            spec = {'arguments': arguments, 'configs': configs}
         if isinstance(spec, dict) and spec.get('verbose') is True:
             verbose = True
         code, result = run_task(spec)
@@ -283,9 +294,10 @@ def main():
                 result['omitted_count'] = omitted
         delivery = result.get('delivery')
         cleanup = result.get('cleanup')
-        clean_incomplete = (
-            code == 2 and result.get('status') == 'incomplete'
-            and result.get('output_written') is True
+        written_incomplete = code == 2 and result.get('status') == 'incomplete' and result.get('output_written') is True
+        written_partial = code == 3 and is_written_partial_edit(result)
+        clean_with_issues = (
+            (written_incomplete or written_partial)
             and isinstance(delivery, dict)
             and not delivery.get('temporary_residuals')
             and (
@@ -295,20 +307,20 @@ def main():
                     and cleanup.get('cleanup_complete') is True)
             )
         )
-        if clean_incomplete and result.get('task_status') == 'no_intermediates':
+        if clean_with_issues and result.get('task_status') == 'no_intermediates':
             try:
                 with TaskFiles() as task:
                     publication = task.inspect(result['output'], contents=True)
-                clean_incomplete = (
+                clean_with_issues = (
                     isinstance(result.get('sha256'), str)
                     and re.fullmatch(r'[0-9a-f]{64}', result['sha256']) is not None
                     and result['sha256'] == publication.get('sha256')
                 )
             except (OSError, ValueError, KeyError, TypeError, RuntimeError):
-                clean_incomplete = False
+                clean_with_issues = False
         clean_success = (code == 0 and result.get('output_written')
                          and result.get('task_status') in ('completed', 'no_intermediates'))
-        if clean_success or clean_incomplete:
+        if clean_success or clean_with_issues:
             print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')))
             return code
     print(json.dumps(result, ensure_ascii=False))

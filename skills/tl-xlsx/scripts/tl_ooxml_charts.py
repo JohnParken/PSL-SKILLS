@@ -33,6 +33,13 @@ REL_NS = {
     'http://purl.oclc.org/ooxml/officeDocument/relationships',
 }
 PKG_REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships'
+MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
+SUPPORTED_MC_REQUIRE_URIS = {'http://schemas.microsoft.com/office/drawing/2010/main'}
+SAVED_WORKBOOK_ERRORS = {
+    '#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A',
+    '#GETTING_DATA', '#SPILL!', '#CALC!', '#FIELD!', '#BLOCKED!',
+    '#UNKNOWN!', '#CONNECT!',
+}
 
 MAX_CHARTS = 256
 MAX_SHAPES = 512
@@ -106,6 +113,40 @@ def _anchor_cell(anchor):
             and int(row_str) < 1048576 and int(col_str) < 16384):
         return _column_name(int(col_str) + 1) + str(int(row_str) + 1)
     return None
+
+
+def _namespace_context(element):
+    """Return in-scope namespace declarations for a minidom element."""
+    context = {}
+    node = element
+    while node is not None and node.nodeType == node.ELEMENT_NODE:
+        attributes = node.attributes
+        for index in range(attributes.length):
+            attribute = attributes.item(index)
+            if attribute.name == 'xmlns':
+                context.setdefault('', attribute.value)
+            elif attribute.name.startswith('xmlns:'):
+                context.setdefault(attribute.name.split(':', 1)[1], attribute.value)
+        node = node.parentNode
+    return context
+
+
+def _drawing_choice_scopes(raw):
+    """Read in-scope namespace bindings for drawing mc:Choice Requires tokens."""
+    document = parse_xml(raw, dom=True)
+    scopes = []
+    for wrapper in document.documentElement.childNodes:
+        if (wrapper.nodeType != wrapper.ELEMENT_NODE or wrapper.namespaceURI != MC_NS
+                or wrapper.localName != 'AlternateContent'):
+            continue
+        scopes.append([
+            _namespace_context(choice)
+            for choice in wrapper.childNodes
+            if choice.nodeType == choice.ELEMENT_NODE
+            and choice.namespaceURI == MC_NS
+            and choice.localName == 'Choice'
+        ])
+    return scopes
 
 
 class _DrawingExtractor:
@@ -256,14 +297,17 @@ class _DrawingExtractor:
             value = self._text(values[0].text)
             point_entry = {'index': index, 'value': value}
             if output['type'] == 'number':
-                try:
-                    valid_num = len(value) <= 1024 and Decimal(value).is_finite()
-                except InvalidOperation:
-                    valid_num = False
-                if not valid_num:
-                    point_entry['numeric_status'] = 'invalid_saved_number'
-                    output['cache_status'] = 'incomplete'
-                    self._add_issue('chart_numeric_point_invalid', sheet)
+                if value in SAVED_WORKBOOK_ERRORS:
+                    point_entry['numeric_status'] = 'saved_error'
+                else:
+                    try:
+                        valid_num = len(value) <= 1024 and Decimal(value).is_finite()
+                    except InvalidOperation:
+                        valid_num = False
+                    if not valid_num:
+                        point_entry['numeric_status'] = 'invalid_saved_number'
+                        output['cache_status'] = 'incomplete'
+                        self._add_issue('chart_numeric_point_invalid', sheet)
             output['points'].append(point_entry)
         if declared is not None and (len(seen) != declared or any(idx >= declared for idx in seen)):
             output['cache_status'] = 'incomplete'
@@ -387,6 +431,63 @@ class _DrawingExtractor:
                     entry['description'] = cnv.get('descr')[:256]
             images.append(entry)
 
+    def _alternate_content_anchors(self, wrapper, sheet, choice_scopes=()):
+        """Select one supported MCE branch and return its normal drawing anchors."""
+        self._allocate()
+        choices = []
+        fallbacks = []
+        malformed = False
+        for child in wrapper:
+            ns, local = _split_tag(child.tag)
+            if ns != MC_NS:
+                malformed = True
+            elif local == 'Choice':
+                choices.append(child)
+            elif local == 'Fallback':
+                fallbacks.append(child)
+            else:
+                malformed = True
+
+        if len(fallbacks) > 1:
+            malformed = True
+        selected = None
+        saw_unknown_choice = False
+        if len(choices) != len(choice_scopes):
+            malformed = True
+        for index, choice in enumerate(choices):
+            prefixes = (choice.get('Requires') or '').split()
+            namespace_scope = choice_scopes[index] if index < len(choice_scopes) else {}
+            if prefixes and all(
+                namespace_scope.get(prefix) in SUPPORTED_MC_REQUIRE_URIS
+                for prefix in prefixes
+            ):
+                selected = choice
+                break
+            saw_unknown_choice = True
+
+        if selected is None and fallbacks:
+            selected = fallbacks[0]
+        issue_needed = malformed or (
+            saw_unknown_choice and selected is not None
+            and _split_tag(selected.tag)[1] == 'Fallback'
+        )
+        if selected is None:
+            self._add_issue('chart_alternate_content_not_read', sheet)
+            return []
+
+        anchors = []
+        for child in selected:
+            ns, local = _split_tag(child.tag)
+            if ns in DRAW_NS and local in ('twoCellAnchor', 'oneCellAnchor', 'absoluteAnchor'):
+                anchors.append(child)
+            else:
+                issue_needed = True
+        if not anchors:
+            issue_needed = True
+        if issue_needed:
+            self._add_issue('chart_alternate_content_not_read', sheet)
+        return anchors
+
     def extract_sheet(self, sheet_name, sheet_part):
         root = self._load_xml(sheet_part, sheet_name)
         if root is None:
@@ -408,11 +509,26 @@ class _DrawingExtractor:
                 self._add_issue('chart_drawing_not_read', sheet_name)
                 continue
             drawing_rels = self._load_rels(drawing_path, sheet_name)
-            for anchor in drawing:
-                ns, local = _split_tag(anchor.tag)
-                if ns not in DRAW_NS or local not in ('twoCellAnchor', 'oneCellAnchor', 'absoluteAnchor'):
+            choice_scopes_by_wrapper = None
+            alternate_index = 0
+            anchors = []
+            for node in drawing:
+                ns, local = _split_tag(node.tag)
+                if ns in DRAW_NS and local in ('twoCellAnchor', 'oneCellAnchor', 'absoluteAnchor'):
+                    anchors.append(node)
+                elif ns == MC_NS and local == 'AlternateContent':
+                    if choice_scopes_by_wrapper is None:
+                        choice_scopes_by_wrapper = _drawing_choice_scopes(self.parts[drawing_path])
+                    scopes = (
+                        choice_scopes_by_wrapper[alternate_index]
+                        if alternate_index < len(choice_scopes_by_wrapper) else ()
+                    )
+                    anchors.extend(self._alternate_content_anchors(node, sheet_name, scopes))
+                    alternate_index += 1
+                else:
                     self._add_issue('chart_anchor_not_read', sheet_name)
-                    continue
+
+            for anchor in anchors:
                 anchor_ref = _anchor_cell(anchor)
                 self._extract_shapes_in_anchor(anchor, anchor_ref, sheet_name, textboxes)
                 self._extract_images_in_anchor(anchor, anchor_ref, sheet_name, images)

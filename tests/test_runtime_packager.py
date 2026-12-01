@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
@@ -127,6 +128,38 @@ class RuntimePackagerTests(unittest.TestCase):
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             self.build()
+
+    def test_shared_runtime_must_come_from_a_reviewed_standalone_manifest(self):
+        provider = self.work / 'skills' / 'shared'
+        provider.mkdir(parents=True)
+        (provider / 'SKILL.md').write_text('---\nname: shared\nversion: "20261109.1200.0000"\n---\n', encoding='utf-8')
+        (provider / 'public.py').write_bytes(b'print("shared")\n')
+        (provider / 'private.py').write_bytes(b'print("excluded")\n')
+        provider_manifest = self.work / 'shared.json'
+        provider_data = {"schema_version": 1, "files": ["SKILL.md", "public.py"],
+                         "exclude_prefixes": [], "exclude_files": {"private.py": "not distributed"}}
+        provider_manifest.write_text(json.dumps(provider_data), encoding='utf-8')
+        self.data.update(schema_version=2, shared_runtime={"skill": "shared", "files": ["public.py"]})
+        self.write_manifest()
+        with patch.object(PACKAGER, 'REPO', self.work), patch.object(PACKAGER, 'MANIFESTS', self.work):
+            result = self.build()
+            self.assertEqual(result['shared_runtime'], {'skill': 'shared', 'version': '20261109.1200.0000', 'files': 1})
+            with zipfile.ZipFile(self.work / 'package.zip') as archive:
+                self.assertEqual(archive.read('sample/public.py'), (provider / 'public.py').read_bytes())
+                self.assertNotIn('sample/private.py', archive.namelist())
+            for members in (['private.py'], ['../public.py'], ['SKILL.md'], ['public.py', 'public.py']):
+                with self.subTest(members=members):
+                    self.data['shared_runtime']['files'] = members
+                    self.write_manifest()
+                    with self.assertRaises(ValueError):
+                        self.build('rejected.zip')
+                    self.assertFalse((self.work / 'rejected.zip').exists())
+            self.data['shared_runtime']['files'] = ['public.py']
+            self.write_manifest()
+            provider_data.update(schema_version=2, shared_runtime={"skill": "sample", "files": ["scripts/main.py"]})
+            provider_manifest.write_text(json.dumps(provider_data), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'standalone manifest'):
+                self.build('rejected.zip')
 
 
 if __name__ == "__main__":

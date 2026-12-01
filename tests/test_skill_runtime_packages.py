@@ -9,12 +9,15 @@ network isolation at OS level and host/model delivery are not certified here.
 """
 import hashlib
 from base64 import b64decode
+from copy import copy
 import importlib.util
 import json
 import os
 from io import BytesIO
 from pathlib import Path
 import re
+import shlex
+import shutil
 import stat
 import struct
 import subprocess
@@ -23,12 +26,13 @@ import sysconfig
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ('bank-writing', 'document-navigation', 'docx', 'dps', 'et', 'ofd', 'pptx',
-         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-xlsx', 'wps', 'xlsx')
+         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-xlsx', 'tll-xlsx', 'wps', 'xlsx')
 
 
 # A Python audit guard makes accidental repository reads and sibling-package
@@ -126,10 +130,10 @@ class SkillRuntimePackages(unittest.TestCase):
                     'DOCX_DEBUG_ROUTER_CONFIG': '0', 'PYTHONIOENCODING': 'utf-8',
                     'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [{'name': 'questionId', 'value': 'package-test'}]})}
 
-    def invoke(self, name, script, *args, payload=None, expected=0, site_packages=False):
+    def invoke(self, name, script, *args, payload=None, expected=0, site_packages=False, interpreter=None):
         allowed = {name}
         if name == 'table-workflow':
-            allowed.update(('xlsx', 'et'))
+            allowed.update(('xlsx', 'tl-xlsx', 'tll-xlsx', 'et'))
         if name == 'skill-development-standards':
             allowed.update(NAMES)
         denied = [str(ROOT.resolve())] + [str(path.resolve()) for key, path in self.installs.items() if key not in allowed]
@@ -137,7 +141,7 @@ class SkillRuntimePackages(unittest.TestCase):
         if site_packages:
             allowed_paths = [os.path.realpath(p) for p in (sysconfig.get_path('purelib'), sysconfig.get_path('platlib'), sys.prefix) if p]
         flags = ['-I', '-B'] if site_packages else ['-I', '-S', '-B']
-        result = subprocess.run([sys.executable, *flags, '-c', RUNTIME_GUARD,
+        result = subprocess.run([interpreter or sys.executable, *flags, '-c', RUNTIME_GUARD,
                                  str(self.installs[name] / 'scripts' / script), json.dumps(denied),
                                  json.dumps(allowed_paths), *map(str, args)], cwd=self.work, env=self.env, text=True,
                                 input=None if payload is None else json.dumps(payload, ensure_ascii=False),
@@ -662,6 +666,215 @@ class SkillRuntimePackages(unittest.TestCase):
         ], 'next_cursor': None})
         self.assertEqual(fingerprints(self.work), before)
 
+    def test_tll_xlsx_legacy_dependency_read_write_and_profile_parity(self):
+        entry = 'xlsx_cli.py'
+        dependencies = json.loads(self.invoke('tll-xlsx', entry, 'capabilities').stdout)
+        self.assertEqual(dependencies['skill'], 'tll-xlsx')
+        self.assertEqual(dependencies['dependencies'], ['openpyxl==3.0.7', 'pandas==2.3.3'])
+        missing = self.invoke('tll-xlsx', entry, 'run', 'check', expected=1)
+        self.assertEqual(json.loads(missing.stdout)['status'], 'failed')
+        legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
+        if not legacy_python:
+            self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
+        self.assertTrue(Path(legacy_python).is_absolute())
+        self.assertTrue(os.access(legacy_python, os.X_OK))
+
+        def call(name, script, *args, **kwargs):
+            response = self.invoke(name, script, *args, site_packages=True,
+                                   interpreter=legacy_python if name == 'tll-xlsx' else None, **kwargs)
+            return json.loads(response.stdout)
+
+        checked = call('tll-xlsx', entry, 'run', 'check', '--write')
+        self.assertEqual(checked['dependencies'], {'openpyxl': '3.0.7', 'pandas': '2.3.3'})
+        self.assertEqual(checked['task_write_check'], 'passed')
+        cells = {'A1': {'value': 'Code'}, 'B1': {'value': 'Actual'}, 'C1': {'value': 'Target'},
+                 'D1': {'value': 'Rate'}, 'A2': {'value': '001'}, 'A3': {'value': '002'},
+                 'B2': {'value': 78}, 'B3': {'value': -78}, 'C2': {'value': 100}, 'C3': {'value': 100},
+                 'D2': {'formula': 'B2/C2', 'number_format': '0.##%'},
+                 'D3': {'formula': 'B3/C3', 'number_format': '0.##%;[Red](0.00%);0%'}}
+        chart = {'type': 'column', 'title': 'Performance', 'data': 'B1:B3', 'categories': 'A2:A3',
+                 'titles_from_data': True, 'anchor': 'F2'}
+        spec = {'sheets': [{'name': 'Data', 'cells': cells, 'charts': [chart]}]}
+        results = {}
+        for name in ('tl-xlsx', 'tll-xlsx'):
+            output = name + '.xlsx'
+            receipt = call(name, 'run_xlsx_task.py', '--create', output, payload=spec)
+            self.assertEqual(receipt['archive_status'], 'success')
+            self.assertTrue(receipt['archive_verified'])
+            self.assertTrue(receipt['cleanup_complete'])
+            self.assertEqual(receipt['sha256'], digest((self.work / output).read_bytes()))
+            page = call(name, entry, 'run', 'read', output)
+            self.assertEqual(page['status'], 'ok')
+            rows = {item['row']: item['cells'] for item in page['items'] if item['kind'] == 'row'}
+            self.assertEqual(rows[2]['A'], '001')
+            self.assertEqual(rows[2]['D']['pct'], '78%')
+            self.assertEqual(rows[3]['D']['pct'], '(78.00%)')
+            self.assertTrue(any(item['kind'] == 'chart' for item in page['items']))
+            profile = call(name, entry, 'run', 'pandas-profile', output, '--sheet', 'Data')
+            self.assertEqual(profile['status'], 'ok')
+            results[name] = profile['sheets']
+        self.assertEqual(results['tll-xlsx'], results['tl-xlsx'])
+
+        patch_payload = {'arguments': ['edit', 'tll-xlsx.xlsx', '@patch', 'tll-edited.xlsx'],
+                         'configs': {'patch': {'sheets': [{'name': 'Data', 'cells': {'B2': {'value': 81}}}]}}}
+        edited = call('tll-xlsx', 'run_xlsx_task.py', payload=patch_payload)
+        self.assertTrue(edited['archive_verified'])
+        page = call('tll-xlsx', entry, 'run', 'read', 'tll-edited.xlsx')
+        changed = next(item['cells']['D'] for item in page['items'] if item['kind'] == 'row' and item['row'] == 2)
+        self.assertEqual(changed['pct'], '81%')
+
+        from openpyxl import Workbook
+        from openpyxl.workbook.defined_name import DefinedName
+
+        book = Workbook()
+        book.active.title = 'Data'
+        book.active['A1'] = '012'
+        book.defined_names.add(DefinedName('GlobalRate', attr_text='0.5'))
+        book.active.defined_names.add(DefinedName('LocalLabel', attr_text="'Data'!$A$1"))
+        book.save(self.work / 'defined-names.xlsx')
+        page = call('tll-xlsx', entry, 'run', 'read', 'defined-names.xlsx')
+        scopes = {item['data']['name']: item['data']['scope'] for item in page['items'] if item['kind'] == 'defined_name'}
+        self.assertEqual(scopes, {'GlobalRate': 'workbook', 'LocalLabel': 'Data'})
+
+    def test_shared_xlsx_sheet_hints_report_widths_and_layout_check(self):
+        legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
+        if not legacy_python:
+            self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
+        from openpyxl import load_workbook
+
+        values = {
+            'A1': '基层信息公开事项汇总表', 'A2': '序号', 'B2': '公开事项', 'D2': '说明',
+            'B3': '事项名称', 'C3': '金额（万元）', 'A4': '001', 'B4': '政府预算',
+            'C4': 1234.5, 'D4': '具体公开要求详见事项说明。', 'A5': '说明：本表用于本期公开事项汇总。',
+        }
+        spec = {'sheets': [{'name': '进度', 'cells': {ref: {'value': value} for ref, value in values.items()}},
+                           {'name': '附表', 'cells': {'A1': {'value': '保留默认宽度'}}}]}
+        explicit = {**spec, 'column_widths': {'进度': {'A': 19, 'B': 31, 'D': 35.5}}}
+        expected_layout = {'merges': ['A1:D1', 'A2:A3', 'B2:C2', 'D2:D3', 'A5:D5'],
+                           'wrap_cells': ['A5'], 'black_grid': 'A2:D4',
+                           'orientation': 'landscape', 'paper_size': 'A4'}
+
+        for name, interpreter in (('tl-xlsx', sys.executable), ('tll-xlsx', legacy_python)):
+            with self.subTest(skill=name):
+                def run(script, *args, expected=0, payload=None):
+                    return self.invoke(name, script, *args, interpreter=interpreter, site_packages=True,
+                                       expected=expected, payload=payload)
+
+                baseline, output = f'{name}-default.xlsx', f'{name}-wider.xlsx'
+                for filename, create in ((baseline, spec), (output, explicit)):
+                    receipt = json.loads(run('run_xlsx_task.py', '--create', filename, payload=create).stdout)
+                    self.assertIs(receipt['archive_verified'], True)
+                    self.assertIs(receipt['cleanup_complete'], True)
+                default = load_workbook(self.work / baseline)
+                wider = load_workbook(self.work / output)
+                self.addCleanup(default.close)
+                self.addCleanup(wider.close)
+                self.assertEqual([wider['进度'].column_dimensions[col].width for col in 'ABD'], [19, 31, 35.5])
+                self.assertEqual(wider['进度'].column_dimensions['C'].width, default['进度'].column_dimensions['C'].width)
+                self.assertEqual(wider['附表'].column_dimensions['A'].width, default['附表'].column_dimensions['A'].width)
+                self.assertEqual(wider['进度']['A4'].value, '001')
+                raw_before = (self.work / output).read_bytes()
+                report = json.loads(run('xlsx_cli.py', 'run', 'check-layout', output, '--sheet', '进度',
+                                        payload=expected_layout).stdout)
+                self.assertEqual((report['status'], report['source_sha256']), ('ok', digest(raw_before)))
+                self.assertTrue(all(check['passed'] is True for check in report['checks']))
+                failed = json.loads(run('xlsx_cli.py', 'run', 'check-layout', output, '--sheet', '进度',
+                                        payload={'orientation': 'portrait'}, expected=1).stdout)
+                self.assertEqual(failed['error_code'], 'layout_mismatch')
+                self.assertEqual((self.work / output).read_bytes(), raw_before)
+                invalid = {**spec, 'column_widths': {'进度': {'F': 24}}}
+                rejected_name = f'{name}-invalid-width.xlsx'
+                failure = json.loads(run('run_xlsx_task.py', '--create', rejected_name,
+                                         payload=invalid, expected=1).stdout)
+                self.assertIn('within populated worksheet columns', failure['message'])
+                self.assertIs(failure['cleanup']['cleanup_complete'], True)
+                self.assertFalse((self.work / rejected_name).exists())
+
+                for action, options in (
+                    ('read', ('--range', 'A1:D4', '--max-output-bytes', '512')),
+                    ('read', ('--streaming', '--range', 'A1:D4')), ('read', ('--legacy-view',)),
+                    ('read', ('--summary', '--streaming')), ('preview', ()), ('preview', ('--streaming',)),
+                    ('pandas-profile', ()), ('audit-formulas', ()),
+                ):
+                    result = run('xlsx_cli.py', 'run', action, output, '--sheet', '进度表', *options, expected=1)
+                    with self.subTest(action=action, options=options):
+                        receipt = json.loads(result.stdout)
+                        self.assertEqual(receipt['error_code'], 'unknown_worksheet')
+                        self.assertEqual(receipt['suggested_sheet'], '进度')
+                        self.assertEqual(receipt['available_sheets'], ['进度', '附表'])
+                        self.assertNotIn('items', receipt)
+                        if '512' in options:
+                            self.assertLessEqual(len(result.stdout.encode('utf-8')), 512)
+
+    def test_tll_xlsx_streaming_and_sparse_profile_match_standard_runtime(self):
+        legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
+        if not legacy_python:
+            self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
+        from openpyxl import Workbook
+        from openpyxl.worksheet.formula import ArrayFormula
+
+        book = Workbook()
+        sheet = book.active
+        sheet.title = 'Probe'
+        sheet.append(['Elapsed', 'Missing cache', 'Saved cache', 'Literal'])
+        sheet['A2'] = 1.5
+        sheet['A2'].number_format = '[h]:mm:ss'
+        sheet['B2'] = ArrayFormula(ref='B2', text='=SUM(1,2)')
+        sheet['C2'] = ArrayFormula(ref='C2', text='=SUM(2,3)')
+        sheet['D2'] = '=1+1'
+        sheet['D2'].data_type = 's'
+        source = self.work / 'stream-source.xlsx'
+        book.save(source)
+        namespace = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+        with zipfile.ZipFile(source) as original, zipfile.ZipFile(self.work / 'stream.xlsx', 'w') as updated:
+            for member in original.infolist():
+                data = original.read(member)
+                if member.filename == 'xl/worksheets/sheet1.xml':
+                    root = ElementTree.fromstring(data)
+                    cache_cell = root.find(f".//{namespace}c[@r='C2']")
+                    cache_cell.find(namespace + 'v').text = '5'
+                    data = ElementTree.tostring(root, encoding='utf-8')
+                updated.writestr(member, data)
+        book.close()
+
+        book = Workbook()
+        sheet = book.active
+        sheet['A1'] = 'Code'
+        sheet['E40001'] = 42
+        book.save(self.work / 'sparse.xlsx')
+        sheet['E200001'] = 12
+        book.save(self.work / 'sparse-oversized.xlsx')
+        book.close()
+
+        results = {}
+        for name in ('tl-xlsx', 'tll-xlsx'):
+            interpreter = legacy_python if name == 'tll-xlsx' else sys.executable
+
+            def run(*args, expected=0):
+                return json.loads(self.invoke(name, 'xlsx_cli.py', 'run', *args, expected=expected,
+                                              interpreter=interpreter, site_packages=True).stdout)
+
+            for option in ((), ('--streaming',)):
+                page = run('read', 'stream.xlsx', '--sheet', 'Probe', '--range', 'A2:D2', *option)
+                cells = next(item['cells'] for item in page['items'] if item['kind'] == 'row')
+                self.assertEqual(cells['A'], {'t': 'n', 'v': '1.5', 'fmt': '[h]:mm:ss', 'dur': '36:00:00'})
+                self.assertEqual(cells['B'], {'t': 'n', 'v': None, 'f': 'SUM(1,2)', 'cache': 'missing'})
+                self.assertEqual(cells['C'], {'t': 'n', 'v': '5', 'f': 'SUM(2,3)', 'cache': 'unverified'})
+                self.assertEqual(cells['D'], '=1+1')
+            preview = run('preview', 'stream.xlsx', '--sheet', 'Probe', '--range', 'A2:D2', '--streaming')
+            self.assertEqual(preview['rows'][0]['cells']['A'], '36:00:00')
+            self.assertEqual([f['cache_status'] for f in preview['formula_cells']], ['missing', 'unverified'])
+            profile = run('pandas-profile', 'sparse.xlsx')['sheets']['Sheet']
+            self.assertEqual(profile['shape'], {'rows': 40000, 'cols': 5})
+            self.assertEqual(profile['numeric_stats']['Unnamed: 4']['mean'], 42.0)
+            self.assertEqual(profile['null_columns']['Unnamed: 4']['count'], 39999)
+            self.assertIn({'type': 'duplicate_rows', 'count': 39998}, profile['quality_findings'])
+            results[name] = profile
+            if name == 'tll-xlsx':
+                rejected = run('pandas-profile', 'sparse-oversized.xlsx', expected=1)
+                self.assertIn('1000005 dense cells', rejected['message'])
+        self.assertEqual(results['tl-xlsx'], results['tll-xlsx'])
+
     def test_tl_xlsx_reads_creates_and_edits_from_isolated_install(self):
         entry = 'xlsx_cli.py'
         without_dependency = self.invoke('tl-xlsx', entry, 'run', 'check', expected=1)
@@ -919,6 +1132,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.invoke('table-workflow', workflow, 'check', '--xlsx-root', self.installs['xlsx'],
                     '--et-root', self.work / 'missing-et-provider', expected=1)
         self.assertEqual(fingerprints(self.work), before)
+
 
 
 if __name__ == '__main__':

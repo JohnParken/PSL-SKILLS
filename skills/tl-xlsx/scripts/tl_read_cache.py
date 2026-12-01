@@ -11,12 +11,13 @@ import stat
 from dataclasses import dataclass
 
 from tl_content_page import PROJECTION_REVISION
+from xlsx_runtime_profile import SKILL_NAME
 
 MAX_BYTES = 16 * 1024 * 1024
 # The cache envelope version is independent of the projection in its binding.
 CACHE_VERSION = 'tlx1'
 TOKEN_PATTERN = re.compile(r'tlx1\.([a-f0-9]{32})\.([a-f0-9]{64})')
-_PREFIX = '.tl-xlsx-read-'
+_PREFIX = f'.{SKILL_NAME}-read-'
 
 
 class CacheError(ValueError):

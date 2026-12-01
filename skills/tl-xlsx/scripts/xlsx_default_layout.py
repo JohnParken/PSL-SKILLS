@@ -285,8 +285,31 @@ def _style_total_tails(pending, remaining):
             remaining -= missing
 
 
-def apply_default_layout(book, spec):
+def validate_column_widths(config, sheets):
+    """Check optional per-sheet widths without changing other layout defaults."""
+    if config is None:
+        return {}
+    if not isinstance(config, dict) or not config or set(config) - set(sheets):
+        raise ValueError('column_widths must map existing worksheet names to column widths')
+    result = {}
+    for sheet, widths in config.items():
+        if not isinstance(widths, dict) or not widths:
+            raise ValueError('column_widths requires a nonempty column-letter mapping for ' + sheet)
+        converted = {}
+        for letter, width in widths.items():
+            if not isinstance(letter, str) or not re.fullmatch(r'[A-Z]{1,3}', letter):
+                raise ValueError('column_widths keys must be uppercase Excel column letters')
+            if (isinstance(width, bool) or not isinstance(width, (int, float, Decimal))
+                    or not Decimal(str(width)).is_finite() or not 3 <= width <= 80):
+                raise ValueError('column_widths values must be numbers from 3 to 80')
+            converted[address(letter + '1')[1]] = float(width)
+        result[sheet] = converted
+    return result
+
+
+def apply_default_layout(book, spec, column_widths=None):
     """Lay out newly created worksheets with inferred report structure."""
+    overrides = validate_column_widths(column_widths, book.sheets)
     book.flush()
     book.documents.clear()
     styles = xml(book.parts['xl/styles.xml'])
@@ -308,6 +331,12 @@ def apply_default_layout(book, spec):
         for ref, item in populated:
             row_index, col = address(ref)
             rows.setdefault(row_index, {})[col] = item
+        sheet_overrides = overrides.get(name, {})
+        if sheet_overrides:
+            populated_cols = {col for row in rows.values() for col in row}
+            if (not populated_cols or min(sheet_overrides) < min(populated_cols)
+                    or max(sheet_overrides) > max(populated_cols)):
+                raise ValueError('column_widths must stay within populated worksheet columns: ' + name)
         layout = _plan_sheet_layout(rows, {address(ref) for ref in explicit | cell_fmts.keys()},
                                     remaining_merge_area)
         remaining_merge_area -= layout.merge_area
@@ -359,6 +388,7 @@ def apply_default_layout(book, spec):
             elif item['formula'] is not None:
                 widths[col] = max(widths.get(col, 0), _estimate_uncached_formula_width(fmt))
         widths = {col: min(40, max(10, width + 3 + (1 if col in pct_cols else 0))) for col, width in widths.items()}
+        widths.update(sheet_overrides)
         tree = xml(book.parts[book.sheets[name]])
         data = tree.find(NS + 'sheetData')
         _add_sheet_merges(tree, layout.merges)

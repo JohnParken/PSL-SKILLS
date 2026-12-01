@@ -15,7 +15,8 @@
     "tl-docx": "00cd2f54b73443963ddcdef3162b553b5968f3785062fff2acf0302452d81516",
     "tl-pdf": "c9e6de4e7ccc4c646c94371bc0c57d17569a69511d5eda187545f5e8581f5253",
     "tl-pptx": "e8463086c28457561da8773c8f56d1041333971df1a2b31936098de72d725891",
-    "tl-xlsx": "124bdd9dc18355eed2fc57321d233b962cc0c8c90adbe3fc289aa66b83c28163",
+    "tl-xlsx": "8ab0a380052a14818f16abf5a49b1ad607548c076a1e84d97647e9470f3b4c47",
+    "tll-xlsx": "74d1dc43cc5320f45fdaee93c801047a5a78634b8f12976e5467e6bee0aa5e46",
     "wps": "c84290af167a22526c99d4f7255ac29f4af366d9191cdbcaf36c2e80f5564a79",
     "xlsx": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489"
   },
@@ -1243,6 +1244,32 @@
         "tl-pdf"
       ],
       "rationale": "tl-pdf 仅承担已有 PDF 的只读分析。"
+    },
+    {
+      "id": "tll-xlsx-legacy-runtime",
+      "kind": "positive",
+      "prompt": "请用 tll-xlsx 在固定 openpyxl 3.0.7 的环境创建业绩 XLSX，计算完成率并回读核对。",
+      "expected_include": [
+        "tll-xlsx"
+      ],
+      "expected_exclude": [
+        "tl-xlsx",
+        "xlsx"
+      ],
+      "rationale": "明确指定兼容包和旧版依赖，用该包完成普通新建和回读。"
+    },
+    {
+      "id": "tll-xlsx-default-modern-exclusion",
+      "kind": "negative",
+      "prompt": "请分页读一下这份普通 XLSX，核对完成率和第二页明细。",
+      "expected_include": [
+        "tl-xlsx"
+      ],
+      "expected_exclude": [
+        "tll-xlsx",
+        "xlsx"
+      ],
+      "rationale": "无旧版依赖要求，普通 XLSX 使用当前默认 TL XLSX，不选择兼容版。"
     }
   ],
   "notes": " 2026-11-12 归档v2：逐项复核64例，技能业务选择边界不变；仅归档新入口、状态与重试语义变化。更新入口指纹和计划读取快照不代表模型或宿主实测；前版保存在docs/maintenance/archive-delivery-v2。 本次新增 TL-PPTX 的原生重建、模板和普通读取反例。11 个旧指纹均与 Git HEAD 匹配；核对其他技能职责后同步工作树入口，PPTX 新描述含图表保存值读取，不扩大为任意编辑。仅为人工选路预期与源码绑定。"

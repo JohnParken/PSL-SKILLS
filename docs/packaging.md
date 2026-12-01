@@ -39,6 +39,7 @@ python3 -I -S -B tools/package_skills.py docx xlsx --output-dir dist/runtime/rev
 python3 -I -S -B tools/package_skills.py document-navigation
 python3 -I -S -B tools/package_skills.py tl-docx
 python3 -I -S -B tools/package_skills.py tl-pdf
+python3 -I -S -B tools/package_skills.py tll-xlsx
 python3 -I -S -B tools/package_docx_runtime.py --output dist/runtime/docx-review.zip
 python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 ```
@@ -46,6 +47,8 @@ python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 输出名为 `<name>-runtime-<Skill version>.zip`，顶层为对应 Skill 名称。目标必须不存在，禁止覆盖旧包；默认统一工具会创建输出目录。兼容OFD命令的输出父目录需已存在。安装时完整解压对应顶层目录，不混入另一个版本或将维护测试复制进去。
 
 构建拒绝未分类源码、缺失清单成员、路径越界、符号链接运行文件、重复成员和私有字体发布；缓存不进入包。输出固定ZIP元数据、排序和压缩级别，同环境同源码可重现；构建后核对CRC、成员清单及源码快照逐字节一致。ZIP压缩字节可能随Python/zlib版本变化，不把跨环境压缩哈希视为业务差异。
+
+`tll-xlsx` 的清单显式列出本包文件和从 `tl-xlsx` 公共运行源码选入的文件。打包器核对每个共享文件已在其来源包的运行清单中获准分发，拒绝本包重名、未列出的来源文件和嵌套共享清单。报告记录来源包名、版本和成员数量。解压后的兼容包可独立运行，部署解释器单独安装固定依赖。
 
 构建不执行业务验收，成功不代表所有功能或视觉效果已验证。默认全量构建先检查所有输入/已有输出，再逐包发布；发生磁盘错误时已成功发布的包保留，不谎称整批原子成功。
 
@@ -62,6 +65,8 @@ python3 -I -S -B tools/check_project_docs.py
 ```
 
 全量回归按 Skill 分进程，另跑仓库跨技能套件与PPTX适配器；报告目录必须是新目录。零发现、导入错误和测试失败不得算通过，跳过数单独记录。受影响源码测试仍可用 `tools/run_skill_tests.py skills/<name>/scripts/test` 运行。
+
+设置 `TLL_XLSX_TEST_PYTHON` 为单独安装了 `openpyxl==3.0.7` 和 `pandas==2.3.3` 的 Python 绝对路径，即可在全量回归和独立包验收中运行兼容版。原版 XLSX 测试继续使用常规 TL 测试解释器。
 
 独立安装验收从 ZIP 解压到互不相邻的只读安装，非 root 实际尝试写入并确认拒绝。业务工作目录另建，标准库入口保留 `-I -S -B`，TL 依赖入口使用 `-I -B`，均清空 PATH。核对源码、ZIP、安装文件前后哈希。直接业务进程使用 Python 审计钩子拒绝仓库及未声明其他包读取。workflow 和 TL-PDF 的解析子进程不继承审计钩子，独立包验收仍核对实际入口和安装文件。
 

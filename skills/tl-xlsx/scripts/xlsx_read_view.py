@@ -5,12 +5,59 @@ import json
 import os
 import re
 import stat
+import unicodedata
 
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
 MAX_OUTPUT_CHARS = 2 * 1024 * 1024
 # Bump when projection ordering or interpretation changes; legacy cursors fail closed.
 PROJECTION_REVISION = 3
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+
+
+class WorksheetSelectionError(ValueError):
+    """Return bounded exact labels from the workbook already open for reading."""
+
+    def __init__(self, requested, sheet_names):
+        display = ''.join(char if char.isprintable() else '�' for char in requested[:40])
+        if len(requested) > 40:
+            display += '…'
+        super().__init__('Unknown worksheet: ' + display)
+        self.requested = requested
+        self.names = tuple(sheet_names)
+
+    def receipt(self, *, max_chars=4096, max_bytes=4096):
+        def comparable(name):
+            return unicodedata.normalize('NFKC', name).strip().casefold()
+
+        def without_suffix(name):
+            return name.removesuffix('工作表') if name.endswith('工作表') else name.removesuffix('表')
+
+        labels = [name for name in self.names if 1 <= len(name) <= 31 and name.isprintable()]
+        match = comparable(self.requested)
+        exact = [name for name in labels if comparable(name) == match]
+        stem = without_suffix(match)
+        related = [name for name in labels if stem and without_suffix(comparable(name)) == stem]
+        suggestions = labels if len(self.names) == 1 else (exact or related)
+        suggested = suggestions[0] if len(suggestions) == 1 else None
+        result = {'status': 'failed', 'error_code': 'unknown_worksheet', 'output_written': False,
+                  'message': str(self), 'available_sheets': [], 'available_sheets_omitted': len(self.names)}
+
+        def fits():
+            encoded = encode(result) + '\n'
+            return len(encoded) <= max_chars and len(encoded.encode('utf-8')) <= max_bytes
+
+        if suggested is not None:
+            result['suggested_sheet'] = suggested
+            if not fits():
+                del result['suggested_sheet']
+            labels = [suggested, *(name for name in labels if name != suggested)]
+        for name in labels[:8]:
+            result['available_sheets'].append(name)
+            result['available_sheets_omitted'] -= 1
+            if not fits():
+                result['available_sheets'].pop()
+                result['available_sheets_omitted'] += 1
+        return result
 
 
 def snapshot(path):
@@ -69,7 +116,7 @@ def read_view(book, data, *, summary=False, sheet=None, cell_range=None, page_si
     area = bounds(cell_range)
     sheets = book.inspect()['sheets']
     if sheet is not None and not any(item['name'] == sheet for item in sheets):
-        raise ValueError('Unknown worksheet')
+        raise WorksheetSelectionError(sheet, (item['name'] for item in sheets))
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
     digest = hashlib.sha256(data).hexdigest()
     scope = {'sheet': sheet, 'range': cell_range, 'page_size': page_size, 'max_bytes': max_bytes}

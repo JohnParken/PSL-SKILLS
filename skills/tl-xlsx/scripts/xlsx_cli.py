@@ -16,6 +16,7 @@ import xlsx_lookup as lookup
 import formula_engine as formula
 from xlsx_wps_result import load_result_bytes
 from xlsx_delivery import finish_delivery, validate_input_path, validate_output_path, validate_delivery_output
+from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, SKILL_NAME
 from _artifact_runtime.archive_delivery import _archive_digest
 
 OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region', 'target_headers', 'resolve_column',
@@ -24,12 +25,12 @@ OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region',
 
 
 def capabilities():
-    return {'protocol': PROTOCOL, 'interface_version': 2, 'delivery_filename_only': True, 'skill': 'tl-xlsx',
-            'delivery_expected_sha256': True,
+    return {'protocol': PROTOCOL, 'interface_version': 2, 'delivery_filename_only': True, 'skill': SKILL_NAME,
+            'delivery_expected_sha256': True, 'verify_number_formats': True,
             'operations': list(OPERATIONS),
             'extraction_schemas': ['biff5_readonly_v1', 'biff8_readonly_v1', 'ooxml_spreadsheet_readonly_v1'],
             'content_page_schema': 'tl_xlsx_content_page_v1',
-            'dependencies': ['openpyxl>=3.1.0', 'pandas>=2.0.0'],
+            'dependencies': ['openpyxl' + OPENPYXL_REQUIRED, 'pandas' + PANDAS_REQUIRED],
             'transport': 'bounded_json_lines', 'max_frame_bytes': MAX_FRAME,
             'handles': 'process_local; opaque; release or close stdin', 'max_handles': 64,
             'max_typed_values': 10000, 'metadata_schema': 'workbook_metadata_v1'}
@@ -40,10 +41,18 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def verify(original, candidate, writes):
+def verify(original, candidate, writes, number_formats=None):
     """Keep the existing workflow preservation checks inside the format owner."""
     require(original.sheets == candidate.sheets, 'Workbook sheet structure changed')
     require(not set(candidate.parts) - set(original.parts), 'Unexpected workbook part added')
+    if number_formats is not None:
+        require(isinstance(number_formats, dict) and number_formats.keys() <= writes.keys(),
+                'Number formats must match target writes')
+        require(all(isinstance(code, str) and 1 <= len(code) <= 256 for code in number_formats.values()),
+                'Invalid target number format')
+    if number_formats:
+        from tl_openpyxl_write import verify_cell_number_formats
+        verify_cell_number_formats(original, candidate, number_formats)
     for (sheet, ref), expected in writes.items():
         actual = candidate.cells[sheet].get(ref, {})
         require(actual.get('formula') is None and (actual.get('value') is None if expected is None
@@ -54,7 +63,8 @@ def verify(original, candidate, writes):
         for ref, cell in cells.items():
             updated = candidate.cells[sheet].get(ref, {})
             if (sheet, ref) in writes:
-                require(cell.get('style') == updated.get('style'), 'Target style changed')
+                if not number_formats or (sheet, ref) not in number_formats:
+                    require(cell.get('style') == updated.get('style'), 'Target style changed')
             elif cell.get('formula') is not None:
                 require(all(cell.get(field) == updated.get(field) for field in ('formula', 'style', 'formula_attributes')),
                         'Non-target formula structure changed')
@@ -185,7 +195,7 @@ class Session:
             book = self.book(p['handle'])
             return {'calculation': book.calculate(), 'view': self.view(book)}
         if operation == 'verify':
-            verify(self.book(p['original']), self.book(p['candidate']), p['writes'])
+            verify(self.book(p['original']), self.book(p['candidate']), p['writes'], p.get('number_formats'))
             return True
         if operation == 'publish':
             book = self.book(p['handle'])

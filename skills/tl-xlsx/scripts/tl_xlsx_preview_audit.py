@@ -7,7 +7,7 @@ import re
 
 from stdlib_xlsx import NS, Workbook, address, xml
 from tl_content import extract_workbook_content
-from xlsx_read_view import bounds as parse_range_bounds, snapshot
+from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds, snapshot
 from xlsx_xml import parse_xml
 
 MAX_PREVIEW_ROWS = 50
@@ -67,7 +67,7 @@ def project_preview(content, *, sheet=None, cell_range=None, max_rows=10):
         raise ValueError('Workbook has no worksheets')
     target_sheet = sheets[0] if sheet is None else next((s for s in sheets if s['name'] == sheet), None)
     if target_sheet is None:
-        raise ValueError('Unknown worksheet: ' + str(sheet))
+        raise WorksheetSelectionError(sheet, (item['name'] for item in sheets))
 
     cells = target_sheet['cells']
     if cell_range is not None:
@@ -176,7 +176,7 @@ def audit_formulas(path_str, *, sheet=None):
         if name.lower().endswith(('.xml', '.rels')):
             parse_xml(raw)
     if sheet is not None and sheet not in book.sheets:
-        raise ValueError('Unknown worksheet: ' + sheet)
+        raise WorksheetSelectionError(sheet, book.sheets)
 
     wb_root = xml(book.parts['xl/workbook.xml'])
     defined_names = set()

@@ -46,8 +46,19 @@ def compact_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
     return sampled, summary, len(issues) - len(sampled)
 
 
+def is_written_partial_edit(result):
+    """Identify a written edit partial only because special formula caches remain unverified.
+
+    Callers must still validate the exit code, published file identity, archive state,
+    cleanup state, and any temporary residuals before treating the result as complete.
+    """
+    return (isinstance(result, dict) and result.get('status') == 'partial'
+            and result.get('output_written') is True
+            and result.get('retained_special_formulas_unverified') is True)
+
+
 def compact_write_receipt(result):
-    """Return a concise receipt for clean writes and written incomplete calculations."""
+    """Return a concise receipt for clean writes and safely completed partial writes."""
     delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
     files = delivery.get('files') or []
     receipt = {
@@ -84,8 +95,9 @@ def compact_write_receipt(result):
     if warnings:
         receipt['warnings'] = warnings
     incomplete = result.get('status') == 'incomplete'
+    partial_edit = is_written_partial_edit(result)
     issues = result.get('issues')
-    if incomplete:
+    if incomplete or partial_edit:
         issue_list = list(issues) if isinstance(issues, (list, tuple)) else []
         summary = result.get('issues_summary')
         if not isinstance(summary, list) or not summary:
@@ -116,6 +128,10 @@ def compact_write_receipt(result):
                     'excel_equivalence_verified', 'appearance', 'retained_unverified_formula_cache_count'):
             if key in result:
                 receipt[key] = result[key]
+        if partial_edit:
+            for key in ('retained_special_formulas_unverified', 'calculation_status'):
+                if key in result:
+                    receipt[key] = result[key]
         if result.get('retained_not_refreshed'):
             receipt['retained_not_refreshed'] = result['retained_not_refreshed']
         if 'task_status' in result:
@@ -129,13 +145,17 @@ def compact_write_receipt(result):
         receipt['issues_summary'] = summary
     if result.get('omitted_count'):
         receipt['omitted_count'] = result['omitted_count']
+    if result.get('calculation_status') == 'not_run':
+        for key in ('calculation_status', 'output_written', 'retained_unverified_formula_cache_count'):
+            if key in result:
+                receipt[key] = result[key]
     return receipt
 
 
 def validate_cli_paths(arguments):
     """Validate all file arguments of supported write CLIs before reading or writing."""
     inputs = [getattr(arguments, field, None) for field in
-              ('input', 'left', 'right', 'spec', 'appearance', 'query', 'daily')]
+              ('input', 'left', 'right', 'spec', 'appearance', 'column_widths', 'query', 'daily')]
     inputs = [validate_input_path(Path(value)) for value in inputs if value is not None]
     for field in ('output', 'xlsx'):
         value = getattr(arguments, field, None)

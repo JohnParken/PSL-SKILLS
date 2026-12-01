@@ -10,16 +10,16 @@
 - `xlsx_result_export.py`
 - 含 `--xlsx` 报告导出的专项脚本：`xlsx_management.py`、`xlsx_dashboard.py`、`xlsx_deposits.py`、`xlsx_deposit_structure.py`、`xlsx_customers.py`、`xlsx_maturity.py`、`xlsx_daily.py`、`xlsx_reconcile.py`、`xlsx_management_policy.py`
 
-普通创建用 `--create 输出.xlsx`，stdin 直接传含 `sheets` 的工作簿 JSON。需要显式子命令选项、编辑或其他写入操作时，用下面的任务封装。stdin JSON 语法错误退出 1，回执返回 `reason_code=invalid_json` 和一基 `line`、`column`，在配置落盘之前停止。
+普通创建用 `--create 输出.xlsx`，stdin 直接传含 `sheets` 的工作簿 JSON；仅在显式选择可读预设时，可在同一对象中并列可选的 `appearance`。默认报表布局不需要该字段。快捷入口将 `sheets` 与 `appearance` 注册到和任务封装 `@spec`、`@appearance` 相同的配置机制；封装仍支持 `@appearance`。需要其他显式子命令选项、编辑或写入操作时，用下面的任务封装。stdin JSON 语法错误退出 1，回执返回 `reason_code=invalid_json` 和一基 `line`、`column`，在配置落盘之前停止。
 
 任务封装必须提供 `arguments`。对 `stdlib_xlsx.py` 的 `create`、`edit`、`calculate`，`script` 可省略并默认使用该脚本，顶层 `output` 可省略并从对应命令位置取得。显式提供的 `script` 或 `output` 不会被当作缺省值；`output` 必须是安全裸文件名并与命令输出完全一致。其他白名单脚本仍须显式提供 `script` 和 `output`。
 
 运行器行为契约：
-1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用），创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
+1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用）。快捷 `--create` 将输入 `sheets` 和可选顶层 `appearance` 映射为这些已登记配置。创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
 2. **输出防覆盖与自动版本递增**：显式提供时，`output` 与 `arguments` 中的输出文件名必须完全一致；两者均须通过任务根 `./` 下裸文件名校验。仅对 `stdlib_xlsx.py` 写入命令省略 `output` 时，使用命令已有的输出参数并执行同一校验。若主目录或本轮归档目录已存在同名文件，自动递增为 `报告_第2版.xlsx`、`报告_第3版.xlsx`（最多尝试 1000 个候选），绝不覆盖旧文件；后续回读验收与交付均以回执返回的实际 `output` 为准。
 3. **自动收尾与精简回执**：子进程退出后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
 
-当公式计算为 `incomplete`、主文件已写入且收尾状态确定时，直接写入命令与任务运行器默认输出精简回执，仍退出 2。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。需要全部逐格诊断或清理明细时用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果；归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。如果清理异常或发布结果不明，检查原回执和原清理清单。
+主文件已写入且收尾状态确定时，公式 `incomplete` 和已保留特殊公式缓存的 `partial` 编辑均默认输出精简回执，分别退出 2 和 3。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。`--preserve-caches` 的精简回执报告 `calculation_status="not_run"`。逐格诊断和清理明细使用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果。归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。清理异常或发布结果不明时检查原回执和原清理清单。
 
 创建与编辑的精简和详细回执均保留输入告警 `input_warnings`。其中 `formula_like_literal` 表示本次规格以 `value` 写入了以 `=` 开头的文本。记录包含受影响的总数 `count`、至多五个 `cells` 示例（`sheet` 和 `cell`）和改用 `formula` 的提示。计算结果状态与归档状态仍按各自回执判断。
 

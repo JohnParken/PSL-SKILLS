@@ -10,13 +10,14 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 from xlsx_cli_protocol import PROTOCOL, dumps, loads
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from task_directory import TaskDirectory
-from stdlib_xlsx import Workbook
+from stdlib_xlsx import NS, Workbook, encoded_xml, xml
 from formula_engine import FormulaError
 from xlsx_cli import Session, capabilities, verify
 from _artifact_runtime import archive_delivery as archive_runtime
@@ -157,6 +158,57 @@ class ContractTests(unittest.TestCase):
             candidate.patch({'sheets': [{'name': 'Data', 'cells': changes}]})
             with self.assertRaisesRegex(ValueError, message):
                 verify(source, candidate, {('Data', 'B2'): Decimal(200)})
+
+    def test_verify_checks_declared_number_format_without_permitting_other_style_changes(self):
+        spec = {'sheets': [{'name': 'Data', 'cells': {'B2': {'value': None, 'style': 1}}}]}
+        source = Workbook.create(spec)
+        writes = {('Data', 'B2'): Decimal('9.50')}
+        formats = {('Data', 'B2'): '0.00'}
+        for extra, expected_format, error in (
+            ({}, '0.00', None),
+            ({}, '0.000', 'Target number format differs'),
+            ({'style': 4}, '0.00', 'Non-number target style changed'),
+        ):
+            with self.subTest(extra=extra, expected_format=expected_format):
+                candidate = Workbook.create(spec)
+                candidate.patch({'sheets': [{'name': 'Data', 'cells': {
+                    'B2': {'value': Decimal('9.50'), 'number_format': expected_format, **extra},
+                }}]})
+                if error is None:
+                    verify(source, candidate, writes, formats)
+                    with self.assertRaisesRegex(ValueError, 'Target style changed'):
+                        verify(source, candidate, writes)
+                else:
+                    with self.assertRaisesRegex(ValueError, error):
+                        verify(source, candidate, writes, formats)
+
+    def test_formatting_new_target_cells_keeps_unambiguous_column_and_row_styles(self):
+        source = Workbook.create({'sheets': [{'name': 'Data', 'cells': {'A3': {'value': 'keep'}}}]})
+        part = source.sheets['Data']
+        tree = xml(source.parts[part])
+        data = tree.find(NS + 'sheetData')
+        row = data.find(NS + 'row')
+        row.set('s', '3')
+        row.set('customFormat', '1')
+        cols = tree.find(NS + 'cols')
+        ET.SubElement(cols, NS + 'col', {'min': '2', 'max': '2', 'style': '4'})
+        source = Workbook(dict(source.parts) | {part: encoded_xml(tree)})
+        candidate = Workbook(dict(source.parts))
+        candidate.patch({'sheets': [{'name': 'Data', 'cells': {
+            ref: {'value': Decimal('9.50'), 'number_format': '0.00'} for ref in ('B2', 'C3')
+        }}]})
+        writes = {('Data', ref): Decimal('9.50') for ref in ('B2', 'C3')}
+        verify(source, candidate, writes, dict.fromkeys(writes, '0.00'))
+        base_xfs = xml(source.parts['xl/styles.xml']).find(NS + 'cellXfs')
+        new_xfs = xml(candidate.parts['xl/styles.xml']).find(NS + 'cellXfs')
+        for ref, base in (('B2', 4), ('C3', 3)):
+            index = int(candidate.cells['Data'][ref]['style'])
+            self.assertEqual(new_xfs[index].get('fontId'), base_xfs[base].get('fontId'))
+            self.assertEqual(new_xfs[index].get('fillId'), base_xfs[base].get('fillId'))
+        with self.assertRaisesRegex(ValueError, 'Conflicting row and column styles'):
+            candidate.patch({'sheets': [{'name': 'Data', 'cells': {
+                'B3': {'value': 1, 'number_format': '0.00'},
+            }}]})
 
     def test_formula_range_and_text_literal_use_explicit_bindings(self):
         session = Session()

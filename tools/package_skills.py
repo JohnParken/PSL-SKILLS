@@ -42,8 +42,11 @@ def _relative(value):
 
 def _manifest(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if (not isinstance(data, dict) or data.get("schema_version") != 1
-            or set(data) != {"schema_version", "files", "exclude_prefixes", "exclude_files"}):
+    fields = {"schema_version", "files", "exclude_prefixes", "exclude_files"}
+    if not isinstance(data, dict):
+        raise ValueError("Unsupported runtime manifest")
+    version = data.get("schema_version")
+    if version not in (1, 2) or set(data) != fields | ({"shared_runtime"} if version == 2 else set()):
         raise ValueError("Unsupported runtime manifest")
     if not isinstance(data["files"], list) or not data["files"]:
         raise ValueError("Runtime manifest must contain files")
@@ -67,14 +70,30 @@ def _manifest(path):
     if any(name in exclusions or any(name.startswith(prefix) for prefix in prefixes)
            and name != "assets/user_fonts/NOTICE.txt" for name in files):
         raise ValueError("Runtime file also excluded")
-    return set(files), tuple(prefixes), exclusions
+    shared = data.get("shared_runtime")
+    if version == 2:
+        if (not isinstance(shared, dict) or set(shared) != {"skill", "files"}
+                or not isinstance(shared["skill"], str)
+                or re.fullmatch(r"[a-z][a-z0-9-]*", shared["skill"]) is None
+                or not isinstance(shared["files"], list) or not shared["files"]):
+            raise ValueError("Invalid shared runtime declaration")
+        shared_files = [_relative(name) for name in shared["files"]]
+        if len(set(shared_files)) != len(shared_files) or set(files).intersection(shared_files):
+            raise ValueError("Duplicate or overlapping shared runtime file")
+        if any(name in exclusions or any(name.startswith(prefix) for prefix in prefixes) for name in shared_files):
+            raise ValueError("Shared runtime file also excluded")
+        shared = (shared["skill"], shared_files)
+    return set(files), tuple(prefixes), exclusions, shared
 
 
-def _inventory(source, manifest=None):
+def _inventory(source, manifest=None, *, allow_shared=True):
     root = Path(source)
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Source must be a real Skill source directory")
-    required, prefixes, exclusions = _manifest(manifest or MANIFESTS / (_name(root) + ".json"))
+    skill = _name(root)
+    required, prefixes, exclusions, shared = _manifest(manifest or MANIFESTS / (skill + ".json"))
+    if shared is not None and not allow_shared:
+        raise ValueError("A shared runtime source must use a standalone manifest")
     selected, excluded = {}, []
     for path in sorted(root.rglob("*")):
         name = path.relative_to(root).as_posix()
@@ -101,7 +120,19 @@ def _inventory(source, manifest=None):
     missing = sorted(required - selected.keys())
     if missing:
         raise ValueError("Missing runtime source files: " + ", ".join(missing))
-    return selected, excluded
+    provenance = None
+    if shared is not None:
+        source_skill, shared_files = shared
+        provider = REPO / "skills" / source_skill
+        if source_skill == skill or provider.is_symlink() or _name(provider) != source_skill:
+            raise ValueError("Invalid shared runtime source")
+        provider_files, _, _ = _inventory(provider, allow_shared=False)
+        missing = sorted(set(shared_files) - provider_files.keys())
+        if missing:
+            raise ValueError("Shared runtime files absent from source manifest: " + ", ".join(missing))
+        selected.update({name: provider_files[name] for name in shared_files})
+        provenance = {"skill": source_skill, "version": _version(provider_files), "files": len(shared_files)}
+    return selected, excluded, provenance
 
 
 def collect_files(source, manifest=None):
@@ -124,7 +155,7 @@ def build_package(source, output, manifest=None):
         raise ValueError("Runtime package output must use .zip")
     if target.resolve().is_relative_to(root.resolve()):
         raise ValueError("Runtime package output must be outside the source directory")
-    files, excluded = _inventory(root, manifest)
+    files, excluded, provenance = _inventory(root, manifest)
     version = _version(files)
     skill = _name(root)
     stream = io.BytesIO()
@@ -164,6 +195,7 @@ def build_package(source, output, manifest=None):
             "files": len(files), "uncompressed_bytes": sum(map(len, files.values())),
             "zip_bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
             "excluded_files": excluded, "excluded_bytes": sum(item["bytes"] for item in excluded),
+            **({"shared_runtime": provenance} if provenance is not None else {}),
             "verification": "CRC, exact members and source snapshot byte parity",
             "runtime_tests": "not run by packager"}
 

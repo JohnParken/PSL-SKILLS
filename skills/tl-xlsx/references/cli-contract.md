@@ -10,7 +10,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run edit 模板.xlsx 修改.json 结果.xlsx")
 ```
 
-`capabilities` 输出普通 JSON（`protocol`、`interface_version`、`skill: "tl-xlsx"`、`operations`、`extraction_schemas` 与资源限制），成功退出 0，不代替 `run check` 环境自检。`run` 原样转发参数至标准主 CLI（`stdlib_xlsx.py`），保留完整 stdout/stderr、原退出码与归档行为。`call` 从 stdin 读取单行协议请求并输出单行响应，`ok=true` 退出 0、`ok=false` 退出 1。`serve` 在单进程内处理多轮请求；单次业务错误返回 `ok=false` 而不中断会话，EOF 退出 0、帧损坏退出 1。调用方不得并发乱序复用同一会话；`patch`/`calculate`/`publish` 抛错后对应句柄立即失效，禁止继续发布可能部分变更的对象。
+`capabilities` 输出普通 JSON，包含 `protocol`、`interface_version`、`skill`（当前安装包名）、`operations`、`extraction_schemas` 与资源限制。成功退出 0，环境自检用 `run check`。`run` 原样转发参数至标准主 CLI（`stdlib_xlsx.py`），保留完整 stdout/stderr、原退出码与归档行为。`call` 从 stdin 读取单行协议请求并输出单行响应，`ok=true` 退出 0、`ok=false` 退出 1。`serve` 在单进程内处理多轮请求；单次业务错误返回 `ok=false` 而不中断会话，EOF 退出 0、帧损坏退出 1。调用方不得并发乱序复用同一会话；`patch`/`calculate`/`publish` 抛错后对应句柄立即失效，禁止继续发布可能部分变更的对象。
+
+标准 CLI 的 `run check-layout 输入.xlsx --sheet 表名` 通过 stdin 接收版式期望，并返回只读结构核验结果。它使用标准命令的输入边界，不开启会话、不改变协议版本。详见 `<skill-root>/references/appearance-and-formats.md#定向版式核验`。
+
+标准 CLI 的 `run edit 模板.xlsx 修改.json 结果.xlsx --preserve-caches` 只编辑普通格，保留公式和已有缓存。`status=edited`、`calculation_status=not_run` 表示已编辑且未重算。协议会话仍通过独立的 `patch`、`calculate` 和 `publish` 控制阶段。详见 `<skill-root>/references/write-and-edit.md#编辑既有工作簿与共享公式边界`。
 
 `run read` 的整次 stdout 最多 32 KiB，包括 JSON 转义、诊断、游标和换行。`--max-output-bytes` 可收紧至 512 字节，超过 32768 的请求会被拒绝。默认读按 `next_arguments` 续读，`--legacy-view` 按 `next_cursor`。程序协议帧使用本页另列的协议预算。读取与分片见 `<skill-root>/references/bounded-reading.md`。
 
@@ -38,7 +42,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | evaluate | formula,sheet,bindings:{地址:值} | 公式子集的 Decimal/原类型结果；引用必须来自显式绑定 |
 | patch | handle,spec | 内存修改并返回新公开快照，不改动源文件 |
 | calculate | handle | 返回 `calculation` 及更新后 `view`；须核对 `calculated_subset`、`issues` 与 `retained_not_refreshed` |
-| verify | original,candidate,writes:{(sheet,ref):expected} | 独立核验目标值、非目标格/样式/公式及未改 ZIP 成员；通过返回 `true` |
+| verify | original,candidate,writes:{(sheet,ref):expected},number_formats? | 独立核验目标值、非目标格、样式、公式及未改 ZIP 成员。可选 `number_formats` 为已声明的目标格到 Excel 格式串的映射，仅放行匹配该格式的目标变更，保留其他样式。通过返回 `true`。 |
 | publish | handle,output | 任务根目录独占裸文件名写出并回读校验 ZIP 成员 SHA-256，返回 `delivery_required=true` |
 | delivery | output,protected_inputs:list,expected_sha256?:str | 对最终文件执行归档，返回 `delivery`。传入预期摘要时，在归档复制前和发布暂存副本前核对原发布字节 |
 
@@ -53,6 +57,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## 版本与兼容策略
 
 能力接口版本为 `interface_version=2`，声明 `delivery_filename_only=true`，传输协议标识为 `psl_capabilities_v1`（`<skill-root>/scripts/xlsx_cli_protocol.py` 与关联技能保持字节级一致）。`publish`/`delivery` 的 `output` 仅接收任务根目录裸文件名。调用方须先核对 `capabilities`；仅在 `delivery_expected_sha256=true` 时传 `expected_sha256`。旧调用未提供该字段时，按归档开始时的文件快照核验。
+
+仅当 `capabilities.verify_number_formats=true` 时，调用方才可先用 `patch` 在明确授权的目标格设置 `number_format`，再用 `verify` 核对同一组选定格式。默认验证继续保护目标样式。
 
 ## 报文编码
 

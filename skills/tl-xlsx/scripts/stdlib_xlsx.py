@@ -222,7 +222,9 @@ class Workbook:
         return cls(parts, {i.filename: i for i in infos})
 
     @classmethod
-    def create(cls, spec, appearance=None):
+    def create(cls, spec, appearance=None, *, column_widths=None):
+        if appearance is not None and column_widths is not None:
+            raise ValueError('column_widths uses the default report layout; set widths inside appearance for the readable preset')
         sheets = validate_spec(spec, allow_charts=True)
         normalized_spec = {"sheets": sheets}
         template = Path(__file__).resolve().parent.parent / "assets" / "minimal_xlsx"
@@ -290,7 +292,7 @@ class Workbook:
             book.appearance_report = apply_appearance(book, appearance, normalized_spec)
         else:
             from xlsx_default_layout import apply_default_layout
-            apply_default_layout(book, normalized_spec)
+            apply_default_layout(book, normalized_spec, column_widths=column_widths)
         if any("number_format" in e for s in sheets for e in s["cells"].values()):
             from tl_openpyxl_write import apply_cell_number_formats
             apply_cell_number_formats(book, normalized_spec)
@@ -478,9 +480,24 @@ class Workbook:
         node.appendChild(doc.createTextNode(text))
         cell.insertBefore(node, next((n for n in cell.childNodes if n.nodeType == n.ELEMENT_NODE and n.localName == "extLst"), None))
 
-    def patch(self, spec, *, allow_shared_formulas=False, _allow_charts=False):
+    def patch(self, spec, *, allow_shared_formulas=False, preserve_caches=False, _allow_charts=False):
         indexes = {}
         sheets = validate_spec(spec, allow_charts=_allow_charts)
+        if preserve_caches:
+            for item in sheets:
+                cells = self.cells.get(item["name"], {})
+                for ref, entry in item["cells"].items():
+                    existing = cells.get(ref.upper())
+                    if "formula" in entry or (existing is not None and existing["formula"] is not None):
+                        raise ValueError("--preserve-caches only edits ordinary cells: " + item["name"] + "!" + ref)
+        format_targets = [] if getattr(self, "_creating_now", False) else [
+            (item["name"], ref.upper()) for item in sheets if item["name"] in self.cells
+            for ref, entry in item["cells"].items() if "number_format" in entry and "style" not in entry
+        ]
+        inherited_formats = {}
+        if format_targets:
+            from tl_openpyxl_write import inherited_number_format_bases
+            inherited_formats = inherited_number_format_bases(self, format_targets)
         self.input_warnings = formula_like_literal_warnings(sheets)
         for item in sheets:
             sheet = item["name"]
@@ -490,7 +507,7 @@ class Workbook:
             special_cells = [
                 (r, c) for r, c in self.cells[sheet].items() if c["formula_attributes"]
             ]
-            if special_cells and not allow_shared_formulas:
+            if special_cells and not (allow_shared_formulas or preserve_caches):
                 raise ValueError("Editing sheets with shared/array/special formulas is not supported")
             protected_spans = []
             if special_cells:
@@ -535,17 +552,18 @@ class Workbook:
                     f = self.element(doc, "f")
                     f.appendChild(doc.createTextNode(formula[1:] if formula.startswith("=") else formula))
                     node.insertBefore(f, node.firstChild)
-            # dimension is optional; remove a stale extent instead of guessing bounds.
-            doc = self.document(self.sheets[sheet])
-            for node in list(doc.getElementsByTagNameNS(MAIN, "dimension")):
-                node.parentNode.removeChild(node)
+            # Replacing stored cells in preservation mode cannot expand the extent.
+            if not preserve_caches or any(ref.upper() not in self.cells[sheet] for ref in item["cells"]):
+                doc = self.document(self.sheets[sheet])
+                for node in list(doc.getElementsByTagNameNS(MAIN, "dimension")):
+                    node.parentNode.removeChild(node)
         self.flush()
         self._index()
         if not getattr(self, "_creating_now", False) and any(
             "number_format" in e for s in sheets for e in s["cells"].values()
         ):
             from tl_openpyxl_write import apply_cell_number_formats
-            apply_cell_number_formats(self, {"sheets": sheets})
+            apply_cell_number_formats(self, {"sheets": sheets}, inherited_formats)
 
     def flush(self):
         for part, doc in self.documents.items():
@@ -778,12 +796,14 @@ def validate_spec(spec, *, allow_charts=False):
     allowed_sheet_keys = {"name", "cells", "rows", "start_cell", "charts"} if allow_charts else {"name", "cells", "rows", "start_cell"}
     normalized = []
     for sheet in spec["sheets"]:
-        if (not isinstance(sheet, dict)
-                or "name" not in sheet
-                or ("cells" not in sheet and "rows" not in sheet)
-                or set(sheet) - allowed_sheet_keys):
+        if not isinstance(sheet, dict) or set(sheet) - allowed_sheet_keys:
             if isinstance(sheet, dict) and "charts" in sheet and not allow_charts:
                 raise ValueError("charts specification is only supported in create")
+            if isinstance(sheet, dict) and sheet.keys() & {"merges", "orientation"}:
+                raise ValueError("merges/orientation are not supported inside sheets[]. "
+                                 "Provide cells for the automatic report layout in create")
+            raise ValueError("Invalid sheets[] object; supported fields: " + ", ".join(sorted(allowed_sheet_keys)))
+        if "name" not in sheet or ("cells" not in sheet and "rows" not in sheet):
             raise ValueError("Each sheet requires name and cells or rows")
         name = sheet["name"]
         if not isinstance(name, str) or not 1 <= len(name) <= 31 or re.search(r"[\\/?*\[\]:]", name) or name.startswith("'") or name.endswith("'"):
@@ -851,7 +871,8 @@ def check_json_depth(text):
     # Syntax validity, including mismatched delimiters, remains json.loads' job.
 
 
-def read_spec(path, max_bytes=None):
+def parse_spec(text):
+    """Read a strict JSON specification from already bounded text."""
     def pairs(items):
         result = {}
         for key, value in items:
@@ -862,23 +883,24 @@ def read_spec(path, max_bytes=None):
     def reject(value):
         raise ValueError("Invalid JSON number: " + value)
     try:
-        if max_bytes is None:
-            with open(path, encoding="utf-8-sig") as handle:
-                text = handle.read()
-            check_json_depth(text)
-            return json.loads(text, parse_float=Decimal, parse_constant=reject, object_pairs_hook=pairs)
-        if type(max_bytes) is not int or max_bytes < 1:
-            raise ValueError("JSON byte limit must be a positive integer")
-        with open(path, "rb") as handle:
-            data = handle.read(max_bytes + 1)
-        if len(data) > max_bytes:
-            raise ValueError("JSON query exceeds byte limit: " + str(max_bytes))
-        text = data.decode("utf-8-sig")
         check_json_depth(text)
         return json.loads(text, parse_float=Decimal,
                           parse_constant=reject, object_pairs_hook=pairs)
     except RecursionError as exc:
         raise ValueError("JSON nesting exceeds supported parser depth") from exc
+
+
+def read_spec(path, max_bytes=None):
+    if max_bytes is None:
+        with open(path, encoding="utf-8-sig") as handle:
+            return parse_spec(handle.read())
+    if type(max_bytes) is not int or max_bytes < 1:
+        raise ValueError("JSON byte limit must be a positive integer")
+    with open(path, "rb") as handle:
+        data = handle.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError("JSON query exceeds byte limit: " + str(max_bytes))
+    return parse_spec(data.decode("utf-8-sig"))
 
 
 def read_csv(path, encoding="utf-8-sig", delimiter=",", *, data=None):

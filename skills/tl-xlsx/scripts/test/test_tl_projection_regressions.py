@@ -34,6 +34,19 @@ def _run_cli(cwd, *args):
 
 
 class ProjectionRegressionTests(unittest.TestCase):
+    def test_sheet_recovery_is_bounded_and_keeps_exact_labels(self):
+        from xlsx_read_view import WorksheetSelectionError, encode
+
+        names = ['报表' + str(index) + '长' * 25 for index in range(13)] + ['进度']
+        result = WorksheetSelectionError('进度表', names).receipt(max_chars=512, max_bytes=512)
+        self.assertEqual(result['suggested_sheet'], '进度')
+        self.assertEqual(result['available_sheets'][0], '进度')
+        self.assertEqual(result['available_sheets_omitted'], len(names) - len(result['available_sheets']))
+        self.assertLessEqual(len((encode(result) + '\n').encode('utf-8')), 512)
+        ambiguous = WorksheetSelectionError('进度表', ['进度', '进度工作表']).receipt()
+        self.assertNotIn('suggested_sheet', ambiguous)
+        self.assertEqual(ambiguous['available_sheets'], ['进度', '进度工作表'])
+
     def test_visible_only_filters_hidden_cell_comments_and_hyperlinks(self):
         import openpyxl
         from openpyxl.comments import Comment
@@ -179,7 +192,7 @@ class ProjectionRegressionTests(unittest.TestCase):
                 compact_result.stdout + compact_result.stderr,
             )
             compact = json.loads(compact_result.stdout)
-            self.assertEqual(compact['projection_revision'], 9)
+            self.assertEqual(compact['projection_revision'], 10)
             row = next(item for item in compact['items'] if item['kind'] == 'row')
             for ref, (value, number_format, interpreted) in expected_cells.items():
                 raw = row['cells'][ref[:-1]]
@@ -212,7 +225,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             streaming = json.loads(streaming_result.stdout)
             self.assertEqual(streaming['parse_mode'], 'streaming_sheet_slice')
-            self.assertEqual(streaming['projection_revision'], 8)
+            self.assertEqual(streaming['projection_revision'], 10)
             stream_row = next(item for item in streaming['items'] if item['kind'] == 'row')
             for ref, (value, number_format, interpreted) in expected_cells.items():
                 raw = stream_row['cells'][ref[:-1]]
@@ -234,7 +247,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             self.assertEqual(first_result.returncode, 0, first_result.stdout + first_result.stderr)
             first = json.loads(first_result.stdout)
-            self.assertEqual(first['projection_revision'], 9)
+            self.assertEqual(first['projection_revision'], 10)
             self.assertTrue(first['has_more'])
             self.assertEqual(
                 first['scope']['parse_options'],

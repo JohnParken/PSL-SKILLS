@@ -15,9 +15,9 @@ import json
 import re
 
 from stdlib_xlsx import address
-from xlsx_read_view import bounds as parse_range_bounds
+from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds
 
-PROJECTION_REVISION = 9
+PROJECTION_REVISION = 10
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 SUMMARY_OUTPUT_BUDGET = 4096
@@ -487,7 +487,7 @@ def project_summary(content, data, *, sheet=None, cursor=None, continuation_args
     sheets = content.get('sheets', [])
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
     if sheet is not None and not selected:
-        raise OutputViewError('Unknown worksheet: ' + sheet)
+        raise WorksheetSelectionError(sheet, (item['name'] for item in sheets))
     names = content.get('defined_names', [])
     issue_count = sum(issue.get('count', 1) for issue in content.get('issues', []))
     view = {
@@ -537,7 +537,7 @@ def project_content_page(
         raise OutputViewError('Content pages require tl_xlsx_content_v1')
     sheets = content.get('sheets', [])
     if sheet is not None and not any(item['name'] == sheet for item in sheets):
-        raise OutputViewError('Unknown worksheet: ' + sheet)
+        raise WorksheetSelectionError(sheet, (item['name'] for item in sheets))
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
     defined_names = [
         dn for dn in content.get('defined_names', [])

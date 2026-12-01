@@ -4,7 +4,9 @@
 
 用户说“比较这两个文件”“这几份有什么不同”“核对是否一致”时，按本轮可核实附件或明确点名确定对象；对象或必要口径有歧义才问。先列要比较的指标/条款，已知位置就直达，未知才看概况/索引。比较两份或更多文件时，即按整轮累计控制读取：仅位置未知时才用本格式支持的概况、预览或索引定位；位置明确则直接取证，只补查缺口。入口支持字节预算时，可显式传 `--max-output-bytes 16384`；先缩范围，确实放不下完整证据才单独调高。证据齐即停，不默认翻完整份；不改本技能默认预算。
 
-多份原生表还不知道表名时，用 `batch-summary`（8,192 UTF-8 字节起）；已知则直接用 `read --sheet=表名 --range A1:H20`，双预算先用 8192–16384。单文件同时需要目录和首表表头时，先用 `read --summary --preview-rows 5`；目标不在短预览中或需要确认复杂表头，再单独 `preview`。按唯一业务键对齐行。不以行号匹配重排数据，重复键或无法核对同口径时报告缺口。保留表名、格址、原值、单位、期间；空白、零、公式保存值不可互换。
+多份原生表还不知道表名时，用 `batch-summary`（8,192 UTF-8 字节起）；已知则直接用 `read --sheet=表名 --range A1:H20`，双预算先用 8192–16384。`read --range` 始终要求显式 `--sheet`，包括使用 `--streaming` 时；若表名未知，先用 `read --summary`，再从结果选择实际表名。单文件同时需要目录和首表表头时，先用 `read --summary --preview-rows 5`；目标不在短预览中或需要确认复杂表头，再单独 `preview`。按唯一业务键对齐行。不以行号匹配重排数据，重复键或无法核对同口径时报告缺口。保留表名、格址、原值、单位、期间；空白、零、公式保存值不可互换。
+
+工作表名称不匹配时，`unknown_worksheet` 回执返回最多 8 个可直接传给 `--sheet` 的真实标签。唯一候选可能标为 `suggested_sheet`。先按任务核对候选，再用该标签重试原范围。`available_sheets_omitted` 说明候选省略数量，超出展示范围时按需查工作表概况。错误回执没有单元格内容。
 
 混合格式只用当前任务已提供的专业读取入口分别取证，再按同一指标/条款、单位、期间和口径对齐。不要求导航 Skill；缺少读取器时保留已核实证据，注明哪份未读和哪些结论无法判断，不猜内容、不改后缀、不擅自转换。输出“比对项、各文件证据与出处、差异/不可比原因”。“找出所有改动”“逐行核对”须完整覆盖请求范围，能结构化核对时只分批回传差异；局部未核对不等于相同。
 
@@ -12,25 +14,29 @@
 
 ## 紧凑行分页读取与续读
 
-默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（普通 `projection_revision=9`，流式为 8），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
+默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（普通和流式 `projection_revision=10`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
+
+原生工作簿的数据验证规则直接读取工作表 XML，`allow_blank` 取存储的 `allowBlank` 值或其缺省值。绘图兼容分支选择受支持的锚点。图表中已保存的错误点（例如 `#N/A`）保留原文本并标为 `numeric_status="saved_error"`，真实的不可读或不完整内容仍报告 `partial`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --sheet=明细 --range A1:H200 --page-size 80")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --sheet=明细 --range A1:H200 --streaming")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --visible-only")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --cell-items")
 ```
 
 - **续读规则**：普通与流式内容页只使用 `next_arguments`（末页为 null），不返回独立游标或入口名称。当 `has_more=true` 时，该字段返回纯选项参数列表（不含 `read` 子命令和输入路径），可直接追加在 `xlsx_cli.py run read ./input.xlsx`（或 `<skill-root>/scripts/stdlib_xlsx.py` 的 `read ./input.xlsx`）之后逐元素续读同一输入。游标绑定文件字节 SHA-256、选区（`sheet`/`range`）、`page-size`、双预算、`visible-only`、行/格模式与投影修订号；CSV/TSV 还绑定解码方式和分隔符；旧投影游标、源文件变更或切换这些参数时必须从首页重读。`start > 0` 的续读页自动省略静态 `content_scope`、`output_projection` 与 `sheets[]` 中的 0 值计数键以减少重复上下文。
 - **预算与辅助模式**：`--max-output-chars`（512..2097152，默认 32768）与 `--max-output-bytes`（512 至 32768，默认 32768）计算完整 UTF-8 stdout，包括 JSON 转义、诊断、游标与换行。显式更大值会被拒绝。首条超预算时自动分片。必要元数据和推进片段仍放不下时返回 `output_view_error`（退出 1）。仅看工作簿结构用 `--summary`（独立目录预算 ≤ 4 KiB，不含单元格值；按 `next_arguments` 续读全部表名）；多文件（1..16 份 `.xlsx`/`.xlsm`/`.csv`/`.tsv`）一次性盘点用 `batch-summary ./a.xlsx ./b.xlsx`（返回 `tl_xlsx_batch_summary_v1`，单文件损坏隔离报告为 `partial`/退出 3）；小工作簿一次取完所有可见内容用 `--all-content`（返回 `tl_xlsx_content_v1`）；旧版原始 `Workbook.inspect()` 视图用 `--profile full`。两种完整视图均受 32 KiB 上限。`--legacy-view` 的独立 `xlsx_read_view_v1` 也遵守上限，用原选项和 `next_cursor` 续读。
-- **超大表流式只读（`--streaming`）**：当工作簿超过 200,000 存储单元格（或显式传入 `--streaming`）时，`read --summary`、`preview` 与 `read --sheet <表名> [--range A1:Z200]` 自动切换为经 Expat 安全校验后的 `openpyxl(read_only=True)` 流式分支（`parse_mode="streaming_readonly"` / `"streaming_sheet_slice"`），仅解码目标表和目标窗口。宽行可在行内续读，逐格模式按单元格推进。长工作表目录可能收拢至已选表，并返回 `sheet_count` 和 `sheet_coverage`；其他表名可从概况目录续读。
+- **超大表流式只读（`--streaming`）**：当工作簿超过 200,000 存储单元格（或显式传入 `--streaming`）时，`read --summary`、`preview` 与 `read --sheet <表名> [--range A1:Z200]` 自动切换为经 Expat 安全校验后的 `openpyxl(read_only=True)` 流式分支（`parse_mode="streaming_readonly"` / `"streaming_sheet_slice"`），仅解码目标表和目标窗口。带 `--range` 时仍必须显式提供 `--sheet`。宽行可在行内续读，逐格模式按单元格推进。长工作表目录可能收拢至已选表，并返回 `sheet_count` 和 `sheet_coverage`；其他表名可从概况目录续读。
+- 流式回读保留累计时长和数组公式文本。例如 `[h]:mm:ss` 的数值 `1.5` 回报 `dur="36:00:00"`。公式保存值为 `cache="unverified"`，无保存值为 `cache="missing"`。更新后请从首屏重新开始旧流式续读。
 - **以连字符开头的工作表名**：如表名为 `--Summary`，必须使用等号形式 `--sheet=--Summary`。
 
 ## 4 KiB 概况目录
 
 `read --summary` 返回表名、已知行列规模和可用计数，不回传命名区域记录、诊断明细或单元格正文；完整详情仍从内容入口查。流式概况不遍历内容以补算计数，未知规模为 null。每页上限 4,096 UTF-8 字节和 4,096 字符，仍可显式收紧；普通正文 32 KiB 不变。若名称列表太长，`sheet_count` 为筛选后的总表数，`sheet_start` 为零基页起点。追加原 `next_arguments` 到同一 CLI 和输入；末页为 null。游标绑定源文件和概况参数，不与正文游标混用。带 partial 的概况可以继续定位，但不代表解析全部成功。
 
-`read 输入.xlsx --summary --preview-rows 5` 在同次读取内取首个可见工作表（或 `--sheet=表名` 指定表）的左上角，参数接受 1–5 行、固定 A:H。仅目录首屏可有 `preview`，续读仍绑定原参数。目录不因样本减少；整体仍 ≤4 KiB，样本单独 ≤1 KiB。放不下即保留目录，空间允许时标出 `preview_status=omitted_budget`。长文本截到 80 字符，标 `value_truncated`；`omitted_cells` 仅计窗口内预算放不下的格，不计窗口外。只用于定位，不用于总计或核对全文。只报告公式保存值状态，不重算；流式模式不会从无缓存推断零，且流式短预览不能和 `--visible-only` 混用，避免纳入隐藏行列。需合并表头、不同范围或更完整证据时仍用 `preview` / `read --range`。
+`read 输入.xlsx --summary --preview-rows 5` 在同次读取内取首个可见工作表（或 `--sheet=表名` 指定表）的左上角，参数接受 1–5 行、固定 A:H。仅目录首屏可有 `preview`，续读仍绑定原参数。目录不因样本减少；整体仍 ≤4 KiB，样本单独 ≤1 KiB。放不下即保留目录，空间允许时标出 `preview_status=omitted_budget`。长文本截到 80 字符，标 `value_truncated`；`omitted_cells` 仅计窗口内预算放不下的格，不计窗口外。只用于定位，不用于总计或核对全文。只报告公式保存值状态，不重算；流式模式不会从无缓存推断零，且流式短预览不能和 `--visible-only` 混用，避免纳入隐藏行列。需合并表头、不同范围或更完整证据时仍用 `preview` / `read --sheet=表名 --range A1:Z200`。
 
 
 ## 连续阅读缓存（可选）
@@ -44,7 +50,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 可见对象记录结构
 
-`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通内容页使用修订 9，流式内容页使用修订 8，兼容旧视图使用修订 3。旧修订游标须从首屏重读。
+`items[]` 先输出按工作表顺序的内容记录，最后输出工作簿级与选定工作表级的 `defined_name`（仅未用 `--range` 时）。命名区域的原有顺序、索引、范围及保存表达式（含 `#REF!`）不变；不自动执行或修复。普通及流式内容页使用修订 9，兼容旧视图使用修订 3。旧修订游标须从首屏重读。
 1. `worksheet`：`hidden_state`（`visible`/`hidden`/`veryHidden`）、`dimension`、`frozen_panes`、`auto_filter`、`hidden_rows`、`hidden_columns`（连续区间压缩如 `"4:6"`）。
 2. `chart` / `chart_fragment`：仅提取 `worksheet -> rels -> drawing -> chart` 引用链可达且未标记 `cNvPr@hidden=1` 的可见图表。紧凑编码 ≤ 4096 字符的图表直接输出单条 `kind="chart"`；超大图表按语义路径 `path` 无损分片输出 `chart_fragment`，保留标题、坐标轴标题、系列名称、引用公式与保存的 `strCache`/`numCache` 点（保留显式 `idx`，稀疏缓存不补零）。隐藏图表或缺失缓存返回 `status="partial"`（退出 3）并在 `issues` 说明。
 3. `textbox` / `image`：`textbox` 提取可见 DrawingML 形状/文本框段落纯文本；`image` 提取可见内嵌图片（`<xdr:pic>`）的 `position`、`anchor_cell`、`name` 与 `description` 元数据（不输出二进制图片字节），跳过隐藏对象。

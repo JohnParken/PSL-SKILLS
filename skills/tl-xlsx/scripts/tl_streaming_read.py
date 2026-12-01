@@ -7,6 +7,7 @@ openpyxl(read_only=True), then streams only requested sheets/ranges without
 materializing the entire workbook in memory.
 """
 import base64
+from contextlib import closing
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -15,19 +16,20 @@ import json
 from pathlib import Path
 import re
 import warnings
+from xml.etree import ElementTree
 import zipfile
 
-from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, address, read_csv
+from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, NS, address, numeric, read_csv
 from tl_content import MAX_CELLS, _interpret_number, validate_openpyxl_input
 from tl_content_page import (
     DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, MAX_CELLS_PER_ROW_SLICE,
     SUMMARY_PREVIEW_COLUMNS, OutputViewError, _compact_cell_value, _validate_budgets,
     encode_compact, page_summary, summary_preview, summary_sheet,
 )
-from xlsx_read_view import bounds as parse_range_bounds, snapshot
+from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds, snapshot
 from xlsx_xml import parse_xml
 
-PROJECTION_REVISION = 8
+PROJECTION_REVISION = 10
 MAX_BATCH_FILES = 16
 
 
@@ -47,6 +49,8 @@ def _validate_zip_and_xml_security(data, source, *, check_all_sheets=True):
         if len(infos) > MAX_MEMBERS or sum(i.file_size for i in infos) > MAX_BYTES:
             raise ValueError('Workbook exceeds member or uncompressed byte limit')
         names = {info.filename for info in infos}
+        if len(names) != len(infos):
+            raise ValueError('Duplicate ZIP members')
         if 'EncryptedPackage' in names or 'EncryptionInfo' in names:
             raise ValueError('Encrypted workbooks are not supported')
         if check_all_sheets:
@@ -62,23 +66,109 @@ def _validate_zip_and_xml_security(data, source, *, check_all_sheets=True):
                     parse_xml(pkg.read(fn))
 
 
-def _validate_target_sheet_xml(data, sheet_index_1based):
-    """Run Expat no-DTD XML check on the specific target worksheet XML."""
-    target = f'xl/worksheets/sheet{sheet_index_1based}.xml'
+def _stored_rows(data, worksheet_part, min_row, max_row, min_col, max_col):
+    """Yield raw values and formulas for one physical row at a time."""
     with zipfile.ZipFile(io.BytesIO(data), 'r') as pkg:
-        if target in pkg.namelist():
-            parse_xml(pkg.read(target))
+        if not worksheet_part.lower().endswith('.xml'):
+            # The whole-package XML gate selects members by extension.
+            parse_xml(pkg.read(worksheet_part))
+        with pkg.open(worksheet_part) as stream:
+            sheet_data = None
+            row_number = 0
+            for event, node in ElementTree.iterparse(stream, events=('start', 'end')):
+                if event == 'start' and node.tag == NS + 'sheetData':
+                    sheet_data = node
+                elif event == 'end' and node.tag == NS + 'sheetData':
+                    return
+                elif event == 'end' and sheet_data is not None and node.tag == NS + 'row':
+                    row_number = int(node.get('r', row_number + 1))
+                    if max_row is not None and row_number > max_row:
+                        return
+                    if row_number >= min_row:
+                        stored = {}
+                        column = 0
+                        for cell in node.findall(NS + 'c'):
+                            ref = cell.get('r')
+                            column = address(ref)[1] if ref is not None else column + 1
+                            if column < min_col or (max_col is not None and column > max_col):
+                                continue
+                            value, formula = cell.find(NS + 'v'), cell.find(NS + 'f')
+                            if formula is not None or value is not None:
+                                stored[column] = (cell.get('t', 'n'), value, formula)
+                        yield row_number, stored
+                    sheet_data.remove(node)
 
 
-def _cell_from_openpyxl(cell_obj, date1904):
+def _worksheet_rows(data, ws, date1904, r1, r2, c1, c2):
+    """Pair openpyxl cells with raw XML before the library's type conversion loses data."""
+    # Openpyxl resolves the actual ZIP member. Reuse that result so the raw
+    # values and the styles always come from the same worksheet part.
+    part = getattr(ws, '_worksheet_path', None)
+    if not isinstance(part, str) or not part:
+        raise OutputViewError('Streaming worksheet part unavailable from the openpyxl reader')
+    shared_strings = getattr(ws, '_shared_strings', ())
+    raw_rows = _stored_rows(data, part, r1, r2, c1, c2)
+    rows = ws.iter_rows(min_row=r1, max_row=r2, min_col=c1, max_col=c2)
+    try:
+        raw_row, stored = next(raw_rows, (None, {}))
+        for row, cells in enumerate(rows, start=r1):
+            while raw_row is not None and raw_row < row:
+                raw_row, stored = next(raw_rows, (None, {}))
+            converted = (
+                (column, _cell_from_openpyxl(cell, date1904, stored.get(column) if raw_row == row else None,
+                                             shared_strings))
+                for column, cell in enumerate(cells, start=c1) if cell.value is not None
+            )
+            yield row, converted
+    finally:
+        raw_rows.close()
+        if hasattr(rows, 'close'):
+            rows.close()
+
+
+def _stored_formula_cache(kind, value, shared_strings):
+    if value is None or (value.text is None and kind != 'str'):
+        return None, 'missing'
+    if kind == 'n':
+        return str(numeric(value.text)), 'unverified'
+    if kind == 'b':
+        if value.text not in ('0', '1'):
+            raise ValueError('Invalid boolean value')
+        return value.text == '1', 'unverified'
+    if kind == 's':
+        index = int(value.text)
+        if not 0 <= index < len(shared_strings):
+            raise ValueError('Invalid shared string index')
+        return shared_strings[index], 'unverified'
+    if kind in ('str', 'e', 'd'):
+        return value.text or '', 'unverified'
+    return None, 'missing'
+
+
+def _cell_from_openpyxl(cell_obj, date1904, stored, shared_strings):
     """Convert an openpyxl ReadOnlyCell into tl_xlsx_content_v1 cell dict."""
     val = cell_obj.value
     data_type = getattr(cell_obj, 'data_type', None) or 's'
     fmt = getattr(cell_obj, 'number_format', None)
 
-    if isinstance(val, str) and val.startswith('='):
-        item = {'type': 'str', 'value': None, 'formula': {'text': val[1:], 'cache_may_be_stale': True},
-                'cache_status': 'missing'}
+    kind, raw_value, raw_formula = stored if stored is not None else (None, None, None)
+    elapsed = None
+    if kind == 'n' and raw_value is not None and raw_value.text is not None and fmt \
+            and isinstance(val, (datetime, date, time, timedelta)):
+        serial = numeric(raw_value.text)
+        interpretation = _interpret_number(serial, fmt, date1904)
+        if interpretation is not None and interpretation['kind'] == 'duration':
+            elapsed = (serial, interpretation)
+    if raw_formula is not None or data_type == 'f':
+        text = raw_formula.text if raw_formula is not None else None
+        if text is None and isinstance(val, str) and val.startswith('='):
+            text = val[1:]
+        cache_value, cache_status = _stored_formula_cache(kind, raw_value, shared_strings)
+        item = {'type': kind or 'str', 'value': cache_value,
+                'formula': {'text': text or '', 'cache_may_be_stale': True},
+                'cache_status': cache_status}
+    elif elapsed is not None:
+        item = {'type': 'n', 'value': str(elapsed[0]), 'numeric_interpretation': elapsed[1]}
     elif val is None:
         item = {'type': 'blank', 'value': None}
     elif isinstance(val, bool) or data_type == 'b':
@@ -102,7 +192,7 @@ def _cell_from_openpyxl(cell_obj, date1904):
 
     if isinstance(fmt, str) and fmt and fmt != 'General':
         item['number_format'] = fmt
-        if item['type'] == 'n':
+        if item['type'] == 'n' and item['value'] is not None and elapsed is None:
             try:
                 interp = _interpret_number(Decimal(item['value']), fmt, date1904)
                 if interp is not None:
@@ -110,6 +200,10 @@ def _cell_from_openpyxl(cell_obj, date1904):
             except InvalidOperation:
                 pass
     return item
+
+
+def _candidate_sheet_names(workbook, visible_only):
+    return (name for name in workbook.sheetnames if not visible_only or workbook[name].sheet_state == 'visible')
 
 
 def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_args=None,
@@ -129,7 +223,7 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
     try:
         date1904 = bool(getattr(wb, 'epoch', None) and getattr(wb.epoch, 'year', 1900) == 1904)
         if sheet is not None and sheet not in wb.sheetnames:
-            raise OutputViewError('Unknown worksheet: ' + sheet)
+            raise WorksheetSelectionError(sheet, _candidate_sheet_names(wb, visible_only))
         sheets_out = []
         for sname in wb.sheetnames:
             if sheet is not None and sname != sheet:
@@ -150,14 +244,11 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
         if preview_rows and not cursor:
             target = next((item['name'] for item in sheets_out if sheet is not None or item['hidden_state'] == 'visible'), None)
             if target is not None:
-                window = wb[target].iter_rows(min_row=1, max_row=preview_rows, min_col=1, max_col=len(SUMMARY_PREVIEW_COLUMNS))
-                try:
-                    cells = ((f'{col}{row}', _cell_from_openpyxl(cell, date1904))
-                             for row, values in enumerate(window, 1)
-                             for col, cell in zip(SUMMARY_PREVIEW_COLUMNS, values) if cell.value is not None)
+                with closing(_worksheet_rows(data, wb[target], date1904,
+                                             1, preview_rows, 1, len(SUMMARY_PREVIEW_COLUMNS))) as window:
+                    cells = ((f'{_col_name(col)}{row}', cell)
+                             for row, values in window for col, cell in values)
                     preview = summary_preview(target, preview_rows, cells)
-                finally:
-                    window.close()
         suffix = Path(source).suffix.lower().lstrip('.') or 'xlsx'
         view = {
             'schema_version': 'tl_xlsx_content_page_v1',
@@ -227,6 +318,7 @@ def streaming_read_sheet_page(
     max_chars=DEFAULT_OUTPUT_BUDGET,
     max_bytes=DEFAULT_OUTPUT_BUDGET,
     cell_layout='rows',
+    candidate_visible_only=False,
     continuation_args,
 ):
     """Stream one bounded page from a single worksheet (supports >200k-cell workbooks)."""
@@ -242,12 +334,13 @@ def streaming_read_sheet_page(
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)
+    row_iter = None
     try:
         if not wb.sheetnames:
             raise OutputViewError('Workbook has no worksheets')
         target_sheet = wb.sheetnames[0] if sheet is None else sheet
         if target_sheet not in wb.sheetnames:
-            raise OutputViewError('Unknown worksheet: ' + target_sheet)
+            raise WorksheetSelectionError(target_sheet, _candidate_sheet_names(wb, candidate_visible_only))
         ws = wb[target_sheet]
         date1904 = bool(getattr(wb, 'epoch', None) and getattr(wb.epoch, 'year', 1904) == 1904)
         area = parse_range_bounds(cell_range) if cell_range is not None else None
@@ -358,17 +451,9 @@ def streaming_read_sheet_page(
             return best
 
         stopped = False
-        row_iter = ws.iter_rows(min_row=cur_start, max_row=r2, min_col=c1, max_col=c2)
-        for offset_row, row_cells in enumerate(row_iter):
-            phys_row = cur_start + offset_row
-            non_empty = []
-            for offset_col, cell_obj in enumerate(row_cells):
-                if cell_obj.value is None:
-                    continue
-                col_idx = c1 + offset_col
-                col_let = _col_name(col_idx)
-                converted = _cell_from_openpyxl(cell_obj, date1904)
-                non_empty.append((col_let, converted))
+        row_iter = _worksheet_rows(data, ws, date1904, cur_start, r2, c1, c2)
+        for phys_row, row_cells in row_iter:
+            non_empty = [(_col_name(column), cell) for column, cell in row_cells]
             cell_index = next_cell if phys_row == cur_start else 0
             if cell_index > len(non_empty):
                 raise OutputViewError('Streaming cursor cell offset exceeds the saved row')
@@ -539,6 +624,8 @@ def streaming_read_sheet_page(
             raise OutputViewError('Final streaming page exceeds output budget')
         return final
     finally:
+        if row_iter is not None:
+            row_iter.close()
         wb.close()
 
 
@@ -604,7 +691,7 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
             raise ValueError('Workbook has no worksheets')
         target_sheet = wb.sheetnames[0] if sheet is None else sheet
         if target_sheet not in wb.sheetnames:
-            raise ValueError('Unknown worksheet: ' + str(sheet))
+            raise WorksheetSelectionError(target_sheet, wb.sheetnames)
         ws = wb[target_sheet]
         date1904 = bool(getattr(wb, 'epoch', None) and getattr(wb.epoch, 'year', 1904) == 1904)
         if cell_range is not None:
@@ -626,23 +713,22 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
         rows_out = []
         formula_cells = []
         blank_count = 0
-        for row_idx, row_cells in enumerate(ws.iter_rows(min_row=r1, max_row=r2, min_col=c1, max_col=c2), start=r1):
-            row_map = {}
-            for col_offset, cell_obj in enumerate(row_cells):
-                col_let = columns[col_offset]
-                if cell_obj.value is None:
-                    blank_count += 1
-                    continue
-                converted = _cell_from_openpyxl(cell_obj, date1904)
-                row_map[col_let] = converted['value']
-                if 'formula' in converted:
-                    formula_cells.append({
-                        'cell': f'{col_let}{row_idx}',
-                        'formula': converted['formula']['text'],
-                        'cached_value': converted['value'],
-                        'cache_status': converted.get('cache_status', 'missing'),
-                    })
-            rows_out.append({'row': row_idx, 'cells': row_map})
+        with closing(_worksheet_rows(data, ws, date1904, r1, r2, c1, c2)) as window:
+            for row_idx, row_cells in window:
+                row_map = {}
+                for column, converted in row_cells:
+                    col_let = columns[column - c1]
+                    interp = converted.get('numeric_interpretation', {})
+                    row_map[col_let] = interp['display_text'] if interp.get('kind') == 'duration' else converted['value']
+                    if 'formula' in converted:
+                        formula_cells.append({
+                            'cell': f'{col_let}{row_idx}',
+                            'formula': converted['formula']['text'],
+                            'cached_value': converted['value'],
+                            'cache_status': converted.get('cache_status', 'missing'),
+                        })
+                blank_count += len(columns) - len(row_map)
+                rows_out.append({'row': row_idx, 'cells': row_map})
         return {
             'schema_version': 'tl_xlsx_table_preview_v1',
             'status': 'ok',

@@ -31,6 +31,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - **最小侵入保护**：`edit` 仅允许修改已存在工作表中的指定单元格，不增删工作表、合并区域、批注、图片或宏部件；未修改的 ZIP 成员原样保留字节。省略 `style` 与 `number_format` 时保留目标格原有样式索引；传入 `number_format` 时基于该格原样式派生新数字格式槽位，不破坏原字体、填充与边框。
 - **全簿公式重算与缓存告警**：修改普通输入格后，引擎自动重算全工作簿受支持公式并设置打开重算标记；既有图表、透视表和外链缓存不会自动刷新，返回 `retained_not_refreshed` 诊断提示。仅重算不改格可使用 `arguments: ["calculate", "./原表.xlsx", "重算结果.xlsx"]`。
+- **保留公式与缓存的局部编辑**：仅更新标题、说明或普通单元格格式时，如需保留其余内容，在 `arguments` 的输出文件名后追加 `--preserve-caches`。该选项仅允许修改普通单元格，修改格式时同时传原值。它保护现有公式和共享、数组或特殊公式占用的范围。保存时沿用原工作簿计算设置、公式和缓存，结果为 `status="edited"`、退出 0、`calculation_status="not_run"`。`retained_unverified_formula_cache_count` 统计保留的已有保存值。缓存保留原有值，依赖改动单元格的公式可能需要后续重算。需要更新公式结果时用普通编辑或显式 `calculate`。
 - **共享/数组公式保护与 `--allow-shared-formulas`**：默认拒绝直接编辑含共享、数组或特殊公式的工作表。用户确认只修改普通格时可显式开启此项，保护共享与数组公式主格和从属范围。未求值的特殊公式及因它们而未求值的依赖公式保留已有的保存值。回执用 `retained_unverified_formula_cache_count` 统计这批保存值，回读标为 `unverified`，求值时仍拒绝使用它们。若已写盘且仅有这类未求值问题，返回 `status="partial"`、退出 3 及 `retained_special_formulas_unverified=true`。其他不支持的公式仍清除旧缓存。向用户说明保留的保存值可能过时，需用桌面表格软件刷新。
 
 ## 内置公式引擎支持子集与精度
@@ -46,10 +47,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 底层 CLI 退出码 | 业务 `status` | 含义与交付处理 |
 |---|---|---|
 | `0` | `calculated_subset` | 全部公式在支持子集内完成计算（含 0 公式静态表），可按业务核对后交付 |
+| `0` | `edited` | `--preserve-caches` 已完成指定普通格编辑，工作簿公式未重算 |
 | `2` | `incomplete` | 存在其他未支持公式且文件已写出，应说明“部分公式未在本地计算”，并核对保留的未验证缓存计数 |
 | `3` | `partial` | 普通单元格编辑已写盘，只有保留的特殊公式及受其影响的公式未在本地重算 |
 | `1` | `failed` | 公式错误、循环引用、输入损坏、超限或 `--values-only` 含不支持公式；未生成新输出，严禁称生成成功 |
 
 新建工作表默认按一页宽打印（`fitToWidth=1`、`fitToHeight=0`），高度可分页；编辑既有文件不改变打印设置。
 
-`run_xlsx_task.py` 的详细回执包含 `task_status`、`child_execution`、`delivery` 与 `cleanup`。已写入的公式 `incomplete` 结果正常清理后仍退出 2，默认精简回执保留 `cleanup_complete`。若主文件写出后清理未完成，核对 `task_status=cleanup_incomplete` 并保留主产物。重名文件自动递增版本，以回执实际 `output` 回读和交付。
+`run_xlsx_task.py` 的详细回执包含 `task_status`、`child_execution`、`delivery` 与 `cleanup`。已写入的 `incomplete` 或已保留特殊公式缓存的 `partial` 结果正常清理后仍分别退出 2 或 3，默认精简回执保留 `cleanup_complete` 和缓存诊断。主文件写出后如果清理未完成，核对 `task_status=cleanup_incomplete` 并保留主产物。重名文件自动递增版本，以回执实际 `output` 回读和交付。

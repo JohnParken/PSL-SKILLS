@@ -1,0 +1,103 @@
+# tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
+
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261201.2032.1485。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+
+## 适用范围与公开接口
+
+- 仅在用户明确指定 `tll-xlsx`，或任务明确要求 `openpyxl==3.0.7` 环境时使用。普通 XLSX 任务继续使用 `tl-xlsx`。带已有模板的组合任务可将兼容版的安装根目录显式传给 `table-workflow --xlsx-root`，使用各自预置的部署解释器。
+- 读取、创建和受控编辑范围及公开参数、数据结构、回执、分页、缓存、原始视图、归档与清理行为沿用共享的 TL-XLSX 实现。格式能力限 XLSX/XLSM、CSV/TSV；不扩展 `.et/.ett` 读取。
+- 能力接口沿用 `psl_capabilities_v1` 与 `interface_version=2`，但 `capabilities` 必须回报 `skill: "tll-xlsx"`。内容页及其他 schema 与 `tl-xlsx` 一致，包含 `tl_xlsx_content_page_v1`。
+- `--cache`、`release-cache`、`--legacy-view`、`--profile full` 与 `--all-content` 等现有参数保持原有语义。归档回执和清理状态按实际结果处理；面向用户的输出不得包含归档目录、任务 ID 或原始日志。
+- `pandas-profile` 复用空白行并交由 `pandas==2.3.3` 推断类型、计算分位数、缺失值与重复行。选定工作表合计最多允许展开 100 万个位置，空位置计入预算。全簿校验仍限制最多 20 万个物理存储单元格。
+- 流式回读和普通回读使用同一累计时长格式解释。数组公式保留公式文本，已保存的缓存标为 `unverified`，缺少缓存标为 `missing`。旧流式游标须从首屏开始。
+- 定向读取的 `--range` 须搭配 `--sheet`。快捷创建接受与 `sheets` 同级的可选 `appearance`。全网格、跨列标题及长说明采用默认排版，`readable` 预设使用细下边框及仅表头合并。组合任务可为明确要求的目标格指定显示格式，并在精简回执读到逐件归档核验及清理状态。
+- 工作表名不符时回报有限数量的真实标签。快捷创建可在默认报表上对单表指定 `column_widths`。按需使用只读 `check-layout` 核对合并、网格、折行、纸型和页向，并核对同一产物的 SHA-256。 [共享版式说明](../../skills/tl-xlsx/references/appearance-and-formats.md)
+- `edit --preserve-caches` 可只修改普通格并保留公式缓存，共享公式保护后的 `partial` 写入使用精简回执。数据验证以工作表原始 XML 为准。 [共享写入与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
+
+详细参数和参考内容随安装包提供，可从运行时根目录查看 [CLI 协议契约](../../skills/tl-xlsx/references/cli-contract.md)、[有界读取](../../skills/tl-xlsx/references/bounded-reading.md) 及其他共享参考。公开 CLI 来源为 [xlsx_cli.py](../../skills/tl-xlsx/scripts/xlsx_cli.py)，画像入口为 [tl_pandas_tabular.py](../../skills/tl-xlsx/scripts/tl_pandas_tabular.py)，交付收尾实现为 [run_xlsx_task.py](../../skills/tl-xlsx/scripts/run_xlsx_task.py)。
+
+## 运行依赖与安装
+
+- 目标解释器为 Python 3.10 或更新版本，Expat 至少 2.6.0。
+- 直接依赖固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。传递依赖包括 `et-xmlfile`、`numpy`、`python-dateutil`、`pytz` 和 `tzdata`，由部署环境解析。
+- 部署方需将依赖预装到运行时解释器 `<skill-root>/scripts/.venv/bin/python` 可见的环境。业务命令保留 `-I -B`，不要加 `-S`；Skill 不会安装或回退依赖。
+- 安装时将 ZIP 内的 `tll-xlsx/` 目录作为独立 Skill 安装。安装目录、缓存和业务工作目录相互隔离；运行时不依赖仓库源码或相邻的 `tl-xlsx` 安装。
+
+## 源码与构建
+
+`skills/tll-xlsx/` 是小型源码覆盖层，维护独立的 Skill 入口、直接依赖和运行配置；其余获准分发的脚本、资源和参考从 [tl-xlsx 的共享运行清单](../../packaging/runtime-manifests/tl-xlsx.json) 选取。打包器将其装配成自包含运行目录，并记录共享来源。运行包不包含仓库测试和缓存。
+
+从仓库根目录构建：
+
+~~~console
+python3 -I -S -B tools/package_skills.py tll-xlsx
+~~~
+
+默认新建 `dist/runtime/tll-xlsx-runtime-<version>.zip`；版本取自 Skill 入口。目标已存在时构建器拒绝覆盖。安装或验收前完整解压 ZIP 顶层目录。打包器会检查 CRC、成员清单和源码快照字节一致性；这不替代运行行为验收。
+
+## 验收
+
+严格结构检查的目标必须是解压后的完整运行目录，不是源码覆盖层。解压到独立目录后，从仓库根目录执行，并将示例中的 `<expanded-install-root>` 替换为真实解压目录：
+
+~~~console
+python3 -I -S -B skills/skill-development-standards/scripts/check_skill.py "<expanded-install-root>/tll-xlsx" --strict
+~~~
+
+在独立安装环境运行入口自检，要求返回码为 0 且 `status=ready`：
+
+~~~console
+"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run check
+~~~
+
+共享 TL-XLSX 源码回归和 tll-xlsx 独立包回归分开运行。依赖型测试使用 Python 3.12 项目组；完整运行包验收还须将 `TLL_XLSX_TEST_PYTHON` 设为单独安装了 `openpyxl==3.0.7`、`pandas==2.3.3` 的解释器绝对路径：
+
+~~~console
+uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tl-xlsx/scripts/test
+TLL_XLSX_TEST_PYTHON="<absolute-path-to-tll-python>" uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py tests -p test_skill_runtime_packages.py
+~~~
+
+测试覆盖应分别记录 shared implementation、精确依赖自检、组装后独立安装、只读安装与无邻居依赖；没有运行的项目标记为未验证。严格检查通过仅说明结构规则满足，不等于所有业务流程已通过。
+
+验收脚本在独立任务目录调用已安装 Skill。若需要留存首次执行证据，用仓库的捕获工具包住当次真实命令。工具继承当前工作目录和 stdin，只保存本轮 stdout、stderr、命令与退出码到任务目录之外、预先确认的私有证据目录。复核直接使用该记录。 [首次调用取证工具](../../tools/capture_skill_call.py)
+
+```console
+python -I -S -B "<repo-root>/tools/capture_skill_call.py" "<evidence-dir>" -- "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run read 结果.xlsx --sheet 清单 --range A1:D8
+```
+
+## 20261201.2032.1485 版实测
+
+- macOS arm64、Python 3.12.12、Expat 2.6.3。两版独立包使用 Drive v5 同一批 24 个原始工作簿。各有 23 份完整通过。DOJ 文件的 269 个兼容分支形状被识别为隐藏，仍记录部分结果。FIU 的 14 个 `#N/A` 保留为图表错误点。比对原始工作表 XML 后，兼容版的 30 个 `allow_blank` 错误全部纠正。两版 24 份首屏采样一致。
+- DOJ 说明页换标题时，`edit --preserve-caches` 保留全部 826 个公式节点及其保存值。ZIP 内仅目标工作表部件发生变化。LibreOffice 将原表和修订表均渲染为 144 页，逐页像素比较仅第一页变化。另测 `--allow-shared-formulas`，两版均退出 3，默认回执为 722 字符并报告归档核验与清理。
+- openEuler 25.09 aarch64、Python 3.11.13、Expat 2.7.1。`tll-xlsx` 独立包使用 openpyxl 3.0.7 和 pandas 2.3.3 通过缓存保留编辑、退出 3 的精简回执、原始数据验证与两个图表样本回读。本地模拟归档摘要与主文件一致。
+- macOS 共享源码回归 522 项全过，独立包回归 28 项通过，1 项 TL-PDF 依赖检查跳过。归档验证使用本地模拟参数。
+- GPT-6 Luna 从两版入口完成预算表局部编辑和采购清单重算。预算表两版各保留 826 个公式和缓存。采购清单两版修订后均得到 5,196 和 10,578，审计零错误。同轮四个场景有三个首次业务写入通过，标准版预算表首个请求因 JSON 语法错误在写盘前被拒绝，修正后写入成功。标准版采购清单首次审计提交了两个文件名，改为逐份审计后通过，共 8 次调用，高于该场景的 6 次预算。
+
+## 20261201.1910.2127 版实测
+
+- macOS arm64、Python 3.12.12、Expat 2.6.3。`tl-xlsx` 和 `tll-xlsx` 在独立运行包中分别用 openpyxl 3.1.5 和 3.0.7 执行同一份双工作表样例。两版各记录 7 次真实命令的首次输出和退出码。核对了根据错误回执中的“进度”重试、默认和自定义列宽、版式核验通过及错误页向失败，以及模拟 `questionId` 下的文件归档摘要和临时清理回执。
+- LibreOffice 在 macOS 导出默认列宽和加宽样表，逐页检查图像。两份均为单页 A4 横向，淡蓝多级表头、黑色细网格和两行说明完整显示。加宽样表占用更多横向空间。
+- openEuler 25.09 aarch64、Python 3.11.13、Expat 2.7.1。`tll-xlsx` 独立包使用 openpyxl 3.0.7 和 pandas 2.3.3，复跑自定义列宽创建、模拟归档与清理、版式核验和错表名提示。首调用取证记录 3 次调用，验收退出码为 0。
+- 共享源码回归 510 项全部通过，独立包回归 29 项中 28 项通过，1 项 TL-PDF 依赖检查跳过。真实模型选路、宿主云空间和 Excel 客户端显示未在本轮验收。
+
+## 20261201.1826.3231 版实测
+
+- macOS arm64、Python 3.12.12、Expat 2.6.3。GPT-6 Luna / low 从独立安装读取新版入口，整簿画像和制表各一次成功。流式范围读取传了 `--sheet`，首次将“进度表”误作精确标签，读取概况后用“进度”成功。回读核对 36 小时、数组公式无缓存、稀疏表及三种百分比格式。LibreOffice 核验 A4 横向、淡蓝多级表头、黑色完整网格、跨列标题和两行长说明。
+- `table-workflow` 20261201.1823.2541 联合兼容版用同一模型配置实跑，首次试算及发布成功。带 `0.00` 的六个目标格固定显示两位小数。简洁回执逐件显示 `archive_verified=true`，批次显示 `cleanup_complete=true`。三件样表交付的本地模拟归档副本与主文件及回执摘要一致。
+- openEuler 25.09 aarch64、Python 3.11.13、Expat 2.7.1，使用兼容版独立包和固定三方依赖复跑原始快捷创建请求、默认报告版式及模拟归档与清理。工作流组合及 LibreOffice 验收在 macOS 完成。
+
+## 20261201.1759.0202 版实测
+
+- macOS arm64、Python 3.12.12、Expat 2.6.3。在两套独立解释器和解压的运行包中，同一合成工作簿的普通读取与流式读取均保留 `36:00:00`、数组公式文本，以及缺失和已保存的公式缓存状态。既有的两表公开资料样表中，两版的流式概况、预览和四页内容一致。
+- 200,005 个展开位置的稀疏样本在两版均返回 40,000 行 × 5 列，列类型、缺失、重复与数值统计一致。兼容版按预算拒绝 1,000,005 个展开位置，以及多表合计超限。
+- 使用独立安装的 `table-workflow` 显式选用 `tll-xlsx`，通过模板填报、源文件摘要校验、输出回读及模拟归档文件比对。无部署解释器时自检明确失败。严格结构检查对解压后的完整运行包执行，因为兼容版源码目录通过清单在构建时组装共享文件。
+- openEuler 25.09 aarch64、Python 3.11.13、Expat 2.7.1。独立兼容包用 `openpyxl==3.0.7` 和 `pandas==2.3.3` 通过环境自检。合成样本的流式时长和数组公式、40,000 行 × 5 列稀疏画像均通过。组合工作流本轮在 macOS 验证。
+
+## 上一版实测（20261201.1733.3129）
+
+- macOS arm64、Python 3.12.12、Expat 2.6.3。只读独立包对照通过创建、图表、命名区域、普通回读、`pandas-profile`、受控编辑及模拟归档。仓库已有的两表合成样本在原版和兼容版中的两页回读、概况、预览与画像结果完全一致。样本来源和摘要见 [样表记录](../maintenance/tl-xlsx/write-visual-20261130.md)。
+- openEuler arm64、Python 3.11.13、Expat 2.7.1。用于交付的独立包以固定依赖完成写入自检、创建含原生图表的工作簿、回读与画像、编辑和复核。本地模拟归档摘要与主文件一致，临时文件清理通过。
+- 本次核验覆盖上述环境和样本。真实云空间、模型自动选路和桌面视觉效果未在本次验收中测量。
+
+## 项目来源
+
+共享实现的既有来源记录见 [tl-xlsx 生命周期来源记录](../../skills/tl-xlsx/references/lifecycle-upstream.json)。tll-xlsx 使用打包器记录的共享 Skill 名称、版本和成员数追踪来源；不复制或改写共享业务脚本。

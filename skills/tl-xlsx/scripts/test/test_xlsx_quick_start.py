@@ -132,6 +132,36 @@ class QuickStartTests(unittest.TestCase):
 
         self.assertEqual(stable_receipt(receipts[0]), stable_receipt(receipts[1]))
 
+    def test_create_shortcut_accepts_optional_appearance_and_runs_normal_cleanup(self):
+        payload = {'sheets': [{'name': 'Data', 'cells': {
+            'A1': {'value': 'Group'}, 'A2': {'value': 'Name'}, 'B2': {'value': 'Amount'},
+            'A3': {'value': '001'}, 'B3': {'value': 9.5, 'number_format': '0.00'},
+        }}], 'appearance': {'preset': 'readable', 'sheets': {
+            'Data': {'header_rows': '1:2', 'merges': ['A1:B1']},
+        }}}
+        child = self.command('run_xlsx_task.py', '--create', 'appearance.xlsx', stdin=json.dumps(payload))
+        self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+        receipt = json.loads(child.stdout)
+        self.assertTrue(receipt['cleanup_complete'])
+        workbook = load_workbook(self.cwd / receipt['output'])
+        self.addCleanup(workbook.close)
+        sheet = workbook['Data']
+        self.assertEqual([str(area) for area in sheet.merged_cells.ranges], ['A1:B1'])
+        self.assertEqual((sheet['A3'].value, sheet['B3'].number_format), ('001', '0.00'))
+        self.assertEqual(sheet['A3'].border.bottom.style, 'thin')
+        self.assertIsNone(sheet['A3'].border.left.style)
+        self.assertFalse(list(self.cwd.glob('tl-xlsx-task-*')))
+
+    def test_sheet_layout_keys_outside_appearance_have_a_specific_diagnostic(self):
+        payload = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Title'}},
+                               'merges': ['A1:B1'], 'orientation': 'landscape'}]}
+        child = self.command('run_xlsx_task.py', '--create', 'invalid-layout.xlsx', stdin=json.dumps(payload))
+        self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
+        result = json.loads(child.stdout)
+        self.assertIn('merges/orientation are not supported inside sheets[]', result['message'])
+        self.assertTrue(result['cleanup']['cleanup_complete'])
+        self.assertEqual(list(self.cwd.iterdir()), [])
+
     def assert_clean(self, result):
         self.assertTrue(result['cleanup']['cleanup_complete'])
         self.assertTrue(result['cleanup']['manifest_removed'])
@@ -176,7 +206,7 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(read.returncode, 0, read.stderr)
         data = json.loads(read.stdout)
         self.assertEqual(data['schema_version'], 'tl_xlsx_content_page_v1')
-        self.assertEqual(data['projection_revision'], 9)
+        self.assertEqual(data['projection_revision'], 10)
         self.assertEqual(data['scope']['cell_layout'], 'rows')
         self.assertEqual(data['sheets'][0]['name'], '清单')
         rows = {item['row']: item['cells'] for item in data['items'] if item['kind'] == 'row'}

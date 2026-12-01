@@ -6,6 +6,7 @@ Preserves exact Decimal cell values, untouched ZIP members on edit, and XML DTD
 security gates while adding direct cell `number_format` registration and native
 editable OOXML chart generation (with populated numCache/strCache points).
 """
+from bisect import bisect_left, bisect_right
 from copy import deepcopy
 from decimal import Decimal
 import io
@@ -71,7 +72,37 @@ def _parse_sheet_range(range_expr, default_sheet):
     return sheet_name, r1, c1, r2, c2
 
 
-def apply_cell_number_formats(book, spec):
+def inherited_number_format_bases(book, targets):
+    """Resolve row/column defaults for targets not yet allocated in the cell table."""
+    missing = {}
+    for sheet, ref in targets:
+        if ref not in book.cells[sheet]:
+            missing.setdefault(sheet, []).append(ref)
+    bases = {}
+    for sheet, refs in missing.items():
+        tree = xml(book.parts[book.sheets[sheet]])
+        positions = {ref: address(ref) for ref in refs}
+        wanted_columns = sorted({col for _, col in positions.values()})
+        row_styles = {row.get('r'): int(row.get('s', '0')) for row in tree.findall(NS + 'sheetData/' + NS + 'row')
+                      if row.get('customFormat') in ('1', 'true')}
+        column_styles = {}
+        for node in tree.findall(NS + 'cols/' + NS + 'col'):
+            style = int(node.get('style', '0'))
+            if style:
+                first = bisect_left(wanted_columns, int(node.get('min')))
+                end = bisect_right(wanted_columns, int(node.get('max')))
+                for col in wanted_columns[first:end]:
+                    if column_styles.setdefault(col, style) != style:
+                        raise ValueError('Conflicting default styles in worksheet column')
+        for ref, (row, col) in positions.items():
+            row_style, col_style = row_styles.get(str(row), 0), column_styles.get(col, 0)
+            if row_style and col_style and row_style != col_style:
+                raise ValueError('Conflicting row and column styles at ' + sheet + '!' + ref)
+            bases[sheet, ref] = row_style or col_style
+    return bases
+
+
+def apply_cell_number_formats(book, spec, inherited=None):
     """Apply cell-level `number_format` strings while preserving existing font/fill/border/alignment."""
     requests = []
     for sheet in spec['sheets']:
@@ -115,7 +146,7 @@ def apply_cell_number_formats(book, spec):
             fmt_id = fmt_ids[fmt_code]
 
         doc, cell_node = book._write_cell_node(sheet_name, ref, indexes)
-        base_idx = int(cell_node.getAttribute('s') or '0')
+        base_idx = int(cell_node.getAttribute('s') or (inherited or {}).get((sheet_name, ref), 0))
         if not 0 <= base_idx < len(cell_xfs):
             base_idx = 0
         cache_key = (base_idx, fmt_id)
@@ -134,6 +165,51 @@ def apply_cell_number_formats(book, spec):
     book.changed.add('xl/styles.xml')
     book.flush()
     book._index()
+
+
+def verify_cell_number_formats(original, candidate, formats):
+    """Check requested formats and preserve every existing style definition."""
+    def signature(node):
+        return (node.tag, node.attrib, node.text, tuple(signature(child) for child in node))
+
+    old = xml(original.parts['xl/styles.xml'])
+    new = xml(candidate.parts['xl/styles.xml'])
+    style_tables = {NS + 'cellXfs', NS + 'numFmts'}
+    if (old.attrib != new.attrib
+            or [signature(node) for node in old if node.tag not in style_tables]
+            != [signature(node) for node in new if node.tag not in style_tables]):
+        raise ValueError('Unrelated workbook style definitions changed')
+
+    for tag in style_tables:
+        previous = old.find(tag)
+        updated = new.find(tag)
+        if previous is not None and (updated is None
+                or [signature(node) for node in previous] != [signature(node) for node in updated[:len(previous)]]
+                or {k: v for k, v in previous.attrib.items() if k != 'count'}
+                != {k: v for k, v in updated.attrib.items() if k != 'count'}):
+            raise ValueError('Existing workbook style definitions changed')
+
+    old_xfs = old.find(NS + 'cellXfs')
+    new_xfs = new.find(NS + 'cellXfs')
+    codes = {node.get('numFmtId'): node.get('formatCode')
+             for node in new.findall(NS + 'numFmts/' + NS + 'numFmt')}
+    inherited = inherited_number_format_bases(original, formats)
+    for (sheet, ref), expected in formats.items():
+        before = int(original.cells[sheet].get(ref, {}).get('style') or inherited.get((sheet, ref), 0))
+        after = int(candidate.cells[sheet].get(ref, {}).get('style') or '0')
+        if not (0 <= before < len(old_xfs) and 0 <= after < len(new_xfs)):
+            raise ValueError('Invalid target style index: ' + sheet + '!' + ref)
+        style = deepcopy(new_xfs[after])
+        if codes.get(style.get('numFmtId')) != expected or style.get('applyNumberFormat') != '1':
+            raise ValueError('Target number format differs: ' + sheet + '!' + ref)
+        base = old_xfs[before]
+        for key in ('numFmtId', 'applyNumberFormat'):
+            if key in base.attrib:
+                style.set(key, base.attrib[key])
+            else:
+                style.attrib.pop(key, None)
+        if signature(style) != signature(base):
+            raise ValueError('Non-number target style changed: ' + sheet + '!' + ref)
 
 
 def _col_name(col_index):

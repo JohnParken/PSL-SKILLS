@@ -4,15 +4,15 @@
 
 ## 外观方式选择与优先级
 
-新建工作簿提供三层样式能力，优先级从高到低为：**单元格显式 `style` / `number_format` > `--appearance` 可读预设 > 无参数默认布局**：
+新建工作簿按任务选择默认布局或 `readable` 预设；显式单元格 `style` / `number_format` 用于保留局部样式与数字格式。常规报表优先使用无参数默认布局；只有明确需要 `readable` 的高级功能时才传入 `appearance`，因为它会切换整张表的布局。
 1. **无参数默认布局**：省略 `--appearance` 时，默认样式为黑色（`FF000000`）宋体 11 磅，正文格使用白色实底；识别出的所有表头层级均使用淡蓝底（`FFDCEAF7`）、黑字、加粗和居中。正文水平对齐为 `General`、垂直居中，客户端通常将数字靠右、文本靠左显示。默认四边框为黑色细实线，连续布局形成外框和完整网格；边框覆盖有内容的格、同一行首尾内容之间的空格，以及识别出的合计尾部空格。普通首行表头仍须至少有 2 个有内容的格且均为纯文本、无公式。列宽按内容估算并限制在 10–40 字符；常规折行和表头行高最多 120 磅，正文文本估计需折为至少 3 行时改为左上对齐并允许行高增加到 240 磅，普通折行行仍预留 2 磅。
 
-   - **分组表头识别**：可识别从第 1 行开始的 2–4 行连续清晰文字表头；若第 1 行是单格短文本标题，也可从第 2 行识别。子级标签从分组锚点开始，按连续列区间完整覆盖有效列。仅在父子几何关系明确时自动合并：分组单元格横向合并，叶级表头纵向合并；合并不覆盖已有显式 `style` 或 `number_format`，不移动或改写数据。父子关系不清时退回普通首行表头或“标题+单行表头”布局；复杂、多义或不连续表头用显式 `--appearance` 指定。自动合并遇到误导或不安全范围时拒绝该合并。
+   - **分组表头识别**：可识别从第 1 行开始的 2–4 行连续清晰文字表头；若第 1 行是单格短文本标题，也可从第 2 行识别。子级标签从分组锚点开始，按连续列区间完整覆盖有效列。仅在父子几何关系明确时自动合并：分组单元格横向合并，叶级表头纵向合并；合并不覆盖已有显式 `style` 或 `number_format`，不移动或改写数据。父子关系不清时退回普通首行表头或“标题+单行表头”布局。自动合并遇到误导或不安全范围时拒绝该合并。
    - **独立标题行**：连续表头上方的单格标题不超过 64 个字符时，可按表格宽度合并，使用居中、加粗宋体 14 磅。标题内容须由业务输入提供；默认外观不生成、移动或改写标题、附件编号及计量单位。
    - **表后说明行**：数据结束后，首列起始的单格文本在“注”“说明”“备注”“填报说明”或“填报要求”之一后紧跟冒号时，可跨表格宽度合并，使用白底、无网格、左上对齐和自动折行；仅在不侵入受保护单元格或既有合并范围时处理。原文与位置保持不变，不补写说明。
    - **合计框线**：合计、总计、小计等行至少有两个非空格时，边框可接到对应连续表头区间的最右列。补出的格保留空值，普通明细行尾和表头断列仍用于限定范围。若首行仅有一个纯文本标题，可用同列起始、紧接标题的连续文字表头推定合计边界。
 2. **单元格级 `number_format` 与 `style`**：适合单表或局部精确控制货币、百分比、日期格式及输入/公式角色颜色（在 `create` 和 `edit` 中均可用）。
-3. **`--appearance` 可读预设**：适合新建多行合并表头、冻结窗格、分类分组底色、斑马纹交替行与整列统一数字格式/列宽（支持 `stdlib_xlsx.py create` 与 `xlsx_tabular.py import`）。
+3. **`appearance.preset: readable` 可读预设**：仅在用户明确需要冻结窗格、分类分组底色、斑马纹交替行或整列统一数字格式/列宽等高级功能时使用（支持 `run_xlsx_task.py --create`、`stdlib_xlsx.py create` 与 `xlsx_tabular.py import`）。它切换到可读预设布局，不叠加默认网格和自动标题/说明处理。
 
 在无参数默认布局中，数值或公式紧邻右侧文字时，给该文字格留一个缩进单位并计入列宽和换行估算。字段表头明确为“金额”“金额(元)”“金额(万元)”或“金额(亿元)”时，为该列数值和公式格默认使用 `#,##0.00`。按业务要求给人数等计数列显式设置 `#,##0`。单元格显式样式、显式数字格式和 `--appearance` 继续按各自优先级生效。
 
@@ -20,22 +20,42 @@
 
 省略 `--appearance` 新建工作簿时，打印默认使用 A4 横向，按一页宽缩放并按内容纵向分页。标题、附件编号与计量单位由业务输入提供。版式参考东莞市商务局《参展企业情况汇总表》和财政部《财政预决算领域基层政务公开标准目录》。
 
-## 新建可读外观预设 `--appearance`
+需要淡蓝表头、黑色细实线完整网格、A4 横向打印以及几何清晰时的自动标题、多级表头和说明行折叠时，先省略 `appearance` 使用默认布局。显式设置 `appearance.preset` 为 `readable` 会切换布局；其中 `borders: true` 只添加细下边框，`merges` 仅允许用于表头，不执行默认的自动标题或说明行折叠，也不满足完整网格报表要求。
 
-通过 `run_xlsx_task.py` 同时传入 `@spec` 与 `@appearance`，无需手工留存临时配置文件：
+## 默认报表的单表列宽
+
+快捷创建的 stdin JSON 可在 `sheets` 同级指定 `column_widths`，例如 `"column_widths":{"清单":{"A":18,"B":24}}`。工作表名须精确，列字母使用大写，宽度为 3–80 个字符单位，列应处于该表已有内容的首末列之间。同一次创建选择默认报表列宽或 `appearance` 中的可读预设。底层 `create` 可用 `--column-widths 列宽.json`，任务封装可传 `--column-widths @column_widths` 及同名配置。
+
+列宽影响工作簿显示和打印。它在估算正文和说明的行高前生效，打印仍使用 A4 横向、一页宽。省略的列和其他工作表沿用自动宽度。需要核对页面利用、文字裁切或断行时实际渲染。
+
+## 定向版式核验
+
+写入后需要确认明确的版式要求时，以产物实际裸文件名和工作表准确标签执行只读核验。stdin 填写本次要求中可确定的项目。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"销售月报.xlsx\",\"--appearance\",\"@appearance\"],\"output\":\"销售月报.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"Sales\",\"cells\":{\"A1\":{\"value\":\"大区\"},\"B1\":{\"value\":\"业绩指标\"},\"B2\":{\"value\":\"金额\"},\"C2\":{\"value\":\"达成率\"},\"A3\":{\"value\":\"华东\"},\"B3\":{\"value\":1250000},\"C3\":{\"value\":0.965}}}]},\"appearance\":{\"preset\":\"readable\",\"sheets\":{\"Sales\":{\"header_rows\":\"1:2\",\"merges\":[\"A1:A2\",\"B1:C1\"],\"alternate_rows\":true,\"category_columns\":[\"A\"],\"freeze_headers\":true,\"borders\":true,\"wrap_headers\":true,\"wrap_text\":false,\"header_alignment\":\"center\",\"body_alignment\":\"general\",\"number_formats\":{\"B\":\"#,##0.00\",\"C\":\"0.0%\"},\"column_widths\":{\"A\":16,\"B\":18,\"C\":12}}}}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run check-layout 报表.xlsx --sheet 清单 <<'JSON'\n{\"merges\":[\"A1:E1\",\"A7:E7\"],\"black_grid\":\"A2:E6\",\"wrap_cells\":[\"A7\"],\"orientation\":\"landscape\",\"paper_size\":\"A4\"}\nJSON\n")
+```
+
+- 支持原生 XLSX/XLSM。JSON 至少包含一项期望，至多 16 KiB。`merges` 和 `wrap_cells` 各限 64 项。`orientation` 使用 `portrait` 或 `landscape`，`paper_size` 使用 `A4` 或 `Letter`。
+- `black_grid` 使用一个包含完整合并块的 A1 矩形，至多 20,000 个位置。核验普通格的四边及合并块的外框是否为显式黑色细线。标题和表后说明通常在网格范围之外。
+- 回执 `tl_xlsx_layout_check_v1` 含 `source_sha256` 和逐项 `checks[].passed`。全部通过退出 0。结构与期望不符时返回 `layout_mismatch` 并退出 1，其他读取和参数失败也须检查退出码和诊断。核验不会修改源文件或触发归档。客户端的渲染后断行、裁切、字形及实际页数另行验收。
+
+## 新建可读外观预设 `appearance.preset: readable`
+
+常见创建保持无 `appearance`。仅需要可读预设的高级功能时，`run_xlsx_task.py --create 输出.xlsx` 接受同一 JSON 对象内并列的 `sheets` 与可选 `appearance`；快捷入口会将它们登记为 `@spec` 和 `@appearance`。需要其他任务参数时仍可使用任务封装，并通过 `@appearance` 传入完全相同的配置。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"销售月报.xlsx\" <<'JSON'\n{\n  \"sheets\": [{\n    \"name\": \"Sales\",\n    \"cells\": {\n      \"A1\": {\"value\": \"大区\"},\n      \"B1\": {\"value\": \"金额\"},\n      \"A2\": {\"value\": \"华东\"},\n      \"B2\": {\"value\": 1250000}\n    }\n  }],\n  \"appearance\": {\n    \"preset\": \"readable\",\n    \"sheets\": {\n      \"Sales\": {\n        \"range\": \"A1:B2\",\n        \"header_rows\": \"1\",\n        \"freeze_headers\": true,\n        \"borders\": true,\n        \"column_widths\": {\"A\": 16, \"B\": 18}\n      }\n    }\n  }\n}\nJSON\n")
 ```
 
 - **范围与限制**：`appearance` JSON 上限 64 KiB，仅作用于 `sheets` 中精确列出的工作表，单表样式矩形上限 200,000 格，共享样式总数上限 4096。
 - **关键字段说明**：
   - `range`：可选矩形如 `"A1:F50"`（默认 `A1` 至最大存储行列）。
   - `header_rows`：表头绝对行号或闭区间（如 `"1"` 或 `"1:2"`，`null` 表示无表头）；表头之前的标题/说明行保持无底色。
-  - `merges`：仅允许完全位于 `header_rows` 与所选列范围内的显式表头合并（如 `["A1:A2", "B1:C1"]`），禁止重叠、跨越数据区或在非左上角锚点存放值/公式。
+  - `merges`：仅允许完全位于 `header_rows` 与所选列范围内的显式表头合并（如 `["A1:A2", "B1:C1"]`），禁止重叠、跨越数据区或在非左上角锚点存放值/公式；标题行和表后说明行不能通过此字段合并。
   - `category_columns`：按列字母、`col:` ID 或唯一表头路径指定分类键列（必须为字面量，拒绝公式分类键），前 4 种不同组合键依次循环分配柔和浅色底，同键行（含非连续行）保持同色；分类底色优先于普通 `alternate_rows` 斑马纹。
   - `freeze_headers`（默认 `true`，冻结至最后一行表头之下）、`header_height`（12..80 磅，默认 30）、`column_widths`（列字母到 `3..80` 字符宽度的映射）、`number_formats`（列字母到格式串的映射）。
-  - `borders` 的默认值 `true` 为可读预设样式格添加细下边框，`false` 关闭预设边框。
+  - `borders` 的默认值 `true` 仅为可读预设样式格添加细下边框，不产生完整网格；`false` 关闭预设边框。
   - 注意：若某单元格已显式设置整数 `style`（含 `style: 0`），`--appearance` 会跳过该格以保护显式指定；想同时保留斑马纹和数字格式时，省略单元格 `style`，改用 `appearance` 的 `number_formats` 或仅设单元格 `number_format`。
 
 ## 单元格 `number_format` 与常用格式代码

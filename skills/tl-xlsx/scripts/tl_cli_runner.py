@@ -4,6 +4,7 @@
 import argparse
 import csv
 from decimal import Decimal, InvalidOperation
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,7 +37,8 @@ READ_STDOUT_MAX_BYTES = 32768
 def _emit_read_result(result, cache=None):
     """Keep ordinary read stdout as one complete UTF-8 JSON record within 32 KiB."""
     from tl_content_page import encode_compact
-    if result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1'):
+    if (result.get('schema_version') in ('xlsx_read_view_v1', 'tl_xlsx_content_page_v1')
+            or result.get('error_code') == 'unknown_worksheet'):
         encoded = encode_compact(result)
     else:
         encoded = json.dumps(result, ensure_ascii=False, indent=2, default=str)
@@ -154,7 +156,7 @@ def _handle_read(args, parser, core, cache):
             return streaming_read_sheet_page(
                 data, args.input, sheet=args.sheet, cell_range=args.cell_range,
                 page_size=page_size, cursor=args.cursor, max_chars=max_chars, max_bytes=max_bytes,
-                cell_layout=cell_layout, continuation_args=cont_args,
+                cell_layout=cell_layout, candidate_visible_only=args.visible_only, continuation_args=cont_args,
             )
         except OutputViewError as exc:
             return {'status': 'failed', 'error_code': 'output_view_error', 'output_written': False, 'message': str(exc)}
@@ -198,7 +200,7 @@ def _handle_read(args, parser, core, cache):
             return streaming_read_sheet_page(
                 data, args.input, sheet=args.sheet, cell_range=args.cell_range,
                 page_size=page_size, cursor=args.cursor, max_chars=max_chars, max_bytes=max_bytes,
-                cell_layout=cell_layout, continuation_args=cont_args,
+                cell_layout=cell_layout, candidate_visible_only=args.visible_only, continuation_args=cont_args,
             )
         parse_options = None
 
@@ -326,6 +328,10 @@ def build_parser(doc):
     faudit.add_argument('input')
     faudit.add_argument('--sheet')
 
+    layout = commands.add_parser('check-layout', help='Read-only structural layout checks using JSON expectations on stdin')
+    layout.add_argument('input')
+    layout.add_argument('--sheet', required=True)
+
     for name in ('create', 'edit', 'calculate'):
         sub = commands.add_parser(name)
         if name != 'create':
@@ -335,10 +341,13 @@ def build_parser(doc):
         sub.add_argument('output')
         if name == 'create':
             sub.add_argument('--appearance', help='Readable appearance JSON; new workbooks only')
+            sub.add_argument('--column-widths', help='Per-sheet column width JSON for the default report layout')
             sub.add_argument('--values-only', action='store_true')
         if name == 'edit':
             sub.add_argument('--allow-shared-formulas', action='store_true',
                              help='Allow editing plain cells on sheets that contain untouched shared/array formulas')
+            sub.add_argument('--preserve-caches', action='store_true',
+                             help='Edit ordinary cells without recalculating formulas or replacing saved formula values')
         sub.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     return parser
 
@@ -355,8 +364,9 @@ def run_cli(core):
 
 
 def _run_cli(core, args, parser, cache):
-    from xlsx_delivery import compact_issues, compact_write_receipt, finish_delivery, validate_cli_paths
+    from xlsx_delivery import compact_issues, compact_write_receipt, finish_delivery, is_written_partial_edit, validate_cli_paths
     from tl_read_cache import CacheError
+    from xlsx_read_view import WorksheetSelectionError
     try:
         validate_cli_paths(args)
         if args.command == 'check':
@@ -417,15 +427,40 @@ def _run_cli(core, args, parser, cache):
         elif args.command == 'audit-formulas':
             from tl_xlsx_preview_audit import audit_formulas
             result = audit_formulas(args.input, sheet=args.sheet)
+        elif args.command == 'check-layout':
+            from tl_layout_check import check_layout
+            from xlsx_read_view import snapshot
+            raw = sys.stdin.buffer.read(16385)
+            if len(raw) > 16384:
+                raise ValueError('Layout expectation JSON exceeds 16 KiB')
+            expectations = core.parse_spec(raw.decode('utf-8-sig'))
+            data = snapshot(args.input)
+            book = core.Workbook.from_bytes(data, args.input)
+            if args.sheet not in book.sheets:
+                raise WorksheetSelectionError(args.sheet, book.sheets)
+            result = check_layout(book, args.sheet, expectations)
+            result['source_sha256'] = hashlib.sha256(data).hexdigest()
         else:
             spec_data = core.read_spec(args.spec) if args.command in ('create', 'edit') else None
             appearance = core.read_spec(args.appearance, max_bytes=65536) if args.command == 'create' and args.appearance else None
-            book = core.Workbook.create(spec_data, appearance=appearance) if args.command == 'create' else core.Workbook.load(args.input)
+            if args.command == 'create':
+                widths = core.read_spec(args.column_widths, max_bytes=65536) if args.column_widths else None
+                if args.column_widths and not isinstance(widths, dict):
+                    raise ValueError('column_widths must be a JSON object')
+                book = core.Workbook.create(spec_data, appearance=appearance, column_widths=widths)
+            else:
+                book = core.Workbook.load(args.input)
+            preserve_caches = args.command == 'edit' and args.preserve_caches
             preserve_special_caches = args.command == 'edit' and args.allow_shared_formulas
             if args.command == 'edit':
-                book.patch(spec_data, allow_shared_formulas=preserve_special_caches)
-            result = book.calculate(values_only=getattr(args, 'values_only', False),
-                                    preserve_special_caches=preserve_special_caches)
+                book.patch(spec_data, allow_shared_formulas=preserve_special_caches, preserve_caches=preserve_caches)
+            if preserve_caches:
+                result = {'status': 'edited', 'calculation_status': 'not_run',
+                          'retained_unverified_formula_cache_count': sum(
+                              cell['cache_status'] == 'unverified' for cells in book.cells.values() for cell in cells.values())}
+            else:
+                result = book.calculate(values_only=getattr(args, 'values_only', False),
+                                        preserve_special_caches=preserve_special_caches)
             if args.command in ('create', 'edit') and getattr(book, 'input_warnings', None):
                 result['input_warnings'] = book.input_warnings
             if getattr(book, 'appearance_report', None) is not None:
@@ -445,24 +480,24 @@ def _run_cli(core, args, parser, cache):
                 result['issues'] = sampled
                 result['omitted_count'] = omitted
         if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
-            finish_delivery(result, args.output, [getattr(args, field, None) for field in ('input', 'spec', 'appearance')])
+            finish_delivery(result, args.output, [getattr(args, field, None) for field in
+                                                  ('input', 'spec', 'appearance', 'column_widths')])
         if args.command == 'read':
             result = _emit_read_result(result, cache=cache)
-        elif args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas'):
+        elif args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas', 'check-layout'):
             from tl_content_page import encode_compact
             print(encode_compact(result), flush=True)
         else:
             delivery = result.get('delivery')
-            compact_incomplete = (
-                result.get('status') == 'incomplete'
-                and result.get('output_written') is True
+            compact_written_result = (
+                (result.get('status') in ('edited', 'incomplete') or is_written_partial_edit(result))
                 and isinstance(delivery, dict)
                 and not delivery.get('temporary_residuals')
             )
             if (args.command in ('create', 'edit', 'calculate')
                     and not getattr(args, 'verbose', False)
                     and result.get('output_written')
-                    and (result.get('status') == 'calculated_subset' or compact_incomplete)):
+                    and (result.get('status') == 'calculated_subset' or compact_written_result)):
                 print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')), flush=True)
             else:
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
@@ -476,6 +511,14 @@ def _run_cli(core, args, parser, cache):
         if status == 'partial':
             return 3
         return 0
+    except WorksheetSelectionError as exc:
+        if args.command == 'read':
+            _emit_read_result(exc.receipt(max_chars=min(4096, args.max_output_chars or 4096),
+                                          max_bytes=min(4096, args.max_output_bytes or 4096)), cache=cache)
+        else:
+            from tl_content_page import encode_compact
+            print(encode_compact(exc.receipt()), flush=True)
+        return 1
     except CacheError as exc:
         print(json.dumps({'status': 'failed', 'error_code': 'read_cache_error', 'message': str(exc)}), flush=True)
         return 1

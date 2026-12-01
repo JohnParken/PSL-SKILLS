@@ -19,6 +19,7 @@ import warnings
 
 from stdlib_xlsx import MAX_CELLS, Workbook, address, read_csv
 from tl_ooxml_charts import extract_workbook_drawings_all
+from xlsx_runtime_profile import USES_LEGACY_OPENPYXL
 from xlsx_xml import parse_xml
 
 MAX_COMMENT_CHARS = 4096
@@ -371,23 +372,131 @@ def validate_openpyxl_input(book):
                     raise ValueError(f'Merged cell area exceeds workbook limit of {MAX_CELLS}')
 
 
-def _extract_openpyxl_metadata(data, sheet_names, issues, *, visible_only=False):
+def _openpyxl_defined_names(workbook, sheet_names):
+    if USES_LEGACY_OPENPYXL:
+        # openpyxl 3.0 keeps both global and sheet-local names in a single list.
+        by_scope = {}
+        for name in workbook.defined_names.definedName:
+            by_scope.setdefault(name.localSheetId, {})[name.name] = name
+        yield 'workbook', by_scope.get(None, {}).values()
+        for index, sheet in enumerate(sheet_names):
+            yield sheet, by_scope.get(index, {}).values()
+        return
+    yield 'workbook', workbook.defined_names.values()
+    for sheet in sheet_names:
+        yield sheet, workbook[sheet].defined_names.values()
+
+
+def _normalize_sqref(value):
+    """Keep sqref range text intact while making its unordered areas deterministic."""
+    ranges = (value or '').split()
+    return ' '.join(sorted(ranges, key=lambda item: (item.casefold(), item)))
+
+
+def _extract_xml_data_validations(book, sheet_names, issues):
+    """Read bounded data-validation rules from their checked worksheet XML parts."""
+    main_namespaces = {
+        'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+        'http://purl.oclc.org/ooxml/spreadsheetml/main',
+    }
+    output = {}
+    for sheet_name in sheet_names:
+        part = book.sheets.get(sheet_name)
+        raw = book.parts.get(part) if part else None
+        if raw is None:
+            issues.append({
+                'code': 'data_validation_part_missing',
+                'sheet': sheet_name,
+                'message': 'Worksheet part for data-validation metadata is missing',
+            })
+            output[sheet_name] = []
+            continue
+
+        # validate_openpyxl_input has already checked this worksheet XML through
+        # the shared DTD-free parser. Parse it once here for its original rules;
+        # openpyxl normalizes these aliases differently across supported versions.
+        root = parse_xml(raw)
+        groups = [
+            child for child in root
+            if child.tag.startswith('{')
+            and child.tag[1:].split('}', 1)[0] in main_namespaces
+            and child.tag.rsplit('}', 1)[-1] == 'dataValidations'
+        ]
+        if len(groups) > 1:
+            issues.append({
+                'code': 'data_validation_structure_unsupported',
+                'sheet': sheet_name,
+                'message': 'Repeated dataValidations containers were read in worksheet order',
+            })
+
+        validations = []
+        for group in groups:
+            for node in group:
+                if (not node.tag.startswith('{')
+                        or node.tag[1:].split('}', 1)[0] not in main_namespaces
+                        or node.tag.rsplit('}', 1)[-1] != 'dataValidation'):
+                    issues.append({
+                        'code': 'data_validation_structure_unsupported',
+                        'sheet': sheet_name,
+                        'message': 'Unsupported child in dataValidations was omitted',
+                    })
+                    continue
+                if len(validations) >= MAX_DV_PER_SHEET:
+                    issues.append({
+                        'code': 'data_validation_limit_reached',
+                        'sheet': sheet_name,
+                        'message': f'Data validations capped at {MAX_DV_PER_SHEET}',
+                    })
+                    break
+
+                sqref = _normalize_sqref(node.get('sqref', ''))
+                entry = {
+                    'sqref': sqref[:256],
+                    'type': node.get('type', '')[:128],
+                }
+                raw_allow_blank = node.get('allowBlank')
+                if raw_allow_blank is None or raw_allow_blank in ('0', 'false'):
+                    entry['allow_blank'] = False
+                elif raw_allow_blank in ('1', 'true'):
+                    entry['allow_blank'] = True
+                else:
+                    issues.append({
+                        'code': 'data_validation_allow_blank_invalid',
+                        'sheet': sheet_name,
+                        'message': 'Malformed allowBlank value omitted from data-validation metadata',
+                    })
+                if node.get('operator'):
+                    entry['operator'] = node.get('operator')[:128]
+                for formula_name in ('formula1', 'formula2'):
+                    formula = next((child for child in node
+                                    if child.tag.startswith('{')
+                                    and child.tag[1:].split('}', 1)[0] in main_namespaces
+                                    and child.tag.rsplit('}', 1)[-1] == formula_name), None)
+                    if formula is not None and formula.text is not None:
+                        entry[formula_name] = formula.text[:256]
+                validations.append(entry)
+            if len(validations) >= MAX_DV_PER_SHEET:
+                break
+        output[sheet_name] = validations
+    return output
+
+
+def _extract_openpyxl_metadata(
+    data, sheet_names, issues, *, visible_only=False, xml_data_validations,
+):
     """Read visible sheet/workbook metadata (visibility, merges, comments, hyperlinks, tables, defined_names, formats)."""
     import openpyxl
 
     meta = {}
     defined_names = []
+    options = {} if USES_LEGACY_OPENPYXL else {'rich_text': False}
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        wb = openpyxl.load_workbook(io.BytesIO(data), data_only=False, keep_links=False, rich_text=False)
+        wb = openpyxl.load_workbook(io.BytesIO(data), data_only=False, keep_links=False, **options)
     try:
         wb_sheetnames = list(wb.sheetnames)
-        name_containers = [('workbook', wb.defined_names)] + [
-            (sname, wb[sname].defined_names)
-            for sname in wb_sheetnames
-        ]
-        for fallback_scope, container in name_containers:
-            for dn in container.values():
+        for fallback_scope, names in _openpyxl_defined_names(wb, wb_sheetnames):
+            for dn in names:
                 if getattr(dn, 'hidden', False):
                     continue
                 dn_name = getattr(dn, 'name', '') or ''
@@ -518,25 +627,7 @@ def _extract_openpyxl_metadata(data, sheet_names, issues, *, visible_only=False)
                     'rules': rules_out,
                 })
 
-            data_validations = []
-            dv_container = getattr(ws, 'data_validations', None)
-            for dv in getattr(dv_container, 'dataValidation', ()) if dv_container is not None else ():
-                if len(data_validations) >= MAX_DV_PER_SHEET:
-                    issues.append({'code': 'data_validation_limit_reached', 'sheet': name,
-                                   'message': f'Data validations capped at {MAX_DV_PER_SHEET}'})
-                    break
-                dv_entry = {
-                    'sqref': str(getattr(dv, 'sqref', '') or '')[:256],
-                    'type': str(getattr(dv, 'type', '') or ''),
-                    'allow_blank': bool(getattr(dv, 'allow_blank', True)),
-                }
-                if getattr(dv, 'operator', None):
-                    dv_entry['operator'] = str(dv.operator)
-                if getattr(dv, 'formula1', None) is not None:
-                    dv_entry['formula1'] = str(dv.formula1)[:256]
-                if getattr(dv, 'formula2', None) is not None:
-                    dv_entry['formula2'] = str(dv.formula2)[:256]
-                data_validations.append(dv_entry)
+            data_validations = xml_data_validations.get(name, [])
 
             auto_filter_ref = None
             if ws.auto_filter is not None and ws.auto_filter.ref:
@@ -572,8 +663,10 @@ def extract_workbook_content(data, source, *, visible_only=False):
     book = Workbook.from_bytes(data, source)
     validate_openpyxl_input(book)
     issues = []
+    xml_data_validations = _extract_xml_data_validations(book, list(book.sheets), issues)
     meta_by_sheet, defined_names = _extract_openpyxl_metadata(
-        data, list(book.sheets), issues, visible_only=visible_only
+        data, list(book.sheets), issues, visible_only=visible_only,
+        xml_data_validations=xml_data_validations,
     )
     charts_by_sheet, textboxes_by_sheet, images_by_sheet, drawing_issues = extract_workbook_drawings_all(book)
     issues.extend(drawing_issues)

@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261201.1511.4978`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261201.2032.1485`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
@@ -18,9 +18,17 @@
 
 普通新建文件用 `run_xlsx_task.py --create 输出.xlsx`，直接从 stdin 提交工作簿规格。写入、归档和清理沿用同一受控运行器。单格编辑也可直接按主入口的 `@patch` 例子提交。受控任务封装中的 `stdlib_xlsx.py` 可省略，输出名可从 `arguments` 取得。旧封装及显式底层选项继续适用。JSON 语法有误时返回一基行、列和 `reason_code=invalid_json`。定向回读用 `--sheet` 和 `--range`，整簿结构诊断 `--profile full` 单独调用。
 
-编号等需要保留前导零的值用文本写入，例如 `{"value":"001"}`。显示格式用与 `value` 或 `formula` 同级的 `number_format` 字符串。显式 `style` 只接受已有样式的整数索引。新建时，Skill 根据指标含义为未指定显示格式的金额和百分比公式显式填入 `#,##0.00` 和 `0.0%`，并回读核对。直接提交创建 JSON 的调用方通过单元格、样式或列配置指定格式。 [创建与写入示例](../../skills/tl-xlsx/SKILL.md#常用创建与已知单元格修改仅本入口)
+快捷创建的 `appearance` 可与 `sheets` 同级提交。淡蓝多级表头、黑色细线全网格、跨列标题和长说明使用默认排版。显式 `readable` 预设用于高级配置，`borders: true` 使用细下边框，显式合并范围限于表头。所有定向 `read --range` 都须搭配 `--sheet`。 [有界回读](../../skills/tl-xlsx/references/bounded-reading.md)
 
-常用写入的精简回执保留实际文件名、发布摘要、最终清单、归档调用与核验状态，以及可用的失败码。任务运行器的精简回执另提供已确认的 `cleanup_complete`。主文件已写入但公式计算 `incomplete` 时仍退出 2。核对归档和清理后交付已核验的主文件，并说明公式缺口。默认回执提供诊断分组与省略数量，`--verbose` 返回逐格诊断和清理明细。分步发布后传原发布摘要调用 `delivery`，补归档时使用 `archive_delivery.py --sha256`。摘要不符会在归档副本发布前拦截。 [交付契约](../../skills/tl-xlsx/references/delivery-lifecycle.md)
+工作表名不符时，`unknown_worksheet` 回报有界的真实标签及可确定的建议。快捷创建的 `column_widths` 可按工作表调整指定列宽，同时沿用默认排版。只读 `check-layout` 可以核验合并范围、黑色细网格、说明折行、纸型和页向，回执绑定实际工作簿 SHA-256。 [列宽与版式核验](../../skills/tl-xlsx/references/appearance-and-formats.md)
+
+编号等需要保留前导零的值用文本写入，例如 `{"value":"001"}`。显示格式用与 `value` 或 `formula` 同级的 `number_format` 字符串。显式 `style` 只接受已有样式的整数索引。新建时，Skill 根据指标含义为未指定显示格式的金额和百分比公式显式填入 `#,##0.00` 和 `0.0%`，并回读核对。直接提交创建 JSON 的调用方通过单元格、样式或列配置指定格式。 [创建与写入示例](../../skills/tl-xlsx/SKILL.md#常用创建与编辑)
+
+普通和流式回读均保留累计时长以及数组公式的文本和已保存的缓存状态。例如 `[h]:mm:ss` 的数值 `1.5` 回报 `dur="36:00:00"`。旧流式续读从首屏重新开始。 [有界读取契约](../../skills/tl-xlsx/references/bounded-reading.md)
+
+数据验证的 `allow_blank` 来自已校验的工作表 XML。图表保存的 `#N/A` 等错误点保留原文和状态，受支持的绘图兼容分支可提取形状文字。两版使用同一读取逻辑。 [有界读取契约](../../skills/tl-xlsx/references/bounded-reading.md)
+
+局部修改普通格可用 `edit --preserve-caches` 保留原有公式与缓存，回执中 `calculation_status=not_run` 表明跳过重算。通常的变更值重算流程继续由 `edit` 提供。已写入并完成收尾的 `incomplete`（退出 2）与缓存受保护的 `partial`（退出 3）均有精简回执，含发布摘要、归档核验和已确认的 `cleanup_complete`。`--verbose` 返回逐格诊断和清理明细。分步发布后传原发布摘要调用 `delivery`，补归档使用 `archive_delivery.py --sha256`。 [交付契约](../../skills/tl-xlsx/references/delivery-lifecycle.md)
 
 公式子集支持数值型 `CEILING(number, significance)`，已求值的数值缓存使用定点十进制。`edit --allow-shared-formulas` 保留未求值的特殊公式和受其影响的依赖公式的已有保存值，并报告保留数量。回读标为 `unverified`，实际结果仍需在桌面表格软件中重算。 [计算与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
 

@@ -224,7 +224,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
 
     def test_check_version_flexibility(self):
         import tl_pandas_tabular
-        with patch.object(tl_pandas_tabular, 'MIN_OPENPYXL', (99, 0, 0)):
+        with patch.object(tl_pandas_tabular, 'OPENPYXL_REQUIRED', '>=99.0.0'):
             with self.assertRaisesRegex(ValueError, 'openpyxl >='):
                 tl_pandas_tabular.check_tl_dependencies()
 
@@ -276,7 +276,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             page = json.loads(first.stdout)
             self.assertEqual(page['schema_version'], 'tl_xlsx_content_page_v1')
-            self.assertEqual(page['projection_revision'], 9)
+            self.assertEqual(page['projection_revision'], 10)
             self.assertEqual(page['scope']['cell_layout'], 'rows')
             self.assertTrue(page['has_more'])
             self.assertNotIn('content_scope', page)
@@ -644,8 +644,13 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(adata['retained_unverified_formula_cache_count'], 2)
             self.assertEqual(adata['calculated_count'], 0)
             self.assertTrue(adata['output_written'])
-            self.assertIn('unsupported', {i['code'] for i in adata['issues']})
-            self.assertTrue(any('Shared/array/special' in i['message'] for i in adata['issues']))
+            self.assertEqual(adata['issues_summary'], [{'code': 'unsupported', 'count': 2}])
+            self.assertEqual(adata['omitted_count'], 2)
+            self.assertNotIn('issues', adata)
+            verbose = _run_cli(tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_ok.json', 'detail.xlsx',
+                               '--allow-shared-formulas', '--verbose')
+            self.assertEqual(verbose.returncode, 3, verbose.stdout + verbose.stderr)
+            self.assertTrue(any('Shared/array/special' in i['message'] for i in json.loads(verbose.stdout)['issues']))
 
             read = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'allowed.xlsx')
             cells = _expand_page_cells(json.loads(read.stdout)['items'])
@@ -667,8 +672,8 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(wrapped.returncode, 3, wrapped.stdout + wrapped.stderr)
             wrapped_receipt = json.loads(wrapped.stdout)
             self.assertEqual(wrapped_receipt['task_status'], 'completed')
-            self.assertTrue(wrapped_receipt['cleanup']['cleanup_complete'])
-            self.assertIsNone(wrapped_receipt['manifest'])
+            self.assertTrue(wrapped_receipt['cleanup_complete'])
+            self.assertNotIn('manifest', wrapped_receipt)
             self.assertEqual(wrapped_receipt['retained_unverified_formula_cache_count'], 2)
             with zipfile.ZipFile('shared.xlsx') as original, zipfile.ZipFile('wrapped.xlsx') as edited:
                 part = 'xl/worksheets/sheet1.xml'
