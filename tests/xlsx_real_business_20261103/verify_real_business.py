@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline maintenance evidence; run from repository root with -I -S -B.
+"""Offline maintenance evidence; run from repository root with -I -B.
 
 Downloads are separately authorized and hash-pinned in sources.json. No network,
 Excel, source writes, shared-formula expansion, or use of formula caches as inputs.
@@ -25,7 +25,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
-SCRIPTS = REPO / 'skills' / 'xlsx' / 'scripts'
+SCRIPTS = REPO / 'skills' / 'tl-xlsx' / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from formula_engine import evaluate
 from stdlib_xlsx import Workbook
@@ -302,7 +302,7 @@ def main():
     assert output is None or not output.exists(), 'Evidence output is exclusive; do not overwrite an earlier run'
     sources = json.loads((ROOT / 'sources.json').read_text(encoding='utf-8'))
     results = {'executed_utc': datetime.now(timezone.utc).isoformat(), 'platform': sys.platform,
-               'python': ".".join(map(str, sys.version_info[:3])), 'command': [sys.executable, '-I', '-S', '-B', *sys.argv],
+               'python': ".".join(map(str, sys.version_info[:3])), 'command': [sys.executable, '-I', '-B', *sys.argv],
                'scope': 'original workbooks + independently labelled selected formula and derived transaction checks',
                'harness_sha256': digest(Path(__file__)), 'cache_is_oracle': False,
                'excel_recalculation_run': False, 'linux_validation_run': False, 'workbooks': []}
@@ -333,7 +333,7 @@ def main():
                 assert len(item['verified_original_formulas']) == report['calculated_count']
         # Real CLI boundary: a small selected region must not bypass whole-book failure.
         sheet = next(iter(raw))
-        command = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'xlsx_analysis.py'), 'profile', str(path.relative_to(REPO)),
+        command = [sys.executable, '-I', '-B', str(SCRIPTS / 'xlsx_analysis.py'), 'profile', str(path.relative_to(REPO)),
                    '--sheet', sheet, '--range', 'A1:B2', '--no-header', '--formulas', 'calculate']
         run = subprocess.run(command, cwd=REPO, capture_output=True, text=True, timeout=60)
         payload = json.loads(run.stdout)

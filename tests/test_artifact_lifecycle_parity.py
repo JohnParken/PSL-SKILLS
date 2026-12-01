@@ -35,16 +35,15 @@ class ParityTests(unittest.TestCase):
                     self.assertEqual(original, installed)
                 self.assertEqual(hashlib.sha256(original).hexdigest(), item['sha256'])
 
-    def test_docx_public_and_recorded_hashes_agree(self):
-        metadata = json.loads((BASELINE / 'upstream.json').read_text())
+    def test_recorded_upstream_hashes_match_public_lifecycle_baseline(self):
+        metadata = json.loads((BASELINE / 'upstream.json').read_text(encoding='utf-8'))
+        self.assertEqual({item['file'] for item in metadata['files']},
+                         {'router_config.py', 'output_location.py', 'artifact_files.py',
+                          'controlled_cleanup.py', 'cleanup_task.py', 'archive_delivery.py'})
         for item in metadata['files']:
             with self.subTest(file=item['file']):
-                source = (ROOT/'skills/docx/scripts'/item['file']).read_bytes()
-                if item['mode'] == 'before-main':
-                    source = source[:source.index(b'def main(argv=None)')]
-                public = (BASELINE / 'scripts' / item['file']).read_bytes()
-                self.assertEqual(public, source)
-                self.assertEqual(hashlib.sha256(public).hexdigest(), item['sha256'])
+                source = (BASELINE / 'scripts' / item['file']).read_bytes()
+                self.assertEqual(hashlib.sha256(source).hexdigest(), item['sha256'])
 
     def test_flat_independent_delivery_copies_and_records_agree(self):
         for skill in ('et', 'pptx'):

@@ -8,7 +8,7 @@
 - `docs/maintenance/<name>/`：历史样本证据、维护审计与测试报告。运行说明保留必要的当前能力/限制，维护文件不变成必需运行依赖。
 - `tests/fixtures/docx/`：跨 Skill 使用的七个既有 DOCX 样本，原字节不变。ET 来源清单和固定预期移至 `docs/maintenance/et/`，维护脚本及 CI 同步定位。
 - `packaging/runtime-manifests/` 为每个 Skill 列出独立分发的文件。DPS 的清单包含两个容器分支和各自的依赖。新增文件先分类，再纳入运行包。
-- `tools/`：统一构建、自检和回归工具。DOCX、OFD旧打包命令是兼容入口，复用同一构建实现。
+- `tools/`：统一构建、自检和回归工具。OFD 专用打包命令是兼容入口，复用同一构建实现。
 - `dist/runtime/`：本地已生成的 ZIP 与发布清单；`dist/archive/`：保留历史 ZIP，不覆盖原字节。整个 `dist/` 不纳入 Git；包文件名中的版本须与当前 `SKILL.md` 分别核对，已有包不必然对应当前源码。
 - `docs/validation/`：重组基线、历史包指纹和当前验收记录。旧证据保留原日期/版本结论，不伪装为本轮重跑。
 
@@ -20,7 +20,7 @@
 
 纯指导的 `document-navigation` 仅分发 `SKILL.md`，不创建空脚本目录或依赖清单。导航可独立加载和报告缺口，实际文档操作需宿主另外提供所选格式 Skill；格式包不依赖导航。其维护场景和证据位于仓库 `docs/maintenance/document-navigation/`，不随包分发。
 
-业务包排除源码 `scripts/test/`、缓存和已移出的历史材料。当前发布包含 15 个 Skill。归档和临时文件清理通过业务包内入口提供，`tools/artifact_lifecycle/` 仅用于维护随包副本。两个有意保留的例外：
+业务包排除源码 `scripts/test/`、缓存和已移出的历史材料。当前发布包含 14 个 Skill。归档和临时文件清理通过业务包内入口提供，`tools/artifact_lifecycle/` 仅用于维护随包副本。两个有意保留的例外：
 
 - 银行写作全部21个文件都是业务参考，保留完整内容，不为数字缩小删功能。
 - 开发规范的业务就是检查和维护 Skill，其流程要求自身回归，因此保留唯一自测文件，4文件整包发布，不篡改规范来消除引用。
@@ -35,12 +35,11 @@ OFD 运行包只含读取入口及所需模块和参考资料。生成器、生�
 
 ```console
 python3 -I -S -B tools/package_skills.py
-python3 -I -S -B tools/package_skills.py docx xlsx --output-dir dist/runtime/review
+python3 -I -S -B tools/package_skills.py tl-docx tl-xlsx tll-xlsx --output-dir dist/runtime/review
 python3 -I -S -B tools/package_skills.py document-navigation
 python3 -I -S -B tools/package_skills.py tl-docx
 python3 -I -S -B tools/package_skills.py tl-pdf
 python3 -I -S -B tools/package_skills.py tll-xlsx
-python3 -I -S -B tools/package_docx_runtime.py --output dist/runtime/docx-review.zip
 python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 ```
 
@@ -60,13 +59,14 @@ python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 python3 -I -S -B tools/run_all_tests.py --report-dir docs/validation/new-test-run
 python3 -I -S -B tools/run_skill_tests.py tests -p test_runtime_packager.py
 python3 -I -S -B tools/run_skill_tests.py tests -p test_skill_runtime_packages.py
-python3 -I -S -B tools/run_skill_tests.py tests -p test_docx_runtime_package.py
 python3 -I -S -B tools/check_project_docs.py
 ```
 
 全量回归按 Skill 分进程，另跑仓库跨技能套件与PPTX适配器；报告目录必须是新目录。零发现、导入错误和测试失败不得算通过，跳过数单独记录。受影响源码测试仍可用 `tools/run_skill_tests.py skills/<name>/scripts/test` 运行。
 
-设置 `TLL_XLSX_TEST_PYTHON` 为单独安装了 `openpyxl==3.0.7` 和 `pandas==2.3.3` 的 Python 绝对路径，即可在全量回归和独立包验收中运行兼容版。原版 XLSX 测试继续使用常规 TL 测试解释器。
+设置 `TLL_XLSX_TEST_PYTHON` 为单独安装了 `openpyxl==3.0.7` 和 `pandas==2.3.3` 的 Python 绝对路径，即可在全量回归和独立包验收中运行兼容版。TL-XLSX 使用常规 TL 测试解释器。
+
+仓库的跨表工作流回归使用 TL-XLSX 维护解释器，以 `-I -B` 执行 `tools/run_skill_tests.py tests -p 'test_table_workflow*.py'`。测试会在独立目录为提供方准备部署入口。
 
 独立安装验收从 ZIP 解压到互不相邻的只读安装，非 root 实际尝试写入并确认拒绝。业务工作目录另建，标准库入口保留 `-I -S -B`，TL 依赖入口使用 `-I -B`，均清空 PATH。核对源码、ZIP、安装文件前后哈希。直接业务进程使用 Python 审计钩子拒绝仓库及未声明其他包读取。workflow 和 TL-PDF 的解析子进程不继承审计钩子，独立包验收仍核对实际入口和安装文件。
 
@@ -78,7 +78,7 @@ python3 -I -S -B tools/check_project_docs.py
 
 ## 当前结果
 
-本节保留分发整理时的历史基线、包大小和验收结果，不作为后续版本的重复验收。DOCX 字体编辑路由、格式差异保护及保留维护的当前范围见 [DOCX 说明](skills/docx.md#已有文档字体修改与格式保留)。
+本节保留分发整理时的历史基线、包大小和验收结果，不作为后续版本的重复验收。DOCX 字体编辑路由、格式差异保护及保留维护的当前范围见 [TL-DOCX 编辑契约](../skills/tl-docx/references/edit-copy.md)。
 
 本轮验收基于 `e86522e` 加本轮工作树变更，证据生成时尚未提交；后续分批提交与推送状态以 Git 历史和远端 SHA 为准。详细大小与SHA256见 [10包发布记录](validation/runtime-release-20261109.json)，完整回归见 [2368项汇总](validation/restructure-tests-final-20261109/summary.json)，[源码完整性](validation/restructure-integrity.json) 记录255份正式Python未改与原包/样本保护。
 

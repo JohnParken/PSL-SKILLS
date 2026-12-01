@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import pyexpat
+import shutil
 import statistics
 import subprocess
 import sys
@@ -21,30 +22,35 @@ def worker(root, scenario, rows, task):
     sys.path.insert(0, str(root / 'skills/table-workflow/scripts'))
     from workflow_runtime import Dependencies
     from table_workflow import Workflow
-    dependency = Dependencies(str(root / 'skills/xlsx'))
-    try:
-        started = time.perf_counter()
-        flow = Workflow(dependency)
-        if scenario == 'names':
-            result = flow.names({'path': 'names.xlsx'})
-            assert result['names'] == ['Data'] and result['source_status'] == 'native_loaded'
-        else:
-            spec = {'path': 'target.xlsx', 'sha256': hashlib.sha256(Path('target.xlsx').read_bytes()).hexdigest(),
-                    'sheet': 'Data', 'range': 'A1:C' + str(rows + 1), 'header_rows': '1', 'keys': ['A', 'B'],
-                    'columns': [{'column': 'C', 'metric': 'amount', 'unit': '元', 'period': '2026-10', 'decimals': 2}]}
-            _, _, keys, _ = flow.target(spec)
-            from decimal import Decimal
-            assert len(keys) == rows and keys[2] == (('text', '000000'), ('number', Decimal('0.125')))
-            assert keys[rows + 1] == (('text', str(rows - 1).zfill(6)), ('number', Decimal('0.125')))
-        elapsed = time.perf_counter() - started
-        print(json.dumps({'seconds': elapsed, 'transport': dependency.client.metrics}))
-    finally:
-        dependency.close()
+    with tempfile.TemporaryDirectory(prefix='tl-xlsx-benchmark-provider-') as installation:
+        provider = Path(installation) / 'tl-xlsx'
+        shutil.copytree(root / 'skills/tl-xlsx', provider,
+                        ignore=shutil.ignore_patterns('__pycache__', '.venv', 'test'))
+        (provider / 'scripts/.venv').symlink_to(Path(sys.prefix).resolve())
+        dependency = Dependencies(str(provider))
+        try:
+            started = time.perf_counter()
+            flow = Workflow(dependency)
+            if scenario == 'names':
+                result = flow.names({'path': 'names.xlsx'})
+                assert result['names'] == ['Data'] and result['source_status'] == 'native_loaded'
+            else:
+                spec = {'path': 'target.xlsx', 'sha256': hashlib.sha256(Path('target.xlsx').read_bytes()).hexdigest(),
+                        'sheet': 'Data', 'range': 'A1:C' + str(rows + 1), 'header_rows': '1', 'keys': ['A', 'B'],
+                        'columns': [{'column': 'C', 'metric': 'amount', 'unit': '元', 'period': '2026-10', 'decimals': 2}]}
+                _, _, keys, _ = flow.target(spec)
+                from decimal import Decimal
+                assert len(keys) == rows and keys[2] == (('text', '000000'), ('number', Decimal('0.125')))
+                assert keys[rows + 1] == (('text', str(rows - 1).zfill(6)), ('number', Decimal('0.125')))
+            elapsed = time.perf_counter() - started
+            print(json.dumps({'seconds': elapsed, 'transport': dependency.client.metrics}))
+        finally:
+            dependency.close()
 
 
 def generate(root, rows, names_rows, task):
     os.chdir(task)
-    sys.path.insert(0, str(root / 'skills/xlsx/scripts'))
+    sys.path.insert(0, str(root / 'skills/tl-xlsx/scripts'))
     from decimal import Decimal
     from stdlib_xlsx import Workbook
     cells = {'A1': {'value': '编号'}, 'B1': {'value': '类别'}, 'C1': {'value': '金额'}}
@@ -82,11 +88,11 @@ def main():
                        'excludes dependency self-check/capability startup, fixture generation, ZIP writing and model/host usage',
               'source_hashes': {}, 'scenarios': {}}
     for label, root in roots.items():
-        files = ['skills/xlsx/scripts/stdlib_xlsx.py', 'skills/xlsx/scripts/xlsx_cli.py',
+        files = ['skills/tl-xlsx/scripts/stdlib_xlsx.py', 'skills/tl-xlsx/scripts/xlsx_cli.py',
                  'skills/table-workflow/scripts/table_workflow.py', 'skills/table-workflow/scripts/workflow_runtime.py']
         result['source_hashes'][label] = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in files}
     with tempfile.TemporaryDirectory(prefix='psl-large-benchmark-') as task:
-        command = [sys.executable, '-I', '-S', '-B', str(script), '--task', task, '--rows', str(args.rows), '--names-rows', str(args.names_rows)]
+        command = [sys.executable, '-I', '-B', str(script), '--task', task, '--rows', str(args.rows), '--names-rows', str(args.names_rows)]
         subprocess.run([*command, '--worker', 'generate', '--after-root', str(roots['after'])], check=True, capture_output=True)
         result['input_sha256'] = {name: hashlib.sha256((Path(task) / name).read_bytes()).hexdigest() for name in ('target.xlsx', 'names.xlsx')}
         for scenario in ('target', 'names'):

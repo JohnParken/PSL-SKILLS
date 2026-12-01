@@ -3,7 +3,7 @@
 name = "psl-skills-regression"
 version = "0.0.0"
 requires-python = ">=3.12,<3.13"
-dependencies = []  # WPS, XLSX and OFD regressions use only the standard library.
+dependencies = []  # WPS, ET and OFD regressions use only the standard library.
 
 [tool.uv]
 package = false

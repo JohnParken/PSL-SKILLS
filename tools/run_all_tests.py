@@ -25,6 +25,8 @@ TL_REQUIREMENTS = {
 }
 LEGACY_XLSX_SUITE = "skills/tll-xlsx/scripts/test"
 RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py")
+WORKFLOW_TESTS = "test_table_workflow*.py"
+STDLIB_WORKFLOW_TESTS = ("test_table_workflow_names.py",)
 
 
 def _has_modules(python_exe: str, modules: tuple[str, ...]) -> bool:
@@ -101,6 +103,9 @@ def main(argv=None):
     reports = []
     skill_dirs = sorted((ROOT / "skills").glob("*/scripts/test"))
 
+    workflow_tests = sorted(test.name for test in (ROOT / "tests").glob(WORKFLOW_TESTS)
+                            if test.name not in STDLIB_WORKFLOW_TESTS)
+
     # 1. Stdlib unit suites (-I -S -B)
     for directory in skill_dirs:
         rel = directory.relative_to(ROOT).as_posix()
@@ -115,7 +120,7 @@ def main(argv=None):
             sys.executable,
             True,
             ROOT / "tests",
-            excludes=RUNTIME_TESTS,
+            excludes=(*RUNTIME_TESTS, *workflow_tests),
             layer="stdlib",
             report_dir=args.report_dir,
         )
@@ -150,6 +155,14 @@ def main(argv=None):
             print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
         else:
             reports.append(_not_run(rel, "tl", f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"))
+
+    workflow_suite = "tests/table-workflow"
+    if _has_modules(args.tl_python, TL_REQUIREMENTS["skills/tl-xlsx/scripts/test"]):
+        reports.append(_run_suite(args.tl_python, False, ROOT / "tests", pattern=WORKFLOW_TESTS,
+                                  excludes=STDLIB_WORKFLOW_TESTS,
+                                  suite_name=workflow_suite, layer="tl", report_dir=args.report_dir))
+    else:
+        reports.append(_not_run(workflow_suite, "tl", "requires the TL-XLSX test interpreter with openpyxl and pandas"))
 
     # 3. Runtime / ZIP acceptance suites
     for pattern in RUNTIME_TESTS:

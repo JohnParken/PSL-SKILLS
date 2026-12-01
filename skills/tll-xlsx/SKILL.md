@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261201.2032.1485"
+version: "20261201.2202.2610"
 description: 在用户明确指定 tll-xlsx，或任务要求必须使用 openpyxl 3.0.7 的环境中，读取、创建和受控编辑 XLSX/XLSM、CSV/TSV，预览表格并分析数据；普通 XLSX 仍使用 tl-xlsx。
 dependency:
   python:
@@ -10,7 +10,7 @@ dependency:
 
 # TLL XLSX（openpyxl 3.0.7） 表格读写
 
-仅当用户明确指定 tll-xlsx 或固定 openpyxl 3.0.7 时使用此入口。普通 XLSX 用 tl-xlsx。组合填报在同一明确要求下可用 `table-workflow --xlsx-root` 选择本安装根目录。
+仅当用户明确指定 `tll-xlsx` 或固定 `openpyxl==3.0.7` 时使用此入口。单个工作簿的读取、分组汇总或新建汇总表直接使用本 Skill。多源匹配、勾稽并填入已有模板时交 `table-workflow`，通过 `--xlsx-root` 显式选择本安装根目录。普通 XLSX 用 `tl-xlsx`。
 
 ## 执行环境约束与首步自检
 

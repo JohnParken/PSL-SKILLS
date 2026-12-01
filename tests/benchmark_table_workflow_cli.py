@@ -25,7 +25,7 @@ def main():
             frames = []
             for _ in range(3):
                 started = time.perf_counter()
-                dependency = constructor(str(fixtures.XLSX_ROOT), str(fixtures.ET_ROOT))
+                dependency = constructor(str(fixtures.xlsx_root()), str(fixtures.ET_ROOT))
                 try:
                     book, audit = Workflow(dependency).prepare(case.plan)
                     assert book.cells['Data']['B2']['value'] == Decimal(2000)

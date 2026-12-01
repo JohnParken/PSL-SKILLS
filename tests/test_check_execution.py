@@ -13,6 +13,11 @@ import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+CURRENT_SKILLS = {
+    'bank-writing', 'document-navigation', 'dps', 'et', 'ofd', 'pptx',
+    'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf',
+    'tl-pptx', 'tl-xlsx', 'wps',
+}
 SPEC = importlib.util.spec_from_file_location('check_execution', ROOT / 'tools/run_skill_check.py')
 ADAPTER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ADAPTER)
@@ -109,12 +114,16 @@ class ExecutionTests(unittest.TestCase):
 
     def test_invalid_arguments_never_start_child(self):
         for options in ({'timeout': 0}, {'timeout': float('nan')}, {'timeout': 61},
-                        {'task_dir': '..'}, {'task_dir': str(self.directory)}, {'skill': 'docx'}):
+                        {'task_dir': '..'}, {'task_dir': str(self.directory)}, {'skill': 'tl-docx'}):
             with self.subTest(options=options), patch.object(ADAPTER.subprocess, 'run') as child:
                 report = ADAPTER.run_check('wps', **options)
                 child.assert_not_called()
                 self.assertEqual(report['execution_status'], 'not_started')
                 self.assertIsNone(report['exit_code'])
+
+    def test_adapter_registers_live_checks_and_all_current_skills(self):
+        self.assertEqual(set(ADAPTER.CHECKS), {'wps', 'ofd', 'pptx'})
+        self.assertEqual(set(ADAPTER.SKILLS), CURRENT_SKILLS)
 
     def test_parser_error_returns_envelope_without_faking_child_stderr(self):
         with contextlib.redirect_stdout(io.StringIO()) as stream:
@@ -127,7 +136,10 @@ class ExecutionTests(unittest.TestCase):
         self.assertIsNone(report['exit_code'])
 
     def test_real_cli_envelope_can_be_returned_as_tool_result(self):
-        for check_id in ('wps', 'xlsx'):
+        from xml.parsers import expat
+        if sys.version_info < (3, 10) or expat.version_info < (2, 6, 0):
+            self.skipTest('Live fixed checks require Python >=3.10 and Expat >=2.6')
+        for check_id in ('wps', 'ofd', 'pptx'):
             with self.subTest(check_id=check_id):
                 process = subprocess.run(
                     [sys.executable, '-I', '-S', '-B', str(ROOT / 'tools/run_skill_check.py'),
@@ -139,8 +151,10 @@ class ExecutionTests(unittest.TestCase):
                 self.assertEqual(report['check_status'], 'passed')
                 self.assertTrue(report['invocation_id'])
                 self.assertEqual(report['artifact_validation'], 'not_run')
-                if check_id == 'xlsx':
-                    self.assertEqual(json.loads(report['stdout'])['status'], 'ready')
+                if check_id == 'pptx':
+                    self.assertEqual(json.loads(report['stdout'])['status'], 'environment-ok')
+                else:
+                    self.assertIn('environment-ok', report['stdout'])
 
     def test_structure_check_does_not_claim_environment_or_artifact_acceptance(self):
         # Exercise the shipped files, not unrelated local bytecode caches. The
@@ -149,13 +163,13 @@ class ExecutionTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('strict_package_builder', ROOT / 'tools/package_skills.py')
         builder = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(builder)
-        for name in ('docx', 'skill-development-standards'):
+        for name in ('tl-docx', 'skill-development-standards'):
             archive = self.directory / (name + '.zip')
             builder.build_package(ROOT / 'skills' / name, archive)
             with zipfile.ZipFile(archive) as package:
                 package.extractall(self.directory / 'skills')
         with patch.object(ADAPTER, 'ROOT', self.directory):
-            report = ADAPTER.run_check('skill-structure', skill='docx')
+            report = ADAPTER.run_check('skill-structure', skill='tl-docx')
         self.assertEqual(report['check_kind'], 'skill_structure')
         self.assertEqual(report['check_status'], 'passed', report)
         self.assertEqual(report['artifact_validation'], 'not_run')

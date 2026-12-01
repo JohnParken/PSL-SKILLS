@@ -28,7 +28,7 @@ class CliCapabilityTests(fixtures.WorkflowTests):
     # boundary, rather than testing only an in-process compatibility adapter.
     @classmethod
     def setUpClass(cls):
-        cls.api = Dependencies(str(fixtures.XLSX_ROOT), str(fixtures.ET_ROOT))
+        cls.api = Dependencies(str(fixtures.xlsx_root()), str(fixtures.ET_ROOT))
 
     @classmethod
     def tearDownClass(cls):
@@ -42,7 +42,7 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         self.api.xlsx.Workbook.create({'sheets': [{'name': name, 'cells': {'A1': {'value': name}}} for name in names]}).save('many.xlsx')
         def run(command, request):
             child = subprocess.run([sys.executable, '-I', '-S', '-B', str(WORKFLOW_SCRIPTS/'table_workflow.py'),
-                                    command, '--xlsx-root', str(fixtures.XLSX_ROOT)],
+                                    command, '--xlsx-root', str(fixtures.xlsx_root())],
                                    input=json.dumps(request), text=True, capture_output=True)
             self.assertEqual(child.returncode, 0, child.stderr + child.stdout)
             self.assertLessEqual(len(child.stdout.strip()), 24000)
@@ -169,7 +169,7 @@ import test_table_workflow_quality as quality_fixtures
 class CliQualityTests(quality_fixtures.QualityTests):
     def setUp(self):
         super().setUp()
-        self.api = Dependencies(str(fixtures.XLSX_ROOT), str(fixtures.ET_ROOT))
+        self.api = Dependencies(str(fixtures.xlsx_root()), str(fixtures.ET_ROOT))
         self.case.api = self.api
         self.addCleanup(self.api.close)
 
@@ -185,8 +185,9 @@ class WireTests(unittest.TestCase):
         for raw in (b'{"$map":[],"$map":[]}', b'{"$decimal":"NaN"}', b'{"$object":"os.system"}', b'1.2'):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 loads(raw)
-        for name in ('xlsx', 'et'):
-            self.assertEqual((fixtures.REPO/'skills'/name/'scripts'/(name+'_cli_protocol.py')).read_bytes(), (WORKFLOW_SCRIPTS/'table_workflow_cli_protocol.py').read_bytes())
+        for skill, protocol in (('tl-xlsx', 'xlsx_cli_protocol.py'), ('et', 'et_cli_protocol.py')):
+            self.assertEqual((fixtures.REPO/'skills'/skill/'scripts'/protocol).read_bytes(),
+                             (WORKFLOW_SCRIPTS/'table_workflow_cli_protocol.py').read_bytes())
 
     def test_default_adapter_never_imports_dependency_python_modules(self):
         program = ('import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); '
@@ -194,18 +195,18 @@ class WireTests(unittest.TestCase):
                    'assert "stdlib_xlsx" not in sys.modules and "read_et" not in sys.modules; d.close(); print("isolated-ok")')
         with tempfile.TemporaryDirectory() as task:
             child = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', program, str(WORKFLOW_SCRIPTS),
-                                    str(fixtures.XLSX_ROOT), str(fixtures.ET_ROOT)], cwd=task, capture_output=True, text=True)
+                                    str(fixtures.xlsx_root()), str(fixtures.ET_ROOT)], cwd=task, capture_output=True, text=True)
         self.assertEqual(child.returncode, 0, child.stderr + child.stdout)
         self.assertIn('isolated-ok', child.stdout)
 
     def test_protocol_unknown_operation_version_and_expired_handle(self):
-        client = Client(fixtures.XLSX_ROOT)
+        client = Client(fixtures.xlsx_root(), python_cmd=[sys.executable, '-I', '-B'])
         self.addCleanup(client.close)
         for operation, parameters in [('execute_python', {}), ('region', {'handle': 999, 'sheet': 'Data', 'range': 'A1'})]:
             with self.subTest(operation=operation), self.assertRaises(CapabilityError):
                 client.call(operation, **parameters)
         bad = dumps({'protocol': 'v999', 'id': 17, 'operation': 'open', 'parameters': {}})
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(fixtures.XLSX_ROOT/'scripts'/'xlsx_cli.py'), 'serve'],
+        child = subprocess.run([sys.executable, '-I', '-B', str(fixtures.xlsx_root()/'scripts'/'xlsx_cli.py'), 'serve'],
                                input=bad+b'\n', capture_output=True)
         reply = loads(child.stdout.strip())
         self.assertFalse(reply['ok'])
@@ -215,12 +216,12 @@ class WireTests(unittest.TestCase):
         from workflow_runtime import DependencyCheckError
         result = subprocess.CompletedProcess([], 0, json.dumps({'status': 'ready', 'check_kind': 'environment',
                                                                 'artifact_validation': 'not_run'}), '')
-        bad = subprocess.CompletedProcess([], 0, json.dumps({'protocol': PROTOCOL, 'interface_version': 999, 'skill': 'xlsx'}), '')
+        bad = subprocess.CompletedProcess([], 0, json.dumps({'protocol': PROTOCOL, 'interface_version': 999, 'skill': 'tl-xlsx'}), '')
         with patch('workflow_runtime.Dependencies.run_process', side_effect=[result, bad]), self.assertRaisesRegex(ValueError, 'Incompatible'):
-            Dependencies(str(fixtures.XLSX_ROOT))
+            Dependencies(str(fixtures.xlsx_root()))
 
     def test_old_or_unrestricted_xlsx_delivery_contract_is_rejected(self):
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(fixtures.XLSX_ROOT/'scripts/xlsx_cli.py'),
+        child = subprocess.run([sys.executable, '-I', '-B', str(fixtures.xlsx_root()/'scripts/xlsx_cli.py'),
                                 'capabilities'], capture_output=True, text=True, check=True)
         current = json.loads(child.stdout)
         self.assertEqual(current['interface_version'], 2)
@@ -231,10 +232,10 @@ class WireTests(unittest.TestCase):
             bad = subprocess.CompletedProcess([], 0, json.dumps(current | changes), '')
             with self.subTest(changes=changes), patch('workflow_runtime.Dependencies.run_process', side_effect=[ready, bad]):
                 with self.assertRaises(ValueError):
-                    Dependencies(str(fixtures.XLSX_ROOT))
+                    Dependencies(str(fixtures.xlsx_root()))
 
     def test_missing_address_batch_capability_is_rejected(self):
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(fixtures.XLSX_ROOT/'scripts/xlsx_cli.py'),
+        child = subprocess.run([sys.executable, '-I', '-B', str(fixtures.xlsx_root()/'scripts/xlsx_cli.py'),
                                 'capabilities'], capture_output=True, text=True, check=True)
         capabilities = json.loads(child.stdout)
         capabilities['operations'].remove('address_many')
@@ -243,21 +244,19 @@ class WireTests(unittest.TestCase):
         missing = subprocess.CompletedProcess([], 0, json.dumps(capabilities), '')
         with patch('workflow_runtime.Dependencies.run_process', side_effect=[ready, missing]):
             with self.assertRaisesRegex(ValueError, 'lacks required capabilities'):
-                Dependencies(str(fixtures.XLSX_ROOT))
+                Dependencies(str(fixtures.xlsx_root()))
 
-    def test_old_dependency_keeps_legacy_cli_but_requires_explicit_upgrade_for_workflow(self):
+    def test_retired_xlsx_identity_is_refused_before_execution(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)/'xlsx'
-            shutil.copytree(fixtures.XLSX_ROOT, root, ignore=shutil.ignore_patterns('__pycache__', 'xlsx_cli.py'))
-            child = subprocess.run([sys.executable, '-I', '-S', '-B', str(root/'scripts'/'stdlib_xlsx.py'), 'check'], capture_output=True)
-            self.assertEqual(child.returncode, 0, child.stderr)
-            with self.assertRaises(ValueError) as caught:
-                Dependencies(str(root))
-            self.assertIn('stderr', caught.exception.diagnostics)
-            self.assertEqual(caught.exception.diagnostics['exit_code'], 2)
+            root = Path(directory)
+            (root / 'SKILL.md').write_text('---\nname: xlsx\n---\n', encoding='utf-8')
+            with patch('workflow_runtime.Dependencies.run_process') as run_process:
+                with self.assertRaisesRegex(ValueError, 'supply tl-xlsx or tll-xlsx'):
+                    Dependencies(str(root))
+                run_process.assert_not_called()
 
     def test_batch_contract_rejects_short_result_and_transport_failure(self):
-        dependencies = Dependencies(str(fixtures.XLSX_ROOT))
+        dependencies = Dependencies(str(fixtures.xlsx_root()))
         self.addCleanup(dependencies.close)
         with patch.object(dependencies.client, 'call', return_value=[]), self.assertRaisesRegex(ValueError, 'count mismatch'):
             dependencies.evaluate_many('A1', 'Metrics', [{'A1': Decimal(1)}])
@@ -268,7 +267,7 @@ class WireTests(unittest.TestCase):
         self.assertIsNone(dependencies.client.process)
 
     def test_bound_formula_range_matches_legacy_without_regex_inference(self):
-        dependencies = Dependencies(str(fixtures.XLSX_ROOT))
+        dependencies = Dependencies(str(fixtures.xlsx_root()))
         self.addCleanup(dependencies.close)
         bindings = {'A1': Decimal('0.1'), 'B1': Decimal('0.2'), 'C1': Decimal('0.3')}
         self.assertEqual(dependencies.evaluate_bound('SUM(A1:C1)', 'Metrics', bindings), Decimal('0.6'))
@@ -277,26 +276,29 @@ class WireTests(unittest.TestCase):
     def test_readonly_independent_roots_and_no_external_programs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name, original in [('xlsx', fixtures.XLSX_ROOT), ('et', fixtures.ET_ROOT), ('table-workflow', fixtures.WORKFLOW_ROOT)]:
-                shutil.copytree(original, root/name, ignore=shutil.ignore_patterns('__pycache__'))
+            for name, original in [('tl-xlsx', fixtures.XLSX_SOURCE), ('et', fixtures.ET_ROOT), ('table-workflow', fixtures.WORKFLOW_ROOT)]:
+                shutil.copytree(original, root/name, ignore=shutil.ignore_patterns('__pycache__', '.venv'))
+            fixtures.provision_xlsx(root/'tl-xlsx')
             task = root/'task'
             task.mkdir()
-            paths = list((root/'xlsx').rglob('*')) + list((root/'et').rglob('*')) + list((root/'table-workflow').rglob('*'))
-            originals = {p: p.read_bytes() for p in paths if p.is_file()}
+            paths = list((root/'tl-xlsx').rglob('*')) + list((root/'et').rglob('*')) + list((root/'table-workflow').rglob('*'))
+            originals = {p: p.read_bytes() for p in paths if p.is_file() and not p.is_symlink()}
             try:
                 for p in paths:
-                    p.chmod(0o555 if p.is_dir() else 0o444)
+                    if not p.is_symlink():
+                        p.chmod(0o555 if p.is_dir() else 0o444)
                 program = ('import sys; sys.path.insert(0, sys.argv[1]); from workflow_runtime import Dependencies; '
                            'd=Dependencies(sys.argv[2],sys.argv[3]); b=d.xlsx.Workbook.create({"sheets":[{"name":"Data","cells":{"A1":{"value":"独立"}}}]}); '
                            'b.calculate(); b.save("independent.xlsx"); assert b.cells["Data"]["A1"]["value"]=="独立"; d.close()')
                 child = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', program, str(root/'table-workflow'/'scripts'),
-                                        str(root/'xlsx'), str(root/'et')], cwd=task, env={**os.environ, 'PATH': ''}, capture_output=True, text=True)
+                                        str(root/'tl-xlsx'), str(root/'et')], cwd=task, env={**os.environ, 'PATH': ''}, capture_output=True, text=True)
                 self.assertEqual(child.returncode, 0, child.stderr + child.stdout)
                 self.assertTrue((task/'independent.xlsx').is_file())
                 self.assertTrue(all(p.read_bytes() == content for p, content in originals.items()))
             finally:
                 for p in paths:
-                    p.chmod(0o755 if p.is_dir() else 0o644)
+                    if not p.is_symlink():
+                        p.chmod(0o755 if p.is_dir() else 0o644)
 
 
 if __name__ == '__main__':

@@ -1,44 +1,11 @@
-"""Cross-skill maintenance regressions, not part of any runtime package.
-
-Fresh processes block uname before importing project entrypoints. A separate
-Linux-branch simulation exposes Python 3.11/3.12 uuid import probes on macOS;
-it is deliberately not reported as native Linux acceptance.
-"""
+"""Repository-source guard against direct or indirect platform probes."""
 import ast
-import json
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
 import unittest
-from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM_PROBES = {'uname', 'system', 'node', 'release', 'version', 'machine',
                    'processor', 'platform', 'architecture', 'libc_ver'}
-BLOCKED_RUNNER = r'''
-import os, runpy, subprocess, sys
-entry, simulated, *args = sys.argv[1:]
-if simulated == 'linux':
-    sys.platform = 'linux'
-# No project import has run. A cached uuid would hide older Python import probes.
-assert 'uuid' not in sys.modules
-calls = []
-def blocked(*args, **kwargs):
-    calls.append('forbidden system probe')
-    raise PermissionError('sandbox: uname and external commands are disabled')
-setattr(os, 'uname', blocked)
-subprocess.Popen = blocked
-os.system = blocked
-sys.argv = [entry, *args]
-try:
-    runpy.run_path(entry, run_name='__main__')
-except SystemExit as exc:
-    if exc.code not in (None, 0):
-        raise
-finally:
-    assert not calls, calls
-'''
 
 
 def probe_references(source):
@@ -89,15 +56,7 @@ def probe_references(source):
 
 
 class UnameSandboxTests(unittest.TestCase):
-    """Check imports, real check/read entrypoints and bounded cache continuation."""
-
-    def run_entry(self, path, args, cwd, simulated='native'):
-        """Launch a fresh isolated child; fail if any forbidden probe was attempted."""
-        result = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', BLOCKED_RUNNER,
-                                 str(ROOT / path), simulated, *args], cwd=cwd,
-                                capture_output=True, text=True, timeout=60, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        return result.stdout
+    """Detect platform probes in maintained Python sources."""
 
     def test_guard_recognizes_aliases_and_indirect_probes(self):
         """Keep positive alias fixtures and an inert-string negative control."""
@@ -124,47 +83,6 @@ class UnameSandboxTests(unittest.TestCase):
                                 for item in probe_references(path.read_text(encoding='utf-8')))
         self.assertGreater(count, 100)
         self.assertEqual(failures, [])
-
-    def test_docx_and_pptx_checks_with_uname_denied(self):
-        """Exercise real checks on native and simulated Linux import branches."""
-        with tempfile.TemporaryDirectory(prefix='psl-uname-check-') as task:
-            for simulated in ('native', 'linux'):
-                with self.subTest(simulated=simulated):
-                    docx = self.run_entry('skills/docx/scripts/read_docx.py', ['--check'], task, simulated)
-                    self.assertIn('read-check-ok', docx)
-                    pptx = json.loads(self.run_entry('skills/pptx/scripts/pptx.py', ['check'], task, simulated))
-                    self.assertTrue(pptx['ok'])
-                    expected_platform = 'Linux' if simulated == 'linux' else {
-                        'darwin': 'Darwin', 'linux': 'Linux', 'win32': 'Windows'}.get(sys.platform, sys.platform)
-                    self.assertEqual(pptx['platform'], expected_platform)
-                    self.assertEqual(pptx['python'], '.'.join(map(str, sys.version_info[:3])))
-                    self.assertIn('environment-ok', json.dumps(pptx))
-            self.assertEqual(list(Path(task).iterdir()), [])
-
-    def test_docx_read_and_page_cache_with_uname_denied(self):
-        """Read a synthetic DOCX and verify cached continuation preserves content."""
-        with tempfile.TemporaryDirectory(prefix='psl-uname-read-') as task:
-            source = Path(task) / 'synthetic.docx'
-            body = ''.join('<w:p><w:r><w:t>' + str(index) + ' synthetic text ' * 50 + '</w:t></w:r></w:p>'
-                           for index in range(10))
-            with ZipFile(source, 'w') as package:
-                package.writestr('word/document.xml',
-                                 '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-                                 '<w:body>' + body + '</w:body></w:document>')
-            before = source.read_bytes()
-            entry = 'skills/docx/scripts/read_docx.py'
-            visible = self.run_entry(entry, ['synthetic.docx'], task, 'linux')
-            self.assertIn('synthetic text', visible)
-            self.assertNotIn('schema_version', visible)
-            expected = json.loads(self.run_entry(entry, ['synthetic.docx', '--report'], task, 'linux'))
-            first = json.loads(self.run_entry(entry, ['synthetic.docx', '--report', '--max-output-bytes', '3000'], task, 'linux'))
-            self.assertTrue(first['has_more'])
-            last = json.loads(self.run_entry(entry, ['synthetic.docx', '--report', '--max-output-bytes', '32768',
-                                                     '--cursor', first['next_cursor']], task, 'linux'))
-            self.assertFalse(last['has_more'])
-            self.assertEqual(first['blocks'] + last['blocks'], expected['blocks'])
-            self.assertEqual(source.read_bytes(), before)
-            self.assertEqual(list(Path(task).iterdir()), [source])
 
 
 if __name__ == '__main__':

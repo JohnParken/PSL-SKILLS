@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261201.1328.4655"
+version: "20261201.2119.5542"
 description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
 dependency:
   python:
@@ -46,7 +46,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 **新稿结构。** 无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节。生成前对照用户要求、原稿或拟定提纲，核对各标题的文字、顺序和 `level`。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。发布前核对已声明的段落角色和大纲级别。
 
-查大纲用 `--headings`，定位可编辑的 run 用 `--paragraph-range START:END --details`。两次读取各选一种视图。多份交付逐件生成或编辑并核对实际文件、回执和收尾，答复前对齐用户原始交付列表。
+查大纲用 `--headings`。已知目标原句、段号未知时，先用 `read` 的 `--details` 定位，按返回的 `next_arguments` 续读。长文先按标题缩小范围。确认正文段号再用 `--paragraph-range START:END --details`。多份交付逐件核对实际文件、回执和收尾。
 
 替换正文时按原 run 逐段拼出预期结果。有明确整段目标时，在该段最后一次 `replace_run_text` 声明 `expected_paragraph_after`，用发布前校验防止漏字或重字。新建来源对照表用短标签和页码作表格内容，完整文件名放在表后来源清单。
 

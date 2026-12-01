@@ -2,10 +2,10 @@
 
 ## 先定位，再编辑
 
-先读取目标段落及其 run 细节，再把读取结果用于编辑请求。`--paragraph-range` 从 1 开始；编辑用 `paragraph_index`、`run_index` 从 0 开始。
+先读取目标段落及其 run 细节，再把读取结果用于编辑请求。已知目标原句、段号未知时，短文直接使用下例。长文先用 `--headings` 确认相关章节，再按实际标题缩小读取范围。只有掌握有效段号才添加 `--paragraph-range`。读取范围从 1 开始，编辑索引 `paragraph_index`、`run_index` 从 0 开始。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"原报告.docx\" --paragraph-range 6:6 --details")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"原报告.docx\" --details")
 ```
 
 在返回记录中核对目标标题和段落文字。若响应有 `has_more=true`，按 `next_arguments` 续读后再选记录；不要用不完整的片段或相邻的同文段落定位。`edit_locator.paragraph_index` 与 `edit_locator.expected_text` 提供段落索引和精确段落原文；选定的 `runs[]` 项提供 `run_index` 与精确 run `text`，分别填入操作的 `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。不得改写预期文本、从展示文字推断 run，或增加读取结果中没有的定位字段。`--details` 提供这些字段；`--full` 是独立的原始记录视图，不会附加 `edit_locator` 或 `runs`。

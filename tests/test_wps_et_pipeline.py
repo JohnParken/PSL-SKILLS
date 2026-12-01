@@ -1,4 +1,4 @@
-"""Repository integration: ET stored-value JSON into optional XLSX analysis."""
+"""Repository integration: ET stored-value JSON into TL-XLSX analysis."""
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / 'skills' / name / 'scripts') for name in ('et', 'xlsx')]
+sys.path[:0] = [str(ROOT / 'skills' / name / 'scripts') for name in ('et', 'tl-xlsx')]
 sys.path.insert(0, str(ROOT / 'skills' / 'et' / 'scripts' / 'test'))
 from test_wps_biff8 import workbook, rec, formula, special
 from test_wps_cfb import synthetic_cfb

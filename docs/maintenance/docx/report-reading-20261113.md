@@ -1,6 +1,6 @@
 # DOCX 复杂报告读取验收
 
-本轮源码为 `08fe335` 加工作区改动，DOCX Skill 版本为 `20261113.1512.5446`。正式运行入口、返回字段和限制见 [复杂报告读取](../../../skills/docx/references/inspection.md#复杂报告读取)。下列路径和命令以仓库根为基准，真实附件保留在原任务位置。
+本轮源码为 `08fe335` 加工作区改动，DOCX Skill 版本为 `20261113.1512.5446`。正式运行入口、返回字段和限制见 [复杂报告读取](https://github.com/JohnParken/PSL-SKILLS/blob/08fe335/skills/docx/references/inspection.md#复杂报告读取)。下列路径和命令以仓库根为基准，真实附件保留在原任务位置。
 
 ## 真实附件
 

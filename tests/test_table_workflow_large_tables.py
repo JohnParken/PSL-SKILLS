@@ -22,7 +22,7 @@ class LargeTableTests(unittest.TestCase):
         self.case = fixtures.WorkflowTests()
         self.case.setUp()
         self.addCleanup(self.case.doCleanups)
-        self.api = Dependencies(str(fixtures.XLSX_ROOT), str(fixtures.ET_ROOT))
+        self.api = Dependencies(str(fixtures.xlsx_root()), str(fixtures.ET_ROOT))
         self.addCleanup(self.api.close)
 
     def test_ten_thousand_composite_target_keys_use_two_batches(self):
@@ -87,7 +87,7 @@ class LargeTableTests(unittest.TestCase):
                     self.api.typed_values(cells)
 
     def test_missing_new_capabilities_stop(self):
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(fixtures.XLSX_ROOT/'scripts/xlsx_cli.py'),
+        child = subprocess.run([sys.executable, '-I', '-B', str(fixtures.xlsx_root()/'scripts/xlsx_cli.py'),
                                 'capabilities'], capture_output=True, text=True, check=True)
         for operation in ('typed_values', 'open_metadata', 'release'):
             capabilities = json.loads(child.stdout)
@@ -97,7 +97,7 @@ class LargeTableTests(unittest.TestCase):
             missing = subprocess.CompletedProcess([], 0, json.dumps(capabilities), '')
             with self.subTest(operation=operation), patch('workflow_runtime.Dependencies.run_process', side_effect=[ready, missing]):
                 with self.assertRaisesRegex(ValueError, 'lacks required capabilities'):
-                    Dependencies(str(fixtures.XLSX_ROOT))
+                    Dependencies(str(fixtures.xlsx_root()))
         original = Dependencies.run_process
         with patch.object(Dependencies, 'run_process', wraps=original) as run:
             def without_et_metadata(name, arguments, *args, **kwargs):
@@ -109,7 +109,7 @@ class LargeTableTests(unittest.TestCase):
                 return response
             run.side_effect = without_et_metadata
             with self.assertRaisesRegex(ValueError, 'lacks required capabilities'):
-                Dependencies(str(fixtures.XLSX_ROOT), str(fixtures.ET_ROOT))
+                Dependencies(str(fixtures.xlsx_root()), str(fixtures.ET_ROOT))
 
     def test_metadata_unknown_status_or_incomplete_diagnostics_stops(self):
         valid = {'schema_version': 'workbook_metadata_v1', 'native': False, 'sheet_names': ['Sheet1'],

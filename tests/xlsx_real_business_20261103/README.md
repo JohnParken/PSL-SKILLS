@@ -2,16 +2,16 @@
 
 本目录是仓库维护测试资料，不随 XLSX Skill 分发。包含 2026-11-03 从政府及监管机构官网取得的 5 份原始工作簿、来源与 SHA-256 清单、独立计算验证脚本及两次历史执行证据。
 
-从仓库根目录执行，使用 Python 3.9 及以上版本，仅依赖标准库：
+从仓库根目录执行，使用满足 TL-XLSX 要求的预装解释器：
 
 ```console
-python3 -I -S -B skills/xlsx/scripts/stdlib_xlsx.py check
-python3 -I -S -B tests/xlsx_real_business_20261103/verify_real_business.py
+python3 -I -B skills/tl-xlsx/scripts/xlsx_cli.py run check
+python3 -I -B tests/xlsx_real_business_20261103/verify_real_business.py
 ```
 
 第一条命令须退出 0 且返回 `status: ready`。第二条命令退出 0 表示断言通过，完整 JSON 输出到 stdout；不会联网、启动 Office 或修改原始文件。不加 `-O` 或 `-OO`，以免禁用断言。默认单元测试发现命令不会自动运行本目录，需显式执行上述脚本。
 
-| 文件 | 业务来源 | 本次原生整表计算基线 |
+| 文件 | 业务来源 | 2026-11-03 原生整表计算基线 |
 |---|---|---|
 | `stanton_budget_q1.xlsx` | Stanton-under-Bardon 2025/26 第一季度预算监控 | 178 个公式中完成 14 个；共享公式及其依赖阻塞 |
 | `denham_cashbook.xlsx` | Denham 2019/20 收支账簿 | 16 个公式中完成 2 个；共享公式及其依赖阻塞 |

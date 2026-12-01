@@ -96,7 +96,7 @@
   ```sh
   uv sync --locked --no-default-groups --no-python-downloads --python 3.12
   uv run --locked --no-default-groups --no-python-downloads --python 3.12 python -I -S -B -c "import sys, pyexpat; print(sys.version, pyexpat.EXPAT_VERSION); assert pyexpat.version_info >= (2, 6, 0)"
-  # 每个套件独立运行；将 wps 替换为 xlsx、ofd 可分别复验。
+  # 每个套件独立运行；将 wps 替换为 et、ofd 可分别复验。
   uv run --locked --no-default-groups --no-python-downloads --python 3.12 python -I -S -B tools/run_skill_tests.py skills/wps/scripts/test
   uv run --locked --no-default-groups --no-python-downloads --python 3.12 python -I -S -B tools/run_skill_tests.py tests -p test_skill_loading_benchmark.py
   ```
@@ -213,7 +213,7 @@
 - 从仓库根目录运行以下命令，将示例目标替换为本次实际维护的 Skill：
 
 ```console
-python -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/docx --strict
+python -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/tl-docx --strict
 ```
 
 - 新建 Skill 应通过严格检查；维护已有 Skill 时修复本次引入的问题，报告范围外的既有例外及其原因。不要把失败、跳过或未执行的检查报告为通过。

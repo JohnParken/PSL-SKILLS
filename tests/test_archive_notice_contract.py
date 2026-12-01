@@ -18,10 +18,8 @@ SUCCESS = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
 PARTIAL = '部分文件归档成功，请到云空间查看已归档文件；其余文件归档未完成。'
 FAILURE = '🥺 本次归档未完成，请先核对文件结果。 📄'
 DISTRIBUTIONS = (
-    ('docx', '', 'archive_delivery'),
     ('pptx', '', 'archive_delivery'),
     ('et', '', 'archive_delivery'),
-    ('xlsx', '_artifact_runtime', '_artifact_runtime.archive_delivery'),
     ('wps', '_wps_artifact_runtime', '_wps_artifact_runtime.archive_delivery'),
     ('tl-docx', '', 'archive_delivery'),
     ('tl-pptx', '', 'archive_delivery'),

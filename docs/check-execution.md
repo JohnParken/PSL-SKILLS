@@ -2,43 +2,36 @@
 
 ## 入口盘点
 
-当前入口按 2026-11-07 源码 `6e4cca7` 核对。下表列出仓库维护适配器登记的自检入口与人工检查方式；本页末尾 2026-10-29 的测试数和失败记录仍是历史证据，不等于当前重测。脚本路径均相对于各 Skill 真实目录，执行前替换实际路径，任务工作目录由宿主确认。开发规范本身未修改；纯文本写作不增加无用脚本。
+以下脚本路径以各 Skill 的实际安装根为基准，任务目录由宿主确认。表中标有适配器 ID 的入口可由仓库适配器调用，其余按主入口自检。
 
-| Skill | 入口 | 检查类型与原结果契约 |
+| Skill | 脚本与参数 | 通过条件 |
 |---|---|---|
-| docx | `scripts/read_docx.py --check` | 只读环境检查；stdout的read-check-ok，失败stderr的check-failed，退出0/1 |
-| docx | `scripts/run_docx_task.py check` | 环境、目录探针与锁；stdout的check-ok，失败stderr的auto-cleanup-check-failed，退出0/1 |
-| docx | `scripts/create_docx.py --check`、`scripts/archive_delivery.py --check` | 环境与目录能力；stdout的check-ok，失败stderr的check-failed，退出0/1；可选归档警告不等于主环境失败 |
-| xlsx | `scripts/stdlib_xlsx.py check` | 导入、模板及有限计算；单个JSON的ready/failed/unsupported，退出0/1 |
-| pptx | `scripts/pptx.py check` | 隔离环境与内存示例导出；单个 JSON 的 ok=true、environment-ok、in_memory_export=passed，退出0/2；真实业务产物仍需另行验收 |
-| wps | `scripts/read_wps.py --check` | 依赖与版本；stdout的environment-ok及OOXML可用性；受控失败stderr的environment-failed，依赖失败退出1，Python不足退出2 |
-| ofd | `scripts/read_ofd.py --check` | 版本、zlib往返、安全文件操作能力；成功文本environment-ok；失败仍为JSON的failed/unsupported及diagnostics，退出1/4 |
-| TL-PPTX、跨表工作流的自建临时输入 | 各包的 `scripts/lifecycle.py check` | 安全文件操作与本轮写入探针；单个 JSON 的 environment-ok/error，退出 0/1 |
-| bank-writing | 无脚本 | 人工确认任务、素材及资源可读；缺条件时说明具体缺口。无进程、stdout/stderr或退出码，不虚构执行证据 |
-| skill-development-standards | 入口Python版本检查、检查器`--help`；`scripts/check_skill.py 目标 --strict` | 版本命令已打印environment-ok，失败为断言诊断/非零退出；help是入口可用性信息。结构检查输出OK或ERROR/WARNING，不是环境/业务产物验收 |
+| wps（适配器 `wps`） | `scripts/read_wps.py --check` | 退出 0，stdout 含 `environment-ok`；按输入格式核对 OOXML 可用性 |
+| ofd（适配器 `ofd`） | `scripts/read_ofd.py --check` | 退出 0，stdout 含 `environment-ok` |
+| pptx（适配器 `pptx`） | `scripts/pptx.py check` | 退出 0，JSON 含 `ok=true`、`status=environment-ok` 和内存样例通过信息 |
+| tl-docx | `scripts/tl_docx.py check` | 退出 0，`status=environment-ok`、`xml_resource_budget_available=true`；写入加 `--write` 并确认 `task_write_check=passed` |
+| tl-xlsx、tll-xlsx | `scripts/xlsx_cli.py run check` | 退出 0，`status=ready`，实际依赖符合相应 Skill 约束 |
+| table-workflow | `scripts/table_workflow.py check --xlsx-root "<已确认根目录>"` | 退出 0，`status=environment-ok`；ET 来源追加 `--et-root` |
+| skill-development-standards | `scripts/check_skill.py 目标 --strict` | 退出 0，报告目标结构通过 |
 
-上表 9 个环境入口使用 `check_kind=environment artifact_validation=not_run`。文本成功标记仍在 stdout，文本受控失败标记在 stderr；JSON 入口使用同名字段。PPTX 的内存样例结构检查放在 `self_test`。未进入 main 的导入失败、语法错误或参数错误可能只有 stderr 诊断及非零退出，仍须回传。
+TL-DOCX、TL-XLSX 和 TLL-XLSX 由宿主使用各自的预置解释器直接运行，保留 `-I -B`。DPS、ET、TL-PDF、TL-PPTX 及其他按需自检见各主入口。bank-writing 与 document-navigation 使用宿主检查，无进程输出。
 
-`tl-docx` 使用 [独立自检](../skills/tl-docx/SKILL.md#执行环境约束与首步自检)。在确认任务目录后，用预装 `python-docx==1.2.0` 的解释器以 `-I -B` 执行 `scripts/tl_docx.py check`。写入任务加 `--write`，同时检查目录锁、硬链接与同步能力。要求退出 0 与 `status=environment-ok`，写入任务还需 `task_write_check=passed`。结构节点树和模板填充另检查 `structure_available`、`template_dom_available`，由解释器的 Expat 版本决定。该入口保留 site-packages，由宿主直接执行。
-
-补充边界：上述 9 个入口是适配器固定注册表，不是当前 10 个 Skill 的全部自检。ET 的 `scripts/read_et.py --check`、`scripts/analyze_et.py --check`、table-workflow 的 `scripts/table_workflow.py check --xlsx-root "<已确认根目录>"`（ET 输入另传 `--et-root`）、WPS 的创建/导出自检按各自主入口直接调用；OFD 写入服务暂不提供。`skill-structure --skill` 当前白名单也不含 et/table-workflow；可直接用规范检查器检查其真实目录，不声称适配器已支持。
-
-环境自检不产生业务文档，也不证明产物存在。DOCX的`office/validate.py`已有结构验收通过/失败提示及未执行XSD/视觉验证的边界；WPS样本验收脚本已有JSON结果；XLSX的写入/计算结果使用原status、output_written及计算诊断。这些不当作环境自检，也不因增加自检标记而扩大验收能力。XLSX legacy检查工具仍不进入维护后的业务流程。
+环境自检的范围是依赖、运行条件及必要的能力探针。业务产物、视觉效果和归档需按实际任务分别验收。导入、语法或参数错误可能只返回 stderr 与非零退出码，仍须保留实际状态和输出。
 
 ## 仓库级回传适配器
 
-`tools/run_skill_check.py`用于仓库维护与宿主接入测试，标准库实现，不随独立Skill分发，不是任意命令执行器。它只调用固定的上述9个环境入口或现有结构检查器，使用启动它的已确认解释器及`-I -S -B`，不安装依赖、不改变Skill原输出、不生成业务文档。使用前确认相应入口所需环境；不同Skill的版本及平台要求仍各自适用。
+`tools/run_skill_check.py`用于仓库维护与宿主接入测试。它调用表中三个固定标准库环境入口，也可以检查完整的 Skill 源码目录，使用启动它的已确认解释器及 `-I -S -B`。TLL-XLSX 的源码是覆盖层，使用解包后的完整目录执行严格检查。 [TLL-XLSX 验收](skills/tll-xlsx.md#验收)
 
 在宿主已确认的任务目录运行以下命令，先将`<repo_dir>`替换为已确认的仓库真实路径，不能按独立Skill安装位置猜测仓库路径：
 
 ```console
-python -I -S -B "<repo_dir>/tools/run_skill_check.py" docx-read --task-dir .
-python -I -S -B "<repo_dir>/tools/run_skill_check.py" xlsx --task-dir .
+python -I -S -B "<repo_dir>/tools/run_skill_check.py" wps --task-dir .
+python -I -S -B "<repo_dir>/tools/run_skill_check.py" ofd --task-dir .
 python -I -S -B "<repo_dir>/tools/run_skill_check.py" pptx --task-dir .
-python -I -S -B "<repo_dir>/tools/run_skill_check.py" skill-structure --skill docx --task-dir .
+python -I -S -B "<repo_dir>/tools/run_skill_check.py" skill-structure --skill tl-docx --task-dir .
 ```
 
-以上是四次独立调用示例，按需要选择，不要求全部执行。环境入口标识还有docx-task、docx-create、docx-archive、wps、ofd。`--task-dir`必填，仅允许当前已确认工作目录及其子目录，不接收绝对/父目录路径；不为适配器另建无用目录。不得把独立Skill安装目录当任务目录。`--timeout`默认30秒，必须大于0且不超过60秒。
+以上是四次独立调用示例，按需要选择，不要求全部执行。`--task-dir`必填，仅允许当前已确认工作目录及其子目录，不接收绝对/父目录路径；不为适配器另建无用目录。不得把独立Skill安装目录当任务目录。`--timeout`默认30秒，必须大于0且不超过60秒。
 
 适配器输出一个JSON，包含：
 

@@ -1,6 +1,7 @@
 """Repository contracts and read-check behavior, not production host enforcement."""
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
-READERS = ("dps", "docx", "tl-docx", "xlsx", "tl-xlsx", "et", "ofd", "pptx", "tl-pptx", "wps", "table-workflow")
+READERS = ("dps", "tl-docx", "et", "ofd", "pptx", "tl-pptx", "wps", "table-workflow")
 AUDIT = r"""
 import os, runpy, sys
 script, *args = sys.argv[1:]
@@ -45,6 +46,15 @@ class MinimalRuntimeChecks(unittest.TestCase):
                 self.assertTrue("不倾倒系统日志" in section or "不倾倒日志" in section)
                 self.assertIn("顶层", section)
 
+    def test_workbook_profiles_scope_write_probes_and_diagnostics(self):
+        for name in ("tl-xlsx", "tll-xlsx"):
+            with self.subTest(skill=name):
+                text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+                for phrase in ("仅读先确认目标可读", "写文件或创建缓存时加 `--write` 做独占写入探针",
+                               "`task_write_check=passed`", "失败做一次有界定位", "条件未变无需重复探测",
+                               "避免用系统全量侦察推断权限", "只查上传文件和产物的顶层"):
+                    self.assertIn(phrase, text)
+
     def test_scriptless_and_lifecycle_are_not_misclassified(self):
         """Do not force execution on guidance or remove lifecycle write checks."""
         bank = (ROOT / "skills/bank-writing/SKILL.md").read_text(encoding="utf-8")
@@ -74,12 +84,10 @@ class MinimalRuntimeChecks(unittest.TestCase):
         if sys.version_info < (3, 10) or expat.version_info < (2, 6, 0):
             self.skipTest("Reading gates require Python >=3.10 and Expat >=2.6")
         commands = [
-            ("docx", "read_docx.py", ["--check"], "read-check-ok"),
             ("dps", "dps_cli.py", ["--check"], "environment-ok"),
             ("et", "et_cli.py", ["run", "--check"], "environment-ok"),
             ("wps", "read_wps.py", ["--check"], "environment-ok"),
             ("ofd", "read_ofd.py", ["--check"], "environment-ok"),
-            ("xlsx", "xlsx_cli.py", ["run", "check"], "ready"),
             ("pptx", "pptx.py", ["check"], "environment-ok"),
         ]
         with tempfile.TemporaryDirectory() as directory:
@@ -92,24 +100,39 @@ class MinimalRuntimeChecks(unittest.TestCase):
                     self.assertIn(marker, result.stdout)
                     self.assertEqual(list(Path(directory).iterdir()), [])
 
-    def test_optional_write_checks_remain_not_requested(self):
-        """Exercise explicitly optional write probes without enabling them."""
-        commands = [
-            ("pptx", "pptx.py", ["check"], "write_probe", "not_run"),
-            ("table-workflow", "table_workflow.py", ["check", "--xlsx-root", str(ROOT / "skills/xlsx"),
-                                                       "--et-root", str(ROOT / "skills/et")], "task_writable", "not_checked"),
-        ]
+    def assert_write_probe_not_requested(self, directory, name, script, args, key, value):
+        result = subprocess.run([sys.executable, "-I", "-S", "-B",
+                                 str(ROOT / "skills" / name / "scripts" / script), *args],
+                                cwd=directory, capture_output=True, text=True, check=False, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)[key], value)
+        self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_pptx_write_probe_remains_not_requested(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assert_write_probe_not_requested(directory, "pptx", "pptx.py", ["check"], "write_probe", "not_run")
+
+    def test_workflow_write_probe_remains_not_requested(self):
         if sys.version_info < (3, 12) or expat.version_info < (2, 6, 0):
             self.skipTest("Workflow requires Python >=3.12 and Expat >=2.6")
-        with tempfile.TemporaryDirectory() as directory:
-            for name, script, args, key, value in commands:
-                with self.subTest(skill=name):
-                    result = subprocess.run([sys.executable, "-I", "-S", "-B",
-                                             str(ROOT / "skills" / name / "scripts" / script), *args],
-                                            cwd=directory, capture_output=True, text=True, check=False, timeout=30)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertEqual(json.loads(result.stdout)[key], value)
-                    self.assertEqual(list(Path(directory).iterdir()), [])
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory(prefix="tl-xlsx-provider-") as installation:
+            probe = ("from importlib.util import find_spec; import sys; "
+                     "sys.exit(3) if not all(find_spec(name) for name in ('openpyxl', 'pandas')) else print(sys.prefix)")
+            interpreter = subprocess.run(
+                [sys.executable, "-I", "-B", "-c", probe], capture_output=True, text=True, timeout=20,
+            )
+            if interpreter.returncode == 3:
+                self.skipTest("Workflow requires the TL-XLSX test interpreter with openpyxl and pandas")
+            self.assertEqual(interpreter.returncode, 0, interpreter.stderr)
+            provider = Path(installation) / "tl-xlsx"
+            shutil.copytree(ROOT / "skills/tl-xlsx", provider,
+                            ignore=shutil.ignore_patterns("__pycache__", ".venv", "test"))
+            (provider / "scripts" / ".venv").symlink_to(Path(interpreter.stdout.strip()).resolve())
+            self.assert_write_probe_not_requested(
+                directory, "table-workflow", "table_workflow.py",
+                ["check", "--xlsx-root", str(provider), "--et-root", str(ROOT / "skills/et")],
+                "task_writable", "not_checked",
+            )
 
 
 if __name__ == "__main__":

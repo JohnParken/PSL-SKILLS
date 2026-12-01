@@ -292,7 +292,7 @@ class QualityTests(unittest.TestCase):
         self.lookup_plan()
         self.quality_check()
         command = [sys.executable, '-I', '-S', '-B', str(fixtures.WORKFLOW_ROOT / 'scripts/table_workflow.py'),
-                   'apply', '--xlsx-root', str(fixtures.XLSX_ROOT), '--output', 'filled.xlsx', '--audit', 'audit.json']
+                   'apply', '--xlsx-root', str(fixtures.xlsx_root()), '--output', 'filled.xlsx', '--audit', 'audit.json']
         child = subprocess.run(command, input=encode(self.plan), text=True, capture_output=True, timeout=60)
         self.assertEqual(child.returncode, 3, child.stdout + child.stderr)
         self.assertTrue(json.loads(child.stdout)['delivery_incomplete'])

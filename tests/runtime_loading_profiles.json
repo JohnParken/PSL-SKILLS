@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "benchmark_sha256": "46aa54968bdf60366fd1a1292c4505512bdfc95b8a69d71dc934769c75b771ba",
+  "benchmark_sha256": "6a59b502064410ed894d89a67b3359a3e65500810670d446008f177ede161fb5",
   "method": "planned reference read events, not observed model routing",
   "baseline_commit": "4b5a61f51d12d2a9d293898c2f862cbf7271dc8d",
   "after_source": "working tree; per-file SHA256 recorded",
@@ -38,24 +38,31 @@
       "after": {
         "files": [
           {
-            "path": "docx/SKILL.md",
-            "chars": 5065,
-            "bytes": 8210,
-            "sha256": "8267329a88a420723a0219efd16955586771ec2c7436423229e551e1a9683493",
+            "path": "tl-docx/SKILL.md",
+            "chars": 4883,
+            "bytes": 9435,
+            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
+            "tokens": null
+          },
+          {
+            "path": "tl-docx/references/create-basic.md",
+            "chars": 1877,
+            "bytes": 3338,
+            "sha256": "5f9b2e0968d949fb2c392cd2a380d9efe8a836ab10b283263ed1020c11095968",
             "tokens": null
           }
         ],
-        "read_events": 1,
-        "unique_files": 1,
-        "chars": 5065,
-        "bytes": 8210,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 6760,
+        "bytes": 12773,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 685,
-        "bytes": 1215,
+        "chars": 2380,
+        "bytes": 5778,
         "tokens": null,
-        "read_events": 0
+        "read_events": 1
       }
     },
     "xlsx-summary": {
@@ -88,22 +95,22 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 5047,
-        "bytes": 9337,
+        "chars": 4142,
+        "bytes": 6982,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -7784,
-        "bytes": -11416,
+        "chars": -8689,
+        "bytes": -13771,
         "tokens": null,
         "read_events": -1
       }
@@ -152,22 +159,22 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 5047,
-        "bytes": 9337,
+        "chars": 4142,
+        "bytes": 6982,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16240,
-        "bytes": -20468,
+        "chars": -17145,
+        "bytes": -22823,
         "tokens": null,
         "read_events": -3
       }
@@ -230,66 +237,38 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
+            "path": "tl-xlsx/references/write-and-edit.md",
+            "chars": 6363,
+            "bytes": 11051,
+            "sha256": "38e931efb2035208a8c825f29018ed9625d24df276e59c8944bcc470ebd85475",
             "tokens": null
           },
           {
-            "path": "xlsx/references/create.md",
-            "chars": 2836,
-            "bytes": 3024,
-            "sha256": "0e2c1f23bfb52639140d2cbcad9f78640e7e427a616625b1b1ca8cd3058a58bd",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/write-contract.md",
-            "chars": 6544,
-            "bytes": 7420,
-            "sha256": "dd83280df45d45aa5877c7dc6cc76b95302910cb8000e63f00570f775ab24e37",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/task-delivery.md",
-            "chars": 1773,
-            "bytes": 3934,
-            "sha256": "b246a88fe2d2ac94bf8d0abcaaec488d4bf7b148f083c4047d186a2b1bc8d5ba",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/formula-calculation.md",
-            "chars": 7628,
-            "bytes": 7998,
-            "sha256": "ee0c918ef7d4d073f7cae77e628614d8d68e6dfd91461865cfe59b6197db26a7",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/complex-json.md",
-            "chars": 3880,
-            "bytes": 6084,
-            "sha256": "297d8d7af8e0d48a55101445cd919e8bc32481608e4752f66b5f7c0f8328a505",
+            "path": "tl-xlsx/references/delivery-lifecycle.md",
+            "chars": 5953,
+            "bytes": 9590,
+            "sha256": "aea9aba52bd6a2850f52d93df75f10ac83d58fe33aa1d988bd3b36a3f282cfd2",
             "tokens": null
           }
         ],
-        "read_events": 7,
-        "unique_files": 7,
-        "chars": 31026,
-        "bytes": 42685,
+        "read_events": 3,
+        "unique_files": 3,
+        "chars": 16458,
+        "bytes": 27623,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -2667,
-        "bytes": -3080,
+        "chars": -17235,
+        "bytes": -18142,
         "tokens": null,
-        "read_events": 1
+        "read_events": -3
       }
     },
     "xlsx-tool-failure": {
@@ -329,38 +308,24 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/tool-execution.md",
-            "chars": 2056,
-            "bytes": 4694,
-            "sha256": "dc317cb3180ed85ae9211113d4957eea9795ab5217b9bcd0fd336f481203eb1e",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/environment-results.md",
-            "chars": 1002,
-            "bytes": 1016,
-            "sha256": "ccdda0b60c73bc21b38d194a8242fb6cbc02355e24360839e8396fb6eedf30e0",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
-        "read_events": 3,
-        "unique_files": 3,
-        "chars": 8105,
-        "bytes": 15047,
+        "read_events": 1,
+        "unique_files": 1,
+        "chars": 4142,
+        "bytes": 6982,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -5408,
-        "bytes": -6438,
+        "chars": -9371,
+        "bytes": -14503,
         "tokens": null,
-        "read_events": 0
+        "read_events": -2
       }
     },
     "xlsx-et-analysis": {
@@ -407,24 +372,24 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/et-result-analysis.md",
-            "chars": 3622,
-            "bytes": 3798,
-            "sha256": "291287ad4c0a35f55cc468e9fc6444fe94d7f1e676ca597bfc2f689c5e3ff178",
+            "path": "tl-xlsx/references/et-and-tabular.md",
+            "chars": 1954,
+            "bytes": 2706,
+            "sha256": "b32d07068688a730fbe276a1228d74f0a6ddd3eade262acbf7735d942edf4db1",
             "tokens": null
           },
           {
-            "path": "xlsx/references/data-analysis.md",
-            "chars": 9259,
-            "bytes": 9609,
-            "sha256": "c2c85c3a16ab752c03379948b417b2e9ced2ef2b7b5d3f3985aeea83c02abd74",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           },
           {
@@ -444,13 +409,13 @@
         ],
         "read_events": 5,
         "unique_files": 5,
-        "chars": 27518,
-        "bytes": 39598,
+        "chars": 19948,
+        "bytes": 32914,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -9352,
-        "bytes": -12834,
+        "chars": -16922,
+        "bytes": -19518,
         "tokens": null,
         "read_events": 1
       }
@@ -485,29 +450,29 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/data-analysis.md",
-            "chars": 9259,
-            "bytes": 9609,
-            "sha256": "c2c85c3a16ab752c03379948b417b2e9ced2ef2b7b5d3f3985aeea83c02abd74",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 14306,
-        "bytes": 18946,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -12357,
-        "bytes": -13345,
+        "chars": -18259,
+        "bytes": -18937,
         "tokens": null,
         "read_events": 0
       }
@@ -806,10 +771,10 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
@@ -836,13 +801,13 @@
         ],
         "read_events": 4,
         "unique_files": 4,
-        "chars": 28563,
-        "bytes": 53648,
+        "chars": 27658,
+        "bytes": 51293,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -3082,
-        "bytes": -4939,
+        "chars": -3987,
+        "bytes": -7294,
         "tokens": null,
         "read_events": -1
       }
@@ -919,29 +884,29 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 1,
-        "chars": 10094,
-        "bytes": 18674,
+        "chars": 8284,
+        "bytes": 13964,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -32480,
-        "bytes": -40936,
+        "chars": -34290,
+        "bytes": -45646,
         "tokens": null,
         "read_events": -6
       }
@@ -990,22 +955,22 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 5047,
-        "bytes": 9337,
+        "chars": 4142,
+        "bytes": 6982,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16240,
-        "bytes": -20468,
+        "chars": -17145,
+        "bytes": -22823,
         "tokens": null,
         "read_events": -3
       }
@@ -1082,29 +1047,29 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 1,
-        "chars": 10094,
-        "bytes": 18674,
+        "chars": 8284,
+        "bytes": 13964,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -32480,
-        "bytes": -40936,
+        "chars": -34290,
+        "bytes": -45646,
         "tokens": null,
         "read_events": -6
       }
@@ -1139,29 +1104,29 @@
       "after": {
         "files": [
           {
-            "path": "docx/SKILL.md",
-            "chars": 5065,
-            "bytes": 8210,
-            "sha256": "8267329a88a420723a0219efd16955586771ec2c7436423229e551e1a9683493",
+            "path": "tl-docx/SKILL.md",
+            "chars": 4883,
+            "bytes": 9435,
+            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
             "tokens": null
           },
           {
-            "path": "docx/references/delivery.md",
-            "chars": 11354,
-            "bytes": 22961,
-            "sha256": "273179338369f8df43a96aa6a3980d2534a82ec1711cd65f6951bfd647087f69",
+            "path": "tl-docx/references/delivery.md",
+            "chars": 1569,
+            "bytes": 2866,
+            "sha256": "7c5a14444290f22619d357d1fa49b03131f4be3d28820c041f1d31f90d744955",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 16419,
-        "bytes": 31171,
+        "chars": 6452,
+        "bytes": 12301,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 393,
-        "bytes": 543,
+        "chars": -9574,
+        "bytes": -18327,
         "tokens": null,
         "read_events": 0
       }
@@ -1196,29 +1161,29 @@
       "after": {
         "files": [
           {
-            "path": "docx/SKILL.md",
-            "chars": 5065,
-            "bytes": 8210,
-            "sha256": "8267329a88a420723a0219efd16955586771ec2c7436423229e551e1a9683493",
+            "path": "tl-docx/SKILL.md",
+            "chars": 4883,
+            "bytes": 9435,
+            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
             "tokens": null
           },
           {
-            "path": "docx/references/task-cleanup.md",
-            "chars": 9709,
-            "bytes": 19797,
-            "sha256": "37f5d80c89145f6f374e581d389d0a6080542a79e4cd1ad6c47109816e050b66",
+            "path": "tl-docx/references/delivery.md",
+            "chars": 1569,
+            "bytes": 2866,
+            "sha256": "7c5a14444290f22619d357d1fa49b03131f4be3d28820c041f1d31f90d744955",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 14774,
-        "bytes": 28007,
+        "chars": 6452,
+        "bytes": 12301,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 201,
-        "bytes": 125,
+        "chars": -8121,
+        "bytes": -15581,
         "tokens": null,
         "read_events": 0
       }
@@ -1253,36 +1218,36 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/et-result-analysis.md",
-            "chars": 3622,
-            "bytes": 3798,
-            "sha256": "291287ad4c0a35f55cc468e9fc6444fe94d7f1e676ca597bfc2f689c5e3ff178",
+            "path": "tl-xlsx/references/et-and-tabular.md",
+            "chars": 1954,
+            "bytes": 2706,
+            "sha256": "b32d07068688a730fbe276a1228d74f0a6ddd3eade262acbf7735d942edf4db1",
             "tokens": null
           },
           {
-            "path": "xlsx/references/data-analysis.md",
-            "chars": 9259,
-            "bytes": 9609,
-            "sha256": "c2c85c3a16ab752c03379948b417b2e9ced2ef2b7b5d3f3985aeea83c02abd74",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 17928,
-        "bytes": 22744,
+        "chars": 10358,
+        "bytes": 16060,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -8735,
-        "bytes": -9547,
+        "chars": -16305,
+        "bytes": -16231,
         "tokens": null,
         "read_events": 1
       }
@@ -1431,7 +1396,7 @@
       }
     },
     "docx-complete-table-read": {
-      "scenario": "Read more than two table rows with --tables rows; follow next_block without treating compact preview as complete.",
+      "scenario": "Read all supported table rows using the current content view and source-bound continuation.",
       "baseline_capability_note": "Baseline implementation supported full table rows and block continuation; entry guidance was incomplete.",
       "behavior_validation": "not_measured_by_loading_benchmark",
       "before": {
@@ -1453,24 +1418,31 @@
       "after": {
         "files": [
           {
-            "path": "docx/SKILL.md",
-            "chars": 5065,
-            "bytes": 8210,
-            "sha256": "8267329a88a420723a0219efd16955586771ec2c7436423229e551e1a9683493",
+            "path": "tl-docx/SKILL.md",
+            "chars": 4883,
+            "bytes": 9435,
+            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
+            "tokens": null
+          },
+          {
+            "path": "tl-docx/references/read-basic.md",
+            "chars": 2666,
+            "bytes": 5624,
+            "sha256": "4c1c0f0250d288dbbb71b097279dd29d0c75615dcc8d26e27ea99064c1c2bc35",
             "tokens": null
           }
         ],
-        "read_events": 1,
-        "unique_files": 1,
-        "chars": 5065,
-        "bytes": 8210,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 7549,
+        "bytes": 15059,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 685,
-        "bytes": 1215,
+        "chars": 3169,
+        "bytes": 8064,
         "tokens": null,
-        "read_events": 0
+        "read_events": 1
       }
     },
     "pptx-full-inspect": {
@@ -2018,28 +1990,28 @@
         "files": [
           {
             "path": "table-workflow/SKILL.md",
-            "chars": 3727,
-            "bytes": 7018,
-            "sha256": "f31111191f29d571cd406c32dce1e738419cb70b22c666adfcaee73fea70348b",
+            "chars": 3715,
+            "bytes": 6996,
+            "sha256": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
             "tokens": null
           },
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 8774,
-        "bytes": 16355,
+        "chars": 7857,
+        "bytes": 13978,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6506,
-        "bytes": -10112,
+        "chars": -7423,
+        "bytes": -12489,
         "tokens": null,
         "read_events": 0
       }
@@ -2096,9 +2068,9 @@
         "files": [
           {
             "path": "table-workflow/SKILL.md",
-            "chars": 3727,
-            "bytes": 7018,
-            "sha256": "f31111191f29d571cd406c32dce1e738419cb70b22c666adfcaee73fea70348b",
+            "chars": 3715,
+            "bytes": 6996,
+            "sha256": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
             "tokens": null
           },
           {
@@ -2109,38 +2081,31 @@
             "tokens": null
           },
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/edit.md",
-            "chars": 2393,
-            "bytes": 2491,
-            "sha256": "a4d282d043538fe4b51f2eef2106f3be91e0f603445ad91488899efc9963a1df",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/write-contract.md",
-            "chars": 6544,
-            "bytes": 7420,
-            "sha256": "dd83280df45d45aa5877c7dc6cc76b95302910cb8000e63f00570f775ab24e37",
+            "path": "tl-xlsx/references/cli-contract.md",
+            "chars": 6000,
+            "bytes": 9493,
+            "sha256": "15305d7ccc6b3d1c146322ea3647d30c67e564e2af91ff4db2db1f4b1f931f95",
             "tokens": null
           }
         ],
-        "read_events": 5,
-        "unique_files": 5,
-        "chars": 25350,
-        "bytes": 40587,
+        "read_events": 4,
+        "unique_files": 4,
+        "chars": 21496,
+        "bytes": 37792,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6176,
-        "bytes": -10196,
+        "chars": -10030,
+        "bytes": -12991,
         "tokens": null,
-        "read_events": 0
+        "read_events": -1
       }
     },
     "table-partial-et-source": {
@@ -2195,9 +2160,9 @@
         "files": [
           {
             "path": "table-workflow/SKILL.md",
-            "chars": 3727,
-            "bytes": 7018,
-            "sha256": "f31111191f29d571cd406c32dce1e738419cb70b22c666adfcaee73fea70348b",
+            "chars": 3715,
+            "bytes": 6996,
+            "sha256": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
             "tokens": null
           },
           {
@@ -2208,10 +2173,10 @@
             "tokens": null
           },
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
@@ -2231,13 +2196,13 @@
         ],
         "read_events": 5,
         "unique_files": 5,
-        "chars": 26003,
-        "bytes": 47530,
+        "chars": 25086,
+        "bytes": 45153,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6448,
-        "bytes": -12144,
+        "chars": -7365,
+        "bytes": -14521,
         "tokens": null,
         "read_events": 0
       }
@@ -2528,45 +2493,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/maturity-distribution.md",
-            "chars": 6687,
-            "bytes": 6797,
-            "sha256": "68f1efb457fcc2ab9cb61e2b988ceb0ce031723b9a4d6c45f1cbb56588dd9e94",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 16814,
-        "bytes": 25314,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -17109,
-        "bytes": -14803,
+        "chars": -24138,
+        "bytes": -24910,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-customer-structure": {
@@ -2606,45 +2557,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/customer-structure.md",
-            "chars": 7922,
-            "bytes": 8026,
-            "sha256": "c108275a0f52df89979cfb1f83cc33a19a962bf5fb627d60eaef870e18e644fb",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 18049,
-        "bytes": 26543,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -17062,
-        "bytes": -14756,
+        "chars": -25326,
+        "bytes": -26092,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-deposit-analysis": {
@@ -2684,45 +2621,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/deposit-analysis.md",
-            "chars": 7937,
-            "bytes": 8057,
-            "sha256": "d729819aa57d9fc8c1726050079472cd8685196456a58a60e673d6be4fa78468",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 18064,
-        "bytes": 26574,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16930,
-        "bytes": -14624,
+        "chars": -25209,
+        "bytes": -25991,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-management-policy": {
@@ -2762,45 +2685,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/management-policy.md",
-            "chars": 6584,
-            "bytes": 6692,
-            "sha256": "7e6c3d2604d42a1be98f6594985b2b297464bb1d380aaf2b5551808afb5253f7",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 16711,
-        "bytes": 25209,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16741,
-        "bytes": -14435,
+        "chars": -23667,
+        "bytes": -24437,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-management-reconciliation": {
@@ -2840,45 +2749,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/management-reconciliation.md",
-            "chars": 4789,
-            "bytes": 4893,
-            "sha256": "bc4bb0fea67fa1dbaaab3eefc53a04749f5282fb86e6f54dff91f0e01f041fce",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 14916,
-        "bytes": 23410,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16741,
-        "bytes": -14435,
+        "chars": -21872,
+        "bytes": -22638,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-management-dashboard": {
@@ -2918,45 +2813,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/management-dashboard.md",
-            "chars": 6308,
-            "bytes": 6412,
-            "sha256": "90089c0f0045555731dc8b157993658ef35ceda2214b457c6b63461b2f98ee29",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 16435,
-        "bytes": 24929,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -15290,
-        "bytes": -12984,
+        "chars": -21940,
+        "bytes": -22706,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-management-wide": {
@@ -2996,45 +2877,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/management-wide.md",
-            "chars": 6970,
-            "bytes": 7072,
-            "sha256": "87ded96e5c9a81c56aa763ba575ba36f7243b76e2199f0f150c31c3ff9883879",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 17097,
-        "bytes": 25589,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16689,
-        "bytes": -14383,
+        "chars": -24001,
+        "bytes": -24765,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-institution-hierarchy": {
@@ -3081,52 +2948,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/institution-hierarchy.md",
-            "chars": 5048,
-            "bytes": 5154,
-            "sha256": "fb3364da7a8a17d33c112446af05293916cefdd142650b1e3014e374739d7648",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/management-wide.md",
-            "chars": 6970,
-            "bytes": 7072,
-            "sha256": "87ded96e5c9a81c56aa763ba575ba36f7243b76e2199f0f150c31c3ff9883879",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 5,
-        "unique_files": 5,
-        "chars": 22145,
-        "bytes": 30743,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16846,
-        "bytes": -14996,
+        "chars": -29206,
+        "bytes": -30532,
         "tokens": null,
-        "read_events": 1
+        "read_events": -2
       }
     },
     "xlsx-specialized-daily-analysis": {
@@ -3166,45 +3012,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/daily-analysis.md",
-            "chars": 6106,
-            "bytes": 6208,
-            "sha256": "48c335e0fb4b65095ea5632a3c9c12a8ba260c5896c02e2fc2444d133ef856b8",
+            "path": "tl-xlsx/references/banking-analytics.md",
+            "chars": 5643,
+            "bytes": 8225,
+            "sha256": "c221652edabc4a114a3f8fce5e129864593b6620512ea700023dfa97922b8e2b",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 16233,
-        "bytes": 24725,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 9785,
+        "bytes": 15207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16588,
-        "bytes": -14282,
+        "chars": -23036,
+        "bytes": -23800,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-rank-share": {
@@ -3244,45 +3076,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/rank-share.md",
-            "chars": 5235,
-            "bytes": 5351,
-            "sha256": "6f7bdd9f16e8eb678122b144a79053782de4c77fdc7fe9c039074c47b190f3e1",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 15362,
-        "bytes": 23868,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16326,
-        "bytes": -14006,
+        "chars": -23284,
+        "bytes": -24520,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-advanced-statistics": {
@@ -3322,45 +3140,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/advanced-statistics.md",
-            "chars": 4563,
-            "bytes": 4678,
-            "sha256": "833723d5e7aca5b872594f7743ba60c44c97053314006b82cc157f8a2351e820",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 14690,
-        "bytes": 23195,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16744,
-        "bytes": -14438,
+        "chars": -23030,
+        "bytes": -24279,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-period-comparison": {
@@ -3400,45 +3204,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/period-comparison.md",
-            "chars": 4740,
-            "bytes": 4842,
-            "sha256": "dd9c97e085534e03b4ab6eeec715784517f84093cd76d87682b394257a43e415",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 14867,
-        "bytes": 23359,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16744,
-        "bytes": -14438,
+        "chars": -23207,
+        "bytes": -24443,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-table-matching": {
@@ -3478,45 +3268,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/table-matching.md",
-            "chars": 4094,
-            "bytes": 4196,
-            "sha256": "50be65161f782cc7970573ed58f14f8a9ab7e1aa36a4b927cfc2bbb02d9db746",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 14221,
-        "bytes": 22713,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16744,
-        "bytes": -14438,
+        "chars": -22561,
+        "bytes": -23797,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-row-processing": {
@@ -3556,45 +3332,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/row-processing.md",
-            "chars": 4719,
-            "bytes": 4835,
-            "sha256": "a9f142470e5f4fbb04400db1feaaeb66311dc3d56a68d22c7cacf9c5ef116999",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 14846,
-        "bytes": 23352,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16692,
-        "bytes": -14372,
+        "chars": -23134,
+        "bytes": -24370,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-header-candidates": {
@@ -3634,45 +3396,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/header-candidates.md",
-            "chars": 3658,
-            "bytes": 3760,
-            "sha256": "e92d8b59166d9ec320edd25ecd145f22d27420fe8db2245cddbd5ea569c9b5b5",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 13785,
-        "bytes": 22277,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16689,
-        "bytes": -14383,
+        "chars": -22070,
+        "bytes": -23306,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-multi-level-headers": {
@@ -3712,45 +3460,31 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/multi-level-headers.md",
-            "chars": 6471,
-            "bytes": 6705,
-            "sha256": "1d340d572c574cc0dc6c10c3b2683fd1b9748ea775478a5172f6f4c9233a106e",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           }
         ],
-        "read_events": 4,
-        "unique_files": 4,
-        "chars": 16598,
-        "bytes": 25222,
+        "read_events": 2,
+        "unique_files": 2,
+        "chars": 8404,
+        "bytes": 13354,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -16809,
-        "bytes": -14503,
+        "chars": -25003,
+        "bytes": -26371,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     },
     "xlsx-specialized-result-export": {
@@ -3797,52 +3531,38 @@
       "after": {
         "files": [
           {
-            "path": "xlsx/SKILL.md",
-            "chars": 5047,
-            "bytes": 9337,
-            "sha256": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489",
+            "path": "tl-xlsx/SKILL.md",
+            "chars": 4142,
+            "bytes": 6982,
+            "sha256": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
             "tokens": null
           },
           {
-            "path": "xlsx/references/task-routes.md",
-            "chars": 3318,
-            "bytes": 4888,
-            "sha256": "8da6ff4646c0e317a72d2b49e1041d5bd26039cb996aa9a97bac5855bfeee234",
+            "path": "tl-xlsx/references/data-analysis.md",
+            "chars": 4262,
+            "bytes": 6372,
+            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
             "tokens": null
           },
           {
-            "path": "xlsx/references/analysis-contract.md",
-            "chars": 1762,
-            "bytes": 4292,
-            "sha256": "2bacabf5e226fab594546670cf357d1533dcaa5b35ccc138185198fc3fb72304",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/result-export.md",
-            "chars": 5656,
-            "bytes": 5758,
-            "sha256": "c4472a9c4962710e3e246db42302fa69161cc3886d993aec163f6a6639cf66b3",
-            "tokens": null
-          },
-          {
-            "path": "xlsx/references/task-delivery.md",
-            "chars": 1773,
-            "bytes": 3934,
-            "sha256": "b246a88fe2d2ac94bf8d0abcaaec488d4bf7b148f083c4047d186a2b1bc8d5ba",
+            "path": "tl-xlsx/references/delivery-lifecycle.md",
+            "chars": 5953,
+            "bytes": 9590,
+            "sha256": "aea9aba52bd6a2850f52d93df75f10ac83d58fe33aa1d988bd3b36a3f282cfd2",
             "tokens": null
           }
         ],
-        "read_events": 5,
-        "unique_files": 5,
-        "chars": 17556,
-        "bytes": 28209,
+        "read_events": 3,
+        "unique_files": 3,
+        "chars": 14357,
+        "bytes": 22944,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -15887,
-        "bytes": -12988,
+        "chars": -19086,
+        "bytes": -18253,
         "tokens": null,
-        "read_events": 1
+        "read_events": -1
       }
     }
   },

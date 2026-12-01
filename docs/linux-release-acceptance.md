@@ -1,18 +1,18 @@
 # 历史三包 Linux 验收方案与当前源码入口
 
-## 当前源码的验收入口（2026-11-07）
+## 当前源码的验收入口
 
-下面原方案固定于 2026-10-29 三个 ZIP，保留哈希、当时测试目录及未执行状态，不代表当前十技能或最新分发包。当前源码基线为 `6e4cca7a78a57acebe38448962c99cbc4814b409`，现行模块与依赖见 [文档索引](README.md)。若验收当前源码，先固定实际 commit/Skill 版本、独立安装目录和合法样本，按当前主入口完成自检，不使用下列旧 ZIP 哈希验证新包。
+现行模块和部署条件以 [文档索引](README.md) 为准。验收前记录实际提交、Skill 版本、独立安装目录和样本，按当前主入口完成自检。下方保留 2026-10-29 原三包方案及其历史哈希。
 
 各 Skill 自带测试已迁入 `skills/<目标>/scripts/test/`。在已确认的仓库维护目录中，使用满足目标 Skill 要求的解释器运行：
 
 ```console
-python -I -S -B tools/run_skill_tests.py skills/docx/scripts/test
-python -I -S -B tools/run_skill_tests.py skills/xlsx/scripts/test
+python -I -B tools/run_skill_tests.py skills/tl-docx/scripts/test skills/tl-xlsx/scripts/test
+"<兼容版解释器>" -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test
 python -I -S -B tools/check_project_docs.py
 ```
 
-其他目标按实际测试目录选择；跨 Skill 集成位于仓库 `tests/`，不随独立业务包运行。独立安装、只读目录、能力协商、partial、源绑定续读、归档及清理应按当前契约额外覆盖。完整归档成功即提示云空间，但上传/展示时效仍需真实宿主另行核验。当前验证按 [本轮记录](skill-docs-validation-20261107.json) 分别报告平台与未执行项；历史 Linux、macOS 结果不互相替代。
+其他目标按实际测试目录选择；跨 Skill 集成位于仓库 `tests/`，不随独立业务包运行。独立安装、只读目录、能力协商、partial、源绑定续读、归档及清理应按当前契约额外覆盖。完整归档成功即提示云空间，但上传/展示时效仍需真实宿主另行核验。每轮验证记录实际平台与未执行项。2026-11-07 的结果见 [历史验收记录](skill-docs-validation-20261107.json)。
 
 ## 原三包方案状态与适用范围
 

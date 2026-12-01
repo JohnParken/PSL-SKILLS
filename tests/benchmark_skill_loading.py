@@ -19,19 +19,20 @@ FORMULA = CREATE_BEFORE + ['xlsx/references/formula-calculation.md', 'xlsx/refer
 # Lists represent whole-file read events, including intentional repetitions.
 # Before routes are corrected against baseline instructions, not the stale JSON.
 PROFILES = {
-    'docx-simple': (['docx/SKILL.md'], ['docx/SKILL.md']),
+    'docx-simple': (['docx/SKILL.md'], ['tl-docx/SKILL.md', 'tl-docx/references/create-basic.md']),
     'xlsx-summary': (['xlsx/SKILL.md', 'xlsx/references/bounded-reading.md'],
-                     ['xlsx/SKILL.md', 'xlsx/references/bounded-reading.md']),
-    'xlsx-static-create': (CREATE_BEFORE, ['xlsx/SKILL.md']),
-    'xlsx-formula-partial': (FORMULA, FORMULA),
+                     ['tl-xlsx/SKILL.md']),
+    'xlsx-static-create': (CREATE_BEFORE, ['tl-xlsx/SKILL.md']),
+    'xlsx-formula-partial': (FORMULA, ['tl-xlsx/SKILL.md', 'tl-xlsx/references/write-and-edit.md',
+                                       'tl-xlsx/references/delivery-lifecycle.md']),
     'xlsx-tool-failure': (['xlsx/SKILL.md', 'xlsx/references/tool-execution.md', 'xlsx/references/environment-results.md'],
-                          ['xlsx/SKILL.md', 'xlsx/references/tool-execution.md', 'xlsx/references/environment-results.md']),
+                          ['tl-xlsx/SKILL.md']),
     'xlsx-et-analysis': (['xlsx/SKILL.md', 'xlsx/references/data-analysis.md',
                           'et/SKILL.md', 'et/references/spreadsheet-consumption.md'],
-                         ['xlsx/SKILL.md', 'xlsx/references/et-result-analysis.md', 'xlsx/references/data-analysis.md',
+                         ['tl-xlsx/SKILL.md', 'tl-xlsx/references/et-and-tabular.md', 'tl-xlsx/references/data-analysis.md',
                           'et/SKILL.md', 'et/references/spreadsheet-consumption.md']),
     'xlsx-basic-region-analysis': (['xlsx/SKILL.md', 'xlsx/references/data-analysis.md'],
-                                   ['xlsx/SKILL.md', 'xlsx/references/data-analysis.md']),
+                                   ['tl-xlsx/SKILL.md', 'tl-xlsx/references/data-analysis.md']),
     # Historical profile names retained for comparisons; ET never routes to WPS text.
     'wps-default-et': (['et/SKILL.md'], ['et/SKILL.md']),
     'wps-selected-cells': (['et/SKILL.md', 'et/references/bounded-reading.md'],
@@ -43,11 +44,10 @@ PROFILES = {
                            ['wps/SKILL.md', 'wps/references/generation.md']),
     'mixed-format-read': (['xlsx/SKILL.md', 'xlsx/references/bounded-reading.md',
                            'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md'],
-                          ['xlsx/SKILL.md', 'xlsx/references/bounded-reading.md',
-                           'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md']),
-    'repeated-create-cold': (CREATE_BEFORE * 2, ['xlsx/SKILL.md'] * 2),
-    'repeated-create-retained': (CREATE_BEFORE, ['xlsx/SKILL.md']),
-    'repeated-create-compacted': (CREATE_BEFORE * 2, ['xlsx/SKILL.md'] * 2),
+                          ['tl-xlsx/SKILL.md', 'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md']),
+    'repeated-create-cold': (CREATE_BEFORE * 2, ['tl-xlsx/SKILL.md'] * 2),
+    'repeated-create-retained': (CREATE_BEFORE, ['tl-xlsx/SKILL.md']),
+    'repeated-create-compacted': (CREATE_BEFORE * 2, ['tl-xlsx/SKILL.md'] * 2),
 }
 # Preserve unrelated historical scenarios while refreshing their actual files.
 for _name, _paths in {
@@ -60,8 +60,13 @@ for _name, _paths in {
 }.items():
     PROFILES[_name] = (_paths, _paths)
 
-PROFILES['xlsx-wps-analysis'] = (PROFILES['xlsx-wps-analysis'][0],
-                                  ['xlsx/SKILL.md', 'xlsx/references/et-result-analysis.md', 'xlsx/references/data-analysis.md'])
+for _name, _after in {
+    'docx-archive-failure': ['tl-docx/SKILL.md', 'tl-docx/references/delivery.md'],
+    'docx-cleanup-recovery': ['tl-docx/SKILL.md', 'tl-docx/references/delivery.md'],
+    'xlsx-wps-analysis': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/et-and-tabular.md',
+                          'tl-xlsx/references/data-analysis.md'],
+}.items():
+    PROFILES[_name] = (PROFILES[_name][0], _after)
 
 SCENARIOS = {
     'xlsx-static-create': 'One static table, no formulas or custom appearance; verify values and delivery/cleanup.',
@@ -141,10 +146,19 @@ CAPABILITY_CHANGES = {
 
 
 # Final entry routes: a plan, not evidence of actual host selection or caching.
-PROFILES['xlsx-summary'] = (PROFILES['xlsx-summary'][0], ['xlsx/SKILL.md'])
 PROFILES['et-overview'] = (PROFILES['et-overview'][0], ['et/SKILL.md'])
-PROFILES['mixed-format-read'] = (PROFILES['mixed-format-read'][0],
-                                  ['xlsx/SKILL.md', 'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md'])
+for _name, _after in {
+    'docx-complete-table-read': ['tl-docx/SKILL.md', 'tl-docx/references/read-basic.md'],
+    'table-inspect-many-sheets': ['table-workflow/SKILL.md', 'tl-xlsx/SKILL.md'],
+    'table-plan-apply': ['table-workflow/SKILL.md', 'table-workflow/references/plan-contract.md',
+                         'tl-xlsx/SKILL.md', 'tl-xlsx/references/cli-contract.md'],
+    'table-partial-et-source': ['table-workflow/SKILL.md', 'table-workflow/references/plan-contract.md',
+                                'tl-xlsx/SKILL.md', 'et/SKILL.md', 'et/references/spreadsheet-consumption.md'],
+}.items():
+    PROFILES[_name] = (PROFILES[_name][0], _after)
+SCENARIOS['docx-complete-table-read'] = (
+    'Read all supported table rows using the current content view and source-bound continuation.'
+)
 SCENARIOS['xlsx-summary'] = 'Structure-only native XLSX summary using the complete entry command; no cell values or pagination.'
 
 for _name, _reference in {
@@ -169,9 +183,16 @@ for _reference in SPECIALIZED_REFERENCES:
         _required += ['xlsx/references/management-wide.md']
     if _reference == 'result-export':
         _required += ['xlsx/references/task-delivery.md']
+    if _reference in {'maturity-distribution', 'customer-structure', 'deposit-analysis', 'management-policy',
+                      'management-reconciliation', 'management-dashboard', 'management-wide',
+                      'institution-hierarchy', 'daily-analysis'}:
+        _after = ['tl-xlsx/SKILL.md', 'tl-xlsx/references/banking-analytics.md']
+    else:
+        _after = ['tl-xlsx/SKILL.md', 'tl-xlsx/references/data-analysis.md']
+    if _reference == 'result-export':
+        _after += ['tl-xlsx/references/delivery-lifecycle.md']
     PROFILES['xlsx-specialized-' + _reference] = (
-        ['xlsx/SKILL.md', 'xlsx/references/data-analysis.md'] + _required,
-        ['xlsx/SKILL.md', 'xlsx/references/analysis-contract.md'] + _required,
+        ['xlsx/SKILL.md', 'xlsx/references/data-analysis.md'] + _required, _after,
     )
     SCENARIOS['xlsx-specialized-' + _reference] = (
         f'Explicit {_reference} task using existing inputs/configuration; no optional export or formula recalculation. '
@@ -183,19 +204,6 @@ CAPABILITY_CHANGES.update({
     'et-complex-query': 'Baseline supports queries, but not the new bounded output cursor/budget.',
 })
 
-
-
-# WPS/XLSX/OFD prompt-only iteration: preserve historical before sets.
-# Advanced XLSX tasks now traverse the small task router; count that extra read.
-for _name in ('xlsx-formula-partial',):
-    _before, _after = PROFILES[_name]
-    PROFILES[_name] = (_before, [_after[0], 'xlsx/references/task-routes.md'] + _after[1:])
-for _name in tuple(PROFILES):
-    if _name.startswith('xlsx-specialized-'):
-        _before, _after = PROFILES[_name]
-        PROFILES[_name] = (_before, [_after[0], 'xlsx/references/task-routes.md'] + _after[1:])
-# OFD summary remains an explicit output-view task, not ordinary content reading.
-# Partial page diagnosis still reads output-views and boundaries when needed.
 
 
 # Separate same-capability pilot baseline; never replace the historical baseline.

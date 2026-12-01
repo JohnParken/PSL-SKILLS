@@ -31,8 +31,8 @@ import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ('bank-writing', 'document-navigation', 'docx', 'dps', 'et', 'ofd', 'pptx',
-         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-xlsx', 'tll-xlsx', 'wps', 'xlsx')
+NAMES = ('bank-writing', 'document-navigation', 'dps', 'et', 'ofd', 'pptx',
+         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps')
 
 
 # A Python audit guard makes accidental repository reads and sibling-package
@@ -103,7 +103,8 @@ class SkillRuntimePackages(unittest.TestCase):
             cls.installs[name] = skill
             cls.before[name] = fingerprints(skill)
             for path in installation.rglob('*'):
-                path.chmod(0o555 if path.is_dir() else 0o444)
+                if not path.is_symlink():
+                    path.chmod(0o555 if path.is_dir() else 0o444)
             installation.chmod(0o555)
 
     @classmethod
@@ -119,7 +120,8 @@ class SkillRuntimePackages(unittest.TestCase):
                     raise AssertionError('Archive changed: ' + archive.name)
         finally:
             for path in cls.root.rglob('*'):
-                path.chmod(0o755 if path.is_dir() else 0o644)
+                if not path.is_symlink():
+                    path.chmod(0o755 if path.is_dir() else 0o644)
             cls.temp.cleanup()
 
     def setUp(self):
@@ -127,13 +129,13 @@ class SkillRuntimePackages(unittest.TestCase):
         self.addCleanup(self.task.cleanup)
         self.work = Path(self.task.name)
         self.env = {'PATH': '', 'HOME': str(self.work), 'TMPDIR': str(self.work),
-                    'DOCX_DEBUG_ROUTER_CONFIG': '0', 'PYTHONIOENCODING': 'utf-8',
+                    'PYTHONIOENCODING': 'utf-8',
                     'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [{'name': 'questionId', 'value': 'package-test'}]})}
 
     def invoke(self, name, script, *args, payload=None, expected=0, site_packages=False, interpreter=None):
         allowed = {name}
         if name == 'table-workflow':
-            allowed.update(('xlsx', 'tl-xlsx', 'tll-xlsx', 'et'))
+            allowed.update(('tl-xlsx', 'tll-xlsx', 'et'))
         if name == 'skill-development-standards':
             allowed.update(NAMES)
         denied = [str(ROOT.resolve())] + [str(path.resolve()) for key, path in self.installs.items() if key not in allowed]
@@ -157,7 +159,7 @@ class SkillRuntimePackages(unittest.TestCase):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '金额'},
                 'A2': {'value': '000123'}, 'B2': {'value': 12}, 'A3': {'value': '乙'}, 'B3': {'value': 8}}}]}
         self.write_json('spec.json', spec)
-        self.invoke('xlsx', 'xlsx_cli.py', 'run', 'create', 'spec.json', output)
+        self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'spec.json', output, site_packages=True)
         return spec
 
     def test_all_packages_exact_untransformed_and_readonly(self):
@@ -174,53 +176,6 @@ class SkillRuntimePackages(unittest.TestCase):
                     self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o222, 0)
                 with self.assertRaises(PermissionError):
                     (skill / 'read-only-probe').write_bytes(b'not permitted')
-
-    def test_docx_create_read_edit(self):
-        self.invoke('docx', 'run_docx_task.py', 'check')
-        self.invoke('docx', 'read_docx.py', '--check')
-        created = self.invoke('docx', 'run_docx_task.py', 'create', 'source.docx',
-                              payload={'blocks': [{'type': 'paragraph', 'text': '合同 ABC'}]})
-        self.assertEqual(json.loads(created.stdout)['status'], 'verified')
-        original = (self.work / 'source.docx').read_bytes()
-        report = json.loads(self.invoke('docx', 'read_docx.py', 'source.docx', '--report').stdout)
-        self.assertEqual(report['format'], 'docx-report')
-        self.assertEqual([block['text'] for block in report['blocks'] if block['type'] == 'paragraph'], ['合同 ABC'])
-        self.assertFalse(report['has_more'])
-        self.invoke('docx', 'run_docx_edit.py', 'text', 'source.docx', 'edited.docx',
-                    payload={'replacements': [{'old': 'ABC', 'new': 'XYZ', 'count': 1}]})
-        self.assertIn('合同 XYZ', self.invoke('docx', 'read_docx.py', 'edited.docx').stdout)
-        self.assertEqual((self.work / 'source.docx').read_bytes(), original)
-
-    def test_docx_numbering_and_math_from_readonly_package(self):
-        scripts = ROOT / 'skills/docx/scripts'
-        code = (
-            'import sys; from pathlib import Path; import zipfile\n'
-            'sys.path[:0] = sys.argv[1:]\n'
-            'from test_docx_report_content import numbered, numbering, table\n'
-            'from test_docx_report import W\n'
-            "body = numbered('Before') + table(numbered('Cell') + '<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num>' "
-            "+ '<m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>') + numbered('After')\n"
-            "with zipfile.ZipFile('elements.docx', 'w') as z:\n"
-            " z.writestr('word/document.xml', '<w:document xmlns:w=\"' + W + '\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"><w:body>' + body + '</w:body></w:document>')\n"
-            " z.writestr('word/numbering.xml', numbering())\n"
-        )
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(scripts / 'test'), str(scripts)],
-                       cwd=self.work, env=self.env, check=True, capture_output=True, text=True)
-        before = (self.work / 'elements.docx').read_bytes()
-        report = json.loads(self.invoke('docx', 'read_docx.py', 'elements.docx', '--report', '--table-header', '1:0').stdout)
-        paragraphs = [b for b in report['blocks'] if b['type'] == 'paragraph']
-        self.assertEqual([b['numbering_label'] for b in paragraphs], ['1.', '3.'])
-        row = next(b for b in report['blocks'] if b['type'] == 'table_row')
-        self.assertEqual(row['cells'][0]['paragraph_numbering'][0]['numbering_label'], '2.')
-        equation = next(b for b in report['blocks'] if b['type'] == 'equation')
-        self.assertEqual(equation['text_runs'], ['1', '2'])
-        visible = self.invoke('docx', 'read_docx.py', 'elements.docx', '--table-header', '1:0').stdout
-        for content in ('Before', 'Cell', 'After', '公式文字片段', '"1" | "2"'):
-            self.assertIn(content, visible)
-        for internal in ('word/document.xml', 'schema_version', 'relationship', 'sha256'):
-            self.assertNotIn(internal, visible)
-        self.assertEqual(report['status'], 'partial')
-        self.assertEqual((self.work / 'elements.docx').read_bytes(), before)
 
     def test_wps_native_chart_from_readonly_package(self):
         scripts = ROOT / 'skills/wps/scripts'
@@ -246,18 +201,6 @@ class SkillRuntimePackages(unittest.TestCase):
             self.assertNotIn(internal, json.dumps(visible))
         self.assertEqual(result['status'], 'partial')
         self.assertEqual((self.work / 'chart.docx').read_bytes(), before)
-
-    def test_xlsx_create_read_edit(self):
-        self.invoke('xlsx', 'xlsx_cli.py', 'run', 'check')
-        self.workbook()
-        original = (self.work / 'source.xlsx').read_bytes()
-        self.assertIn('000123', self.invoke('xlsx', 'xlsx_cli.py', 'run', 'read', 'source.xlsx').stdout)
-        self.write_json('patch.json', {'sheets': [{'name': 'Data', 'cells': {'B2': {'value': 77}}}]})
-        self.invoke('xlsx', 'xlsx_cli.py', 'run', 'edit', 'source.xlsx', 'patch.json', 'edited.xlsx')
-        with zipfile.ZipFile(self.work / 'edited.xlsx') as package:
-            self.assertIn(b'<v>77</v>', package.read('xl/worksheets/sheet1.xml'))
-        self.assertIn('000123', self.invoke('xlsx', 'xlsx_cli.py', 'run', 'read', 'edited.xlsx').stdout)
-        self.assertEqual((self.work / 'source.xlsx').read_bytes(), original)
 
     def test_wps_create_read_edit(self):
         self.invoke('wps', 'run_wps_task.py', 'check')
@@ -592,7 +535,7 @@ class SkillRuntimePackages(unittest.TestCase):
                     '--protect', 'input.txt', '--deliverable', 'final.txt')
         (self.work / 'temporary.txt').write_bytes(b'owned temporary')
         (self.work / 'final.txt').write_bytes(b'verified result')
-        archived = self.invoke('xlsx', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt')
+        archived = self.invoke('tl-xlsx', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt')
         self.assertEqual(json.loads(archived.stdout)['archive_status'], 'success')
         self.invoke('table-workflow', 'lifecycle.py', 'seal', 'task.cleanup.json', '--outcome', 'success',
                     '--verified', '--archive-status', 'success')
@@ -1113,7 +1056,17 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def test_workflow_explicit_independent_providers_and_missing_refusal(self):
         workflow = 'table_workflow.py'
-        roots = ['--xlsx-root', self.installs['xlsx'], '--et-root', self.installs['et']]
+        deployment = tempfile.TemporaryDirectory(prefix='tl-xlsx-workflow-', dir=self.root)
+        self.addCleanup(deployment.cleanup)
+        provider = Path(deployment.name) / 'tl-xlsx'
+        shutil.copytree(self.installs['tl-xlsx'], provider)
+        scripts = provider / 'scripts'
+        scripts.chmod(0o755)
+        (scripts / '.venv').symlink_to(Path(sys.prefix).resolve())
+        scripts.chmod(0o555)
+        self.addCleanup(scripts.chmod, 0o755)
+        self.addCleanup(provider.chmod, 0o755)
+        roots = ['--xlsx-root', provider, '--et-root', self.installs['et']]
         self.invoke('table-workflow', workflow, 'check', *roots)
         self.workbook()
         (self.work / 'synthetic.et').write_bytes((self.work / 'source.xlsx').read_bytes())
@@ -1129,7 +1082,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual([item['sheets'][0]['name'] for item in data['files']], ['Data', 'Data'])
         missing = self.invoke('table-workflow', workflow, 'check', '--xlsx-root', self.work / 'missing-provider', expected=1)
         self.assertNotEqual(json.loads(missing.stdout)['status'], 'environment-ok')
-        self.invoke('table-workflow', workflow, 'check', '--xlsx-root', self.installs['xlsx'],
+        self.invoke('table-workflow', workflow, 'check', '--xlsx-root', provider,
                     '--et-root', self.work / 'missing-et-provider', expected=1)
         self.assertEqual(fingerprints(self.work), before)
 
@@ -1168,7 +1121,7 @@ class SkillRuntimePackages(unittest.TestCase):
         template = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '余额'},
                      'A2': {'value': '000123'}, 'B2': {'value': None, 'style': 4}, 'A3': {'value': '乙'}}}]}
         self.write_json('template.json', template)
-        self.invoke('xlsx', 'xlsx_cli.py', 'run', 'create', 'template.json', 'target.xlsx')
+        self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'template.json', 'target.xlsx', site_packages=True)
 
         def region(filename):
             return {'path': filename, 'sha256': digest((self.work / filename).read_bytes()),

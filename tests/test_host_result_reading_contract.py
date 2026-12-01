@@ -15,8 +15,15 @@ SPLIT_REFERENCES = {
 }
 
 
-def contract_issues(text, *, navigation=False, writing=False):
+def contract_issues(text, *, navigation=False, writing=False, workbook=False):
     """Check the independently loaded common result-reference instruction."""
+    if workbook:
+        lines = [line for line in text.splitlines() if '/large_tool_results/' in line]
+        if len(lines) != 1:
+            return ['expected one host result instruction']
+        required = ('只用宿主 `read_file`', '真实引用', '续读', '覆盖', '截断',
+                    '引用不完整或工具缺失', '停止依赖操作')
+        return [fragment for fragment in required if fragment not in lines[0]]
     marker = '宿主返回 `/large_tool_results/`' if navigation or writing else '**宿主大结果读取：**'
     paragraphs = [part for part in text.split('\n\n') if marker in part]
     if len(paragraphs) != 1:
@@ -74,7 +81,8 @@ class HostResultReadingContractTests(unittest.TestCase):
             with self.subTest(skill=entry.parent.name):
                 self.assertEqual(contract_issues(entry.read_text(encoding='utf-8'),
                                                  navigation=entry.parent.name == 'document-navigation',
-                                                 writing=entry.parent.name == 'bank-writing'), [])
+                                                 writing=entry.parent.name == 'bank-writing',
+                                                 workbook=entry.parent.name in ('tl-xlsx', 'tll-xlsx')), [])
 
     def test_split_guidance_routes_to_a_bundled_recovery_section(self):
         for skill, route in SPLIT_REFERENCES.items():
@@ -92,7 +100,7 @@ class HostResultReadingContractTests(unittest.TestCase):
                 self.assertTrue(contract_issues(entry.replace('停止依赖', '')))
 
     def test_missing_safety_or_scope_requirements_are_detected(self):
-        source = (ROOT / 'skills/docx/SKILL.md').read_text(encoding='utf-8')
+        source = (ROOT / 'skills/tl-docx/SKILL.md').read_text(encoding='utf-8')
         for fragment in ('仅用宿主提供的 `read_file`', '`execute`', '不猜测映射',
                          '缺少 `read_file`', '停止依赖', '普通业务文件'):
             with self.subTest(fragment=fragment):
@@ -109,6 +117,13 @@ class HostResultReadingContractTests(unittest.TestCase):
                          '不猜映射或改用其他方式', '缺少 `read_file`', '停止依赖', '顶层附件规则'):
             with self.subTest(fragment=fragment):
                 self.assertTrue(contract_issues(source.replace(fragment, ''), writing=True))
+
+    def test_workbook_reference_contract_detects_missing_boundaries(self):
+        for name in ('tl-xlsx', 'tll-xlsx'):
+            source = (ROOT / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
+            for fragment in ('只用宿主 `read_file`', '真实引用', '覆盖', '工具缺失', '停止依赖操作'):
+                with self.subTest(skill=name, fragment=fragment):
+                    self.assertTrue(contract_issues(source.replace(fragment, ''), workbook=True))
 
 
 if __name__ == '__main__':

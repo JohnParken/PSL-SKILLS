@@ -100,9 +100,9 @@ class RepositoryDeliveryExamples(unittest.TestCase):
     def test_current_delivery_examples_use_bare_filenames(self):
         root = Path(__file__).resolve().parents[1]
         examples = [
-            ('README.md', 'stdlib_xlsx.py', 'create', 2),
-            ('README.md', 'stdlib_xlsx.py', 'edit', 3),
-            ('docs/skills/wps.md', 'run_wps_task.py', 'create', 1),
+            ('README.md', 'xlsx_cli.py" run', 'create', 2),
+            ('README.md', 'xlsx_cli.py" run', 'edit', 3),
+            ('docs/skills/wps.md', 'run_wps_task.py"', 'create', 1),
         ]
         for relative, script, operation, offset in examples:
             with self.subTest(page=relative, operation=operation):
@@ -110,7 +110,7 @@ class RepositoryDeliveryExamples(unittest.TestCase):
                     shlex.split(line)
                     for line in (root / relative).read_text(encoding='utf-8').splitlines()
                     if line.startswith('"<skill-root>/scripts/.venv/bin/python" ')
-                    and f'/scripts/{script}" {operation} ' in line
+                    and f'/scripts/{script} {operation} ' in line
                 ]
                 self.assertEqual(len(commands), 1)
                 command = commands[0]

@@ -30,7 +30,7 @@ class ReviewTests(unittest.TestCase):
         self.plan = self.case.plan
 
     def cli(self, command='apply', plan=None, extra=(), et=False):
-        argv = ['table_workflow.py', command, '--xlsx-root', str(fixtures.XLSX_ROOT)]
+        argv = ['table_workflow.py', command, '--xlsx-root', str(fixtures.xlsx_root())]
         if command == 'apply':
             argv.extend(['--output', 'filled.xlsx', '--audit', 'audit.json'])
         if et:
@@ -253,7 +253,7 @@ class ReviewTests(unittest.TestCase):
             kwargs = {'side_effect': event} if isinstance(event, Exception) else {'return_value': event}
             with self.subTest(event=type(event).__name__), patch('workflow_runtime.subprocess.run', **kwargs):
                 with self.assertRaises(ValueError) as caught:
-                    Dependencies(str(fixtures.XLSX_ROOT))
+                    Dependencies(str(fixtures.xlsx_root()))
                 evidence = caught.exception.diagnostics
                 self.assertIn('stdout', evidence)
                 self.assertIn('stderr', evidence)

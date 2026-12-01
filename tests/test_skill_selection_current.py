@@ -78,10 +78,10 @@ class CurrentSelectionCasesTests(unittest.TestCase):
         entries = dict(self.entries)
         entries['new-skill'] = 'hash'
         self.assertTrue(validate_cases(self.data, entries))
-        entries.pop('docx')
+        entries.pop('tl-docx')
         self.assertTrue(validate_cases(self.data, entries))
         entries = dict(self.entries)
-        entries.pop('docx')
+        entries.pop('tl-docx')
         self.assertTrue(validate_cases(self.data, entries))
 
     def test_missing_positive_negative_and_mixed_cases(self):

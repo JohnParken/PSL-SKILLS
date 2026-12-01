@@ -1,12 +1,14 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261201.2032.1485`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261201.2202.2610`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
 无 `--appearance` 新建时，默认采用黑色宋体 11 磅、淡蓝表头、白底正文、黑色细实线全网格和 A4 横向一页宽打印。默认布局可安全识别清晰的 2–4 层文字分组表头、单行短标题和表后说明；遇到歧义时沿用普通表头布局，复杂表头可通过 `--appearance` 明确指定，且不改写输入数据或标题文字。显式单元格样式/数字格式优先，既有文件编辑行为不变。详见 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
 创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，自动折行的行高增加 2 磅，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
+
+单个工作簿的读取、分组汇总或新建汇总表走 TL-XLSX。需要多源匹配、勾稽并填入已有模板时使用 table-workflow。 明确要求 openpyxl 3.0.7 时使用 [tll-xlsx](tll-xlsx.md) 的独立安装和解释器。
 
 ## 依赖与运行环境
 

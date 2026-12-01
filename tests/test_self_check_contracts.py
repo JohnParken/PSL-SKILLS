@@ -129,50 +129,6 @@ class SelfCheckContractTests(unittest.TestCase):
         self._assert_no_new_task_files()
         return payload
 
-    def test_docx_reader_check_success_and_runtime_failure(self) -> None:
-        script = self._script("docx", "read_docx.py")
-        self._assert_text_success(self._run_cli(script, "--check"), "read-check-ok")
-        result = self._run_injected(
-            script,
-            injection="module.check_runtime = lambda: False",
-            invoke='raise SystemExit(module.main(["--check"]))',
-        )
-        self._assert_text_failure(result, "check-failed:")
-
-    def test_docx_automatic_runner_check_success_and_environment_failure(self) -> None:
-        script = self._script("docx", "run_docx_task.py")
-        self._assert_text_success(self._run_cli(script, "check"), "check-ok")
-        result = self._run_injected(
-            script,
-            injection=(
-                "module.task_environment = lambda: {"
-                "'status': 'failed', 'errors': [{'check': 'injected', "
-                "'reason': 'injected failure'}], 'diagnostics': ''}"
-            ),
-            invoke='raise SystemExit(module.main(["check"]))',
-        )
-        self._assert_text_failure(result, "auto-cleanup-check-failed:")
-
-    def test_docx_creation_check_success_and_runtime_failure(self) -> None:
-        script = self._script("docx", "create_docx.py")
-        self._assert_text_success(self._run_cli(script, "--check"), "check-ok")
-        result = self._run_injected(
-            script,
-            injection="module.check_runtime = lambda: False",
-            invoke='raise SystemExit(module.main(["--check"]))',
-        )
-        self._assert_text_failure(result, "check-failed:")
-
-    def test_docx_archive_check_success_and_runtime_failure(self) -> None:
-        script = self._script("docx", "archive_delivery.py")
-        self._assert_json_check(self._run_cli(script, "--check"), code=0, status="environment-ok")
-        result = self._run_injected(
-            script,
-            injection="module.sys.version_info = (3, 9)",
-            invoke='raise SystemExit(module.main(["--check"]))',
-        )
-        self._assert_json_check(result, code=1, status="environment-unavailable")
-
     def test_wps_check_success_dependency_failure_and_old_python_status(self) -> None:
         script = self._script("wps", "read_wps.py")
         self._assert_text_success(self._run_cli(script, "--check"), "environment-ok")
@@ -251,35 +207,6 @@ class SelfCheckContractTests(unittest.TestCase):
             expected_fields={"schema_version": "ofd-read-3"},
         )
         self.assertEqual(unsupported_payload["diagnostics"][0]["code"], "read_error")
-
-    def test_xlsx_check_ready_and_handled_environment_failure(self) -> None:
-        script = self._script("xlsx", "stdlib_xlsx.py")
-        ready = self._assert_json_check(
-            self._run_cli(script, "check"),
-            code=0,
-            status="ready",
-            expected_fields={"dependencies": "standard_library_only"},
-        )
-        self.assertIn("python", ready)
-
-        failed = self._run_injected(
-            script,
-            injection=textwrap.dedent(
-                """
-                def fail_create(cls, spec, appearance=None):
-                    raise ValueError("injected environment failure")
-                module.Workbook.create = classmethod(fail_create)
-                sys.argv = [script_path, "check"]
-                """
-            ),
-            invoke="raise SystemExit(module.main())",
-        )
-        self._assert_json_check(
-            failed,
-            code=1,
-            status="failed",
-            expected_fields={"output_written": False, "message": "injected environment failure"},
-        )
 
     def test_bundled_lifecycle_check_and_handled_environment_failure(self) -> None:
         script = self._script("table-workflow", "lifecycle.py")

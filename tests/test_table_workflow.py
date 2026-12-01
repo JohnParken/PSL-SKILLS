@@ -1,11 +1,14 @@
 """Repository integration tests; synthetic fixtures are not WPS/Excel acceptance."""
+import atexit
 import copy
+from functools import lru_cache
 from decimal import Decimal
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -16,7 +19,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 WORKFLOW_ROOT = REPO / 'skills' / 'table-workflow'
-XLSX_ROOT = REPO / 'skills' / 'xlsx'
+XLSX_SOURCE = REPO / 'skills' / 'tl-xlsx'
 ET_ROOT = REPO / 'skills' / 'et'
 sys.path.insert(0, str(ET_ROOT / 'scripts' / 'test'))
 sys.path.insert(0, str(WORKFLOW_ROOT / 'scripts'))
@@ -24,10 +27,24 @@ from workflow_runtime import LegacyDependencies as Dependencies, read_request, s
 from table_workflow import Workflow, WorkflowError, bounded_result, encode
 
 
+def provision_xlsx(root):
+    (root / 'scripts' / '.venv').symlink_to(sys.prefix, target_is_directory=True)
+
+
+@lru_cache(maxsize=1)
+def xlsx_root():
+    directory = tempfile.TemporaryDirectory(prefix='workflow-tl-xlsx-')
+    atexit.register(directory.cleanup)
+    root = Path(directory.name) / 'tl-xlsx'
+    shutil.copytree(XLSX_SOURCE, root, ignore=shutil.ignore_patterns('__pycache__', '.venv'))
+    provision_xlsx(root)
+    return root
+
+
 class WorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.api = Dependencies(str(XLSX_ROOT), str(ET_ROOT))
+        cls.api = Dependencies(str(xlsx_root()), str(ET_ROOT))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='table-workflow-test-')
@@ -79,7 +96,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_older_provider_rejects_opt_in_number_format_before_writing(self):
         self.plan['target']['columns'][0]['number_format'] = '0.00'
-        with self.assertRaisesRegex(ValueError, 'XLSX provider cannot verify number_format changes'):
+        interface = self.api.checks['xlsx'].get('interface', {})
+        with (patch.dict(interface, {'verify_number_formats': False}),
+              self.assertRaisesRegex(ValueError, 'XLSX provider cannot verify number_format changes')):
             self.prepare()
         self.assertEqual({path.name for path in Path('.').iterdir()}, {'current.xlsx', 'prior.xlsx', 'target.xlsx'})
 
@@ -237,7 +256,8 @@ class WorkflowTests(unittest.TestCase):
         book = self.book('target.xlsx', [['机构', '财务'], [None, '余额', '增量', '增幅'], ['甲'], ['乙']])
         book = self.api.xlsx.Workbook.load('target.xlsx')
         part = book.sheets['Data']
-        book.parts[part] = book.parts[part].replace(b'</worksheet>', b'<mergeCells count="2"><mergeCell ref="A1:A2"/><mergeCell ref="B1:D1"/></mergeCells></worksheet>')
+        sheet = re.sub(rb'<mergeCells\b[^>]*>.*?</mergeCells>', b'', book.parts[part], flags=re.DOTALL)
+        book.parts[part] = sheet.replace(b'</worksheet>', b'<mergeCells count="2"><mergeCell ref="A1:A2"/><mergeCell ref="B1:D1"/></mergeCells></worksheet>')
         Path('target.xlsx').unlink()
         book.save('target.xlsx')
         target = self.plan['target']
@@ -336,7 +356,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(source['source_coverage']['cell_value_coverage'], 'unverified_due_to_best_effort_salvage')
         self.assertTrue(any(issue['code'] == 'unknown_officeart_atoms' for issue in source['source_issues']))
         command = [sys.executable, '-I', '-S', '-B', str(WORKFLOW_ROOT / 'scripts' / 'table_workflow.py'),
-                   'inspect', '--xlsx-root', str(XLSX_ROOT), '--et-root', str(ET_ROOT)]
+                   'inspect', '--xlsx-root', str(xlsx_root()), '--et-root', str(ET_ROOT)]
         child = subprocess.run(command, input=encode({'files': [{'path': 'prior.et'}]}), capture_output=True, text=True)
         self.assertEqual(child.returncode, 3, child.stdout + child.stderr)
         command[command.index('inspect')] = 'names'
@@ -353,7 +373,7 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, 'Partial ET'):
             self.prepare()
         apply_command = [sys.executable, '-I', '-S', '-B', str(WORKFLOW_ROOT / 'scripts' / 'table_workflow.py'),
-                         'apply', '--xlsx-root', str(XLSX_ROOT), '--et-root', str(ET_ROOT),
+                         'apply', '--xlsx-root', str(xlsx_root()), '--et-root', str(ET_ROOT),
                          '--output', 'filled.xlsx', '--audit', 'audit.json']
         child = subprocess.run(apply_command, input=encode(self.plan), capture_output=True, text=True)
         self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
@@ -372,7 +392,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_cli_full_cycle_and_stream_contract(self):
         command = [sys.executable, '-I', '-S', '-B', str(WORKFLOW_ROOT / 'scripts' / 'table_workflow.py'),
-                   'apply', '--xlsx-root', str(XLSX_ROOT), '--et-root', str(ET_ROOT), '--output', 'filled.xlsx', '--audit', 'audit.json']
+                   'apply', '--xlsx-root', str(xlsx_root()), '--et-root', str(ET_ROOT), '--output', 'filled.xlsx', '--audit', 'audit.json']
         env = {**os.environ, 'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [{'name': 'questionId', 'value': 'full-cycle'}]})}
         child = subprocess.run(command, env=env, input=encode(self.plan), capture_output=True, text=True, timeout=60)
         self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
@@ -520,18 +540,20 @@ class WorkflowTests(unittest.TestCase):
     def test_readonly_distributed_install_and_empty_path(self):
         # Register the exact copied trees before creation; this maintenance fixture
         # never changes installed sources. Per-test sandbox owns and cleans copies.
-        registered = [(WORKFLOW_ROOT, Path('installed-workflow')), (XLSX_ROOT, Path('installed-xlsx'))]
+        registered = [(WORKFLOW_ROOT, Path('installed-workflow')), (XLSX_SOURCE, Path('installed-xlsx'))]
         hashes = {}
         try:
             for source, destination in registered:
                 self.assertFalse(destination.exists())
-                shutil.copytree(source, destination)
+                shutil.copytree(source, destination, ignore=shutil.ignore_patterns('__pycache__', '.venv'))
+                if source == XLSX_SOURCE:
+                    provision_xlsx(destination)
                 for path in destination.rglob('*'):
-                    if path.is_file():
+                    if path.is_file() and not path.is_symlink():
                         hashes[path] = hashlib.sha256(path.read_bytes()).hexdigest()
                         path.chmod(0o444)
                 for path in sorted(destination.rglob('*'), reverse=True):
-                    if path.is_dir():
+                    if path.is_dir() and not path.is_symlink():
                         path.chmod(0o555)
                 destination.chmod(0o555)
             command = [sys.executable, '-I', '-S', '-B', str(Path('installed-workflow/scripts/table_workflow.py').resolve()),
@@ -548,7 +570,8 @@ class WorkflowTests(unittest.TestCase):
                 if destination.exists():
                     destination.chmod(0o755)
                     for path in destination.rglob('*'):
-                        path.chmod(0o755 if path.is_dir() else 0o644)
+                        if not path.is_symlink():
+                            path.chmod(0o755 if path.is_dir() else 0o644)
 
     def test_min_max_mean_have_independent_expected_values(self):
         for operation, expected in [('min', 80), ('max', 120), ('mean', 100)]:
@@ -585,12 +608,12 @@ class WorkflowTests(unittest.TestCase):
         failure = subprocess.CompletedProcess([], 7, stdout='diagnostic-out', stderr='diagnostic-error')
         with patch('workflow_runtime.subprocess.run', return_value=failure):
             with self.assertRaises(ValueError) as caught:
-                Dependencies(str(XLSX_ROOT))
+                Dependencies(str(xlsx_root()))
         self.assertEqual(caught.exception.diagnostics, {'dependency': 'xlsx', 'exit_code': 7,
                                                       'stdout': 'diagnostic-out', 'stderr': 'diagnostic-error'})
 
     def test_missing_et_dependency_stops_only_et_work(self):
-        native = Dependencies(str(XLSX_ROOT))
+        native = Dependencies(str(xlsx_root()))
         Workflow(native).prepare(self.plan)
         Path('prior.et').write_bytes(Path('prior.xlsx').read_bytes())
         self.plan['sources']['prior'].update(path='prior.et', sha256=self.digest('prior.et'))

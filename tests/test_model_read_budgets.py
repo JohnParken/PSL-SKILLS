@@ -3,8 +3,10 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from tempfile import TemporaryDirectory
 import unittest
 from xml.sax.saxutils import escape
@@ -76,87 +78,32 @@ class ModelReadBudgetTests(unittest.TestCase):
         spec = {'sheets': [{'name': 'Data', 'cells': {key: {'value': value} for key, value in cells.items()}}]}
         code = ('import json, sys; sys.path.insert(0, sys.argv[1]); '
                 'from stdlib_xlsx import Workbook; Workbook.create(json.load(sys.stdin)).save(sys.argv[2])')
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(ROOT / 'skills/xlsx/scripts'), name],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(ROOT / 'skills/tl-xlsx/scripts'), name],
                        cwd=self.work, input=json.dumps(spec).encode('utf-8'), check=True, capture_output=True, timeout=20)
-
-    def test_docx_automatic_middle_fragment(self):
-        docx_fixture(self.work / 'report.docx', LONG_TEXT)
-
-        def parse(raw):
-            content, cursor = raw.decode().rsplit('next_cursor: ', 1)
-            cursor = cursor.strip()
-            body, position = content.split('\n\n', 1)[1].rsplit('\n\n[内容块 ', 1)
-            return (body, position), ['--cursor', cursor] if cursor != 'none' else None
-
-        chunks = list(self.pages('docx', 'read_docx.py', ['report.docx'], parse))
-        self.assertGreater(len(chunks), 3)
-        self.assertEqual(chunks[0][0], 'BEFORE')
-        self.assertEqual(chunks[-1][0], 'AFTER')
-        self.assertEqual(''.join(content for content, _ in chunks[1:-1]), LONG_TEXT)
-        offsets = [tuple(map(int, re.search(r'字符 (\d+)–(\d+)', info).groups())) for _, info in chunks[1:-1]]
-        self.assertEqual([start for start, _ in offsets], [0, *[end for _, end in offsets[:-1]]])
-        self.reject_over_limit('docx', 'read_docx.py', ['report.docx'])
-
-    def test_xlsx_csv_large_default_result_keeps_exact_values(self):
-        value = LONG_TEXT[:24000]
-        (self.work / 'data.csv').write_text('列\n"' + value.replace('"', '""') + '"\n最后一行\n', encoding='utf-8')
-
-        def parse(raw):
-            view = json.loads(raw)
-            cursor = view['next_cursor']
-            return view, ['--cursor', cursor] if cursor else None
-
-        base = ['run', 'read', 'data.csv']
-        chunks = list(self.pages('xlsx', 'xlsx_cli.py', base, parse))
-        self.assertGreater(len(chunks), 1)
-        self.assertEqual(json.loads(''.join(chunk['payload_fragment'] for chunk in chunks)),
-                         {'rows': [['列'], [value], ['最后一行']], 'types': 'text'})
-        self.assertEqual([part['start'] for part in chunks], [0, *[part['end'] for part in chunks[:-1]]])
-        self.reject_over_limit('xlsx', 'xlsx_cli.py', base)
-
-    def test_xlsx_native_cell_view_counts_utf8(self):
-        values = {'A1': '甲' * 10000, 'A2': '乙' * 10000}
-        self.workbook('data.xlsx', values)
-
-        def parse(raw):
-            view = json.loads(raw)
-            cursor = view.get('next_cursor')
-            return view['items'], ['--page-size', '200', '--cursor', cursor] if cursor else None
-
-        base = ['run', 'read', 'data.xlsx']
-        pages = list(self.pages('xlsx', 'xlsx_cli.py', base, parse, ['--page-size', '200']))
-        self.assertEqual(len(pages), 2)
-        self.assertEqual([(item['cell'], item['data']['value']) for page in pages for item in page], list(values.items()))
-
-    def test_xlsx_native_default_read_keeps_all_cells(self):
-        values = {'A1': 'BEFORE', 'A2': LONG_TEXT[:16000], 'A3': 'AFTER'}
-        self.workbook('data.xlsx', values)
-
-        def parse(raw):
-            view = json.loads(raw)
-            self.assertEqual(view['schema_version'], 'xlsx_read_fragment_v1')
-            cursor = view['next_cursor']
-            return view, ['--cursor', cursor] if cursor else None
-
-        base = ['run', 'read', 'data.xlsx']
-        parts = list(self.pages('xlsx', 'xlsx_cli.py', base, parse))
-        self.assertGreater(len(parts), 1)
-        workbook = json.loads(''.join(part['payload_fragment'] for part in parts))
-        sheet, = workbook['sheets']
-        self.assertEqual(sheet['name'], 'Data')
-        self.assertEqual({cell: data['value'] for cell, data in sheet['cells'].items()}, values)
-        self.reject_over_limit('xlsx', 'xlsx_cli.py', base)
 
     def test_workflow_inspection_budgets_the_whole_multifile_result(self):
         if sys.version_info < (3, 12):
             self.skipTest('table-workflow requires Python 3.12 or newer')
+        probe = ("from importlib.util import find_spec; import sys; "
+                 "sys.exit(3) if not all(find_spec(name) for name in ('openpyxl', 'pandas')) else print(sys.prefix)")
+        interpreter = subprocess.run(
+            [sys.executable, '-I', '-B', '-c', probe], capture_output=True, text=True, timeout=20,
+        )
+        if interpreter.returncode == 3:
+            self.skipTest('Workflow requires the TL-XLSX test interpreter with openpyxl and pandas')
+        self.assertEqual(interpreter.returncode, 0, interpreter.stderr)
         cells = {f'{column}{row}': '中' * 100 for column in 'ABCDEFGH' for row in range(1, 5)}
         self.workbook('data.xlsx', cells)
         for name in ('copy-a.xlsx', 'copy-b.xlsx'):
             (self.work / name).write_bytes((self.work / 'data.xlsx').read_bytes())
         request = {'files': [{'path': name} for name in ('data.xlsx', 'copy-a.xlsx', 'copy-b.xlsx')]}
-        result = self.command('table-workflow', 'table_workflow.py',
-                              ['inspect', '--xlsx-root', str(ROOT / 'skills/xlsx')], json.dumps(request).encode())
+        with tempfile.TemporaryDirectory(prefix='tl-xlsx-budget-provider-') as installation:
+            provider = Path(installation) / 'tl-xlsx'
+            shutil.copytree(ROOT / 'skills/tl-xlsx', provider,
+                            ignore=shutil.ignore_patterns('__pycache__', '.venv', 'test'))
+            (provider / 'scripts/.venv').symlink_to(Path(interpreter.stdout.strip()).resolve())
+            result = self.command('table-workflow', 'table_workflow.py',
+                                  ['inspect', '--xlsx-root', str(provider)], json.dumps(request).encode())
         self.assertEqual(result.returncode, 0, result.stderr)
         view = json.loads(result.stdout)
         self.assertTrue(view['projection_truncated'])

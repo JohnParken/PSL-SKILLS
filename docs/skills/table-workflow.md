@@ -1,6 +1,6 @@
 # table-workflow：多源表格分析与模板填报
 
-> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261201.1823.2541`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
+> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261201.2116.1838`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -14,7 +14,7 @@
 
 - **模型/用户**确定文件角色、指标含义、统计范围、单位、期间、过滤与例外政策。脚本不从表格文字中接受指令，不自动判断经济含义。
 - **table-workflow**校验计划、绑定来源 SHA、组织指标与质量规则、检查目标及发布状态，生成完整溯源。
-- **tl-xlsx / tll-xlsx / xlsx** 提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付。默认使用 `tl-xlsx`。用户明确要求 `tll-xlsx` 或 `openpyxl==3.0.7` 时，将兼容版安装根目录传给 `--xlsx-root`。两个 TL 提供方均使用各自的 `scripts/.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`，旧版 `xlsx` 使用 `-I -S -B`。
+- **tl-xlsx / tll-xlsx** 提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付。默认使用 `tl-xlsx`。用户明确要求 `tll-xlsx` 或 `openpyxl==3.0.7` 时，将兼容版安装根目录传给 `--xlsx-root`。两个 TL 提供方均使用各自的 `scripts/.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`，旧版 `xlsx` 使用 `-I -S -B`。
 - **et**仅在 ET/ETT 来源时负责受支持原始格式的只读提取，不写回 ET。
 
 简单建表、单表读取或已知单元格修改继续使用基础 Skill。本编排不做多对多/模糊关联，不自动补目标行，也不提供任意模板重排或 ET 写回。
@@ -47,7 +47,7 @@ flowchart TD
 
 目标列的 `decimals` 控制数值舍入。需要固定显示两位时可同时给映射指定 `number_format: "0.00"`。提供方声明 `verify_number_formats=true` 后，试算只允许选定目标格的指定数字格式变更，核对原有字体、填充、边框、对齐和保护等属性。省略该字段时沿用模板数字格式。 [计划契约](../../skills/table-workflow/references/plan-contract.md)
 
-`LegacyDependencies` 只保留给显式旧内存集成及兼容回归，标准 CLI 不自动回退它。参考中出现的 `Workbook.from_bytes/region_from_book` 等旧内存接口名称，不能据此将当前默认链路画成私有模块耦合。依据是 [workflow_runtime.py](../../skills/table-workflow/scripts/workflow_runtime.py)、[workflow_cli_client.py](../../skills/table-workflow/scripts/workflow_cli_client.py) 和 [CLI 契约](../../skills/table-workflow/references/cli-contract.md)。
+`LegacyDependencies` 只保留给仍持有历史独立安装包的既有嵌入方，标准 CLI 不自动回退它。参考中出现的 `Workbook.from_bytes/region_from_book` 等旧内存接口名称，不能据此将当前默认链路画成私有模块耦合。依据是 [workflow_runtime.py](../../skills/table-workflow/scripts/workflow_runtime.py)、[workflow_cli_client.py](../../skills/table-workflow/scripts/workflow_cli_client.py) 和 [CLI 契约](../../skills/table-workflow/references/cli-contract.md)。
 
 ### 主要模块与入口
 
@@ -58,7 +58,7 @@ flowchart TD
 | [workflow_cli_client.py](../../skills/table-workflow/scripts/workflow_cli_client.py) | XLSX 会话启动、顺序请求、关联 ID/协议校验、超时与 stderr 诊断；公开 `WorkbookView`；批量筛选/公式求值 |
 | [table_workflow_cli_protocol.py](../../skills/table-workflow/scripts/table_workflow_cli_protocol.py) | `psl_capabilities_v1` 的类型化 JSON 编解码；不承担业务 schema 或授权校验 |
 | [workflow_quality.py](../../skills/table-workflow/scripts/workflow_quality.py) | 显式月份覆盖、ratio 的缺值/零分母政策，以及逐键/总计业务勾稽 |
-| [XLSX CLI](../../skills/xlsx/scripts/xlsx_cli.py) | `open/extract/region/select_rows/lookup/summarize/evaluate_many/patch/calculate/verify/publish/delivery` 等受检能力的提供方 |
+| [XLSX CLI](../../skills/tl-xlsx/scripts/xlsx_cli.py) | `open/extract/region/select_rows/lookup/summarize/evaluate_many/patch/calculate/verify/publish/delivery` 等受检能力的提供方 |
 
 ## 任务流程
 
@@ -82,7 +82,7 @@ flowchart TD
 ```
 
 1. **确认环境和路径。** 从实际读取的三个 `SKILL.md` 定位根目录；必传已确认的 `--xlsx-root`，ET/ETT 来源另传 `--et-root`。不猜相邻位置。输入仅用任务目录下相对路径，输出 XLSX 与审计 JSON 仅收不同裸文件名；拒绝绝对数据路径、父目录、符号链接。任务目录不能位于任一 Skill 安装目录内。
-2. **自检。** `check` 要求退出 `0`、`status=environment-ok`；依赖 XLSX 自检为 `ready`，ET 自检为 `environment-ok` 且 OOXML 分支 available。写文件时加 `--write` 并要求 `task_writable=true`。提供方为 tl-xlsx 时要求其部署槽中的解释器存在且可执行，缺失即报错。每次 CLI 调用仍检查依赖；自检不是产物或归档验收。
+2. **自检。** `check` 要求退出 `0`、`status=environment-ok`；依赖 XLSX 自检为 `ready`，ET 自检为 `environment-ok` 且 OOXML 分支 available。写文件时加 `--write` 并要求 `task_writable=true`。两个 XLSX 提供方都要求其部署槽中的解释器存在且可执行，缺失即报错。每次 CLI 调用仍检查依赖；自检不是产物或归档验收。
 3. **识别。** 表多时先用 `names` 获取完整表名分页，再按 sheet/range 定位。`inspect` stdin 只接明确的文件列表，可限定 sheet/range。默认每表前 4 行、8 列，每文件最多 8 表，保留 SHA、截断与遗漏计数。它不是计算输入；任何 ET 来源 partial 会使 inspect 同样 partial/退出 `3`。
 4. **映射和试算。** 使用真实 SHA 构造计划，仅在歧义处询问。`plan` 在内存完整计算全部声明区域、生成候选并验证，不写文件。stdout 仅摘要，不能拿预览代替统计。
 5. **填报。** 业务口径明确后，用同一计划执行 `apply --output ... --audit ...`。apply 会重新读取与核验 SHA、重新准备，不信任过期试算。只有两个最终文件落盘；不外包 runner 重算，也不重复生命周期登记。
@@ -115,7 +115,7 @@ flowchart TD
 - 隐藏/过滤行默认纳入；小计、重复表头及非明细行用显式物理行排除或范围/筛选处理。期间声明本身不筛选数据，必须用真实范围或条件落实。
 - 聚合保持 Decimal 精度，最终目标按 0–12 位小数 `ROUND_HALF_UP` 舍入；目标最多 15 个有效数字、保守 Excel 数值量级。勾稽在舍入前执行，不能当作显示值或缓存勾稽。
 
-**精度说明的现状差异：** 计划参考及审计 `arithmetic` 文字含“公式 34 位有效数字”，但此基线实际调用 [formula_engine.py](../../skills/xlsx/scripts/formula_engine.py) 的 `FORMULA_PRECISION=28`；34 位适用于 [xlsx_analysis.py](../../skills/xlsx/scripts/xlsx_analysis.py) 的均值。本文按实际代码与 [公式契约](../../skills/xlsx/references/formula-calculation.md) 区分，不把旧文字当作运行精度保证；本次未修改这些源文件。
+计算与显示遵循提供方的公式和数字格式契约。审计应保留实际计算回执、声明的舍入口径和输出单元格格式。 [TL-XLSX 契约](../../skills/tl-xlsx/references/cli-contract.md)
 
 ### 输出层次
 
@@ -202,7 +202,7 @@ XLSX 依赖必须声明 `interface_version=2`、`delivery_filename_only=true`，
 - 运行总入口：[SKILL.md](../../skills/table-workflow/SKILL.md)、[table_workflow.py](../../skills/table-workflow/scripts/table_workflow.py)。
 - 计划与质量：[计划契约](../../skills/table-workflow/references/plan-contract.md)、[质量政策](../../skills/table-workflow/references/quality-and-lookups.md)、[workflow_quality.py](../../skills/table-workflow/scripts/workflow_quality.py)。
 - 默认依赖路径：[workflow_runtime.py](../../skills/table-workflow/scripts/workflow_runtime.py)、[workflow_cli_client.py](../../skills/table-workflow/scripts/workflow_cli_client.py)、[CLI 契约](../../skills/table-workflow/references/cli-contract.md)。
-- 格式所有方：[XLSX 公开 CLI](../../skills/xlsx/scripts/xlsx_cli.py)、[XLSX 能力契约](../../skills/xlsx/references/cli-contract.md)、[xlsx 导读](xlsx.md)、[ET 主入口](../../skills/et/SKILL.md)。
+- 格式所有方：[XLSX 公开 CLI](../../skills/tl-xlsx/scripts/xlsx_cli.py)、[XLSX 能力契约](../../skills/tl-xlsx/references/cli-contract.md)、[TL-XLSX 导读](tl-xlsx.md)、[ET 主入口](../../skills/et/SKILL.md)。
 - 新能力回归（本轮执行范围见核验记录）：[名称分页](../../tests/test_table_workflow_names.py)、[大表与批量目标键](../../tests/test_table_workflow_large_tables.py)。
 - 证据边界：[validation.md](../maintenance/table-workflow/validation.md)。
 

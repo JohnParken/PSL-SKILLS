@@ -17,20 +17,16 @@ import secrets
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_LIMIT = 65536
-SKILLS = ('bank-writing', 'docx', 'ofd', 'pptx',
-          'skill-development-standards', 'wps', 'xlsx')
+SKILLS = ('bank-writing', 'document-navigation', 'dps', 'et', 'ofd', 'pptx',
+          'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf',
+          'tl-pptx', 'tl-xlsx', 'wps')
 CHECKS = {
-    'docx-read': ('docx/scripts/read_docx.py', ['--check'], 'read-check-ok'),
-    'docx-task': ('docx/scripts/run_docx_task.py', ['check'], 'check-ok'),
-    'docx-create': ('docx/scripts/create_docx.py', ['--check'], 'check-ok'),
-    'docx-archive': ('docx/scripts/archive_deliverables.py', ['--check'], 'check-ok'),
     'wps': ('wps/scripts/read_wps.py', ['--check'], 'environment-ok'),
     'ofd': ('ofd/scripts/read_ofd.py', ['--check'],
             'environment-ok Python>=3.10 Expat>=2.6.0 stdlib-only'),
-    'xlsx': ('xlsx/scripts/stdlib_xlsx.py', ['check'], 'ready'),
     'pptx': ('pptx/scripts/pptx.py', ['check'], 'environment-ok'),
 }
-JSON_CHECKS = frozenset(('xlsx', 'pptx'))
+JSON_CHECKS = frozenset(('pptx',))
 
 
 def envelope(check_id, check_kind='environment'):
@@ -108,7 +104,7 @@ def run_check(check_id, *, task_dir='.', skill=None, timeout=30):
         report['task_dir'] = str(directory)
         if not script.is_file():
             raise ValueError('Check entry is missing')
-        environment = dict(os.environ, PYTHONIOENCODING='utf-8', DOCX_DEBUG_ROUTER_CONFIG='0')
+        environment = dict(os.environ, PYTHONIOENCODING='utf-8')
         process = subprocess.run(report['argv'], cwd=directory, env=environment,
                                  stdin=subprocess.DEVNULL, capture_output=True,
                                  timeout=timeout, check=False)

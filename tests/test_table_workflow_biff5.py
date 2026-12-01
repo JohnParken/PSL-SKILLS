@@ -13,6 +13,7 @@ sys.path[:0] = [str(ROOT / 'skills/table-workflow/scripts'),
                str(ROOT / 'skills/et/scripts/test')]
 from workflow_runtime import Dependencies
 from table_workflow import Workflow, WorkflowError
+from test_table_workflow import provision_xlsx, xlsx_root
 from test_wps_biff5 import workbook, label, number, formula, synthetic_cfb
 
 
@@ -23,7 +24,7 @@ class Biff5WorkflowTests(unittest.TestCase):
         os.chdir(self.temp.name)
         self.addCleanup(self.temp.cleanup)
         self.addCleanup(os.chdir, previous)
-        self.api = Dependencies(str(ROOT / 'skills/xlsx'), str(ROOT / 'skills/et'))
+        self.api = Dependencies(str(xlsx_root()), str(ROOT / 'skills/et'))
         self.addCleanup(self.api.close)
 
     def source(self, value=None, codepages=(1252,)):
@@ -105,14 +106,15 @@ class Biff5WorkflowTests(unittest.TestCase):
         import shutil
         raw, source = self.source()
         root = Path('providers').resolve()
-        for name in ('xlsx', 'et', 'table-workflow'):
+        for name in ('tl-xlsx', 'et', 'table-workflow'):
             manifest = json.loads((ROOT / 'packaging/runtime-manifests' / (name + '.json')).read_text(encoding='utf-8'))
             for relative in manifest['files']:
                 target = root / name / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / 'skills' / name / relative, target)
                 target.chmod(0o444)
-        api = Dependencies(str(root / 'xlsx'), str(root / 'et'))
+        provision_xlsx(root / 'tl-xlsx')
+        api = Dependencies(str(root / 'tl-xlsx'), str(root / 'et'))
         try:
             metadata = api.metadata('source.et', raw)
             self.assertEqual(metadata['input_schema'], 'biff5_readonly_v1')

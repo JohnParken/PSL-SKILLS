@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("bank-writing", "docx", "dps", "et", "ofd", "pptx", "table-workflow", "tl-docx", "tl-pptx", "tl-xlsx", "wps", "xlsx")
+SKILLS = ("bank-writing", "dps", "et", "ofd", "pptx", "table-workflow", "tl-docx", "tl-pptx", "wps")
 
 
 class UserFileDiscoveryTests(unittest.TestCase):
@@ -29,11 +29,19 @@ class UserFileDiscoveryTests(unittest.TestCase):
                 ))
                 self.assertNotIn("**用户文件定位：**", text)
 
+    def test_workbook_entries_use_top_level_discovery_and_confirmed_inputs(self):
+        for name in ("tl-xlsx", "tll-xlsx"):
+            with self.subTest(skill=name):
+                text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+                for fragment in ("只查上传文件和产物的顶层", "目标不明先澄清", "输入使用任务内相对路径",
+                                 "禁止通过绝对数据路径、父目录、符号链接"):
+                    self.assertIn(fragment, text)
+
     def test_other_paths_keep_their_own_contracts(self):
-        text = (ROOT / "skills/docx/references/controlled-flow.md").read_text(encoding="utf-8")
-        self.assertIn("其他程序输入仍遵循原有任务内相对路径契约", text)
-        self.assertIn("归档副本", text)
-        self.assertIn("Skill 内部资源", text)
+        text = (ROOT / "skills/tl-docx/SKILL.md").read_text(encoding="utf-8")
+        for fragment in ("输入用任务内相对路径", "默认不读取历史归档", "普通业务文件和 Skill 资源",
+                         "由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`"):
+            self.assertIn(fragment, text)
 
 
 if __name__ == "__main__":

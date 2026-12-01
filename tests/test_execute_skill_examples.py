@@ -7,15 +7,15 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / 'skills'
-BUSINESS = ('docx', 'dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps', 'xlsx')
+BUSINESS = ('dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps')
 EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf')
 
 
 class ExecuteExampleTests(unittest.TestCase):
     def test_file_deliveries_use_bare_name_in_main_entry(self):
         """Keep the output and archive rule visible before loading optional references."""
-        skills = ('bank-writing', 'docx', 'et', 'pptx', 'table-workflow',
-                  'tl-docx', 'tl-pptx', 'tl-xlsx', 'wps', 'xlsx')
+        skills = ('bank-writing', 'et', 'pptx', 'table-workflow',
+                  'tl-docx', 'tl-pptx', 'wps')
         for name in skills:
             with self.subTest(skill=name):
                 text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
@@ -24,6 +24,15 @@ class ExecuteExampleTests(unittest.TestCase):
                 self.assertIn('只传裸文件名', notes[0])
                 self.assertIn('禁止拼接 `./` 或目录', notes[0])
                 self.assertIn('任务目录 `./` 写入', notes[0])
+
+    def test_tl_xlsx_profiles_keep_bare_delivery_and_archive_names(self):
+        for name in ('tl-xlsx', 'tll-xlsx'):
+            with self.subTest(skill=name):
+                text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
+                notes = [line for line in text.splitlines() if '输出和归档重试只传裸文件名' in line]
+                self.assertEqual(len(notes), 1)
+                self.assertIn('任务目录 `./`', notes[0])
+                self.assertIn('禁止通过绝对数据路径、父目录、符号链接', notes[0])
 
     def test_runtime_command_fences_use_execute(self):
         for name in EXECUTE_FENCE_SKILLS:
@@ -63,10 +72,6 @@ class ExecuteExampleTests(unittest.TestCase):
         self.assertIn('<<\'JSON\'\\n', main)
         plan = (SKILLS / 'table-workflow/references/plan-contract.md').read_text(encoding='utf-8')
         self.assertIn('不能提交不含 stdin 的命令', plan)
-        for name in ('customer-structure', 'deposit-analysis', 'management-policy',
-                     'management-reconciliation', 'maturity-distribution', 'rank-share', 'result-export'):
-            text = (SKILLS / f'xlsx/references/{name}.md').read_text(encoding='utf-8')
-            self.assertIn('set -eC', text, name)
         assessment = (SKILLS / 'et/references/reading-assessment.md').read_text(encoding='utf-8')
         self.assertNotIn('Path(__file__).resolve()', assessment)
         self.assertIn('Path(sys.argv[1])', assessment)
@@ -79,7 +84,7 @@ class ExecuteExampleTests(unittest.TestCase):
             self.assertIn('execute(command=', text, name)
             self.assertIn('<skill-root>', text, name)
             self.assertIn('退出', text, name)
-        for name in ('docx', 'et', 'tl-docx', 'wps', 'xlsx'):
+        for name in ('et', 'tl-docx', 'wps', 'tl-xlsx'):
             text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
             self.assertIn('顶层', text, name)
 

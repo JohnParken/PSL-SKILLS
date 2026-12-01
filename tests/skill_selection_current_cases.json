@@ -5,20 +5,18 @@
   "entry_sha256": {
     "bank-writing": "b5b14973d0d79d08ac4f72adbdc53caaacc6ce39d0633f03fea537c5104179bf",
     "document-navigation": "214f9c408d50c8d751beb4d874aa3ab4fadee11e3e5986db57bf1a5695a744c4",
-    "docx": "8267329a88a420723a0219efd16955586771ec2c7436423229e551e1a9683493",
     "dps": "5286fe50550061137dc544b3c871e1c79a53f57dcd5ce4e94960746da1b4fc25",
     "et": "ef261c2c9abc56898f20b0470fff9eb24f59a4569b2dab6cae1b1769908609f0",
     "ofd": "10af96a2b59b524c23b705a7fadf6348458047920f16669d791ad666e2f6d023",
     "pptx": "d984bba341384dccfd6fc8df9bf3e9ddada3ec66455d9eaacb3d91925182f11d",
     "skill-development-standards": "c8fe5622ec1950839c44e86efb66ee4c363150a0458151bd6871fe603c393fc8",
-    "table-workflow": "f31111191f29d571cd406c32dce1e738419cb70b22c666adfcaee73fea70348b",
-    "tl-docx": "00cd2f54b73443963ddcdef3162b553b5968f3785062fff2acf0302452d81516",
+    "table-workflow": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
+    "tl-docx": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
     "tl-pdf": "c9e6de4e7ccc4c646c94371bc0c57d17569a69511d5eda187545f5e8581f5253",
     "tl-pptx": "e8463086c28457561da8773c8f56d1041333971df1a2b31936098de72d725891",
-    "tl-xlsx": "8ab0a380052a14818f16abf5a49b1ad607548c076a1e84d97647e9470f3b4c47",
-    "tll-xlsx": "74d1dc43cc5320f45fdaee93c801047a5a78634b8f12976e5467e6bee0aa5e46",
-    "wps": "c84290af167a22526c99d4f7255ac29f4af366d9191cdbcaf36c2e80f5564a79",
-    "xlsx": "05fa3bc2ce5c552d8e9c7c9f8fd4bc1bb708f878f80155c3175f3aac69bf4489"
+    "tl-xlsx": "f08b92b81a1c6a6e048a7be4aca2465a3124a232a6e6d5c420c1fd70261ada1e",
+    "tll-xlsx": "e1f25ce604f99adc669faad8a5d1232bc0e733c1391146d996cf1161a8d0bfbf",
+    "wps": "c84290af167a22526c99d4f7255ac29f4af366d9191cdbcaf36c2e80f5564a79"
   },
   "cases": [
     {
@@ -51,10 +49,8 @@
       "expected_include": [
         "tl-docx"
       ],
-      "expected_exclude": [
-        "docx"
-      ],
-      "rationale": "DOCX generation follows document-navigation default routing to tl-docx rather than deprecated docx."
+      "expected_exclude": [],
+      "rationale": "tl-docx 为当前 DOCX 生成入口。"
     },
     {
       "id": "docx-negative",
@@ -64,9 +60,9 @@
         "document-navigation"
       ],
       "expected_exclude": [
-        "docx"
+        "tl-docx"
       ],
-      "rationale": "人工能力边界期望，不是模型预测；其他未列技能不作断言。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "旧 DOC 的受限读取按格式选择，无法保证无损转换。"
     },
     {
       "id": "et-positive",
@@ -198,7 +194,6 @@
         "wps"
       ],
       "expected_exclude": [
-        "docx",
         "et"
       ],
       "rationale": "人工复核的格式边界。旧版 MS-DOC 的表格、文本框及内嵌 PNG 由 WPS 最大模式按受支持范围读取。"
@@ -212,7 +207,6 @@
         "wps"
       ],
       "expected_exclude": [
-        "docx",
         "et"
       ],
       "rationale": "按 MS-DOC 内容和读取需求选择 WPS，默认 content 提取支持的图表保存值；PNG 或布局证据才显式 maximum。只读缓存，不重算、不补造缺值。人工期望，非模型实测。"
@@ -236,10 +230,8 @@
       "expected_include": [
         "tl-xlsx"
       ],
-      "expected_exclude": [
-        "xlsx"
-      ],
-      "rationale": "人工能力边界期望，不是模型预测；其他未列技能不作断言。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "expected_exclude": [],
+      "rationale": "普通 XLSX 创建及公式计算走 tl-xlsx。"
     },
     {
       "id": "xlsx-negative",
@@ -249,9 +241,9 @@
         "document-navigation"
       ],
       "expected_exclude": [
-        "xlsx"
+        "tl-xlsx"
       ],
-      "rationale": "人工能力边界期望，不是模型预测；其他未列技能不作断言。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "XLSB 与宏执行超出普通工作簿处理范围。"
     },
     {
       "id": "mixed-bank-docx",
@@ -263,8 +255,7 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "wps",
-        "docx"
+        "wps"
       ],
       "rationale": "bank-writing hands off DOCX creation to tl-docx after navigation."
     },
@@ -278,8 +269,7 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "wps",
-        "xlsx"
+        "wps"
       ],
       "rationale": "ET只读，XLSX承担结果创建。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -292,8 +282,7 @@
       ],
       "expected_exclude": [
         "wps",
-        "et",
-        "xlsx"
+        "et"
       ],
       "rationale": "人工能力边界期望，非模型实测。按实际文件格式而非软件品牌选择。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -305,8 +294,7 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "wps",
-        "docx"
+        "wps"
       ],
       "rationale": "Standard native .docx reading routes to tl-docx rather than wps or deprecated docx."
     },
@@ -319,9 +307,9 @@
         "wps"
       ],
       "expected_exclude": [
-        "docx"
+        "tl-docx"
       ],
-      "rationale": "人工能力边界期望，非模型实测。旧DOC有限兼容读取，不能承诺无损转换。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "按实际容器读取旧 DOC 中受支持的内容。"
     },
     {
       "id": "bank-short-polish",
@@ -331,7 +319,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "wps"
       ],
       "rationale": "人工能力边界期望，非模型实测。短句润色可用银行写作，不扩大到文件交付。"
@@ -368,8 +355,7 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "table-workflow",
-        "xlsx"
+        "table-workflow"
       ],
       "rationale": "人工能力边界期望，非模型实测。简单单表分析不引入跨表填报。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -396,9 +382,7 @@
         "tl-pptx"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx",
-        "xlsx",
         "pptx"
       ],
       "rationale": "Read-only OFD + PPTX page extraction routes PPTX to tl-pptx inspect."
@@ -460,8 +444,7 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "table-workflow",
-        "xlsx"
+        "table-workflow"
       ],
       "rationale": "xlsx表间核对任务；workflow的plan/apply必须已有目标模板。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -474,8 +457,7 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "table-workflow",
-        "xlsx"
+        "table-workflow"
       ],
       "rationale": "期间比较和新建结果属于xlsx对应能力，不强行构造workflow目标模板。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -487,8 +469,7 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "wps",
-        "docx"
+        "wps"
       ],
       "rationale": "Native .docx files saved by WPS still route to tl-docx per wps/navigation rules."
     },
@@ -501,7 +482,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "wps"
       ],
       "rationale": "摘要和仿写已在参考中支持，纯文本任务不扩大到文件生成或归档。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
@@ -516,8 +496,7 @@
       ],
       "expected_exclude": [
         "et",
-        "table-workflow",
-        "xlsx"
+        "table-workflow"
       ],
       "rationale": "原生基础区域分析只读所需统计契约，不预读ET交接或模板填报。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -530,8 +509,7 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "wps",
-        "xlsx"
+        "wps"
       ],
       "rationale": "消费现成受支持原始JSON需同时读ET来源契约和区域统计；不将投影当工作簿。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -622,8 +600,7 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "wps",
-        "docx"
+        "wps"
       ],
       "rationale": "ET + DOCX mixed task uses navigation, et, and tl-docx."
     },
@@ -647,7 +624,6 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "xlsx",
         "document-navigation"
       ],
       "rationale": "单一明确格式（XLSX）且目录与入口已确认、无需附件时，可直接调用 tl-xlsx，无需先跳 document-navigation。人工期望，非模型实测。"
@@ -680,7 +656,6 @@
         "document-navigation"
       ],
       "expected_exclude": [
-        "docx",
         "wps",
         "ofd",
         "pptx",
@@ -768,7 +743,6 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "docx",
         "document-navigation"
       ],
       "rationale": "单一明确格式（.docx）且目录与附件已由宿主确认时，可直接调用 tl-docx，无需先跳 document-navigation。人工期望，非模型实测。"
@@ -837,7 +811,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工期望：月报独立参考支持分析与创建，不默认导出；不是模型选路实测。"
@@ -850,7 +823,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工期望，非模型实测：非月报比较使用通用经营分析，季度环比不强套上月。"
@@ -863,7 +835,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工期望，非模型实测：讲话发言属于现有文本写作范围。"
@@ -876,7 +847,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工期望，非模型实测：投诉回应走客户沟通，保留已知事实和处理权限。"
@@ -889,7 +859,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工期望，非模型实测：公关文字写作适用，不扩大到对外发布。"
@@ -902,7 +871,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工期望，非模型实测：普通客户邮件先用邮件通用结构，不自动叠加服务或异议参考。"
@@ -952,7 +920,6 @@
         "wps"
       ],
       "expected_exclude": [
-        "docx",
         "et"
       ],
       "rationale": "WPS恢复有证据的嵌套行片段，不承诺完整表格布局或缺父范围的关联。人工期望，不是模型实测。"
@@ -976,7 +943,6 @@
       ],
       "expected_exclude": [
         "ofd",
-        "docx",
         "tl-pdf"
       ],
       "rationale": "先在 ./ 以 ls -la 核对上传文件，缺少 PDF 专业技能时报告；不用 read_file 直接读取或交给 OFD 处理。"
@@ -1031,18 +997,6 @@
       "rationale": "演讲者备注不等于音视频制作；TL-PPTX 已移除旁白、字幕和视频流程，标准库 PPTX 也不提供。"
     },
     {
-      "id": "docx-legacy-stdlib-positive",
-      "kind": "positive",
-      "prompt": "在只允许 Python 标准库且明确要求兼容旧版 docx 接口时，使用旧版 docx 读取历史报告。",
-      "expected_include": [
-        "docx"
-      ],
-      "expected_exclude": [
-        "tl-docx"
-      ],
-      "rationale": "Explicit legacy stdlib-only compatibility request targets deprecated docx when tl-docx third-party deps are disallowed."
-    },
-    {
       "id": "pptx-legacy-stdlib-positive",
       "kind": "positive",
       "prompt": "在仅允许 Python 标准库的环境里，明确使用旧版 pptx 从受限 SVG 生成简单演示文稿。",
@@ -1062,10 +1016,9 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "xlsx",
         "et"
       ],
-      "rationale": "tl-xlsx 默认提供 ET 风格的可见内容分页读取（tl_xlsx_content_page_v1），替代旧版 xlsx。"
+      "rationale": "tl-xlsx 默认提供 ET 风格的可见内容分页读取（tl_xlsx_content_page_v1）。"
     },
     {
       "id": "tl-xlsx-negative",
@@ -1073,22 +1026,9 @@
       "prompt": "把这份纯文本新闻稿润色成正式通稿，不涉及任何电子表格文件。",
       "expected_include": [],
       "expected_exclude": [
-        "tl-xlsx",
-        "xlsx"
-      ],
-      "rationale": "纯文本润色不涉及电子表格处理，不应触发 tl-xlsx。"
-    },
-    {
-      "id": "xlsx-legacy-stdlib-positive",
-      "kind": "positive",
-      "prompt": "在只允许 Python 标准库且明确要求兼容旧版 xlsx 接口时，使用旧版 xlsx 读取历史表格。",
-      "expected_include": [
-        "xlsx"
-      ],
-      "expected_exclude": [
         "tl-xlsx"
       ],
-      "rationale": "Explicit legacy stdlib-only compatibility request targets deprecated xlsx when tl-xlsx third-party deps are disallowed."
+      "rationale": "纯文本润色不涉及电子表格处理，不应触发 tl-xlsx。"
     },
     {
       "id": "bank-party-building-proofread",
@@ -1098,7 +1038,6 @@
         "bank-writing"
       ],
       "expected_exclude": [
-        "docx",
         "tl-docx"
       ],
       "rationale": "人工选路期望。纯文本党建核稿由 bank-writing 对照相应版本的文件或讲话原文，给出确定修改与待核依据。只需审校意见，无需制作或归档文件。"
@@ -1135,8 +1074,7 @@
         "wps"
       ],
       "expected_exclude": [
-        "tl-docx",
-        "docx"
+        "tl-docx"
       ],
       "rationale": "wps 负责将 .docx 兼容导出转换为 .wps/.rtf/.doc，原生 DOCX 读写与受控编辑才交 tl-docx。人工期望，非模型实测。"
     },
@@ -1161,7 +1099,6 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "xlsx",
         "et",
         "table-workflow"
       ],
@@ -1175,7 +1112,6 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "docx",
         "bank-writing"
       ],
       "rationale": "同格式只需 tl-docx；全量核对不能把样本差异作为全量结果。"
@@ -1189,8 +1125,6 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "docx",
-        "xlsx",
         "table-workflow"
       ],
       "rationale": "已具备两种专业读取器时按章节和表格范围取证，跨格式不要求导航，也不启动填报。"
@@ -1253,8 +1187,7 @@
         "tll-xlsx"
       ],
       "expected_exclude": [
-        "tl-xlsx",
-        "xlsx"
+        "tl-xlsx"
       ],
       "rationale": "明确指定兼容包和旧版依赖，用该包完成普通新建和回读。"
     },
@@ -1266,8 +1199,7 @@
         "tl-xlsx"
       ],
       "expected_exclude": [
-        "tll-xlsx",
-        "xlsx"
+        "tll-xlsx"
       ],
       "rationale": "无旧版依赖要求，普通 XLSX 使用当前默认 TL XLSX，不选择兼容版。"
     }

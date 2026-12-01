@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261201.2032.1485"
+version: "20261201.2202.2610"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -10,7 +10,7 @@ dependency:
 
 # TL XLSX 表格读写
 
-多源填入已有模板交 `table-workflow`。
+单个工作簿的读取、分组汇总或新建汇总表直接使用本 Skill。多源匹配、勾稽并填入已有模板时交 `table-workflow`。 明确指定 `tll-xlsx` 或要求 `openpyxl==3.0.7` 时，使用兼容版入口及其预置解释器。
 
 ## 执行环境约束与首步自检
 

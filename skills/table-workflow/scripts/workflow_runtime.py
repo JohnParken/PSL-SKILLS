@@ -124,12 +124,17 @@ class LegacyDependencies:
                 continue
             root = Path(value)
             require(root.is_absolute() and (root / 'SKILL.md').is_file(), 'Supply the confirmed absolute ' + name + ' Skill root')
-            require(('name: ' + name + '\n') in (root / 'SKILL.md').read_text(encoding='utf-8'), 'Dependency Skill identity mismatch')
+            skill_text = (root / 'SKILL.md').read_text(encoding='utf-8').split('\n---', 1)[0].splitlines()
+            supported = ('xlsx', 'tl-xlsx', 'tll-xlsx') if name == 'xlsx' else (name,)
+            identity = [line.removeprefix('name: ') for line in skill_text[1:] if line.startswith('name: ')]
+            require(skill_text[:1] == ['---'] and len(identity) == 1 and identity[0] in supported,
+                    'Dependency Skill identity mismatch')
             script = root / 'scripts' / entry
             require(script.is_file(), 'Dependency script missing: ' + name)
             command = 'check' if name == 'xlsx' else '--check'
             try:
-                child = subprocess.run([sys.executable, '-I', '-S', '-B', str(script), command], capture_output=True, text=True, timeout=60)
+                flags = ['-I', '-B'] if identity[0] in ('tl-xlsx', 'tll-xlsx') else ['-I', '-S', '-B']
+                child = subprocess.run([sys.executable, *flags, str(script), command], capture_output=True, text=True, timeout=60)
             except subprocess.TimeoutExpired as exc:
                 def decoded(value):
                     return value.decode('utf-8', errors='replace') if isinstance(value, bytes) else value or ''
@@ -272,15 +277,13 @@ class Dependencies(LegacyDependencies):
                 frontmatter = skill_text.split('\n---', 1)[0].splitlines()
                 names = [line.removeprefix('name: ') for line in frontmatter[1:] if line.startswith('name: ')]
                 require(frontmatter[:1] == ['---'] and len(names) == 1
-                        and names[0] in ('tl-xlsx', 'tll-xlsx', 'xlsx'), 'Dependency Skill identity mismatch')
+                        and names[0] in ('tl-xlsx', 'tll-xlsx'),
+                        'XLSX dependency Skill identity mismatch: supply tl-xlsx or tll-xlsx')
                 actual_skill = names[0]
-                if actual_skill in ('tl-xlsx', 'tll-xlsx'):
-                    slot = root / 'scripts' / '.venv' / 'bin' / 'python'
-                    require(slot.is_file() and os.access(slot, os.X_OK),
-                            actual_skill + ' deployment interpreter missing or not executable: scripts/.venv/bin/python')
-                    run_cmd = [str(slot), '-I', '-B']
-                else:
-                    run_cmd = [sys.executable, '-I', '-S', '-B']
+                slot = root / 'scripts' / '.venv' / 'bin' / 'python'
+                require(slot.is_file() and os.access(slot, os.X_OK),
+                        actual_skill + ' deployment interpreter missing or not executable: scripts/.venv/bin/python')
+                run_cmd = [str(slot), '-I', '-B']
                 xlsx_python_cmd = run_cmd
             else:
                 actual_skill = name

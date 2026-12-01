@@ -19,7 +19,7 @@
 
 ## 标准入口
 
-`<skill-root>/scripts/table_workflow.py` 提供 check/inspect/names/plan/apply。stdin 计划、输出 schema 和 0/3/1/2 退出码不变。`--xlsx-root` 接受已确认安装的 `tl-xlsx`、`tll-xlsx` 或旧 `xlsx`，并按确切的 Skill 身份核对公开能力。`tl-xlsx` 和 `tll-xlsx` 使用各自预置的解释器。ET 来源另传 `--et-root`。依赖根由实际读取的 SKILL 路径确认，不猜相邻安装位置。
+`<skill-root>/scripts/table_workflow.py` 提供 check/inspect/names/plan/apply。stdin 计划、输出 schema 和 0/3/1/2 退出码不变。`--xlsx-root` 接受已确认安装的 `tl-xlsx` 或 `tll-xlsx`，并按确切的 Skill 身份核对公开能力。`tl-xlsx` 和 `tll-xlsx` 使用各自预置的解释器。ET 来源另传 `--et-root`。依赖根由实际读取的 SKILL 路径确认，不猜相邻安装位置。
 
 ## 默认跨进程链路
 
@@ -37,7 +37,7 @@ inspect返回有界预览、不是计算输入；plan完整试算不写文件；
 
 ## 旧接口迁移
 
-旧的直接Python调用可显式使用workflow_runtime.LegacyDependencies兼容适配器；原业务运算与库API保留，标准CLI不自动使用它。它只用于既有嵌入方迁移和兼容回归，不作为新业务标准路径；移除前须盘点调用方并另行安排破坏性版本。模板保护最终调用同一XLSX实现，避免两份校验悄然分叉。
+旧的直接Python调用可显式使用workflow_runtime.LegacyDependencies兼容适配器；原业务运算与库API保留，标准CLI不自动使用它。它只用于仍持有历史独立安装包的既有嵌入方迁移，不作为新业务标准路径；移除前须盘点调用方并另行安排破坏性版本。模板保护最终调用同一XLSX实现，避免两份校验悄然分叉。
 
 跨 Skill 集成测试以宿主确认的仓库根目录为基准，位于仓库 tests/test_table_workflow*.py，包含原兼容套件与实际CLI传输套件；不随本 Skill 单独分发。涉及仓库真实来源的集成测试还需已确认仓库根的tests/xlsx_real_business_20261103样本与独立预期；独立分发时运行不要求这些测试材料，不将缺少仓库fixture说成运行失败。
 
