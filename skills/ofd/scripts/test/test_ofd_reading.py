@@ -136,11 +136,58 @@ class OfdReadingTests(unittest.TestCase):
         self.assertEqual(json.loads(default.stdout), json.loads(reading.stdout))
         self.assertEqual(json.loads(self.cli('source.ofd', '--reading-format', 'content').stdout),
                          READER.read_ofd(self.path))
-        self.assertEqual(json.loads(default.stdout)['schema_version'], 'ofd-body-1')
+        self.assertEqual(json.loads(default.stdout)['schema_version'], 'ofd-body-2')
+        legacy = self.cli('source.ofd', '--reading-format', 'body')
+        self.assertEqual(json.loads(legacy.stdout)['schema_version'], 'ofd-body-1')
         self.assertNotIn('structure', json.loads(default.stdout))
         self.assertEqual(json.loads(explicit.stdout), READER.read_ofd_structure(self.path))
         self.assertEqual(json.loads(explicit.stdout), READER.read_ofd(self.path, view='full'))
         self.assertIn('structure', json.loads(explicit.stdout))
+
+    def test_default_breaks_consecutive_simple_lines_without_changing_legacy_text(self):
+        def text_object(text, x, y, extra=''):
+            return (f'<ofd:TextObject Boundary="{x} {y} 170 8" {extra}>'
+                    f'<ofd:TextCode X="0" Y="4">{text}</ofd:TextCode></ofd:TextObject>')
+
+        first_line = '同一行' * 80
+        objects = [
+            text_object(first_line, 20, 25, 'Font="7"'),
+            text_object('续', 40, 25),
+            text_object('另起行', 20, 35, 'Font="7"'),
+            text_object('未知几何', 20, 45, 'CTM="1 0 0 1 0 0"'),
+            text_object('原样续接', 20, 55),
+        ]
+        files = BASE.fixture()
+        files['Doc/Pages/P.xml'] = BASE.xml(
+            'Page', '<ofd:Content><ofd:Layer>' + ''.join(objects) + '</ofd:Layer></ofd:Content>')
+        self.write(files)
+        expected = first_line + '续\n另起行未知几何原样续接'
+        full = self.cli('source.ofd')
+        self.assertEqual(full.returncode, 3, full.stdout)
+        self.assertEqual(json.loads(full.stdout)['issues_summary'], {'unresolved_font': 2})
+        self.assertEqual(json.loads(full.stdout)['records'][0]['text'], expected)
+        options = ('source.ofd', '--max-output-bytes', '900')
+        legacy = self.cli(*options, '--reading-format', 'body')
+        old_cursor = json.loads(legacy.stdout)['next_cursor']
+        self.assertEqual(self.cli(*options, '--cursor', old_cursor).returncode, 1)
+        self.assertEqual(self.cli(*options, '--reading-format', 'body', '--cursor', old_cursor).returncode, 3)
+        legacy_full = json.loads(self.cli('source.ofd', '--reading-format', 'body').stdout)
+        self.assertEqual(legacy_full['records'][0]['text'], expected.replace('\n', ''))
+        cursor = ()
+        text = ''
+        for _ in range(10):
+            response = self.cli(*options, *cursor)
+            self.assertEqual(response.returncode, 3, response.stdout)
+            self.assertLessEqual(len(response.stdout.encode('utf-8')), 900)
+            page = json.loads(response.stdout)
+            for record in page['records']:
+                self.assertEqual(record['character_offset'], len(text))
+                text += record['text']
+            if page['done']:
+                break
+            cursor = ('--cursor', page['next_cursor'])
+        self.assertTrue(page['done'])
+        self.assertEqual(text, expected)
 
     def test_content_counts_support_traversing_all_documents_and_pages(self):
         files = self.multi_page()

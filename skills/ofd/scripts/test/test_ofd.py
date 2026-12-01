@@ -564,7 +564,7 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(completed.returncode,code,completed.stdout+completed.stderr)
             result=json.loads(completed.stdout)
             self.assertEqual(result['status'],status)
-            self.assertEqual(result['schema_version'], 'ofd-body-1' if status == 'partial' else 'ofd-read-3')
+            self.assertEqual(result['schema_version'], 'ofd-body-2' if status == 'partial' else 'ofd-read-3')
             if code==1:
                 self.assertNotIn('documents',result)
 
@@ -642,7 +642,7 @@ class ReaderTests(unittest.TestCase):
                 completed=subprocess.run([sys.executable,'-I','-S','-B',str(target),'sample.ofd'],cwd=self.root,env={'PATH':''},capture_output=True,text=True, check=False)
                 self.assertEqual(completed.returncode,0,completed.stderr+completed.stdout)
                 self.assertEqual(json.loads(completed.stdout)['status'],'complete')
-                self.assertEqual(json.loads(completed.stdout)['schema_version'], 'ofd-body-1')
+                self.assertEqual(json.loads(completed.stdout)['schema_version'], 'ofd-body-2')
             for argument in ('../escape.ofd',str(self.path)):
                 completed=subprocess.run([sys.executable,'-I','-S','-B',str(target),argument],cwd=self.root,capture_output=True,text=True, check=False)
                 self.assertEqual(completed.returncode,1)

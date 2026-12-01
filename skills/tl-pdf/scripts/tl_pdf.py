@@ -180,6 +180,8 @@ def read_content(snapshots, args):
                 if position.page or position.block or position.offset:
                     raise RequestError('invalid_cursor')
                 problem_item = issue(snapshot.name, problem)
+                if problem == 'page_range_outside_document':
+                    problem_item['total_pages'] = len(doc.pages)
                 if not fits([*items, problem_item], args.budget):
                     break
                 items.append(problem_item)
@@ -199,6 +201,8 @@ def read_document(doc, selection, name, budget, items, position, work, view):
     while work:
         page_number = selection[position.page]
         page = {'file': name, 'page': page_number}
+        if position.page == 0 and not (position.block or position.offset):
+            page['total_pages'] = len(doc.pages)
         blocks, issues, footer = page_content(doc.pages[page_number - 1], view)
         if issues:
             page['issues'] = issues

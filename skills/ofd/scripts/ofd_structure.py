@@ -15,6 +15,7 @@ _REF_TEXT_TAGS = (
     'DocRoot', 'PublicRes', 'DocumentRes', 'PageRes', 'FileLoc', 'FontFile',
     'MediaFile', 'Annotations', 'Attachments', 'CustomTags', 'Extensions', 'Signatures', 'SchemaLoc',
 )
+_PAGE_TEXT_SCHEMAS = {'content': 'ofd-content-2', 'body': 'ofd-body-1', 'body-lines': 'ofd-body-2'}
 
 
 def _discover_additional_xml_parts(package):
@@ -260,7 +261,7 @@ def _cursor_payload(cursor):
                 or not isinstance(payload['sha256'], str)
                 or any(type(payload[key]) is not int for key in ('document', 'page', 'page_end', 'index', 'offset'))
                 or payload['text_layer'] not in ('all', 'page', 'template')
-                or ('format' in payload and payload['format'] not in ('ofd-content-2', 'ofd-body-1'))):
+                or ('format' in payload and payload['format'] not in _PAGE_TEXT_SCHEMAS.values())):
             raise ValueError('invalid cursor fields')
         return payload
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -272,6 +273,15 @@ def _make_cursor(payload):
     encoded = base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')
     checksum = base64.urlsafe_b64encode(hashlib.sha256(raw).digest()).decode('ascii').rstrip('=')
     return encoded + '.' + checksum
+
+
+def _different_line(previous, current):
+    """Use only successive, nonoverlapping boxes in the same simple page layer."""
+    if previous is None or current is None:
+        return False
+    prev_layer, prev_left, _, prev_bottom = previous
+    layer, left, top, _ = current
+    return layer == prev_layer and left <= prev_left + 0.1 and top >= prev_bottom
 
 
 def _select_reading_records(result, document, page, page_end, text_layer, reading_format):
@@ -296,16 +306,25 @@ def _select_reading_records(result, document, page, page_end, text_layer, readin
         if not page <= selected_page['number'] <= page_end:
             continue
         page_text = []
+        previous_box = None
         for run in selected_page['text_runs']:
             if (text_layer == 'page' and run['template']) or (text_layer == 'template' and not run['template']):
                 excluded_templates += 1
                 continue
-            if reading_format in ('content', 'body'):
-                page_text.append(run['text'])
+            if reading_format in _PAGE_TEXT_SCHEMAS:
+                value = run['text']
+                line_box = run.get('line_box')
+                if reading_format == 'body-lines' and value:
+                    if (_different_line(previous_box, line_box) and page_text
+                            and not page_text[-1].endswith(('\n', '\r')) and not value.startswith(('\n', '\r'))):
+                        page_text.append('\n')
+                    previous_box = line_box
+                if value:
+                    page_text.append(value)
             else:
                 records.append(dict(document=document, page=selected_page['number'], index=len(records),
                                     text=run['text'], source=run['source'], template=run['template']))
-        if reading_format in ('content', 'body'):
+        if reading_format in _PAGE_TEXT_SCHEMAS:
             records.append(dict(page=selected_page['number'], text=''.join(page_text)))
     return records, documents, selected_doc, excluded_templates
 
@@ -348,8 +367,8 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
         omitted_member_inventory=True, records=[], done=False,
     )
     record_fields = ('document', 'page', 'index', 'source', 'template')
-    if reading_format in ('content', 'body'):
-        view['schema_version'] = 'ofd-content-2'
+    if reading_format in _PAGE_TEXT_SCHEMAS:
+        view['schema_version'] = _PAGE_TEXT_SCHEMAS[reading_format]
         for field in ('selected_occurrences', 'excluded_occurrences', 'parsed_member_count',
                       'unexamined_member_count', 'omitted_member_inventory'):
             del view[field]
@@ -367,8 +386,7 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
         record_fields = ('page',)
     counts = result.get('diagnostic_counts', {})
     version = result.get('format', {}).get('declared_version')
-    if reading_format == 'body':
-        view['schema_version'] = 'ofd-body-1'
+    if reading_format in ('body', 'body-lines'):
         for key in ('title', 'title_omitted', 'diagnostics', 'coverage'):
             view.pop(key, None)
         if 'version_common_subset' in counts:
@@ -379,9 +397,19 @@ def _build_reading_view_header(result, selected_doc, documents, records, exclude
             view['status'] = 'partial'
             view['notice'] = '有页未提取到可读文字；可能为空白、扫描或轮廓字。'
         elif counts:
-            view['notice'] = '仅返回可读取的文字；需要原因时用 detail 重新读取。'
+            view['notice'] = '仅返回可读取的存储文字。'
         if excluded_templates and text_layer == 'page':
             view['template_text_excluded'] = True
+        if (counts and view['status'] == 'partial' and max_chars >= 1024
+                and (max_bytes is None or max_bytes >= 1024)):
+            groups = sorted(counts.items(), key=lambda pair: (-pair[1]['count'], pair[0]))
+            summary = {code: group['count'] for code, group in groups[:3]}
+            candidate = dict(view, issues_summary=summary)
+            omitted = len(groups) - len(summary)
+            if omitted:
+                candidate['omitted_issue_group_count'] = omitted
+            if _within_budget(candidate, max_chars, max_bytes):
+                view = candidate
         if not _within_budget(view, max_chars, max_bytes):
             raise ReadError('reading metadata exceeds output budget')
         return view, record_fields
@@ -486,7 +514,7 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
 def project_reading(result, *, document, page, page_end=None, text_layer='all',
                     max_chars=12000, cursor=None, reading_format='detail', max_bytes=None):
     """Return a compact, resumable projection of selected page text runs."""
-    if reading_format not in ('detail', 'content', 'body'):
+    if not isinstance(reading_format, str) or (reading_format != 'detail' and reading_format not in _PAGE_TEXT_SCHEMAS):
         raise ReadError('invalid reading format')
     if text_layer not in ('all', 'page', 'template'):
         raise ReadError('invalid text layer')
@@ -509,8 +537,8 @@ def project_reading(result, *, document, page, page_end=None, text_layer='all',
     policy = result.get('format', {}).get('version_policy')
     if 'version_common_subset' in result.get('diagnostic_counts', {}) and policy is not None:
         binding['version_policy'] = policy
-    if reading_format in ('content', 'body'):
-        binding['format'] = 'ofd-body-1' if reading_format == 'body' else 'ofd-content-2'
+    if reading_format in _PAGE_TEXT_SCHEMAS:
+        binding['format'] = _PAGE_TEXT_SCHEMAS[reading_format]
     position, offset = _resolve_reading_cursor(cursor, binding, records)
     view, record_fields = _build_reading_view_header(
         result, selected_doc, documents, records, excluded_templates,

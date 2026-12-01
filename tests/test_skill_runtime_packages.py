@@ -658,7 +658,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(checked.stdout.strip(), 'environment-ok')
         data = json.loads(self.invoke('tl-pdf', 'tl_pdf.py', pdf.name, site_packages=True).stdout)
         self.assertEqual(data, {'status': 'ok', 'items': [
-            {'file': 'source.pdf', 'page': 1, 'content': ['Isolated PDF text']},
+            {'file': 'source.pdf', 'page': 1, 'total_pages': 1, 'content': ['Isolated PDF text']},
         ], 'next_cursor': None})
         self.assertEqual(fingerprints(self.work), before)
 

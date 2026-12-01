@@ -21,7 +21,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 精简文字视图
 
-CLI `reading` 默认 `ofd-body-1`；`--document` 与 `--page` 从 1 开始，省略时各为 1，可用 `--page-end` 包含终止页。显式 `--reading-format detail` 才返回 `ofd-reading-1` 的逐段文字、记录号、文档序号、页序号、来源、模板标志和诊断。各 reading 视图均不返回 XML 结构或对象属性。`scope` 与 `coverage` 说明实际范围；detail 另有 `parsed_member_count` 与 `unexamined_member_count`。为避免数千个未读成员路径挤占正文预算，detail 将 `omitted_member_inventory=true`；完整范围 API 结果保留 `parsed_members` 与 `unexamined_members` 列表。退出状态仍遵循完整入口语义：complete/0、partial/3、failed/1、unsupported/4。
+CLI `reading` 默认 `ofd-body-2`；`--document` 与 `--page` 从 1 开始，省略时各为 1，可用 `--page-end` 包含终止页。显式 `--reading-format detail` 才返回 `ofd-reading-1` 的逐段文字、记录号、文档序号、页序号、来源、模板标志和诊断。各 reading 视图均不返回 XML 结构或对象属性。`scope` 与 `coverage` 说明实际范围；detail 另有 `parsed_member_count` 与 `unexamined_member_count`。为避免数千个未读成员路径挤占正文预算，detail 将 `omitted_member_inventory=true`；完整范围 API 结果保留 `parsed_members` 与 `unexamined_members` 列表。退出状态仍遵循完整入口语义：complete/0、partial/3、failed/1、unsupported/4。
 
 `--text-layer all|page|template` body 默认 `page`，content/detail 默认 `all`。`page` 排除标记为模板来源的出现，`template` 只保留模板来源，detail 通过 `excluded_occurrences` 报告排除数量。该标记只区分来源；读取器不判断段落语义、页眉页脚、位置、遮挡或可见性。相同文字可能有效重复，默认不去重。
 
@@ -65,4 +65,4 @@ reading 不构造 XML 事件清单、节点交叉索引、完整对象/资源目
 
 ### 正文优先（CLI 默认）
 
-`ofd-body-1` 默认以 page 层拼接文字，不返回标题、结构或诊断样例。空文字页明确 partial，可能为空白、扫描或轮廓字；可用 `--text-layer all` 获取可能包含正文的模板。普通页内文字不能可靠区分水印、页眉或正文。显式 content 保留既有协议和 all 默认；detail 排障，API 默认 content。游标绑定格式和文字层，不能跨投影混用。
+`ofd-body-2` 以 page 层拼接文字。相邻文本对象仅在同一直接页面图层、无变换、包围框按存储顺序纵向分离且起始位置支持另起一行时插入换行。已有分隔照录，同一行、模板、复合对象和坐标不可比的文字沿存储顺序处理。旧的无分隔投影和游标用 `--reading-format body`（`ofd-body-1`）恢复，两种正文游标不可混用。正文视图不返回标题、结构或诊断样例。partial 响应在 `--max-output-chars` 和配置的 `--max-output-bytes`（若有）均至少为 1024、且扩展头仍能放入两种预算时，附加 `issues_summary`：按次数降序、诊断码升序列最多 3 个代码的计数；仅有其他代码被省略时附加 `omitted_issue_group_count`。摘要没有原始诊断样例，`issue_count` 仍为全部诊断次数。续包在相同合格预算下也返回相同摘要；低于任一门槛或扩展头放不下时保持原输出。空文字页明确 partial，可能为空白、扫描或轮廓字；可用 `--text-layer all` 获取可能包含正文的模板。普通页内文字不能可靠区分水印、页眉或正文。显式 content 保留既有协议和 all 默认；detail 排障，API 默认 content。游标绑定格式和文字层，不能跨投影混用。

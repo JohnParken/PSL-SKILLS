@@ -6,7 +6,9 @@
 
 ## 默认文本与接口迁移
 
-CLI 直接执行 `read_ofd.py input.ofd` 返回 `ofd-body-1`，默认 page 层。显式 `--reading-format content` 或 Python `read_ofd(path)` 保留 `ofd-content-2`、默认 all 及其游标。均默认读取第 1 文档第 1 页，默认预算 12,000 字符。CLI 另有 32 KiB 整包硬上限，可传 `--max-output-bytes 512..32768` 收紧。CLI 输出一个 UTF-8 JSON 到 stdout，无磁盘产物。`--capabilities` / Python `capabilities()` 返回 `interface_version=2`、默认视图/文档/页/预算和各 schema，不读取文件、不代替环境自检。
+CLI 直接执行 `read_ofd.py input.ofd` 返回 `ofd-body-2`，默认 page 层；旧的无分隔正文与游标用 `--reading-format body`（`ofd-body-1`）。两种正文投影对应不同字符偏移。显式 `--reading-format content` 或 Python `read_ofd(path)` 保留 `ofd-content-2`、默认 all 及其游标。均默认读取第 1 文档第 1 页，默认预算 12,000 字符。CLI 另有 32 KiB 整包硬上限，可传 `--max-output-bytes 512..32768` 收紧。CLI 输出一个 UTF-8 JSON 到 stdout，无磁盘产物。`--capabilities` / Python `capabilities()` 返回 `interface_version=2`、默认视图/文档/页/预算和各 schema，不读取文件、不代替环境自检。
+
+`ofd-body-2` 的 partial 响应可在 `max_chars` 和配置的 `max_bytes`（若有）均至少为 1024、且含摘要的基础响应头能放入预算时，附加按诊断次数降序、代码升序排列的 `issues_summary`，最多 3 个代码及各自次数。仅有诊断代码被省略时附加 `omitted_issue_group_count`；摘要不含原始样例，`issue_count` 保留完整总数。续读在同一合格预算下仍返回相同摘要；低于任一门槛或头部不适配时省略摘要。两种正文投影均提供此摘要。
 
 这是明确的默认行为变更。旧结构消费者将 CLI 改为 `--view full`，Python 改为 `read_ofd_structure(path, ...)` 或 `read_ofd(path, view="full", ...)`；仍获得原 `ofd-read-3` 字段、诊断和范围读取语义。旧 reading 默认 detail 的调用改为 `--reading-format detail`。旧 content-1 改为 content-2：同页文字连接为一条记录，移除逐 TextCode 的 `index`，不猜空格/换行、不去重；旧 content 游标不能继续，须重新读取当前页。`project_reading()` 作为底层投影助手仍默认 detail，不是普通读取入口。
 

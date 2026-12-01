@@ -1,6 +1,6 @@
 # tl-pdf：读取一份或多份 PDF
 
-Skill 版本 `20261130.2146.2134`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
+Skill 版本 `20261201.0723.0970`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
 
 修订 2 从正文分词候选中移除已被成功输出的表格单元格收录的字形。归属冲突或表格超限时回退到可读正文，并报告缺口。旧游标需按原范围重新读取。
 
@@ -9,7 +9,7 @@ Skill 版本 `20261130.2146.2134`。部署命令和最短读取流程见 [正式
 ## 读取路径
 
 1. 通过目录相对安全打开读取普通文件，拒绝符号链接、硬链接及越界路径。输入以同一份有界字节快照参与解析和指纹计算。
-2. 工作进程离线解析目标文件。概况返回页数。内容按物理页投影文本和可识别表格，仅返回文件名、页码、内容和具体缺口。输入超过预算、解析失败、加密或图形扫描缺口有单独状态。
+2. 工作进程离线解析目标文件。概况通过 `pages` 返回页数。内容按物理页投影文本和可识别表格，返回文件名、页码、内容和具体缺口，每份可读文件首个选中页的首块另带 `total_pages`。可读文件的页范围超出文档时，该项以 `page_range_outside_document` 和数值 `total_pages` 返回实际页数；输入超过预算、解析失败、加密或图形扫描缺口保留原有状态。
 3. 默认每次输出最多 16 KiB 紧凑 UTF-8 JSON，可调整到 4–32 KiB。长页可拆文本片段和表格行。游标绑定当前文件内容、输入顺序、范围、视图和投影版本。目录和通用解析诊断留在运行时。
 
 参考 Anthropic 的文本及表格任务分流，借鉴 Codex 对文本抽取与视觉复核的区分，以及 MiniMax 的短入口与按任务加载。实现保留 PSL-SKILLS 现有的只读命令、结构与内容边界及独立分发模式。来源见 [Anthropic PDF](https://github.com/anthropics/skills/tree/main/skills/pdf)、[Codex PDF](https://github.com/openai/skills/tree/main/skills/.curated/pdf)、[MiniMax PDF](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-pdf)。

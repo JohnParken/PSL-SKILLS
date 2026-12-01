@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -196,8 +197,30 @@ def _read_doc_metadata_and_signatures(package, body, document, doc, doc_path, ra
             append_to(doc['metadata'], dict(kind='Signature', source=detail_path, nodes=detail_nodes))
 
 
+def _line_box(node, codes, layer_index):
+    """Return a comparable page-space box for a simple, horizontal text object."""
+    boundary = node.get('Boundary', '')
+    if len(boundary) > 128 or 'CTM' in node.attrib or not codes or node.find(q('CGTransform')) is not None:
+        return None
+    if any(node.get(key, '0') != '0' for key in ('ReadDirection', 'CharDirection')):
+        return None
+    try:
+        x, y, width, height = map(float, boundary.split())
+        if not all(map(math.isfinite, (x, y, width, height, y + height))) or min(width, height) <= 0:
+            return None
+        for code in codes:
+            dx, dy = code.get('X', ''), code.get('Y', '')
+            if 'DeltaY' in code.attrib or max(len(dx), len(dy)) > 32:
+                return None
+            if not (0 <= float(dx) <= width and 0 <= float(dy) <= height):
+                return None
+    except ValueError:
+        return None
+    return (layer_index, x, y, y + height)
+
+
 def _record_text_object(node, object_source, ordinal, chain, ancestor_chain, local_ids,
-                        package, page, is_template, text_only, append_to, issue):
+                        package, page, is_template, text_only, append_to, issue, *, line_layer=None):
     """Extract literal TextCode runs from a validated TextObject."""
     font = node.get('Font')
     if font and local_ids.get(font) != 'Font':
@@ -207,6 +230,7 @@ def _record_text_object(node, object_source, ordinal, chain, ancestor_chain, loc
         issue('text_without_textcode', object_source)
     if node.find(q('CGTransform')) is not None:
         issue('glyph_mapping_not_interpreted', object_source)
+    line_box = _line_box(node, codes, line_layer) if line_layer is not None else None
     for code_index, code in enumerate(codes):
         if len(code):
             issue('nested_textcode', object_source)
@@ -215,6 +239,8 @@ def _record_text_object(node, object_source, ordinal, chain, ancestor_chain, loc
         for text_issue in text_issues:
             issue(text_issue, object_source)
         record = dict(text=decoded, source=object_source, template=is_template)
+        if line_box is not None:
+            record['line_box'] = line_box
         if not text_only:
             record.update(
                 raw_text=raw_text, object_id=node.get('ID'), object_ordinal=ordinal,
@@ -229,10 +255,16 @@ def _record_text_object(node, object_source, ordinal, chain, ancestor_chain, loc
 
 
 def _walk_page_objects(container, object_source, package, page, local_ids, local_defs,
-                       text_only, is_template, append_to, issue, chain=(), active=()):
+                       text_only, is_template, append_to, issue, chain=(), active=(), *, line_hints=False):
     """Traverse Content objects recursively with cycle/depth protection."""
     package.budget(container)
     parents = {child: parent for parent in container.iter() for child in parent}
+    line_layers = {}
+    if line_hints and not is_template and 'CTM' not in container.attrib:
+        content = container.find(q('Content'))
+        if content is not None and 'CTM' not in content.attrib and 'Boundary' not in content.attrib:
+            line_layers = {layer: index for index, layer in enumerate(content.findall(q('Layer')))
+                           if 'CTM' not in layer.attrib and 'Boundary' not in layer.attrib}
     for ordinal, node in enumerate(container.iter()):
         name = local(node.tag)
         if not is_ofd(node.tag):
@@ -267,7 +299,8 @@ def _walk_page_objects(container, object_source, package, page, local_ids, local
                 issue('uninterpreted_object', object_source, name)
         if name == 'TextObject':
             _record_text_object(node, object_source, ordinal, chain, ancestor_chain, local_ids,
-                                package, page, is_template, text_only, append_to, issue)
+                                package, page, is_template, text_only, append_to, issue,
+                                line_layer=line_layers.get(parents.get(node)))
         elif name == 'CompositeObject':
             ident = node.get('ResourceID')
             if local_ids.get(ident) != 'CompositeGraphicUnit':
@@ -303,7 +336,7 @@ def _walk_page_objects(container, object_source, package, page, local_ids, local
 
 
 def _visit_page_tree(source, page_path, package, doc, page, templates, resource_ids, resource_defs,
-                     resource_records, used, text_only, append_to, issue, is_template=False):
+                     resource_records, used, text_only, append_to, issue, is_template=False, *, line_hints=False):
     """Read a page or single-level template XML and record its content and template links."""
     if source in used:
         issue('duplicate_template_reference', source)
@@ -336,11 +369,11 @@ def _visit_page_tree(source, page_path, package, doc, page, templates, resource_
     if source != page_path:
         doc['template_sources'][source] = True
     _walk_page_objects(page_xml, source, package, page, local_ids, local_defs,
-                       text_only, is_template, append_to, issue)
+                       text_only, is_template, append_to, issue, line_hints=line_hints)
 
 
 def _read_single_doc_body(package, body, result, ranged, range_document, page_start, page_end,
-                          page_count, text_only, append_to, issue):
+                          page_count, text_only, append_to, issue, *, line_hints=False):
     """Parse one DocBody including common resources, metadata, and selected pages."""
     doc_root = single_child(body, 'DocRoot')
     if doc_root is None and single_child(body, 'Versions') is None:
@@ -397,7 +430,7 @@ def _read_single_doc_body(package, body, result, ranged, range_document, page_st
                     text_runs=[], images=[], template_refs=[], objects=[])
         append_to(doc['pages'], page)
         _visit_page_tree(page_path, page_path, package, doc, page, templates, resource_ids,
-                         resource_defs, resource_records, set(), text_only, append_to, issue)
+                         resource_defs, resource_records, set(), text_only, append_to, issue, line_hints=line_hints)
         if not page['content_present']:
             if page['template_refs']:
                 issue('page_content_absent_with_templates', page_path, 'No page Content; template text is separate')
@@ -480,7 +513,7 @@ def _finalize_ofd_assessment(package, result, ranged, range_document, page_start
 
 
 def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
-              page_start=None, page_end=None, text_only=False):
+              page_start=None, page_end=None, text_only=False, line_hints=False):
     environment()
     if version_policy not in ('known', 'compatible', 'reading'):
         raise ReadError('invalid version policy')
@@ -531,7 +564,7 @@ def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
             continue
         page_count = _read_single_doc_body(
             package, body, result, ranged, range_document, page_start, page_end,
-            page_count, text_only, append_to, issue)
+            page_count, text_only, append_to, issue, line_hints=line_hints)
     _finalize_ofd_assessment(package, result, ranged, range_document, page_start, page_end, text_only, issue)
     if counts:
         result['diagnostic_counts'] = counts
@@ -540,8 +573,8 @@ def _read_ofd(path, *, task_root=None, version_policy="known", document=None,
 
 def capabilities():
     """Describe the interface transition without reading a document."""
-    return dict(interface_version=2, default_view='reading', default_reading_format='body',
-                default_api_reading_format='content', body_schema='ofd-body-1',
+    return dict(interface_version=2, default_view='reading', default_reading_format='body-lines',
+                default_api_reading_format='content', body_schema='ofd-body-2', legacy_body_schema='ofd-body-1',
                 default_document=1, default_page=1, default_max_output_chars=12000, max_cli_output_bytes=32768,
                 default_reading_version_policy='reading', default_structure_version_policy='known',
                 reading_schema='ofd-content-2', detail_schema='ofd-reading-1',
@@ -572,7 +605,8 @@ def read_ofd(path, *, task_root=None, version_policy=None, view='reading', docum
     document = 1 if document is None else document
     page_start = 1 if page_start is None else page_start
     result = _read_ofd(path, task_root=task_root, version_policy=version_policy,
-                       document=document, page_start=page_start, page_end=page_end, text_only=True)
+                       document=document, page_start=page_start, page_end=page_end, text_only=True,
+                       line_hints=reading_format == 'body-lines')
     return project_reading(result, document=document, page=page_start, page_end=page_end,
                            text_layer=text_layer, reading_format='content' if reading_format is None else reading_format,
                            max_chars=12000 if max_chars is None else max_chars, cursor=cursor, max_bytes=max_bytes)
@@ -597,7 +631,8 @@ def main(argv=None):
     parser.add_argument('--page', type=int, help='1-based page, default 1 for reading; continue subsequent pages explicitly')
     parser.add_argument('--page-end', type=int)
     parser.add_argument('--text-layer', choices=('all', 'page', 'template'))
-    parser.add_argument('--reading-format', choices=('body', 'detail', 'content'), help='default: body; content preserves legacy title/diagnostics')
+    parser.add_argument('--reading-format', choices=('body-lines', 'body', 'detail', 'content'),
+                        help='default: body-lines; body retains the legacy text and cursor format')
     parser.add_argument('--cursor')
     parser.add_argument('--max-output-chars', type=int)
     parser.add_argument('--max-output-bytes', type=int)
@@ -642,8 +677,8 @@ def main(argv=None):
             parser.error('input required unless --check')
         # Root '.' is opened once; every relative component is nofollow-opened.
         if view == 'reading':
-            reading_format = args.reading_format or 'body'
-            text_layer = args.text_layer or ('page' if reading_format == 'body' else 'all')
+            reading_format = args.reading_format or 'body-lines'
+            text_layer = args.text_layer or ('page' if reading_format in ('body-lines', 'body') else 'all')
             result = read_ofd(args.input, task_root='.', version_policy=args.version_policy,
                               document=args.document, page_start=args.page,
                               page_end=args.page_end, text_layer=text_layer,

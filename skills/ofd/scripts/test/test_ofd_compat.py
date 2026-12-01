@@ -230,11 +230,13 @@ class CompatibilityTests(unittest.TestCase):
             self.assertEqual(result.returncode, 3, result.stdout)
             self.assertLessEqual(len(result.stdout), 1200)
             page = json.loads(result.stdout)
-            self.assertEqual(page['schema_version'], 'ofd-body-1')
+            self.assertEqual(page['schema_version'], 'ofd-body-2')
             self.assertEqual(page['version_common_subset'], '1.4')
             self.assertTrue(page['template_text_excluded'])
             self.assertEqual(page['issue_count'], 601)
-            self.assertFalse({'title', 'structure', 'diagnostics', 'issues_summary'} & page.keys())
+            self.assertFalse({'title', 'structure', 'diagnostics'} & page.keys())
+            self.assertEqual(page['issues_summary'], {'unknown_element': 600, 'version_common_subset': 1})
+            self.assertNotIn('omitted_issue_group_count', page)
             for record in page['records']:
                 self.assertEqual(record['character_offset'], sum(map(len, chunks)))
                 chunks.append(record['text'])
@@ -243,6 +245,13 @@ class CompatibilityTests(unittest.TestCase):
             cursor = ['--cursor', page['next_cursor']]
         self.assertTrue(page['done'])
         self.assertEqual(''.join(chunks), text)
+        for options in (('--max-output-chars', '1000'),
+                        ('--max-output-chars', '1200', '--max-output-bytes', '1000')):
+            with self.subTest(small_budget=options):
+                small = self.reading_cli(*options)
+                self.assertEqual(small.returncode, 3, small.stdout)
+                self.assertLessEqual(len(small.stdout), int(options[1]))
+                self.assertNotIn('issues_summary', json.loads(small.stdout))
         detailed = json.loads(self.reading_cli('--reading-format', 'detail').stdout)
         self.assertTrue(detailed['diagnostics'])
         self.assertTrue(any(item['text'] == '页眉模板' for item in detailed['records']))
@@ -251,6 +260,24 @@ class CompatibilityTests(unittest.TestCase):
         result = self.reading_cli()
         self.assertEqual(result.returncode, 3, result.stdout)
         self.assertIn('可能为空白、扫描或轮廓字', json.loads(result.stdout)['notice'])
+
+    def test_body_summary_orders_and_omits_issue_groups(self):
+        files = BASE.fixture(page_extra='<ofd:Action/><ofd:UnknownA/><ofd:UnknownB/>')
+        files['OFD.xml'] = BASE.xml(
+            'OFD', '<ofd:DocBody><ofd:DocRoot>Doc/Document.xml</ofd:DocRoot></ofd:DocBody>',
+            'Version="1.4" DocType="OFD-A"')
+        BASE.write_package(self.path, files)
+        result = self.reading_cli('--max-output-chars', '1200')
+        self.assertEqual(result.returncode, 3, result.stdout)
+        self.assertLessEqual(len(result.stdout), 1200)
+        page = json.loads(result.stdout)
+        self.assertEqual(page['issue_count'], 5)
+        self.assertEqual(list(page['issues_summary']), [
+            'unknown_element', 'archival_profile_not_validated', 'not_interpreted'])
+        self.assertEqual(page['issues_summary'], {
+            'unknown_element': 2, 'archival_profile_not_validated': 1, 'not_interpreted': 1})
+        self.assertEqual(page['omitted_issue_group_count'], 1)
+        self.assertNotIn('diagnostics', page)
 
     def test_14_does_not_expand_strict_or_security_boundary(self):
         BASE.write_package(self.path, self.files('1.4'))

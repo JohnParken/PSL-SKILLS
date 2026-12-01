@@ -7,11 +7,11 @@
 | 字段 | 含义 |
 |---|---|
 | `status` | 当前返回的 `ok`、`partial` 或 `error`。分页时逐批保留之前的缺口。 |
-| `items` | 按输入和物理页顺序。文档级失败为 `file` 与 `issue`，概况成功项为 `file` 与 `pages`，内容项为 `file`、`page`、`content`，必要时带 `issues`、`continued` 或 `text_continued`。紧凑视图页首片段可带 `footer_number`。 |
+| `items` | 按输入和物理页顺序。文档级失败为 `file` 与 `issue`，概况成功项为 `file` 与 `pages`，内容项为 `file`、`page`、`content`；每份文件的首个所选物理页首片段带 `total_pages`。必要时带 `issues`、`continued` 或 `text_continued`。紧凑视图页首片段可带 `footer_number`。 |
 | `content` | 字符串片段或表格片段。表格为 `table`（物理页内序号）、`row`（起始行）及 `rows` 或 `sparse_rows`。两种表示均保留位置、字符串、`null` 和已检测单元格的空字符串。 |
 | `next_cursor` | `null` 表示选区已经遍历完毕。游标用于扫描下一片，可调整字节预算。文件内容、顺序、页范围、投影版本或视图变更后从头读。 |
 
-概况一次返回全部文件的页数或文件级失败信息，不做内容读取。页范围适用于每个输入，重复页合并后按物理页升序读取。某份文档超出页范围时报告该份失败，继续其他文件。
+概况一次返回全部文件的页数或文件级失败信息，不做内容读取；成功项以 `pages` 返回页数。页范围适用于每个输入，重复页合并后按物理页升序读取。若请求页码超出某份可读 PDF 的总页数，该文件项使用 `issue="page_range_outside_document"` 并以数值 `total_pages` 返回实际页数，其他文件仍按原顺序处理。其他文件级错误字段不变。
 
 输入须从 `%PDF-` 文件头开始。文件身份变化、加密、提取限制、文件头不符及资源越界各自保留原因。批次总字节超限须拆小批。
 

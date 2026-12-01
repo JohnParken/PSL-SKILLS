@@ -105,8 +105,10 @@ class PDFCommandTests(unittest.TestCase):
         inventory = self.read('--summary', '甲 报告.pdf', 'B.Pdf')
         self.assertEqual(inventory['items'], [{'file': '甲 报告.pdf', 'pages': 2}, {'file': 'B.Pdf', 'pages': 2}])
         result = self.read('甲 报告.pdf', 'B.Pdf', '--pages', '2,2')
-        self.assertEqual(result['items'], [{'file': '甲 报告.pdf', 'page': 2, 'content': ['SECOND']},
-                                           {'file': 'B.Pdf', 'page': 2, 'content': ['FOURTH']}])
+        self.assertEqual(result['items'], [{'file': '甲 报告.pdf', 'page': 2, 'total_pages': 2,
+                                            'content': ['SECOND']},
+                                           {'file': 'B.Pdf', 'page': 2, 'total_pages': 2,
+                                            'content': ['FOURTH']}])
         self.assertIsNone(result['next_cursor'])
 
     def test_malformed_file_and_out_of_range_do_not_drop_other_files(self):
@@ -116,8 +118,12 @@ class PDFCommandTests(unittest.TestCase):
         result = self.read('--pages', '2', 'bad.pdf', 'short.pdf', 'good.pdf', status=3)
         self.assertEqual(result, {'status': 'partial', 'items': [
             {'file': 'bad.pdf', 'issue': 'unreadable_pdf'},
-            {'file': 'short.pdf', 'issue': 'page_range_outside_document'},
-            {'file': 'good.pdf', 'page': 2, 'content': ['KEPT']},
+            {'file': 'short.pdf', 'issue': 'page_range_outside_document', 'total_pages': 1},
+            {'file': 'good.pdf', 'page': 2, 'total_pages': 2, 'content': ['KEPT']},
+        ], 'next_cursor': None})
+        single = self.read('--pages', '2', 'short.pdf', status=1)
+        self.assertEqual(single, {'status': 'error', 'items': [
+            {'file': 'short.pdf', 'issue': 'page_range_outside_document', 'total_pages': 1},
         ], 'next_cursor': None})
 
     def test_hidden_render_modes_and_scan_gap(self):
@@ -127,7 +133,8 @@ class PDFCommandTests(unittest.TestCase):
                    + b'q 20 0 0 20 80 600 cm BI /W 1 /H 1 /BPC 8 /CS /RGB ID \x00\x00\x00 EI Q\n')
         self.write('hidden.pdf', content)
         result = self.read('hidden.pdf', status=3)
-        self.assertEqual(result['items'], [{'file': 'hidden.pdf', 'page': 1, 'content': ['painted text'],
+        self.assertEqual(result['items'], [{'file': 'hidden.pdf', 'page': 1, 'total_pages': 1,
+                                            'content': ['painted text'],
                                            'issues': ['hidden_text_omitted', 'images_unread']}])
 
     def test_byte_pagination_preserves_multibyte_text_and_checks_scope(self):
@@ -141,6 +148,8 @@ class PDFCommandTests(unittest.TestCase):
         explicit_standard = self.run_cli(*args, '--max-output-bytes', '4096', '--view', 'standard')
         self.assertEqual((explicit_standard.returncode, explicit_standard.stdout), (0, first.stdout))
         data = json.loads(first.stdout)
+        self.assertEqual(data['items'][0]['total_pages'], 1)
+        total_pages = {'甲.pdf': [item['total_pages'] for item in data['items'] if 'total_pages' in item]}
         start_token = data['next_cursor']
         self.assertIsInstance(start_token, str)
         compact = self.run_cli(*args, '--max-output-bytes', '4096', '--view', 'compact')
@@ -162,12 +171,15 @@ class PDFCommandTests(unittest.TestCase):
             self.assertLessEqual(len(step.stdout), 4096)
             data = json.loads(step.stdout)
             for item in data['items']:
+                if 'total_pages' in item:
+                    total_pages.setdefault(item['file'], []).append(item['total_pages'])
                 if item['file'] == '甲.pdf':
                     self.assertTrue(item.get('text_continued'))
                     pieces.extend(item['content'])
             token = data['next_cursor']
         self.assertEqual(''.join(pieces), '\n'.join(l.decode('cp1252') for l in lines))
         self.assertEqual(data['items'][-1]['content'], ['BATCH END'])
+        self.assertEqual(total_pages, {'甲.pdf': [1], '后.pdf': [1]})
         changed_scope = self.run_cli(*reversed(args), '--cursor', start_token)
         self.assertEqual((changed_scope.returncode, changed_scope.stderr), (2, b'cursor_scope_changed\n'))
         self.write('后.pdf', stream_text(b'CHANGED', 720))
@@ -178,6 +190,7 @@ class PDFCommandTests(unittest.TestCase):
         self.write('long.pdf', *(stream_text(f'PAGE {i}'.encode(), 720) for i in range(1, 10)))
         data = self.read('long.pdf')
         self.assertEqual([item['page'] for item in data['items']], list(range(1, 9)))
+        self.assertEqual([item['total_pages'] for item in data['items'] if 'total_pages' in item], [9])
         final = self.read('long.pdf', '--cursor', data['next_cursor'])
         self.assertEqual(final['items'], [{'file': 'long.pdf', 'page': 9, 'content': ['PAGE 9']}])
         self.assertIsNone(final['next_cursor'])
