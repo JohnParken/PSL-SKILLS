@@ -105,13 +105,17 @@ def _write_inspect_stdout(response):
         sys.stdout.write(response)
 
 
-def delivery_notice(result, outputs=None):
-    """Only a complete verified batch is complete. Never render internal paths."""
+def _archive_verified(result, outputs=None):
     items = result.get('files') or []
     exact = outputs is None or sorted(item.get('output', '') for item in items) == sorted(outputs)
-    if (result.get('archive_status') == 'success' and items and exact
+    return (result.get('archive_status') == 'success' and bool(items) and exact
             and all(item.get('archive_status') in {'copied', 'already_archived'}
-                    and item.get('archive_verified') is True for item in items)):
+                    and item.get('archive_verified') is True for item in items))
+
+
+def delivery_notice(result, outputs=None):
+    """Report the archive outcome without exposing internal paths."""
+    if _archive_verified(result, outputs):
         return ARCHIVE_SUCCESS_NOTICE
     return '无需归档' if result.get('archive_status') == 'not_required' else '归档未完成'
 
@@ -121,7 +125,7 @@ def _delivery_complete(result, output):
     cleanup = result['cleanup']
     if archive.get('temporary_residuals'):
         cleanup.update(status='incomplete', cleanup_complete=False)
-    return cleanup['cleanup_complete'] and delivery_notice(archive, [output]) == ARCHIVE_SUCCESS_NOTICE
+    return cleanup['cleanup_complete'] and _archive_verified(archive, [output])
 
 
 def _validate_conversion_sources(sources):
@@ -693,6 +697,7 @@ def main(argv=None):
         result.pop('upstream_diagnostics_present', None)
         result['publication'].pop('bytes', None)
         result.update(archive_status=archive['archive_status'],
+                      archive_verified=_archive_verified(archive, [result['publication']['file']]),
                       archive_user_notice=archive['archive_user_notice'],
                       cleanup_complete=cleanup['cleanup_complete'])
     output_command = getattr(args, 'command', None) or command_hint

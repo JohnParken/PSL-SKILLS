@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261201.0903.3006`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261202.0422.0610`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 ## 目标和当前能力
 
@@ -72,4 +72,4 @@ SVG、manifest和压缩包各有独立累计预算，详见usage；超限/不支
 
 ### 本轮 CLI 回执
 
-`convert/build/rebuild` 默认折叠清洁成功的归档和清理明细；排障选择 `--verbose`，不为补回执重跑。SVG 检查和 PPTX inspect 按原预算保留诊断摘要与部分结果状态。
+`quick/convert/build/rebuild` 默认折叠清洁成功的归档和清理明细，保留机器字段 `archive_verified`；排障选择 `--verbose`，不为补回执重跑。SVG 检查和 PPTX inspect 按原预算保留诊断摘要与部分结果状态。

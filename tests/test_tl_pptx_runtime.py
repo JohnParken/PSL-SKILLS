@@ -190,6 +190,7 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         self.assertTrue(receipt['publication']['published'])
         self.assertTrue(receipt['cleanup_complete'])
         self.assertEqual(receipt['archive_status'], 'success')
+        self.assertIs(receipt['archive_verified'], True)
         self.assertEqual(receipt['validation']['slide_count'], 2)
         self.assertEqual({item.name for item in self.task.iterdir()}, {'output', 'quick.pptx'})
         with zipfile.ZipFile(self.task / 'quick.pptx') as package:
@@ -213,6 +214,7 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         self.write_svg('slide.svg')
         result = self.invoke('convert', 'final.pptx', 'slide.svg')
         self.assertEqual(result['archive_status'], 'success')
+        self.assertIs(result['archive_verified'], True)
         self.invoke('seal', 'slide.cleanup.json', '--outcome', 'success', '--verified',
                     '--archive-status', result['archive_status'], script=cleanup)
         result = self.invoke('clean', 'slide.cleanup.json', script=cleanup)

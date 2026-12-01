@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261201.0903.3006"
+version: "20261202.0422.0610"
 description: 创建可编辑的 PPTX 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、按模板制作、图片页重建及版式美化，支持图表、表格、公式、演讲者备注与受控动画；不支持联网检索、旁白字幕或视频导出；.dps/.dpt 与旧版 .ppt/.pot 交 dps。
 dependency:
   python:
@@ -64,7 +64,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 自包含 SVG 快速新建 | `convert OUTPUT.pptx INPUT.svg...` |
 | 封面或表格速览 | `quick OUTPUT.pptx`，从 stdin 读取上例 JSON |
 | 原生 builder，普通备注/动画/转场 | `build OUTPUT.pptx MANIFEST.json` |
-| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes MODE --max-output-bytes N --cursor TOKEN --within-slide]`；遇到本地附件超链接时可加 `--allow-office-compat` 省略目标并返回 partial。纯 stdout JSON，不写盘不归档 |
+| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes include\|omit --max-output-bytes N --cursor TOKEN --within-slide]`；默认 `include` 读取备注，`omit` 省略备注。遇到本地附件超链接时可加 `--allow-office-compat` 省略目标并返回 partial。纯 stdout JSON，不写盘不归档 |
 | 逐页正文/表格/图表/SmartArt及结构、备注与诊断（写盘归档） | `analyze OUTPUT.json INPUT.pptx`；保留覆盖与编辑能力诊断 |
 | 原生 PPTX 导入可编辑工作区 | `import OUTPUT.zip INPUT.pptx` |
 | 原生工作区编辑、页序/重复、备注与运动覆盖 | `rebuild OUTPUT.pptx MANIFEST.json` |

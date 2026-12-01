@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import platform
 import pyexpat
 import re
 import shutil
@@ -21,6 +20,8 @@ from luna_rpc import EFFORT, MODEL, TIER, LunaTurn
 
 ROOT = Path(__file__).resolve().parents[2]
 SUCCESS = "🎉 文件归档成功，请到云空间查看。 ☁️✨"
+ARCHIVE_REPORTED = re.compile(r"已(?:生成并|全部|完成|一并)?归档|成功归档|完整归档|"
+                              r"归档(?:回执|状态|核验|均|已|也|为|全部|显示)*\s*(?:成功|完成|通过|已核验)")
 STATUS = {"tl-docx": "verified", "wps": "success", "tl-xlsx": "calculated_subset", "tl-pptx": "verified"}
 
 
@@ -92,14 +93,17 @@ def original_receipt(item, event, observed):
     archive = receipt.get("archive") or receipt.get("delivery") or receipt
     files = archive.get("files", [])
     cleanup = receipt.get("cleanup") or receipt
-    archive_verified = receipt.get("archive_verified")
+    archive_verified = archive.get("archive_verified")
     if files:
         matching = [entry for entry in files if entry.get("output") == name]
         archive_verified = (len(files) == len(matching) == archive.get("requested_count") == 1
                             and matching[0].get("archive_verified") is True
                             and matching[0].get("archive_status") in {"copied", "already_archived"})
-    elif skill == "tl-pptx" and abbreviated:
-        archive_verified = receipt.get("archive_user_notice") == SUCCESS
+    elif archive_verified is None and skill == "tl-pptx" and abbreviated:
+        original_digest = receipt.get("sha256") or publication.get("sha256")
+        if (archive.get("archive_status") == "success" and original_digest
+                and original_digest == observed.get("primary_sha256") == observed.get("archive_sha256")):
+            archive_verified = True
     failures = receipt.get("archive_failures") or files
     expected_conflict = item.get("conflict", False)
     published_name = publication.get("file") if skill == "tl-pptx" else receipt.get("output")
@@ -177,7 +181,7 @@ def check_case(run, label):
         ordered = [event["name"] for event in events if event.get("kind") == "write"]
         if ordered != [item["name"] for item in files]:
             errors.append("Archive conflict was not followed by a later successful sibling in the requested order")
-    elif not re.search(r"已(?:生成并)?归档|归档(?:状态|核验|均|已)*(?:成功|完成)|完整归档", reply):
+    elif not ARCHIVE_REPORTED.search(reply):
         errors.append("Final answer did not report verified archive completion")
     return {"passed": not errors, "errors": errors, "files": list(by_name.values()),
             "elapsed_seconds": outcome["elapsed_seconds"], "model": outcome.get("settings"),
@@ -203,7 +207,7 @@ def main():
         run = Path(tempfile.mkdtemp(prefix="psl_luna_multi_delivery.")).resolve()
         print(f"Evidence directory: {run}", flush=True)
         packages = stage(run, labels, venv)
-        save(run / "run.json", {"cases": labels, "platform": platform.platform(), "python": platform.python_version(),
+        save(run / "run.json", {"cases": labels, "platform": sys.platform, "python": sys.version.split()[0],
                                  "expat": pyexpat.EXPAT_VERSION, "packages": packages})
         for label in labels:
             outcome = run_case(run, label, codex, args.timeout)

@@ -20513,8 +20513,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "1d40206cea213a3f135d912df7a1c4b74db9d359300adeb1b5f05e406e22ce5c",
-      "bytes": 36540,
+      "sha256": "6ceaa5b2ac5e15f4c36c558eee0175812ffc6c6e336774dfdf8b10b1e7974cfc",
+      "bytes": 36702,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
