@@ -1,6 +1,6 @@
 # bank-writing：银行经营解读、专业写作与文本交接
 
-> 文档核对日期：2026-11-26（UTC）。当前 Skill 源码基线为 `f261e8c` 加工作区核稿增强，Skill 版本：`20261130.1626.3741`。历史验收记录对应各自基线。运行规则见 [SKILL.md](../../skills/bank-writing/SKILL.md)。
+> 文档核对日期为 2026-11-30（客户端时区）。当前 Skill 源码基线为 `5789a2b` 加工作区 DOCX 交接调整，Skill 版本为 `20261201.1355.0384`。历史验收记录对应各自基线。[运行规则](../../skills/bank-writing/SKILL.md)
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 
@@ -52,7 +52,7 @@ flowchart TD
 | [typo-review.md](../../skills/bank-writing/references/typo-review.md) | 只查错别字、标点或基础文字，可直接使用 | 逐段校对，区分易混词、不改锁定原文，列明范围、依据和最小修改 |
 | [party-building-review.md](../../skills/bank-writing/references/party-building-review.md) | 党建材料、党内公文，或综合稿中需要核对的一句政治表述 | 按所涉年份的正式文本和权威通稿核对动词搭配、会议主体、活动全称及引语归属。意见列出处和最小修改，证据不足的指明待核材料 |
 | [source-access.md](../../skills/bank-writing/references/source-access.md) | 附件不可访问、工具参数异常、结果截断或转存 | 报告真实读取范围，不猜挂载或绕过宿主读取边界 |
-| [docx-handoff.md](../../skills/bank-writing/references/docx-handoff.md) | 已授权 DOCX、交接内容有歧义、导出受阻 | 交接确定正文与缺口，定位真实 tl-docx 入口，不自行转换 |
+| [docx-handoff.md](../../skills/bank-writing/references/docx-handoff.md) | 已授权 DOCX、交接内容有歧义、导出受阻 | 把终稿、标题层级和待核信息交给 tl-docx，核对文件与归档回执 |
 
 ### 文种与业务路径
 
@@ -97,7 +97,7 @@ flowchart TD
     H --> I["交付可复制文本及必要缺口说明"]
     I --> J{"是否明确要求 DOCX"}
     J -->|"否"| K["文本任务结束"]
-    J -->|"是"| L["交接最终正文、格式要求与待核信息"]
+    J -->|"是"| L["交接终稿、标题层级、格式要求及待核信息"]
     L --> M["独立 tl-docx 流程；失败仍保留文本"]
     M --> N["继承已核对的业务、归档、清理状态和用户提示"]
 ```
@@ -144,7 +144,7 @@ XLSX/ET 是批量数据任务的可选提供方，由宿主定位和检查实际
 
 大结果由宿主转存到 `/large_tool_results/` 等引用时，按 [source-access.md](../../skills/bank-writing/references/source-access.md) 仅用宿主 `read_file` 和实际 schema 补读，核对顺序、覆盖、重叠/遗漏与结束标记；预览或最后一段不是全文。不能把引用当作 Shell/Python 可见路径或复制到其他目录绕过。缺工具、仍截断或完整性未知时报告缺口，只继续不依赖缺口的部分。补读不消除原工具的摘要/partial，不为取回日志重复有副作用操作，也不能证明真实宿主回传已验证。
 
-DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必须定位其真实入口；不假定安装在 bank-writing 旁边，也不因写作任务提前运行 tl-docx 自检。导出阶段的复杂 JSON 序列化和文件生命周期均由 tl-docx 的当前契约处理。
+DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必须定位其真实入口；不假定安装在 bank-writing 旁边，也不因写作任务提前运行 tl-docx 自检。交接时保留主标题、副标题、章节层级及正文顺序。已确认的无章节稿按原结构导出。导出阶段的复杂 JSON 序列化、段落样式、生成验收和文件生命周期均由 tl-docx 的当前契约处理。
 
 ## 验证范围与维护提示
 
@@ -165,7 +165,7 @@ DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必
 
 ## 归档结果与用户提示
 
-纯文本或仅 stdout 不归档；文件交接继承提供方已验证的归档状态与用户提示，成功即提示去云空间查看，非成功如实报告，不虚构文件链接或暴露内部归档信息。
+纯文本或仅 stdout 不归档。DOCX 归档以紧凑回执的核验标记或详细回执的完整逐文件结果判定。全部归档成功后，原样展示已提供的 `archive_user_notice`。归档失败时保留已验收的主文件，并告知实际状态。[归档核对规则](../../skills/bank-writing/references/docx-handoff.md#文件交接的归档与执行边界)
 
 
 ## 2026-11-10 描述与读取路径优化
