@@ -16,6 +16,8 @@ FONT_YAHEI = 7
 FONT_FANGSONG_GB2312 = 8
 FONT_XIAOBIAOSONG = 9
 FONT_KAITI_GB2312 = 10
+TITLE_STYLE_ID = 10
+SUBTITLE_STYLE_ID = 11
 
 FONT_MAP = {
     "simsun": FONT_SIMSUN,
@@ -194,6 +196,7 @@ class ParagraphStyle:
     tabs_pt: List[float] = field(default_factory=list)
     outline_level: Optional[int] = None
     character_indent: bool = False
+    style_id: Optional[int] = None
 
 
 class RtfParagraph:
@@ -217,6 +220,7 @@ class RtfParagraph:
         self.tabs_pt = list(resolved.tabs_pt or [])
         self.outline_level = resolved.outline_level
         self.character_indent = resolved.character_indent
+        self.style_id = resolved.style_id
         self.runs: List[RtfRun] = []
 
     def add_run(self, run: RtfRun) -> "RtfParagraph":
@@ -240,6 +244,8 @@ class RtfParagraph:
     def to_rtf(self) -> str:
         """Render paragraph to RTF."""
         ctrls = ["\\pard"]
+        if self.style_id is not None:
+            ctrls.append(f"\\s{self.style_id}")
         # Alignment
         if self.align == "center":
             ctrls.append("\\qc")
@@ -525,6 +531,21 @@ class RtfDocument:
         p.add_text(text, font=font, size_pt=size_pt)
         self.elements.append(p)
 
+    def named_style_sheet(self) -> str:
+        """Define only the named paragraph roles used by this document."""
+        used = {element.style_id for element in self.elements
+                if isinstance(element, RtfParagraph) and element.style_id is not None}
+        if not used:
+            return ""
+        definitions = [r"{\s0 Normal;}"]
+        for level in range(1, 10):
+            if level in used:
+                definitions.append(rf"{{\s{level}\sbasedon0\snext0\outlinelevel{level - 1} Heading {level};}}")
+        for style_id, name in ((TITLE_STYLE_ID, "Title"), (SUBTITLE_STYLE_ID, "Subtitle")):
+            if style_id in used:
+                definitions.append(rf"{{\s{style_id}\sbasedon0\snext0 {name};}}")
+        return r"{\stylesheet" + "".join(definitions) + "}"
+
     def render(self) -> str:
         """Render complete RTF document string."""
         parts = [
@@ -546,13 +567,18 @@ class RtfDocument:
             # Color table
             "{\\colortbl ;\\red0\\green0\\blue0;\\red255\\green0\\blue0;\\red0\\green112\\blue192;"
             "\\red112\\green48\\blue160;\\red128\\green128\\blue128;\\red240\\green240\\blue240;}",
+        ]
+        style_sheet = self.named_style_sheet()
+        if style_sheet:
+            parts.append(style_sheet)
+        parts.extend([
             # View & Unicode control
             "\\viewkind4\\uc1",
             # Page dimension & margins
             f"\\paperw{self.page_width_twips}\\paperh{self.page_height_twips}",
             f"\\margl{self.margin_left_twips}\\margr{self.margin_right_twips}",
             f"\\margt{self.margin_top_twips}\\margb{self.margin_bottom_twips}",
-        ]
+        ])
         if self.header_distance_twips is not None:
             parts.append(f"\\headery{self.header_distance_twips}")
         if self.footer_distance_twips is not None:
@@ -608,7 +634,8 @@ class RtfDocument:
         return inspection
 
 
-def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True) -> RtfDocument:
+def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True,
+                             named_roles: bool = True) -> RtfDocument:
     """Build an RtfDocument instance from a declarative document specification."""
     from wps_rtf_doc_builder import build_document_from_spec as _build
-    return _build(spec, normalize_quotes=normalize_quotes)
+    return _build(spec, normalize_quotes=normalize_quotes, named_roles=named_roles)

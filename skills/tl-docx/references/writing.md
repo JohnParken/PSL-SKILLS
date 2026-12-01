@@ -8,7 +8,7 @@
 
 ## 新建
 
-简单新建的最短完整 JSON 和执行命令见主入口 `<skill-root>/references/create-basic.md`，仅需标题、正文和规则表格时不用预读本参考。本页用于入口示例之外的参数、编辑与恢复。以下 `blocks`、Profile 和页面设置属于 `create`；已有文档只走下方 `edit` 的明确 `operations`，不可把创建格式当编辑格式，也不可用重建替代未支持的保真编辑。
+完整执行命令见 `<skill-root>/references/create-basic.md`。使用下方复杂参数时同样在单次 `execute` 调用中把完整 JSON 直接送进 `create` 的 stdin，避免另建 `.spec.json` 中转文件。仅需标题、正文和规则表格时不用预读本参考。以下 `blocks`、Profile 和页面设置属于 `create`；已有文档只走下方 `edit` 的明确 `operations`，不可把创建格式当编辑格式，也不可用重建替代未支持的保真编辑。
 
 详细 Profile、角色样式和毫米页面参数见 `<skill-root>/references/typography.md`。顶层必需 `blocks`；可选 `theme`（`official`、`business`、`academic`）、`page`（`orientation`、`margins_cm`）、`metadata`、`header`、`footer`。页边距键为 `top`、`bottom`、`left`、`right`，单位 cm。公文正文默认仿宋和 Times New Roman 16 pt、固定行距 28 pt、首行 2 字、两端对齐。正文自然分页，明确需要时才加分页块或分节块。
 
@@ -46,6 +46,8 @@
 创建、编辑在内存中验证后，先登记独占暂存名再发布。发布后核对目标身份与摘要，记录归档结果并清理暂存和清单。退出 0 表示主业务成功，1 表示操作或发布失败，3 表示主文件已发布但本轮清理未完成。归档沿用公共生命周期实现，参见来源清单 `<skill-root>/references/lifecycle-upstream.json`。使用 `archive 已发布.docx --sha256 回执中的SHA256` 重试归档。归档失败时保留已验收主文件。
 
 ## 原清单恢复
+
+若宿主删除 `.spec.json` 等调用方创建的配置时返回 `deletion is not supported`，先核对原 `create` 回执和实际主文件，并单独报告配置清理未完成。已验收并发布的主文件继续交付。`resume` 按原 `task_manifest` 恢复运行入口登记的暂存项，宿主的配置中转文件由其原存储后端处理。不要将报错中的宿主路径直接交给 Shell 删除，也不要为清理重跑生成。
 
 调用方需要在强制中断后能直接定位清单时，可预先提供唯一的 `--task-id`（32 位小写十六进制）。该任务的原清单名为 `.tl-docx-<标识>.cleanup.json`。常规调用可省略此参数，由运行时分配，收尾未完成时以 `task_manifest` 回传。正常清理后删除清单。
 

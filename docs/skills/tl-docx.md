@@ -2,11 +2,13 @@
 
 本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制；当前实际依赖仍以下方说明及 `requirements.txt` 为准。本次政策调整未新增组件，不扩大已实现能力，路径、安全与归档清理约束不变。
 
-当前 Skill 版本 `20261201.0723.0970`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261201.1328.4655`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
 普通读、简单新建、编辑副本分别只取对应参考；长文仅在有续页时加载续读契约。
+
+新建时在同一次 `execute` 调用中将完整 JSON 直接送入 `tl_docx.py create` 的 stdin，省去 `.spec.json` 等配置中转文件。运行入口负责发布暂存、归档和清理。遇到宿主配置删除失败，按原回执核对主文件及归档状态，单独报告清理结果。 [新建示例](../../skills/tl-docx/references/create-basic.md) · [原清单恢复](../../skills/tl-docx/references/writing.md#原清单恢复)
 
 创建时把表头放在 `rows` 第一行，并用 `header_rows: 1` 或 `header: true` 标记。检测到表格块的 `headers` 字段时给出改写提示。按报告需要通过 `widths_mm` 和后续标题块的 `format.space_before_pt` 显式调整。见 [简单新建](../../skills/tl-docx/references/create-basic.md) 和 [高级排版](../../skills/tl-docx/references/advanced-layout.md)。
 
@@ -76,6 +78,8 @@
 本轮精简投影、完整续读及授权真实样本的范围与缺口见 [默认可见内容验收](../maintenance/tl-docx/visible-content-20261116.md)。
 
 ## 发布前独立门禁与缓存输出交接
+
+新建按稿件实际结构选用 `title`、`subtitle`、`heading` 与 `paragraph`。纯正文稿同样可生成。发布前回读核对已声明的 OOXML 段落角色和大纲级别。 [角色样式](../../skills/tl-docx/references/typography.md#profile-与角色样式)
 
 创建先固定规范化输入和全部图片字节，生成器只取得独立副本；发布前从候选 OOXML 核对正文顺序、列表项文字、表格逻辑单元格及合并、图片内容与替代文字、字段占位和书签、分节页眉页脚及请求的元数据。`result.content_verification` 与原有静态结构/布局结果分开，不认证视觉效果、格式保真、编号标签或字段重算。
 

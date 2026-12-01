@@ -19,6 +19,8 @@ from wps_rtf_builder import (
     FONT_TIMES,
     FONT_XIAOBIAOSONG,
     FONT_YAHEI,
+    SUBTITLE_STYLE_ID,
+    TITLE_STYLE_ID,
     RtfDocument,
     RtfParagraph,
     RtfTable,
@@ -414,7 +416,7 @@ def _append_title_gap(doc: RtfDocument, style: dict) -> None:
     doc.add_paragraph(p)
 
 
-def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) -> None:
+def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict, *, named_roles: bool) -> None:
     theme = style["theme"]
     latin_font = style["latin_font"]
     b_type = block.get("type", "paragraph")
@@ -424,6 +426,7 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
             space_after_pt=0.0 if theme == "official" else 12.0,
             first_line_indent_chars=0.0, keep_with_next=True,
             line_spacing_exact_pt=style["line_spacing_exact"], widow_control=None if theme == "official" else True,
+            style_id=TITLE_STYLE_ID if named_roles else None,
         )
         _apply_heading_options(p, block)
         p.add_text(block.get("text", ""), font=style["title_font"], size_pt=style["title_size"],
@@ -434,6 +437,7 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
             align="center", space_before_pt=0.0, space_after_pt=0.0 if theme == "official" else 12.0,
             first_line_indent_chars=0.0, keep_with_next=True,
             line_spacing_exact_pt=style["line_spacing_exact"], widow_control=None if theme == "official" else True,
+            style_id=SUBTITLE_STYLE_ID if named_roles else None,
         )
         _apply_heading_options(p, block)
         p.add_text(block.get("text", ""), font=FONT_XIAOBIAOSONG if theme == "official" else FONT_KAITI,
@@ -453,6 +457,8 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict) 
             p = RtfParagraph(align="left", space_before_pt=before, space_after_pt=after, first_line_indent_chars=0.0, keep_with_next=True)
             p.add_text(text, font=font, size_pt=size, bold=True)
         p.outline_level = level - 1
+        if named_roles:
+            p.style_id = level
         _apply_heading_options(p, block)
         doc.add_paragraph(p)
     elif b_type == "paragraph":
@@ -669,7 +675,8 @@ def _official_signoff_can_stay_together(doc: RtfDocument, signature: dict, date:
     return True
 
 
-def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True) -> RtfDocument:
+def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True,
+                             named_roles: bool = True) -> RtfDocument:
     """Build an RtfDocument instance from a declarative document specification."""
     _validate_spec(spec)
     if normalize_quotes:
@@ -689,5 +696,5 @@ def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = T
             if block["type"] == "signature" and block_index + 1 < len(blocks):
                 if _official_signoff_can_stay_together(doc, block, blocks[block_index + 1]):
                     block = {**block, "keep_with_next": True}
-        _append_block(doc, block_index, block, block_style)
+        _append_block(doc, block_index, block, block_style, named_roles=named_roles)
     return doc

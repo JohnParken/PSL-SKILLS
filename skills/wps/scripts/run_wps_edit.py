@@ -624,7 +624,7 @@ def execute_edit_task(
         spec["blocks"] = ordered + stats["appended_blocks"]
     if allow_lossy_reflow and (original.get("status") == "partial" or order_unknown or source_control_counts):
         spec["blocks"].insert(0, {"type": "paragraph", "text": "[部分内容重排副本：仅含可读取内容；原格式及未读取内容不保留，表格相对位置可能未知。]"})
-    doc = build_document_from_spec(spec, normalize_quotes=False)
+    doc = build_document_from_spec(spec, normalize_quotes=False, named_roles=False)
     raw_bytes = doc.render().encode("ascii")
     from wps_task_paths import output_candidate, write_candidate
     with output_candidate(output_path, prefix='.tmp_wps_edit_', exclusive=allow_lossy_reflow) as (temp_path, publish):

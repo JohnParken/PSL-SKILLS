@@ -22,6 +22,7 @@ from docx_to_wps_rtf import convert_docx_to_rtf_wps
 from test_wps_ooxml import package
 from test_wps_task_paths import scoped
 from wps_word_styles import format_mapping_diagnostics
+from wps_rtf_builder import RtfDocument
 
 
 class PublicationTests(unittest.TestCase):
@@ -91,6 +92,48 @@ class PublicationTests(unittest.TestCase):
             self.assertTrue(result['output_written'])
             self.assertTrue(result['cleanup_complete'])
             self.assertEqual(result['publication_verification'], 'identity_and_bytes_verified')
+
+    def test_create_keeps_named_styles_and_body_roles(self):
+        blocks = [
+            {'type': 'title', 'text': '报告'},
+            {'type': 'subtitle', 'text': '副标题'},
+            {'type': 'heading', 'level': 1, 'text': '工作安排'},
+            {'type': 'heading', 'level': 2, 'text': '任务分工'},
+            {'type': 'paragraph', 'text': '一、编号正文'},
+        ]
+        with tempfile.TemporaryDirectory() as directory, scoped(directory):
+            result = task_api(create_document, {'blocks': blocks}, Path('roles.wps'))
+            self.assertIn('main_paragraph_named_style_references', result['format_validation']['verified'])
+            raw = Path('roles.wps').read_bytes()
+            for definition in (br'\s10\sbasedon0\snext0 Title;', br'\s11\sbasedon0\snext0 Subtitle;',
+                               br'\s1\sbasedon0\snext0\outlinelevel0 Heading 1;',
+                               br'\s2\sbasedon0\snext0\outlinelevel1 Heading 2;'):
+                self.assertIn(definition, raw)
+            rows = read_bytes(raw, reading_mode='standard')['paragraphs']
+            self.assertEqual(
+                [(row['text'], row.get('paragraph_style_id'), row.get('outline_level')) for row in rows],
+                [(item['text'], style_id, level) for item, style_id, level in
+                 zip(blocks, [10, 11, 1, 2, None], [None, None, 0, 1, None])],
+            )
+            task_api(create_document, {'blocks': [blocks[-1]]}, Path('body.wps'))
+            self.assertNotIn(br'\stylesheet', Path('body.wps').read_bytes())
+
+    def test_create_rejects_missing_heading_controls_and_style_definitions(self):
+        spec = {'blocks': [{'type': 'heading', 'level': 1, 'text': '工作安排'}]}
+        original_render = RtfDocument.render
+        for old, new, reason in (
+                (r'\outlinelevel0\keepn', r'\keepn', 'paragraph outline or named style'),
+                (r'\pard\s1\ql', r'\pard\ql', 'paragraph outline or named style'),
+                ('Heading 1;', 'Wrong heading;', 'named paragraph style definitions')):
+            with self.subTest(old=old), tempfile.TemporaryDirectory() as directory, scoped(directory):
+                def corrupted(document):
+                    rendered = original_render(document)
+                    self.assertIn(old, rendered)
+                    return rendered.replace(old, new, 1)
+
+                with patch.object(RtfDocument, 'render', corrupted), self.assertRaisesRegex(RuntimeError, reason):
+                    task_api(create_document, spec, Path('invalid.wps'))
+                self.assertEqual(list(Path('.').iterdir()), [])
 
     def test_publication_acknowledgement_failure_is_uncertain_not_unwritten(self):
         original_link = os.link

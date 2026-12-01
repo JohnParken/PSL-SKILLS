@@ -162,17 +162,17 @@ class EntryWorkflowsTests(unittest.TestCase):
         self.assertEqual(before.returncode, 0, before.stderr)
         paragraphs = json.loads(before.stdout)["paragraphs"]
         self.assertEqual([(item['index'], item['text']) for item in paragraphs], [
-            (1, '工作情况通报'), (2, '各部门：'), (3, '本阶段工作已完成。'),
-            (4, '综合办公室'), (5, '2026年11月30日'),
+            (1, '工作情况通报'), (2, '一、工作进展'), (3, '（一）本期完成情况'),
+            (4, '本阶段工作已完成。'), (5, '综合办公室'), (6, '2026年11月30日'),
         ])
         replacement = '本阶段工作已完成，请各部门按要求落实。'
         revised = self.cli("run_wps_edit.py", "structure", source.name, "通知修订.wps",
-                           "--replace-paragraph", str(paragraphs[2]['index']), "--text", replacement)
+                           "--replace-paragraph", str(paragraphs[3]['index']), "--text", replacement)
         self.assertEqual(revised.returncode, 0, revised.stderr)
         self.assertTrue(json.loads(revised.stdout)['cleanup_complete'])
         after = self.cli("read_wps.py", "通知修订.wps", "--paragraph-range", "1:20")
         self.assertEqual(after.returncode, 0, after.stderr)
-        paragraphs[2]['text'] = replacement
+        paragraphs[3]['text'] = replacement
         self.assertEqual(json.loads(after.stdout)['paragraphs'], paragraphs)
         self.assertEqual(source.read_bytes(), original)
 

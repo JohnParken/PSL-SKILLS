@@ -11,10 +11,18 @@ from hashlib import sha256
 from docx.oxml.ns import qn
 
 from tl_package import OFFICE_REL
+from tl_read_styles import heading_outline, read_styles
 
 
 class CreationMismatch(ValueError):
     """Candidate disagrees with the creation contract; publication must stop."""
+
+
+ROLE_STYLE_IDS = {
+    'title': 'Title',
+    'subtitle': 'Subtitle',
+    'paragraph': 'BodyText',
+}
 
 
 def _require(condition, location):
@@ -182,9 +190,14 @@ def _actual_table(element, package, source):
 
 def _expected_body(spec, images):
     result = []
+    paragraph_roles = []
     for block in spec['blocks']:
         kind = block['type']
         if kind in {'title', 'subtitle', 'heading', 'paragraph'}:
+            style_id = ('Heading' + str(block['level']) if kind == 'heading'
+                        else ROLE_STYLE_IDS[kind])
+            outline_level = str(block['level'] - 1) if kind == 'heading' else None
+            paragraph_roles.append((len(result), kind, style_id, outline_level))
             tokens = _rich(block.get('text', block.get('runs')))
             if 'bookmark' in block:
                 tokens = [('bookmark_start', block['bookmark']), *tokens, ('bookmark_end', block['bookmark'])]
@@ -210,27 +223,57 @@ def _expected_body(spec, images):
             result.append(('paragraph', _compact([('text', block.get('prefix', '')), ('field', instruction, ''), ('text', block.get('suffix', ''))])))
         else:
             raise CreationMismatch('Creation content verification failed: unsupported input block')
-    return result
+    return result, paragraph_roles
 
 
 def _actual_body(package):
     body = package.xml(package.main).find(qn('w:body'))
-    result, sections = [], []
+    result, sections, paragraphs = [], [], []
     for child in body:
         if child.tag == qn('w:p'):
+            paragraphs.append(child)
             tokens = _paragraph(child, package, package.main)
             section = child.find('w:pPr/w:sectPr', namespaces=child.nsmap)
             result.append(('section_break' if section is not None else 'paragraph', tokens))
             if section is not None:
                 sections.append(section)
         elif child.tag == qn('w:tbl'):
+            paragraphs.append(None)
             result.append(('table', _actual_table(child, package, package.main)))
         elif child.tag == qn('w:sectPr'):
             _require(child is body[-1], 'final section position')
             sections.append(child)
         else:
             raise CreationMismatch('Creation content verification failed: unsupported body content')
-    return result, sections
+    return result, sections, paragraphs
+
+
+def _verify_paragraph_roles(package, paragraph_roles, paragraphs):
+    styles = read_styles(package)
+    for index, role, expected_style, expected_outline in paragraph_roles:
+        location = f'paragraph_roles.body[{index}]'
+        _require(index < len(paragraphs) and paragraphs[index] is not None, location + '.paragraph')
+        paragraph = paragraphs[index]
+        properties = paragraph.find(qn('w:pPr'))
+        style_reference = properties.find(qn('w:pStyle')) if properties is not None else None
+        _require(style_reference is not None and style_reference.get(qn('w:val')) == expected_style,
+                 location + '.style_id')
+        definition = styles.get(expected_style)
+        _require(definition is not None and definition.get('type') == 'paragraph',
+                 location + '.style_definition')
+        direct_outline = properties.find(qn('w:outlineLvl')) if properties is not None else None
+        if role == 'heading':
+            _require(definition.get('outline_level') == expected_outline, location + '.style_outline')
+            if direct_outline is not None:
+                _require(direct_outline.get(qn('w:val')) == expected_outline, location + '.direct_outline')
+            continue
+
+        effective_outline, issue = heading_outline(styles, expected_style)
+        _require(issue is None, location + '.style_inheritance')
+        if direct_outline is not None:
+            _require(direct_outline.get(qn('w:val')) == '9', location + '.direct_outline')
+            effective_outline = direct_outline.get(qn('w:val'))
+        _require(effective_outline in {None, '9'}, location + '.effective_outline')
 
 
 def _header_expectations(spec):
@@ -342,14 +385,16 @@ def verify_created(package, normalized_spec, image_bytes):
     exact bytes snapshotted independently of generator image requests. No paths
     are opened here. The caller must preserve ordinary package validation too.
     """
-    expected = _expected_body(normalized_spec, image_bytes)
-    actual, sections = _actual_body(package)
+    expected, paragraph_roles = _expected_body(normalized_spec, image_bytes)
+    actual, sections, paragraphs = _actual_body(package)
     _require(len(expected) == len(actual), 'body block count')
     for index, (wanted, found) in enumerate(zip(expected, actual)):
         _require(wanted == found, f'body[{index}]')
+    if paragraph_roles:
+        _verify_paragraph_roles(package, paragraph_roles, paragraphs)
     header_parts = _verify_headers(package, normalized_spec, sections)
     _verify_header_modes(package, normalized_spec, sections)
     _verify_metadata(package, normalized_spec)
     return {'status': 'verified', 'body_blocks': len(actual), 'sections': len(sections), 'header_footer_parts': header_parts,
-            'checks': ['ordered_body', 'text_fields_bookmarks', 'table_cells_merges', 'image_bytes_alt', 'section_header_footer', 'header_modes', 'requested_metadata'],
+            'checks': ['ordered_body', 'text_fields_bookmarks', 'table_cells_merges', 'image_bytes_alt', 'paragraph_roles', 'section_header_footer', 'header_modes', 'requested_metadata'],
             'not_checked': ['visual_layout', 'formatting_fidelity', 'numbering_labels', 'field_recalculation']}

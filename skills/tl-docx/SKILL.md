@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261201.0723.0970"
+version: "20261201.1328.4655"
 description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
 dependency:
   python:
@@ -42,6 +42,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 先判定实际操作，再打开表中的对应文件。普通读取、简单新建和编辑副本各只读一份参考；读取结果确有续页时才读续读说明。混合任务取必要分支的并集，不沿链接递归预读。上下文压缩后只恢复本入口和当前分支。创建参数不能用于编辑现有文档，不能用重建冒充保真编辑。
 
+**新建配置直接走 stdin。** 简单报告和复杂公文均在同一个宿主 `execute` 的 `command` 中，用带单引号的 here-document 将完整 JSON 送给 `tl_docx.py create`。不要为传参调用 `write_file` 创建 `.spec.json` 等中转文件。发布暂存、归档和清理由运行入口处理。
+
+**新稿结构。** 无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节。生成前对照用户要求、原稿或拟定提纲，核对各标题的文字、顺序和 `level`。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。发布前核对已声明的段落角色和大纲级别。
+
 查大纲用 `--headings`，定位可编辑的 run 用 `--paragraph-range START:END --details`。两次读取各选一种视图。多份交付逐件生成或编辑并核对实际文件、回执和收尾，答复前对齐用户原始交付列表。
 
 替换正文时按原 run 逐段拼出预期结果。有明确整段目标时，在该段最后一次 `replace_run_text` 声明 `expected_paragraph_after`，用发布前校验防止漏字或重字。新建来源对照表用短标签和页码作表格内容，完整文件名放在表后来源清单。
@@ -55,7 +59,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 新建：复杂公文分节、多级原生编号与起号、复杂表格及页眉页脚 | `<skill-root>/references/advanced-layout.md` |
 | 编辑已有 DOCX 副本 | `<skill-root>/references/edit-copy.md`，只用列出的 `operations` |
 | DOCX/DOTX 占位文字替换 | `<skill-root>/references/fill-template.md` |
-| 写入中断后的收尾 | `<skill-root>/references/writing.md#原清单恢复`，不重跑生成 |
+| 写入中断或宿主删除配置失败 | `<skill-root>/references/writing.md#原清单恢复`，先核对原回执 |
 | 外部单操作格式候选只读核验 | `<skill-root>/references/external-format-check.md` |
 | 经典批注新建或与正文替换同批次 | `<skill-root>/references/edit-copy.md`，使用 `edit` 的 `add_comment` |
 | 批注列表、现代线程批注、回复与解决状态 | `<skill-root>/references/comments.md` |

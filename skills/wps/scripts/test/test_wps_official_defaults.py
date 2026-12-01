@@ -50,7 +50,7 @@ class OfficialDefaultsTests(unittest.TestCase):
         self.assertIn(escape_rtf_text('方正小标宋简体'), raw)
         self.assertIn(r'\dbch\af9\loch\f5\fs36', document.elements[0].to_rtf())
         self.assertNotIn(r'\b ', document.elements[0].to_rtf())
-        self.assertIn(r'\pard\qc', document.elements[0].to_rtf())
+        self.assertIn(r'\pard\s10\qc', document.elements[0].to_rtf())
         self.assertIn(r'\dbch\af9\loch\f5\fs36', document.elements[1].to_rtf())
         # Auto-inserted empty paragraph between subtitle and first level-1 heading.
         self.assertIn(r'\sl-560\slmult0', document.elements[2].to_rtf())
@@ -305,8 +305,8 @@ class OfficialDefaultsTests(unittest.TestCase):
                 raw = doc.render()
                 is_official = options.get('theme', 'official') == 'official'
                 offset = 1 if is_official else 0
-                self.assertIn(r'\pard\qc', doc.elements[0].to_rtf())
-                self.assertIn(r'\pard\ql', doc.elements[1 + offset].to_rtf())
+                self.assertIn(r'\pard\s10\qc', doc.elements[0].to_rtf())
+                self.assertIn(r'\pard\s1\ql', doc.elements[1 + offset].to_rtf())
                 self.assertIn(r'\pard\qj', doc.elements[2 + offset].to_rtf())
                 if is_official:
                     self.assertIn(r'{\header \pard\ql', raw)
@@ -333,12 +333,12 @@ class OfficialDefaultsTests(unittest.TestCase):
             {'type': 'heading', 'level': 1, 'text': second, 'space_before_pt': 8},
         ]})
         title_line, gap, first_heading, paragraph, second_heading = document.elements
-        self.assertIn(r'\pard\qc', title_line.to_rtf())
+        self.assertIn(r'\pard\s10\qc', title_line.to_rtf())
         self.assertIn(r'\line ', title_line.to_rtf())
         self.assertEqual(gap.line_spacing_exact_pt, 28)
         self.assertEqual(first_heading.space_before_pt, 0)
         self.assertIn(r'\pard\qj\sl-560\slmult0\fi640\cufi200', paragraph.to_rtf())
-        self.assertIn(r'\pard\ql\sb160', second_heading.to_rtf())
+        self.assertIn(r'\pard\s1\ql\sb160', second_heading.to_rtf())
         result = read_bytes(document.render().encode('ascii'), reading_mode='standard')
         self.assertEqual([item['text'] for item in result['paragraphs']], [title, first, body, second])
 

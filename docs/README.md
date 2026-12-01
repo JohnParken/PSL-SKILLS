@@ -40,10 +40,10 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [document-navigation](skills/document-navigation.md) | 20261201.0653.0720 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
 | [bank-writing](skills/bank-writing.md) | 20261201.1355.0384 | 银行材料写作与错别字核稿，党建表述按原文、主体和时点审校。覆盖月报与跨期经营分析、讲话、客户投诉、公关及邮件。默认交付文本，表格计算按需交接，DOCX 终稿及标题层级交接至 `tl-docx`。 |
 | [docx](skills/docx.md) | 20261130.2146.2134 | DOCX 创建、DOCX/DOTX 读取与受控编辑（已由 `tl-docx` 替代）。默认可读全文或按章节读取正文、表内连续编号与公式存储文本、文本框、合并表格、图表缓存及图片引用。显式 --report 保留结构JSON，续读复用解析结果。 |
-| [tl-docx](skills/tl-docx.md) | 20261201.0723.0970 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，整次 stdout 最多 32 KiB，编辑 run 用 `--details` 定位，超长记录自动续读；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
+| [tl-docx](skills/tl-docx.md) | 20261201.1328.4655 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，整次 stdout 最多 32 KiB，编辑 run 用 `--details` 定位，超长记录自动续读；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [xlsx](skills/xlsx.md) | 20261130.2146.2134 | 电子表格读取、创建、受控编辑、公式子集及分析（已由 `tl-xlsx` 替代）；不直接读取 ET/ETT。 |
 | [tl-xlsx](skills/tl-xlsx.md) | 20261201.0723.0970 | 基于 `openpyxl` + `pandas` 复刻全部 `xlsx` 能力，默认紧凑行分页读取（含图表、文本框、结构表、名称、合并、批注、超链接与隐藏标记、`next_arguments` 为纯选项参数列表）、`preview`、`pandas-profile` 与 `audit-formulas`，支持原生图表创建、`number_format` 及受控编辑保留未核验的共享公式保存值；不直接读取 ET/ETT。 |
-| [wps](skills/wps.md) | 20261201.0723.0970 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
+| [wps](skills/wps.md) | 20261201.1328.4655 | 默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；PNG和布局证据显式 maximum，原结构显式 --profile full；创建或重排 RTF，从 DOCX 导出 RTF/MS-DOC；原生 DOCX 优先 `tl-docx`。 |
 | [et](skills/et.md) | 20261201.0903.3006 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
 | [ofd](skills/ofd.md) | 20261201.0723.0970 | 只读 CLI 按页提取正文和页码，通过 stdout 返回内容、续读游标及有界缺口分类。 |
 | [tl-pdf](skills/tl-pdf.md) | 20261201.0723.0970 | 只读批量 PDF，按物理页返回正文和可识别表格，支持概况、范围、预算续读和紧凑表格视图，首个内容项和页码越界项报告总页数。 |

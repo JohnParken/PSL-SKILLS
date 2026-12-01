@@ -110,11 +110,15 @@ def validate_format(document, candidate):
             expected.update(sl=-int(paragraph.line_spacing_exact_pt * 20), slmult=0)
         elif paragraph.line_spacing_mult is not None:
             expected.update(sl=int(paragraph.line_spacing_mult * 240), slmult=1)
-        if paragraph.outline_level is not None:
-            expected['outlinelevel'] = paragraph.outline_level
+        if (controls.get('outlinelevel') != paragraph.outline_level
+                or item.get('paragraph_style_id') != paragraph.style_id):
+            raise RuntimeError('Candidate paragraph outline or named style differs from plan; publication stopped')
         for attribute, key in (('keep_with_next', 'keepn'), ('keep_together', 'keep'), ('page_break_before', 'pagebb')):
             expected[key] = int(bool(getattr(paragraph, attribute)))
         if any(controls.get(key, 0) != value for key, value in expected.items()):
             raise RuntimeError('Candidate paragraph controls differ from plan; publication stopped')
-    return {'status': 'verified_raw_controls', 'verified': ['page_dimensions', 'page_margins', 'main_paragraph_alignment_spacing_indent_keep_outline'],
+    verified = ['page_dimensions', 'page_margins', 'main_paragraph_alignment_spacing_indent_keep_outline']
+    if any(paragraph.style_id is not None for paragraph in paragraphs):
+        verified.append('main_paragraph_named_style_references')
+    return {'status': 'verified_raw_controls', 'verified': verified,
             'unverified': ['font_glyphs', 'table_formatting', 'related_content_formatting', 'actual_page_breaks', 'client_rendering']}

@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261201.0723.0970`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261201.1328.4655`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -137,6 +137,8 @@ JSON
 ## 输入输出与结果契约
 
 ### 创建输入与排版
+
+按用户要求和稿件实际结构编排正文与章节。新建允许纯正文稿；有标题时使用对应的 `title`、`subtitle` 或 `heading`。发布前核对 RTF 命名样式定义和引用、大纲级别及原有排版控制。 [标题生成说明](../../skills/wps/references/generation.md#标题制表位和表格增量)
 
 创建输入为带非空 `blocks` 的 JSON 对象，块类型包括 `title/subtitle/heading/paragraph/list/table/callout/signature/date/page_break`。主题为 `official/business/general`，默认 `official`。默认公文为 A4、上下 25.4 mm、左 31.7 mm、右 26.2 mm（页眉距边界 1.5 cm、页脚距边界 1.75 cm，默认空白且无页码），正文固定 28 pt 行距、段前段后 0 pt，主副标题小二（18 pt）方正小标宋简体、一级标题三号黑体、二级标题三号楷体_GB2312、正文三号仿宋_GB2312（首行 2 字、两端对齐）；这是一套预设，不是 GB/T 合规认证。
 

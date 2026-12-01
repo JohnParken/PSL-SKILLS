@@ -37,6 +37,24 @@ def mutated(package, part, action):
     return Package(package.overlay({part: etree.tostring(root)}))
 
 
+def set_paragraph_style(root, paragraph_index, style_id):
+    paragraph = root.find(qn('w:body')).findall(qn('w:p'))[paragraph_index]
+    properties = paragraph.find(qn('w:pPr'))
+    style = properties.find(qn('w:pStyle')) if properties is not None else None
+    if properties is None:
+        properties = OxmlElement('w:pPr')
+        paragraph.insert(0, properties)
+    if style is None:
+        style = OxmlElement('w:pStyle')
+        properties.insert(0, style)
+    style.set(qn('w:val'), style_id)
+
+
+def style_definition(root, style_id):
+    return next(style for style in root.iter(qn('w:style'))
+                if style.get(qn('w:styleId')) == style_id)
+
+
 class CreationVerificationTests(unittest.TestCase):
     """Test independent rejection of well-formed but wrong documents."""
 
@@ -79,7 +97,131 @@ class CreationVerificationTests(unittest.TestCase):
         result = self.check()
         self.assertEqual(result['status'], 'verified')
         self.assertEqual(result['sections'], 4)
+        self.assertIn('paragraph_roles', result['checks'])
         self.assertIn('formatting_fidelity', result['not_checked'])
+        package = candidate(self.spec, self.images)
+        def wrong_trailing_role(root):
+            set_paragraph_style(root, len(root.find(qn('w:body')).findall(qn('w:p'))) - 1, 'Heading1')
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, package.main, wrong_trailing_role))
+
+    def test_title_subtitle_and_body_keep_their_explicit_roles(self):
+        spec = {'blocks': [
+            {'type': 'title', 'text': 'Title'},
+            {'type': 'subtitle', 'text': 'Subtitle'},
+            {'type': 'paragraph', 'text': 'Body text'},
+        ]}
+        package = candidate(spec)
+        self.assertEqual(self.check(package, spec)['status'], 'verified')
+        for index, style_id in enumerate(('BodyText', 'Title', 'Title')):
+            with self.subTest(index=index, style_id=style_id):
+                def wrong_role(root):
+                    set_paragraph_style(root, index, style_id)
+                with self.assertRaises(CreationMismatch):
+                    self.check(mutated(package, package.main, wrong_role), spec)
+
+    def test_heading_rejects_downgraded_and_wrong_level_styles(self):
+        heading_one = {'blocks': [{'type': 'heading', 'level': 1, 'text': 'Chapter'}]}
+        package = candidate(heading_one)
+        for style_id in ('BodyText', 'Heading2'):
+            with self.subTest(style_id=style_id):
+                def wrong_style(root):
+                    set_paragraph_style(root, 0, style_id)
+                with self.assertRaises(CreationMismatch):
+                    self.check(mutated(package, package.main, wrong_style), heading_one)
+
+        heading_two = {'blocks': [{'type': 'heading', 'level': 2, 'text': 'Section'}]}
+        package = candidate(heading_two)
+        def wrong_level(root):
+            set_paragraph_style(root, 0, 'Heading1')
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, package.main, wrong_level), heading_two)
+
+    def test_heading_requires_explicit_matching_style_and_direct_outlines(self):
+        spec = {'blocks': [{'type': 'heading', 'level': 1, 'text': 'Chapter'}]}
+        package = candidate(spec)
+
+        def changed_style_outline(root):
+            style = style_definition(root, 'Heading1')
+            outline = style.find('w:pPr/w:outlineLvl', namespaces=style.nsmap)
+            outline.set(qn('w:val'), '1')
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, 'word/styles.xml', changed_style_outline), spec)
+
+        def removed_style_outline(root):
+            style = style_definition(root, 'Heading1')
+            outline = style.find('w:pPr/w:outlineLvl', namespaces=style.nsmap)
+            outline.getparent().remove(outline)
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, 'word/styles.xml', removed_style_outline), spec)
+
+        def changed_direct_outline(root):
+            paragraph = root.find(qn('w:body')).find(qn('w:p'))
+            properties = paragraph.find(qn('w:pPr'))
+            outline = OxmlElement('w:outlineLvl')
+            outline.set(qn('w:val'), '1')
+            properties.append(outline)
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, package.main, changed_direct_outline), spec)
+
+    def test_body_roles_reject_effective_heading_outline_but_allow_body_level_nine(self):
+        spec = {'blocks': [
+            {'type': 'title', 'text': 'Title'},
+            {'type': 'subtitle', 'text': 'Subtitle'},
+            {'type': 'paragraph', 'text': '1. Numbered prose'},
+        ]}
+        package = candidate(spec)
+        self.assertEqual(self.check(package, spec)['sections'], 1)
+
+        for style_id in ('Title', 'Subtitle', 'BodyText'):
+            with self.subTest(style_id=style_id):
+                def inherited_heading_outline(root):
+                    style = style_definition(root, style_id)
+                    parent = style.find(qn('w:basedOn'))
+                    if parent is None:
+                        parent = OxmlElement('w:basedOn')
+                        style.insert(0, parent)
+                    parent.set(qn('w:val'), 'Heading1')
+                with self.assertRaises(CreationMismatch):
+                    self.check(mutated(package, 'word/styles.xml', inherited_heading_outline), spec)
+
+        def body_level_nine(root):
+            style = style_definition(root, 'BodyText')
+            properties = style.find(qn('w:pPr'))
+            if properties is None:
+                properties = OxmlElement('w:pPr')
+                style.append(properties)
+            outline = properties.find(qn('w:outlineLvl'))
+            if outline is None:
+                outline = OxmlElement('w:outlineLvl')
+                properties.append(outline)
+            outline.set(qn('w:val'), '9')
+        self.assertEqual(self.check(mutated(package, 'word/styles.xml', body_level_nine), spec)['status'], 'verified')
+
+    def test_normalized_blank_gaps_and_signature_preserve_role_indices(self):
+        spec = {'blocks': [
+            {'type': 'title', 'text': 'Title'},
+            {'type': 'heading', 'level': 1, 'text': 'Chapter'},
+            {'type': 'official_signature', 'issuer': '机构', 'date': '日期'},
+            {'type': 'paragraph', 'text': 'Closing prose'},
+        ]}
+        package = candidate(spec)
+        self.assertEqual(self.check(package, spec)['status'], 'verified')
+
+        def wrong_closing_role(root):
+            count = len(root.find(qn('w:body')).findall(qn('w:p')))
+            set_paragraph_style(root, count - 1, 'Heading1')
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, package.main, wrong_closing_role), spec)
+
+    def test_numbered_prose_without_sections_needs_no_heading(self):
+        spec = {'blocks': [
+            {'type': 'paragraph', 'text': '1. Introduction'},
+            {'type': 'paragraph', 'text': '2. Follow-up prose'},
+        ]}
+        result = self.check(spec=spec)
+        self.assertEqual(result['status'], 'verified')
+        self.assertEqual(result['sections'], 1)
 
     def test_empty_and_legacy_merges(self):
         for spec in ({'blocks': []}, {'blocks': [{'type': 'table', 'rows': [['a', '', 'b'], ['', '', 'c']],

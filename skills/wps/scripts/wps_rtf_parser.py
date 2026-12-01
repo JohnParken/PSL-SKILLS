@@ -246,10 +246,15 @@ class RtfStreamParser:
         value = self.joined(self.current_para).strip()
         if value:
             if len(self.paragraphs) < self.limits['max_paragraphs']:
-                self.paragraphs.append({
-                    'text': value, 'format': dict(self.paragraph_format),
+                controls = dict(self.paragraph_format)
+                style_id = controls.pop('s', None)
+                record = {
+                    'text': value, 'format': controls,
                     'outline_level': self.paragraph_format.get('outlinelevel'),
-                })
+                }
+                if style_id is not None:
+                    record['paragraph_style_id'] = style_id
+                self.paragraphs.append(record)
                 self.blocks.append({'type': 'paragraph', 'index': len(self.paragraphs) - 1})
             else:
                 self.omitted_paragraphs += 1
@@ -525,6 +530,8 @@ class RtfStreamParser:
             self.paragraph_format = {}
         elif word in {'ql', 'qr', 'qc', 'qj'}:
             self.paragraph_format['alignment'] = word
+        elif word == 's' and num_val is not None:
+            self.paragraph_format['s'] = num_val
         elif word in {'sl', 'slmult', 'fi', 'li', 'ri', 'sb', 'sa', 'outlinelevel', 'keepn', 'keep', 'pagebb'}:
             self.paragraph_format[word] = num_val if num_val is not None else 1
         elif word in RELATED_DESTINATIONS:

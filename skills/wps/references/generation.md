@@ -79,7 +79,8 @@ title/subtitle/heading也接受上述段落参数和left_indent_pt/right_indent_
 
 ## 标题、制表位和表格增量
 
-- heading.level支持1–9，写入对应0–8的RTF大纲级别；这是大纲语义，不是命名样式表、自动目录或读取器的格式识别保证。公文5–9级沿用四级外观，其他主题三级以上沿用三级外观。
+- 新建的 `title`、`subtitle`、`heading` 分别写入 `Title`、`Subtitle`、`Heading 1` 至 `Heading 9` 命名段落样式。`heading.level` 对应 RTF 大纲级别 0–8，发布前核对命名样式定义、正文段落的样式引用和已声明的大纲级别。公文 5–9 级沿用四级外观，其他主题三级以上沿用三级外观。客户端样式面板和大纲显示须在目标阅读器验收。
+- 按用户要求与原稿编排章节。无章节稿可直接用正文；有章节时用相应的标题块，正文的编号、字号和加粗保留原有角色。
 - paragraph增加left_indent_pt、right_indent_pt及first_line_indent_pt；后者覆盖indent_chars，可用负值表达悬挂缩进。tabs_pt为严格递增的左对齐制表位磅数列表，例如[72,144]，正文用真实TAB字符。暂不支持右/居中/小数点制表位、引导符或多级编号。
 - list.start可指定字面有序列表的起始数字，默认1；旧项目文本和项目符号行为保留，不生成自动编号listtable，不能保证客户端自动续号。
 - table.col_alignments与列数一致，支持left/center/right/justify，作用于数据行，首行仍使用原表头样式。repeat_header默认true；只有header=true的首行可重复，false仅关闭重复，不取消表头样式。row_keep_together控制行内不拆分；与后行同页、重复表头、行内不拆分是不同控制，实际分页须客户端验收。
