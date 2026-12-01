@@ -584,7 +584,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(failed.returncode, 1)
             self.assertIn('S1!B1', json.loads(failed.stdout)['message'])
             self.assertFalse((path / 'refused.xlsx').exists())
-            rows = [[1, {'value': '=A1+1'}, {'formula': '=A1+1'}]]
+            rows = [[1, {'value': '=A1+1'}, {'formula': '=A1+1'}, {'formula': '=CEILING(481899,100)'}]]
             spec.write_text(json.dumps({'sheets': [{'name': 'S1', 'rows': rows}]}), encoding='utf-8')
             created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'built.xlsx')
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
@@ -595,13 +595,23 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertIsNone(cells['B1'].find('{*}f'))
             self.assertEqual(cells['C1'].findtext('{*}f'), 'A1+1')
             self.assertEqual(cells['C1'].findtext('{*}v'), '2')
+            self.assertEqual(cells['D1'].findtext('{*}v'), '481900')
             self.assertEqual(sheet.find('{*}sheetPr/{*}pageSetUpPr').get('fitToPage'), '1')
             self.assertEqual(sheet.find('{*}pageSetup').attrib, {'fitToWidth': '1', 'fitToHeight': '0'})
+            read = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'built.xlsx')
+            self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
+            page_cells = _expand_page_cells(json.loads(read.stdout)['items'])
+            self.assertEqual(page_cells[('S1', 'D1')]['value'], '481900')
 
     def test_edit_number_format_and_allow_shared_formulas_opt_in(self):
         with TaskDirectory() as tmp:
             from stdlib_xlsx import Workbook
-            Workbook.create({'sheets': [{'name': 'S1', 'cells': {'A1': {'value': 10}, 'B1': {'formula': 'A1*2'}, 'C1': {'value': 5}}}]}).save('base.xlsx')
+            book = Workbook.create({'sheets': [
+                {'name': 'S1', 'cells': {'A1': {'value': 10}, 'B1': {'formula': 'A1*2'}, 'C1': {'value': 5}}},
+                {'name': 'Instructions', 'cells': {'A1': {'value': 'Original'}, 'B1': {'formula': 'S1!B1+1'}}},
+            ]})
+            self.assertEqual(book.calculate()['calculated_count'], 2)
+            book.save('base.xlsx')
             raw = (Path(tmp) / 'base.xlsx').read_bytes()
             mod = io.BytesIO()
             with zipfile.ZipFile(io.BytesIO(raw), 'r') as zin, zipfile.ZipFile(mod, 'w') as zout:
@@ -629,19 +639,27 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             adata = json.loads(allowed.stdout)
             self.assertEqual(adata['status'], 'partial')
             self.assertTrue(adata['retained_special_formulas_unverified'])
+            self.assertEqual(adata['retained_unverified_formula_cache_count'], 2)
+            self.assertEqual(adata['calculated_count'], 0)
             self.assertTrue(adata['output_written'])
             self.assertIn('unsupported', {i['code'] for i in adata['issues']})
             self.assertTrue(any('Shared/array/special' in i['message'] for i in adata['issues']))
 
             read = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', 'allowed.xlsx')
             cells = _expand_page_cells(json.loads(read.stdout)['items'])
+            self.assertEqual(cells[('S1', 'B1')]['value'], '20')
+            dependent = Workbook.load('allowed.xlsx').cells['Instructions']['B1']
+            self.assertEqual(str(dependent['value']), '21')
+            self.assertEqual(dependent['cache_status'], 'unverified')
             self.assertEqual(cells[('S1', 'C1')]['value'], '99')
             self.assertEqual(cells[('S1', 'C1')]['number_format'], '#,##0.00')
 
             runner = str(SCRIPTS / 'run_xlsx_task.py')
             task_spec = {'script': 'stdlib_xlsx.py',
                          'arguments': ['edit', 'shared.xlsx', '@spec', 'wrapped.xlsx', '--allow-shared-formulas'],
-                         'output': 'wrapped.xlsx', 'configs': {'spec': json.loads((Path(tmp) / 'patch_ok.json').read_text())}}
+                         'output': 'wrapped.xlsx', 'configs': {'spec': {
+                             'sheets': [{'name': 'Instructions', 'cells': {'A1': {'value': 'Updated'}}}],
+                         }}}
             wrapped = subprocess.run([sys.executable, '-I', '-B', runner], cwd=tmp,
                                      input=json.dumps(task_spec), capture_output=True, text=True)
             self.assertEqual(wrapped.returncode, 3, wrapped.stdout + wrapped.stderr)
@@ -649,7 +667,10 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(wrapped_receipt['task_status'], 'completed')
             self.assertTrue(wrapped_receipt['cleanup']['cleanup_complete'])
             self.assertIsNone(wrapped_receipt['manifest'])
-            self.assertTrue((Path(tmp) / 'wrapped.xlsx').exists())
+            self.assertEqual(wrapped_receipt['retained_unverified_formula_cache_count'], 2)
+            with zipfile.ZipFile('shared.xlsx') as original, zipfile.ZipFile('wrapped.xlsx') as edited:
+                part = 'xl/worksheets/sheet1.xml'
+                self.assertEqual(edited.read(part), original.read(part))
 
             # Attempting to overwrite a shared formula cell is still rejected even with --allow-shared-formulas
             (Path(tmp) / 'patch_bad.json').write_text(

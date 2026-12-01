@@ -1,12 +1,12 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261201.0502.1551`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本：`20261201.0723.0970`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
 新建时若使用无参数默认布局，识别出的合计、小计等行将细下边框延至对应连续表头区间末列，不填值、不覆盖显式单元格样式。
 
-创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
+创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，自动折行的行高增加 2 磅，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
 ## 依赖与运行环境
 
@@ -16,9 +16,11 @@
 
 ## 架构与核心能力
 
+普通新建文件用 `run_xlsx_task.py --create 输出.xlsx`，直接从 stdin 提交工作簿规格。写入、归档和清理沿用同一受控运行器。单格编辑也可直接按主入口的 `@patch` 例子提交。受控任务封装中的 `stdlib_xlsx.py` 可省略，输出名可从 `arguments` 取得。旧封装及显式底层选项继续适用。JSON 语法有误时返回一基行、列和 `reason_code=invalid_json`。定向回读用 `--sheet` 和 `--range`，整簿结构诊断 `--profile full` 单独调用。
+
 常用写入的精简回执保留实际文件名、发布摘要、最终清单、归档调用与核验状态，以及可用的失败码。主文件已写入但公式计算 `incomplete` 时仍退出 2。核对归档和清理后交付已核验的主文件，并说明公式缺口。默认回执提供诊断分组与省略数量，`--verbose` 返回逐格诊断和清理明细。分步发布后传原发布摘要调用 `delivery`，补归档时使用 `archive_delivery.py --sha256`。摘要不符会在归档副本发布前拦截。 [交付契约](../../skills/tl-xlsx/references/delivery-lifecycle.md)
 
-公式子集支持数值型 `CEILING(number, significance)`。受控编辑保留但无法验证共享、数组或特殊公式时，输出仍按既有 `partial` 契约标明需要在桌面表格软件中刷新。 [计算与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
+公式子集支持数值型 `CEILING(number, significance)`，已求值的数值缓存使用定点十进制。`edit --allow-shared-formulas` 保留未求值的特殊公式和受其影响的依赖公式的已有保存值，并报告保留数量。回读标为 `unverified`，实际结果仍需在桌面表格软件中重算。 [计算与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
 
 `tl-xlsx` 完整复刻了原有 `xlsx` 的创建、指定单元格编辑（保留未改 ZIP 部件、样式与 XLSM 宏）、`Decimal` 公式子集计算、CSV/TSV 交换、ET 完整提取 JSON 消费、各类专项分析、`run_xlsx_task.py` 自动归档与清理 runner 以及 v2 能力协议（`xlsx_cli.py`，`skill=tl-xlsx`），移除了旧版已禁用的 legacy 脚本，并将 42 份旧参考合并重构为 7 份去重中文单跳参考文档；核心增强包括：
 

@@ -108,7 +108,7 @@ def compact_write_receipt(result):
             # The compact receipt omits every per-cell row, so this is the full omitted total.
             receipt['omitted_count'] = total_issues
         for key in ('output_written', 'engine', 'formula_count', 'calculated_count',
-                    'excel_equivalence_verified', 'appearance'):
+                    'excel_equivalence_verified', 'appearance', 'retained_unverified_formula_cache_count'):
             if key in result:
                 receipt[key] = result[key]
         if result.get('retained_not_refreshed'):

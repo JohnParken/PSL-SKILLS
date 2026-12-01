@@ -87,22 +87,36 @@ def final_argument(script, arguments):
 
 def _run_task(specification):
     if (not isinstance(specification, dict) or set(specification) - {'script', 'arguments', 'configs', 'output', 'inputs', 'verbose'}
-            or not {'script', 'arguments', 'output'} <= set(specification)):
-        raise ValueError('Expected script, arguments, output and optional configs/inputs')
-    script, arguments = specification['script'], specification['arguments']
+            or 'arguments' not in specification):
+        raise ValueError('Expected arguments and optional script, output, configs/inputs')
+    arguments = specification['arguments']
+    if not isinstance(arguments, list) or not all(isinstance(x, str) and '\0' not in x for x in arguments):
+        raise ValueError('Invalid task arguments')
+    script_omitted = 'script' not in specification
+    script = specification.get('script', 'stdlib_xlsx.py')
+    if script_omitted and (not arguments or arguments[0] not in ('create', 'edit', 'calculate')):
+        raise ValueError('Only stdlib_xlsx.py create/edit/calculate tasks may omit script')
     configs, inputs = specification.get('configs', {}), specification.get('inputs', [])
-    if (not isinstance(script, str) or script not in SCRIPTS or not isinstance(arguments, list)
-            or not all(isinstance(x, str) and '\0' not in x for x in arguments)
+    if (not isinstance(script, str) or script not in SCRIPTS
             or not isinstance(configs, dict) or len(configs) > 16
             or not all(isinstance(k, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,31}', k) for k in configs)
             or not isinstance(inputs, list) or not all(isinstance(x, str) for x in inputs)):
         raise ValueError('Invalid task script, arguments, config names or inputs')
-    output = validate_delivery_output(specification['output'])
     try:
-        if final_argument(script, arguments) != str(output):
-            raise ValueError('Declared output must match the command output exactly')
+        command_output = final_argument(script, arguments)
     except IndexError as exc:
         raise ValueError('Missing command arguments') from exc
+    command_output = validate_delivery_output(command_output)
+    if 'output' in specification:
+        if not isinstance(specification['output'], str):
+            raise ValueError('Declared output must be a bare filename string')
+        output = validate_delivery_output(specification['output'])
+        if str(command_output) != str(output):
+            raise ValueError('Declared output must match the command output exactly')
+    else:
+        if script != 'stdlib_xlsx.py':
+            raise ValueError('Only stdlib_xlsx.py tasks may omit output')
+        output = command_output
     # Existing CLI arguments are inputs, never inferred disposable files.
     protected = list(inputs)
     output_index = output_argument_index(script, arguments)
@@ -237,6 +251,7 @@ def run_task(spec):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--create', metavar='OUTPUT.xlsx', help='Read a workbook specification with sheets directly from stdin')
     parser.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     args = parser.parse_args()
     verbose = args.verbose
@@ -246,9 +261,17 @@ def main():
             raise ValueError('Task specification exceeds 2 MiB')
         spec = json.loads(raw, object_pairs_hook=_unique_object,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+        if args.create is not None:
+            spec = {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', args.create],
+                    'output': args.create, 'configs': {'spec': spec}}
         if isinstance(spec, dict) and spec.get('verbose') is True:
             verbose = True
         code, result = run_task(spec)
+    except json.JSONDecodeError as exc:
+        code, result = 1, {
+            'status': 'failed', 'reason_code': 'invalid_json', 'line': exc.lineno, 'column': exc.colno,
+            'message': exc.msg, 'next_action': 'correct_stdin_json',
+        }
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
         code, result = 1, {'status': 'failed', 'message': str(exc)}
     if not verbose and isinstance(result, dict):

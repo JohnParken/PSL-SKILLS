@@ -96,7 +96,8 @@ def _handle_read(args, parser, core, cache):
     if args.content_page and (args.summary or args.profile == 'full' or args.legacy_view):
         parser.error('--content-page cannot be combined with --summary, --profile full or --legacy-view')
     if args.profile == 'full' and (args.summary or args.visible_only or args.legacy_view or args.cell_items or page_opts):
-        parser.error('--profile full cannot be combined with view or visibility options')
+        parser.error('--profile full is a workbook-wide diagnostic. For --sheet, --range or other view or '
+                     'visibility options, remove --profile full to use bounded content output.')
     if args.legacy_view and (args.summary or args.visible_only or args.cell_items):
         parser.error('--legacy-view cannot be combined with --summary, --visible-only or --cell-items')
     preview_rows = getattr(args, 'preview_rows', None)
@@ -420,9 +421,11 @@ def _run_cli(core, args, parser, cache):
             spec_data = core.read_spec(args.spec) if args.command in ('create', 'edit') else None
             appearance = core.read_spec(args.appearance, max_bytes=65536) if args.command == 'create' and args.appearance else None
             book = core.Workbook.create(spec_data, appearance=appearance) if args.command == 'create' else core.Workbook.load(args.input)
+            preserve_special_caches = args.command == 'edit' and args.allow_shared_formulas
             if args.command == 'edit':
-                book.patch(spec_data, allow_shared_formulas=getattr(args, 'allow_shared_formulas', False))
-            result = book.calculate(values_only=getattr(args, 'values_only', False))
+                book.patch(spec_data, allow_shared_formulas=preserve_special_caches)
+            result = book.calculate(values_only=getattr(args, 'values_only', False),
+                                    preserve_special_caches=preserve_special_caches)
             if args.command in ('create', 'edit') and getattr(book, 'input_warnings', None):
                 result['input_warnings'] = book.input_warnings
             if getattr(book, 'appearance_report', None) is not None:
@@ -431,7 +434,7 @@ def _run_cli(core, args, parser, cache):
                 result['sha256'] = book.save(args.output)
                 result['output_written'] = True
                 result['output'] = args.output
-                if (args.command == 'edit' and args.allow_shared_formulas and result['status'] == 'incomplete'
+                if (preserve_special_caches and result['status'] == 'incomplete'
                         and result['issues'] and all(issue['code'] == 'unsupported'
                         and issue['message'] == core.SPECIAL_FORMULA_NOT_EVALUATED for issue in result['issues'])):
                     result.update(status='partial', retained_special_formulas_unverified=True)

@@ -62,6 +62,54 @@ class OutputFilenameTests(unittest.TestCase):
         self.assertFalse(any(Path('.').glob('xlsx-task-*')))
         self.assertFalse(Path('result.xlsx').exists())
 
+    def test_stdlib_create_edit_and_calculate_allow_short_envelopes(self):
+        create_code, create = run_task({
+            'arguments': ['create', '@spec', 'created.xlsx'],
+            'configs': {'spec': SPEC},
+        })
+        self.assertEqual(create_code, 0, create)
+        self.assertEqual(create['output'], 'created.xlsx')
+        self.assertEqual(Workbook.load('created.xlsx').cells['Data']['A1']['value'], 7)
+
+        edit_code, edit = run_task({
+            'arguments': ['edit', 'source.xlsx', '@patch', 'edited.xlsx'],
+            'configs': {'patch': {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 9}}}]}},
+        })
+        self.assertEqual(edit_code, 0, edit)
+        self.assertEqual(edit['output'], 'edited.xlsx')
+        self.assertEqual(Workbook.load('edited.xlsx').cells['Data']['A1']['value'], 9)
+        self.assertEqual(Workbook.load('source.xlsx').cells['Data']['A1']['value'], 7)
+
+        calculate_code, calculate = run_task({
+            'script': 'stdlib_xlsx.py',
+            'arguments': ['calculate', 'source.xlsx', 'calculated.xlsx'],
+        })
+        self.assertEqual(calculate_code, 0, calculate)
+        self.assertEqual(calculate['output'], 'calculated.xlsx')
+        self.assertEqual(Workbook.load('calculated.xlsx').cells['Data']['A1']['value'], 7)
+        self.assertFalse(list(Path('.').glob('xlsx-task-*')))
+
+    def test_optional_envelope_fields_do_not_weaken_output_validation(self):
+        requests = (
+            {'arguments': ['read', 'source.xlsx']},
+            {'arguments': ['create', '@spec', 'created.xlsx'], 'configs': {'spec': SPEC},
+             'output': './created.xlsx'},
+            {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'created.xlsx'],
+             'configs': {'spec': SPEC}, 'output': 'different.xlsx'},
+            {'arguments': ['create', '@spec', '../created.xlsx'], 'configs': {'spec': SPEC}},
+            {'script': 'xlsx_tabular.py', 'arguments': ['import', 'source.xlsx', 'tabular.xlsx']},
+            {'script': None, 'arguments': ['create', '@spec', 'created.xlsx'], 'configs': {'spec': SPEC}},
+            {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'created.xlsx'],
+             'configs': {'spec': SPEC}, 'output': None},
+        )
+        for request in requests:
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                run_task(request)
+        self.assertFalse(list(Path('.').glob('xlsx-task-*')))
+        self.assertFalse(Path('created.xlsx').exists())
+        self.assertFalse(Path('different.xlsx').exists())
+        self.assertFalse(Path('../created.xlsx').exists())
+
     def test_json_cli_publish_rejects_paths(self):
         from xlsx_cli_protocol import PROTOCOL, dumps, loads
         for name in self.invalid_names():

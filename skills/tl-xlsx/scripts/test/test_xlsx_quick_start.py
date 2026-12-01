@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,8 @@ class QuickStartTests(unittest.TestCase):
         if match is None:
             raise AssertionError('The entry must contain the runnable stdin example')
         cls.spec_text = match.group(1)
+        argv = shlex.split(command.partition('\n')[0])
+        cls.output_name = argv[argv.index('--create') + 1]
 
     @classmethod
     def tearDownClass(cls):
@@ -71,7 +74,9 @@ class QuickStartTests(unittest.TestCase):
         )
 
     def create(self, spec=None, *, verbose=True):
-        args = ['--verbose'] if verbose else []
+        args = ['--create', self.output_name]
+        if verbose:
+            args.append('--verbose')
         child = self.command('run_xlsx_task.py', *args, stdin=self.spec_text if spec is None else json.dumps(spec, ensure_ascii=False))
         self.assertEqual(child.stderr, '')
         result = json.loads(child.stdout)
@@ -81,6 +86,51 @@ class QuickStartTests(unittest.TestCase):
         else:
             self.assertLess(len(child.stdout.strip()), 650)
         return child.returncode, result
+
+    def test_malformed_stdin_reports_location_without_echoing_payload_or_writing(self):
+        bad_spec = '{\n  "sheets": [{"name": "private_fixture" "rows": [[1]]}]\n}\n'
+        for args in ((), ('--create', self.output_name)):
+            with self.subTest(args=args):
+                child = self.command('run_xlsx_task.py', *args, stdin=bad_spec)
+                self.assertEqual(child.returncode, 1, child.stderr)
+                result = json.loads(child.stdout)
+                self.assertEqual(result['reason_code'], 'invalid_json')
+                self.assertEqual((result['line'], result['column']), (2, 41))
+                self.assertEqual(result['next_action'], 'correct_stdin_json')
+                self.assertNotIn('private_fixture', child.stdout + child.stderr)
+                self.assertEqual(list(self.cwd.iterdir()), [])
+
+    def test_short_envelope_returns_the_legacy_write_receipt_contract(self):
+        spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'kept'}}}]}
+        requests = (
+            {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'legacy.xlsx'],
+             'output': 'legacy.xlsx', 'configs': {'spec': spec}},
+            {'arguments': ['create', '@spec', 'short.xlsx'], 'configs': {'spec': spec}},
+        )
+        receipts = []
+        for request in requests:
+            child = self.command('run_xlsx_task.py', stdin=json.dumps(request, ensure_ascii=False))
+            self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+            receipt = json.loads(child.stdout)
+            self.assertEqual(receipt['status'], 'calculated_subset')
+            self.assertEqual(receipt['sha256'], hashlib.sha256(
+                (self.cwd / receipt['output']).read_bytes()).hexdigest())
+            self.assertEqual(load_workbook(self.cwd / receipt['output'], data_only=True)['Data']['A1'].value, 'kept')
+            receipts.append(receipt)
+
+        def stable_receipt(receipt):
+            normalized = dict(receipt)
+            normalized.pop('sha256')
+            normalized['output'] = '<output>'
+            if 'final_deliverables' in normalized:
+                normalized['final_deliverables'] = ['<output>']
+            if 'archive_failures' in normalized:
+                normalized['archive_failures'] = [
+                    {**failure, 'output': '<output>'} for failure in normalized['archive_failures']
+                ]
+            return normalized
+
+        self.assertEqual(stable_receipt(receipts[0]), stable_receipt(receipts[1]))
 
     def assert_clean(self, result):
         self.assertTrue(result['cleanup']['cleanup_complete'])
@@ -174,7 +224,7 @@ class QuickStartTests(unittest.TestCase):
 
     def test_documented_entry_keeps_explicit_style_override(self):
         spec = json.loads(self.spec_text)
-        cells = spec['configs']['spec']['sheets'][0]['cells']
+        cells = spec['sheets'][0]['cells']
         cells['A1']['style'] = 4
         cells['B1']['style'] = 0
         code, result = self.create(spec)
@@ -212,7 +262,7 @@ class QuickStartTests(unittest.TestCase):
         target = self.cwd / 'output/conflict/report.xlsx'
         target.parent.mkdir(parents=True)
         target.write_bytes(b'prior archive')
-        spec = json.loads(self.spec_text)['configs']['spec']
+        spec = json.loads(self.spec_text)
         (self.cwd / 'spec.json').write_text(json.dumps(spec), encoding='utf-8')
         child = self.command('stdlib_xlsx.py', 'create', 'spec.json', 'report.xlsx')
         self.assertEqual(child.returncode, 0, child.stderr)
@@ -241,7 +291,7 @@ class QuickStartTests(unittest.TestCase):
 
     def test_formula_partial_keeps_diagnostics_and_cleans(self):
         spec = json.loads(self.spec_text)
-        spec['configs']['spec']['sheets'][0]['cells']['C2'] = {'formula': 'UNSUPPORTED(A2)'}
+        spec['sheets'][0]['cells']['C2'] = {'formula': 'UNSUPPORTED(A2)'}
         code, result = self.create(spec)
         self.assertEqual(code, 2)
         self.assertEqual(result['status'], 'incomplete')
@@ -438,11 +488,14 @@ class QuickStartTests(unittest.TestCase):
     def test_failed_spec_cleans_without_overwriting_input(self):
         original = self.cwd / 'original.txt'
         original.write_text('protected', encoding='utf-8')
-        spec = json.loads(self.spec_text)
-        spec['inputs'] = ['original.txt']
-        spec['configs']['spec']['unknown'] = True
-        code, result = self.create(spec)
-        self.assertEqual(code, 1)
+        spec = {
+            'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', self.output_name],
+            'output': self.output_name, 'inputs': ['original.txt'],
+            'configs': {'spec': {**json.loads(self.spec_text), 'unknown': True}},
+        }
+        child = self.command('run_xlsx_task.py', '--verbose', stdin=json.dumps(spec))
+        result = json.loads(child.stdout)
+        self.assertEqual(child.returncode, 1, child.stderr)
         self.assertEqual(result['status'], 'failed')
         self.assertFalse((self.cwd / spec['output']).exists())
         self.assertEqual(original.read_text(encoding='utf-8'), 'protected')
@@ -451,7 +504,7 @@ class QuickStartTests(unittest.TestCase):
 
     def test_literal_formula_and_text_identifier_stay_data(self):
         spec = json.loads(self.spec_text)
-        cells = spec['configs']['spec']['sheets'][0]['cells']
+        cells = spec['sheets'][0]['cells']
         cells['C2'] = {'value': '=SUM(B2:B2)'}
         cells['D2'] = {'value': True}
         code, result = self.create(spec)

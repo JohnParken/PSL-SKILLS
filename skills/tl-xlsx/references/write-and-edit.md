@@ -6,10 +6,10 @@
 
 创建前累计全簿图表引用的坐标数，限 100000 点。每个系列分别计入数据与分类范围，稀疏范围的空位计入预算，写入缓存时只保存有值点及其相对索引。
 
-优先通过 `<skill-root>/scripts/run_xlsx_task.py` 提交 `create` 任务（完整可运行公式规格示例见 `<skill-root>/assets/calculation_example.json`）：
+优先调用 `<skill-root>/scripts/run_xlsx_task.py` 并加 `--create 输出.xlsx`，从 stdin 提交含 `sheets` 的工作簿 JSON，按主入口示例逐层换行。完整公式规格示例见 `<skill-root>/assets/calculation_example.json`。需要为底层命令追加 `--values-only` 等参数时，可使用带 `arguments` 和 `configs` 的任务封装；显式的旧式 `script`、`output` 字段仍受原校验。对 `stdlib_xlsx.py` 的创建、编辑和计算任务，`script` 与顶层 `output` 可省略，命令中的输出参数仍须是安全裸文件名。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"经营周报.xlsx\"],\"output\":\"经营周报.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"A1\":{\"value\":\"项目\"},\"B1\":{\"value\":\"金额\"},\"C1\":{\"value\":\"占比\"},\"A2\":{\"value\":\"零售\"},\"B2\":{\"value\":120.5,\"number_format\":\"#,##0.00\"},\"C2\":{\"formula\":\"B2/B4\",\"number_format\":\"0.00%\"},\"A3\":{\"value\":\"对公\"},\"B3\":{\"value\":279.5,\"number_format\":\"#,##0.00\"},\"C3\":{\"formula\":\"B3/B4\",\"number_format\":\"0.00%\"},\"A4\":{\"value\":\"合计\"},\"B4\":{\"formula\":\"SUM(B2:B3)\",\"number_format\":\"#,##0.00\"},\"C4\":{\"formula\":\"SUM(C2:C3)\",\"number_format\":\"0.00%\"}},\"charts\":[{\"type\":\"column\",\"title\":\"分条线金额\",\"anchor\":\"E2\",\"data\":\"汇总!B1:B3\",\"categories\":\"汇总!A2:A3\",\"titles_from_data\":true,\"y_title\":\"万元\"}]}]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"经营周报.xlsx\"],\"output\":\"经营周报.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"A1\":{\"value\":\"项目\"},\"B1\":{\"value\":\"金额\"},\"C1\":{\"value\":\"占比\"},\"A2\":{\"value\":\"零售\"},\"B2\":{\"value\":120.5,\"number_format\":\"#,##0.00\"},\"C2\":{\"formula\":\"=B2/B4\",\"number_format\":\"0.00%\"},\"A3\":{\"value\":\"对公\"},\"B3\":{\"value\":279.5,\"number_format\":\"#,##0.00\"},\"C3\":{\"formula\":\"=B3/B4\",\"number_format\":\"0.00%\"},\"A4\":{\"value\":\"合计\"},\"B4\":{\"formula\":\"=SUM(B2:B3)\",\"number_format\":\"#,##0.00\"},\"C4\":{\"formula\":\"=SUM(C2:C3)\",\"number_format\":\"0.00%\"}},\"charts\":[{\"type\":\"column\",\"title\":\"分条线金额\",\"anchor\":\"E2\",\"data\":\"汇总!B1:B3\",\"categories\":\"汇总!A2:A3\",\"titles_from_data\":true,\"y_title\":\"万元\"}]}]}}}\nJSON\n")
 ```
 
 - **单元格与批量行语法**：每表可传 `"cells"` 逐格字典，也可直接传 `"rows"` 二维行数组（配合可选 `"start_cell"`，默认 `"A1"`；行内元素为标量时自动按 `"value"` 写入，也可内嵌 `{"formula": ..., "number_format": ...}` 对象）。以 `=` 开头的裸字符串会报错并指出单元格。用 `{"formula":"=..."}` 表示公式。用 `{"value":"=..."}` 时保留文字，创建与编辑回执的 `input_warnings` 提示检查公式字段。每个单元格必须且只能包含 `value` 或 `formula` 之一；可选 `style`（整数样式槽位）与 `number_format`（1..120 字符格式串，如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）。同时指定 `style` 与 `number_format` 时，克隆对应槽位的字体/填充/边框/对齐并仅替换数字格式 ID，互不冲突。
@@ -23,22 +23,22 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 编辑既有工作簿与共享公式边界
 
-编辑既有 `.xlsx`/`.xlsm` 使用 `edit` 子命令（XLSM 必须保留 `.xlsm` 输出后缀）：
+编辑既有 `.xlsx`/`.xlsm` 使用 `edit` 子命令（XLSM 必须保留 `.xlsm` 输出后缀）。编辑输入使用任务目录顶层的裸文件名；`@patch` 对应仅包含目标工作表和要修改单元格的规格，未列出的单元格不改：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"edit\",\"模板.xlsx\",\"@patch\",\"填报结果.xlsx\"],\"output\":\"填报结果.xlsx\",\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"B2\":{\"value\":150.25,\"number_format\":\"#,##0.00\"}}}]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\n  \"arguments\": [\"edit\", \"模板.xlsx\", \"@patch\", \"填报结果.xlsx\"],\n  \"configs\": {\n    \"patch\": {\n      \"sheets\": [{\n        \"name\": \"汇总\",\n        \"cells\": {\"B2\": {\"value\": 150.25, \"number_format\": \"#,##0.00\"}}\n      }]\n    }\n  }\n}\nJSON\n")
 ```
 
 - **最小侵入保护**：`edit` 仅允许修改已存在工作表中的指定单元格，不增删工作表、合并区域、批注、图片或宏部件；未修改的 ZIP 成员原样保留字节。省略 `style` 与 `number_format` 时保留目标格原有样式索引；传入 `number_format` 时基于该格原样式派生新数字格式槽位，不破坏原字体、填充与边框。
 - **全簿公式重算与缓存告警**：修改普通输入格后，引擎自动重算全工作簿受支持公式并设置打开重算标记；既有图表、透视表和外链缓存不会自动刷新，返回 `retained_not_refreshed` 诊断提示。仅重算不改格可使用 `arguments: ["calculate", "./原表.xlsx", "重算结果.xlsx"]`。
-- **共享/数组公式保护与 `--allow-shared-formulas`**：默认拒绝编辑含有共享公式（`t="shared"`）、数组公式（`t="array"`）或特殊公式属性的工作表，避免残留过时缓存。若用户明确只需修改该表上的普通非共享格，可显式追加 `"--allow-shared-formulas"`：直接覆盖共享/数组公式主格或从属范围的请求仍被拒绝；未触碰的共享/数组公式保持原公式文本（清除未验证旧缓存），并在 `issues` 中记录 `code="unsupported"`（`"Shared/array/special formulas are not evaluated"`），如果已写盘且仅有这类未计算问题，返回 `status="partial"`（退出 3）及 `retained_special_formulas_unverified=true`；其他计算问题仍按原状态处理。说明这些公式仍需在桌面表格软件中刷新。
+- **共享/数组公式保护与 `--allow-shared-formulas`**：默认拒绝直接编辑含共享、数组或特殊公式的工作表。用户确认只修改普通格时可显式开启此项，保护共享与数组公式主格和从属范围。未求值的特殊公式及因它们而未求值的依赖公式保留已有的保存值。回执用 `retained_unverified_formula_cache_count` 统计这批保存值，回读标为 `unverified`，求值时仍拒绝使用它们。若已写盘且仅有这类未求值问题，返回 `status="partial"`、退出 3 及 `retained_special_formulas_unverified=true`。其他不支持的公式仍清除旧缓存。向用户说明保留的保存值可能过时，需用桌面表格软件刷新。
 
 ## 内置公式引擎支持子集与精度
 
 - **字面量与运算符**：十进制数值、双引号文本（`""` 转义引号）、`TRUE`/`FALSE`；括号、一元 `+/-`、算术 `+ - * /`、比较 `= <> < <= > >=`（文本比较大小写不敏感，禁止文本与数值或布尔跨类型比较，不支持 `&` 拼接、`^` 幂运算与 `%` 后缀）。
 - **引用语法**：A1 单格与矩形区域（支持 `$` 绝对引用、大小写不敏感表名与单引号表名 `'Sales Data'!A1:B10`）；不支持命名区域求值、结构化表引用 `Table1[Col]`、整列引用 `A:A`、三维跨表引用 `Sheet1:Sheet3!A1` 与外部工作簿引用。
 - **函数白名单**：`SUM`、`COUNT`、`COUNTA`、`AVERAGE`、`MIN`、`MAX`、`ABS`、`INT`、`ROUND(num, digits)`（`ROUND_HALF_UP` 四舍五入）、`CEILING(number, significance)`、`IF(cond, true_val, false_val)`（惰性分支求值）、`IFERROR(expr, fallback)`（仅捕获计算错误，循环与不支持错误仍透传）、`AND`/`OR`/`NOT`、`INDEX(range, row[, col])`、`MATCH(val, range1D[, 0])`（仅支持精确匹配 `0`）、`VLOOKUP(val, table, col_idx, FALSE)`（要求显式精确匹配 `FALSE`/`0`）、`SUMIF`、`SUMIFS`、`COUNTIF`、`COUNTIFS`（所有条件区域与求和区域尺寸必须严格一致，最多 127 组条件，支持 `*`/`?` 通配与 `~` 转义，数值条件与文本条件严格区分存储类型）、逗号分隔 `SUMPRODUCT(range1, range2, ...)`（不支持 `A1:A3*B1:B3` 数组乘法写法）。
-- **向上取整**：支持 `CEILING(number, significance)`。负数在正步长时向零取整、负步长时远离零取整，正数配负步长报计算错误；数值或步长为零时返回零。取整使用有界的十进制商和余数，超过计算精度限制时报告缺口。
+- **向上取整**：支持 `CEILING(number, significance)`。负数在正步长时向零取整、负步长时远离零取整，正数配负步长报计算错误；数值或步长为零时返回零。取整使用有界的十进制商和余数，超过计算精度限制时报告缺口。已求值的数值缓存使用定点十进制写入，例如 `481900`。
 - **十进制精度**：`SUM`/`SUMPRODUCT` 与均值分子在 1000 位有效数字内精确累加；标量算术与除法采用 `Decimal` 28 位有效数字、`ROUND_HALF_EVEN`。所有计算结果均标记 `excel_equivalence_verified=false`，不等同 Excel 二进制浮点计算。
 
 ## 退出码、受控运行器与结果核对
@@ -46,7 +46,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 底层 CLI 退出码 | 业务 `status` | 含义与交付处理 |
 |---|---|---|
 | `0` | `calculated_subset` | 全部公式在支持子集内完成计算（含 0 公式静态表），可按业务核对后交付 |
-| `2` | `incomplete` | 存在其他未支持公式，文件已写出但未支持公式无重算缓存；必须向用户说明“部分公式未在本地计算” |
+| `2` | `incomplete` | 存在其他未支持公式且文件已写出，应说明“部分公式未在本地计算”，并核对保留的未验证缓存计数 |
 | `3` | `partial` | 普通单元格编辑已写盘，只有保留的特殊公式及受其影响的公式未在本地重算 |
 | `1` | `failed` | 公式错误、循环引用、输入损坏、超限或 `--values-only` 含不支持公式；未生成新输出，严禁称生成成功 |
 

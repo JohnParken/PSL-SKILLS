@@ -333,7 +333,7 @@ def apply_default_layout(book, spec):
                 if row_num >= total_start_row and max_col < head_end and _is_total_label(label):
                     pending.append((row, max_col + 1, head_end, gap_style, explicit))
             if height_lines > 1:
-                row.set('ht', str(min(120, height_lines * 15 + 4)))
+                row.set('ht', str(min(120, height_lines * 15 + 6)))
                 row.set('customHeight', '1')
         if len(pending) != pending_before:
             deferred_sheets[book.sheets[name]] = tree

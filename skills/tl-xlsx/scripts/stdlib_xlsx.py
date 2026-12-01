@@ -452,7 +452,12 @@ class Workbook:
             cell.setAttribute("t", "b")
             text = "1" if value else "0"
         elif isinstance(value, (Decimal, int, float)):
-            text = str(numeric(value))
+            number = numeric(value)
+            # A zero can carry an arbitrarily large exponent. Avoid expanding
+            # it when writing fixed-point formula caches.
+            text = str(number)
+            if cache:
+                text = "0" if number.is_zero() else format(number, "f")
         elif isinstance(value, str):
             clean_text(value)
             if cache:
@@ -546,7 +551,7 @@ class Workbook:
         for part, doc in self.documents.items():
             self.parts[part] = doc.toxml(encoding="utf-8")
 
-    def calculate(self, values_only=False):
+    def calculate(self, values_only=False, *, preserve_special_caches=False):
         results, active, failures = {}, set(), {}
         canonical = {s.casefold(): s for s in self.sheets}
 
@@ -617,9 +622,18 @@ class Workbook:
             report["status"] = "failed"
             return report
         indexes = {}
+        retained_caches = 0
         for sheet, ref in formula_keys:
+            cell = self.cells[sheet][ref]
+            failure = failures.get((sheet, ref))
+            if preserve_special_caches and (cell["formula_attributes"] or (
+                    failure is not None and failure.code == "unsupported" and str(failure) == SPECIAL_FORMULA_NOT_EVALUATED)):
+                # Do not touch the original cache or formula markup. Resolve
+                # rejects special formulas and dependent formulas propagate that failure.
+                retained_caches += cell["cache_status"] == "unverified"
+                continue
             doc, node = self._write_cell_node(sheet, ref, indexes)
-            # Unknown formulas never retain potentially stale cached results.
+            # Other unknown formulas do not retain potentially stale caches.
             result = results.get((sheet, ref))
             # Excel's direct blank reference yields zero; evaluator returns None for blank.
             if (sheet, ref) in results and result is None:
@@ -642,6 +656,8 @@ class Workbook:
                 node.setAttribute(key, val)
             self.changed.add("xl/workbook.xml")
             self.drop_calc_chain()
+        if retained_caches:
+            report["retained_unverified_formula_cache_count"] = retained_caches
         self.flush()
         # Refresh values and removed formulas for subsequent inspection/analysis.
         # Stored caches remain unverified without this calculation's report.
