@@ -1,13 +1,13 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261201.2202.2610。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.0422.0610。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 ## 适用范围与公开接口
 
 - 仅在用户明确指定 `tll-xlsx`，或任务明确要求 `openpyxl==3.0.7` 环境时使用。普通 XLSX 任务继续使用 `tl-xlsx`。带已有模板的组合任务可将兼容版的安装根目录显式传给 `table-workflow --xlsx-root`，使用各自预置的部署解释器。
 - 读取、创建和受控编辑范围及公开参数、数据结构、回执、分页、缓存、原始视图、归档与清理行为沿用共享的 TL-XLSX 实现。格式能力限 XLSX/XLSM、CSV/TSV；不扩展 `.et/.ett` 读取。
 - 按同一业务边界选择任务。单簿读取、分组汇总或新建汇总表用当前 Skill；多源匹配、勾稽并填入已有模板时由 table-workflow 通过 `--xlsx-root` 显式调用兼容版。
-- 能力接口沿用 `psl_capabilities_v1` 与 `interface_version=2`，但 `capabilities` 必须回报 `skill: "tll-xlsx"`。内容页及其他 schema 与 `tl-xlsx` 一致，包含 `tl_xlsx_content_page_v1`。
+- 能力接口沿用 `psl_capabilities_v1` 与 `interface_version=2`，但 `capabilities` 必须回报 `skill: "tll-xlsx"`。内容页及其他 schema 与 `tl-xlsx` 一致，包含 `tl_xlsx_content_page_v1`。公式审计回报缺缓存总数、有界的工作表与单元格坐标及省略数。
 - `--cache`、`release-cache`、`--legacy-view`、`--profile full` 与 `--all-content` 等现有参数保持原有语义。归档回执和清理状态按实际结果处理；面向用户的输出不得包含归档目录、任务 ID 或原始日志。
 - `pandas-profile` 复用空白行并交由 `pandas==2.3.3` 推断类型、计算分位数、缺失值与重复行。选定工作表合计最多允许展开 100 万个位置，空位置计入预算。全簿校验仍限制最多 20 万个物理存储单元格。
 - 流式回读和普通回读使用同一累计时长格式解释。数组公式保留公式文本，已保存的缓存标为 `unverified`，缺少缓存标为 `missing`。旧流式游标须从首屏开始。

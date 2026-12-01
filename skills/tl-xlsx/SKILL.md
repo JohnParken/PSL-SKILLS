@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261201.2202.2610"
+version: "20261202.0422.0610"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -44,7 +44,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"清单.xlsx\" <<'JSON'\n{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"编号\"},\"B1\":{\"value\":\"数量\"},\"A2\":{\"value\":\"001\"},\"B2\":{\"value\":12,\"number_format\":\"0\"}}}]}\nJSON\n")
 ```
 
-每格二选一 `value` 或 `formula`。编号用 `{"value":"001"}`。金额示例 `{"value":1250.5,"number_format":"#,##0.00"}`，比例示例 `{"formula":"=D4/C4","number_format":"0.0%"}`。`style` 只接受已有样式的整数索引，新建可省略以采用默认排版。其他规格与公式范围见 `<skill-root>/references/write-and-edit.md`。
+每格二选一 `value` 或 `formula`。无公式静态表也会返回 `status="calculated_subset"` 并以退出码 0 完成。编号或编码用 `{"value":"001"}` 按文本保存并保留前导零；需要显式文本格式时可选 `{"value":"001","number_format":"@"}`。金额示例 `{"value":1250.5,"number_format":"#,##0.00"}`，比例示例 `{"formula":"=D4/C4","number_format":"0.0%"}`。`style` 只接受已有样式的整数索引，新建可省略以采用默认排版。其他规格与公式范围见 `<skill-root>/references/write-and-edit.md`。
 
 `edit` 的 `configs.patch` 只列既有工作表和目标格。改金额或数量并要求更新汇总时保留普通编辑的重算流程。明确只改标题、说明或普通格格式且要保留其他内容时，在 `arguments` 末尾加 `--preserve-caches`。该模式只写普通格，保留已有公式与缓存，回执报告 `calculation_status=not_run`。改普通格格式时同时传回其原值。共享公式、数组范围内的写入限制见 `<skill-root>/references/write-and-edit.md`。
 

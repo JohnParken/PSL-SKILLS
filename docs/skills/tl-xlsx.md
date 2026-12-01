@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261201.2202.2610`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261202.0422.0610`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
@@ -45,7 +45,7 @@
    - 普通和流式内容页只用 `next_arguments` 续读，逐参数追加至同一入口与源文件，末页为 null；显式 `--legacy-view` 保留独立旧协议并对整次 stdout 执行同一字节上限。普通 XLSX/XLSM 可选任务内 `--cache`，末页或 `release-cache` 清理，不改源文件或默认页预算。已有未过滤的普通读缓存时，末页之前可把 `next_arguments` 中的 `--cache-token=…` 单独交给 `preview` 跨表跳读。
    - 支持 `--sheet`、`--range`、`--visible-only`（显式报告 `omitted_hidden`）、`--summary`（表名、行列规模及已知计数，目录每页 ≤ 4 KiB）、`--all-content`、`--profile full` 及 `--legacy-view`；支持 `.xlsx`、`.xlsm`、`.csv`、`.tsv`。
 2. **二维布局预览、pandas 画像与静态公式审计（`preview` / `pandas-profile` / `audit-formulas`）**
-   - [tl_xlsx_preview_audit.py](../../skills/tl-xlsx/scripts/tl_xlsx_preview_audit.py) 提供二维有界预览 `preview`（`tl_xlsx_table_preview_v1`，`--max-rows` 1..50，最多 64 列，附交叠合并、结构表与公式格摘要）与只读静态公式审计 `audit-formulas`（`tl_xlsx_formula_audit_v1`，检出 `#REF!` 等错误值、断链工作表引用、孤立共享公式及未定义名称告警）；
+   - [tl_xlsx_preview_audit.py](../../skills/tl-xlsx/scripts/tl_xlsx_preview_audit.py) 提供二维有界预览 `preview`（`tl_xlsx_table_preview_v1`，`--max-rows` 1..50，最多 64 列，附交叠合并、结构表与公式格摘要）与只读静态公式审计 `audit-formulas`（`tl_xlsx_formula_audit_v1`，回报缺缓存总数、最多 100 个坐标和省略数，另报公式错误与告警）；
    - [tl_pandas_tabular.py](../../skills/tl-xlsx/scripts/tl_pandas_tabular.py) 提供安全校验后的 `pandas-profile`（`tl_xlsx_pandas_profile_v1`）结构与数据质量画像。
 3. **`openpyxl` 增强写入与 `table-workflow` 协同**
    - [tl_openpyxl_write.py](../../skills/tl-xlsx/scripts/tl_openpyxl_write.py) 为 `create`/`edit` 新增单元格直设 `number_format`（保留原有字体/填充/边框并派生数字格式槽位），为 `create` 新增原生可编辑 `sheets[].charts`（`bar`/`column`/`line`/`pie`/`area`/`scatter` 并同步回填 `numCache`/`strCache`），并为 `edit` 提供受控 `--allow-shared-formulas` 选项（允许编辑含未触碰共享/数组公式的工作表上的普通单元格，同时拒绝覆写共享/数组公式格）；

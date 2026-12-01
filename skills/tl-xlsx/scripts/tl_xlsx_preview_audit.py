@@ -13,6 +13,7 @@ from xlsx_xml import parse_xml
 MAX_PREVIEW_ROWS = 50
 MAX_PREVIEW_COLS = 64
 MAX_AUDIT_ERRORS = 500
+MAX_MISSING_CACHE_CELLS = 100
 
 BUILTIN_FUNCTIONS = {
     'ABS', 'AND', 'AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'CEILING', 'CHOOSE',
@@ -192,6 +193,7 @@ def audit_formulas(path_str, *, sheet=None):
     shared_groups = 0
     array_cells = 0
     missing_caches = 0
+    missing_cache_cells = []
     sheets_checked = []
 
     error_counts = Counter()
@@ -242,6 +244,8 @@ def audit_formulas(path_str, *, sheet=None):
 
             if book.cells[sheet_name][ref]['cache_status'] == 'missing':
                 missing_caches += 1
+                if len(missing_cache_cells) < MAX_MISSING_CACHE_CELLS:
+                    missing_cache_cells.append({'sheet': sheet_name, 'cell': ref})
 
             if f_type == 'array':
                 array_cells += 1
@@ -293,6 +297,8 @@ def audit_formulas(path_str, *, sheet=None):
         'shared_formula_groups': shared_groups,
         'array_formula_cells': array_cells,
         'missing_cache_count': missing_caches,
+        'missing_cache_cells': missing_cache_cells,
+        'missing_cache_cells_omitted': missing_caches - len(missing_cache_cells),
         'error_count': error_count,
         'errors_omitted': error_count - len(errors),
         'warning_count': warning_count,

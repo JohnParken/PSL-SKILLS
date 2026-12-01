@@ -83,7 +83,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run audit-formulas input.xlsx")
 ```
 
-- 返回 `tl_xlsx_formula_audit_v1`（可选 `--sheet` 限定单表）：汇总 `sheets_checked`、`total_formulas`、`shared_formula_groups`、`array_formula_cells`、`missing_cache_count`、`error_count`、`warning_count`、`errors_by_type`、最多 500 条 `errors`（`error_value`、`malformed_error_cell`、`broken_sheet_ref`、`orphan_shared_formula`）与 `warnings`（`unknown_name_ref`）。总数和分类覆盖整个选区，`errors_omitted` 与 `warnings_omitted` 分别给出明细省略数。数值公式保存的空缓存计入缺失，字符串公式保存的空串可用。无错误返回 `status="ok"`（退出 0）；检出任意错误返回 `status="errors_found"`（退出 1）。
+- 返回 `tl_xlsx_formula_audit_v1`（可选 `--sheet` 限定单表）：汇总 `sheets_checked`、`total_formulas`、`shared_formula_groups`、`array_formula_cells`、`missing_cache_count`、`missing_cache_cells`、`missing_cache_cells_omitted`、`error_count`、`warning_count`、`errors_by_type`、最多 500 条 `errors`（`error_value`、`malformed_error_cell`、`broken_sheet_ref`、`orphan_shared_formula`）与 `warnings`（`unknown_name_ref`）。`missing_cache_count` 保留选区内所有缺失缓存公式格总数；`missing_cache_cells` 按工作表和 XML 单元格顺序列出最多 100 个仅含 `sheet`、`cell` 的定位项，不含公式或值；`missing_cache_cells_omitted` 为总数减去已列定位项。共享公式从属格也逐格计数和列出，因此缺失缓存数可能与只统计含公式文本格的 `total_formulas` 不同。总数和分类覆盖整个选区，`errors_omitted` 与 `warnings_omitted` 分别给出明细省略数。数值公式保存的空缓存计入缺失，字符串公式保存的空串可用。无错误返回 `status="ok"`（退出 0）；检出任意错误返回 `status="errors_found"`（退出 1）。
 
 ## CSV/TSV 读取与容器识别
 
