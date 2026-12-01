@@ -86,7 +86,16 @@ SAMPLES = [
         'id': 'icbc_jinan_2024_price',
         'bank': 'ICBC',
         'page': 'https://www.sh.icbc.com.cn/shandong/page/1008706621704302592.html',
-        'url': 'https://media.icbc.com.cn/pcms-default/purchase/announcement/PCMS1002396320240914111652?filename=%E4%B8%AD%E5%9B%BD%E5%B7%A5%E5%95%86%E9%93%B6%E8%A1%8C%E6%B5%8E%E5%8D%97%E5%88%86%E8%A1%8C%E7%BD%91%E7%82%B9%E6%AC%BE%E7%AE%B1%E5%AF%84%E5%BA%93%E5%8F%8A%E7%A6%BB%E8%A1%8C%E5%BC%8F%E8%87%AA%E5%8A%A8%E6%9F%9C%E5%91%98%E6%9C%BA%E9%9B%86%E4%B8%AD%E8%A3%85%E5%8D%B8%E9%92%9E%E4%B8%9A%E5%8A%A1%E5%A4%96%E5%8C%85%E9%A1%B9%E7%9B%AE%E6%9C%80%E7%BB%88%E6%8A%A5%E4%BB%B7%E8%A1%A8%EF%BC%88%E6%89%AB%E6%8F%8F%EF%BC%89.docx',
+        'url': (
+            'https://media.icbc.com.cn/pcms-default/purchase/announcement/PCMS10023'
+            '96320240914111652?filename=%E4%B8%AD%E5%9B%BD%E5%B7%A5%E5%95%86%E9%93%'
+            'B6%E8%A1%8C%E6%B5%8E%E5%8D%97%E5%88%86%E8%A1%8C%E7%BD%91%E7%82%B9%E6%A'
+            'C%BE%E7%AE%B1%E5%AF%84%E5%BA%93%E5%8F%8A%E7%A6%BB%E8%A1%8C%E5%BC%8F%E8'
+            '%87%AA%E5%8A%A8%E6%9F%9C%E5%91%98%E6%9C%BA%E9%9B%86%E4%B8%AD%E8%A3%85%'
+            'E5%8D%B8%E9%92%9E%E4%B8%9A%E5%8A%A1%E5%A4%96%E5%8C%85%E9%A1%B9%E7%9B%A'
+            'E%E6%9C%80%E7%BB%88%E6%8A%A5%E4%BB%B7%E8%A1%A8%EF%BC%88%E6%89%AB%E6%8F'
+            '%8F%EF%BC%89.docx'
+        ),
         'expected_suffix': '.docx',
         'anchors': ['报价'],
     },

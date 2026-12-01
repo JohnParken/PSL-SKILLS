@@ -28,7 +28,8 @@ def count_known_cell_records(workbook_bytes):
     global_end = None
     for record_offset, kind, payload in records[1:]:
         if kind == 0x0085:
-            if len(payload) < 4: raise ValueError('Truncated BoundSheet offset')
+            if len(payload) < 4:
+                raise ValueError('Truncated BoundSheet offset')
             sheet_offsets.append(struct.unpack_from('<I', payload)[0])
         elif kind == 0x000A:
             global_end = record_offset+4
@@ -54,15 +55,19 @@ def count_known_cell_records(workbook_bytes):
             if kind == 0x0809:
                 raise ValueError('Nested chart/substream outside independent census subset')
             if kind in KNOWN_SINGLE_CELL:
-                if len(payload)<6: raise ValueError('Truncated known cell source')
+                if len(payload)<6:
+                    raise ValueError('Truncated known cell source')
                 row,col=struct.unpack_from('<HH',payload,0)
-                if col>=256:raise ValueError('Invalid known cell column')
+                if col>=256:
+                    raise ValueError('Invalid known cell column')
                 key=(row,col)
-                if key in found:raise ValueError('Duplicate cell coordinate')
+                if key in found:
+                    raise ValueError('Duplicate cell coordinate')
                 found.add(key)
                 counts+=1
             elif kind in (0x00BD,0x00BE):
-                if len(payload)<6:raise ValueError('Truncated multi-cell source')
+                if len(payload)<6:
+                    raise ValueError('Truncated multi-cell source')
                 row,first=struct.unpack_from('<HH',payload)
                 last=struct.unpack_from('<H',payload,len(payload)-2)[0]
                 width=6 if kind==0x00BD else 2
@@ -70,7 +75,8 @@ def count_known_cell_records(workbook_bytes):
                     raise ValueError('Multi-cell record length inconsistent')
                 for col in range(first,last+1):
                     key=(row,col)
-                    if key in found: raise ValueError('Duplicate multi-cell position')
+                    if key in found:
+                        raise ValueError('Duplicate multi-cell position')
                     found.add(key)
                     counts+=1
         if not first_end:
