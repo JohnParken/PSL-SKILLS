@@ -16,6 +16,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 默认 JSON 内容视图的 `coverage.body_paragraph_count` 统计全文中按 `--paragraph-range` 同一选择器识别的正文直属段落，不含表格单元格和页眉页脚；原有 `coverage.counts.paragraph` 语义不变。每条正文直属 `paragraph` 记录附带 1-based `paragraph_number`；范围选择和分页保留全文中的原编号，表格单元格及附加故事段落不添加该字段。
 
+`coverage.revision_summary` 给出读取视图、已检查故事范围、识别到的修订标记数及检查是否完整。只有 `complete=true` 且 `count=0` 才能确认该范围没有已识别的修订标记；无法审查完整范围时保留已确认计数，计数为零则返回 `null`。章节选录在 `document_coverage` 中保留这项整文档读取证据。只有需要看修订内容时才追加 `--revisions all --details`。
+
 需要编辑正文 run 时，先用 `read --paragraph-range N:N --details` 确认目标段落，再从该记录的 `edit_locator` 与 `runs[]` 取得操作所需的零基索引和预期原文。`--headings` 与 `--details` 分开调用，先用大纲找范围，再读详细段落；视图冲突返回退出 2、`invalid_arguments` 以及可采用的调用提示。`--full` 是独立的原始记录视图，不会提供 `edit_locator` 或 `runs`；它仍可用于查看操作所需的原始 `part`、`path` 等来源信息。
 
 普通任务默认首页自动使用 32,768 字节（32 KiB）预算（含 JSON 和末尾换行），推荐按需显式传 `--max-output-bytes 12000`；大记录自动拆成可重组的 JSON 片段。`--all-content` 只适用于能放进整包上限的结果，完整大结果通过 `-o` 显式导出。`has_more=true` 时将 `next_arguments` 的所有元素原序安全传给同一 `read`（在 `-- 原文件名` 前）；它包含原预算、全部读取选项及游标，是唯一续读入口，不要追加首批参数或用空格直接拼接。逐批核对 `start` 接前批 `end`、源与范围，直到 `has_more=false` 且 `next_arguments=null`，仍须检查 coverage/partial。详见 `<skill-root>/references/continuation.md`。失败看 `error_code`、`retryable` 和 `next_action`；允许按提示修正后重试不等于允许自动重复写入。不能拼接被宿主截断的 JSON 或以首批代替全文。单记录超限、导出、其他格式和专项报告按读取参考处理。该视图调整不等于流式解析，也不承诺固定 token 降幅。

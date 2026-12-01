@@ -279,6 +279,7 @@ def read_result(package, args, raw_report=None, cache_meta=None):
 def cached_read(root, package, args, delivery=None):
     """Cache only when explicitly requested, preserving default read-only behavior."""
     from tl_read_cache import cached_report, release  # pylint: disable=import-outside-toplevel
+    from tl_read import ensure_revision_summary  # pylint: disable=import-outside-toplevel
     if delivery is not None:
         delivery.prepare(root)
     raw, cache = cached_report(root, package, revisions=args.revisions,
@@ -286,6 +287,8 @@ def cached_read(root, package, args, delivery=None):
     if delivery is not None:
         delivery.track(cache)
     try:
+        raw = ensure_revision_summary(package, raw, revisions=args.revisions,
+                                      include_related=args.include_related is not False)
         result = read_result(package, args, raw_report=raw, cache_meta=cache)
     except Exception:
         if cache['status'] != 'reused':

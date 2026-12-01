@@ -41,26 +41,26 @@
             "path": "tl-docx/SKILL.md",
             "chars": 4883,
             "bytes": 9435,
-            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
+            "sha256": "9a597ae0e35a2862243cada2fb60ae1eecdadcada867ef457be2d6c5ba8643dd",
             "tokens": null
           },
           {
             "path": "tl-docx/references/create-basic.md",
-            "chars": 1877,
-            "bytes": 3338,
-            "sha256": "5f9b2e0968d949fb2c392cd2a380d9efe8a836ab10b283263ed1020c11095968",
+            "chars": 2036,
+            "bytes": 3717,
+            "sha256": "64b549d6daa3b25a49e28819c867036f7217802823ae4f2420b21a91e58c5dcb",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 6760,
-        "bytes": 12773,
+        "chars": 6919,
+        "bytes": 13152,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 2380,
-        "bytes": 5778,
+        "chars": 2539,
+        "bytes": 6157,
         "tokens": null,
         "read_events": 1
       }
@@ -1107,7 +1107,7 @@
             "path": "tl-docx/SKILL.md",
             "chars": 4883,
             "bytes": 9435,
-            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
+            "sha256": "9a597ae0e35a2862243cada2fb60ae1eecdadcada867ef457be2d6c5ba8643dd",
             "tokens": null
           },
           {
@@ -1164,7 +1164,7 @@
             "path": "tl-docx/SKILL.md",
             "chars": 4883,
             "bytes": 9435,
-            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
+            "sha256": "9a597ae0e35a2862243cada2fb60ae1eecdadcada867ef457be2d6c5ba8643dd",
             "tokens": null
           },
           {
@@ -1421,26 +1421,26 @@
             "path": "tl-docx/SKILL.md",
             "chars": 4883,
             "bytes": 9435,
-            "sha256": "7a203085d1d820fb29b24c82ac67b60e36f08b36201a3b04f40f168dd9a45ab3",
+            "sha256": "9a597ae0e35a2862243cada2fb60ae1eecdadcada867ef457be2d6c5ba8643dd",
             "tokens": null
           },
           {
             "path": "tl-docx/references/read-basic.md",
-            "chars": 2666,
-            "bytes": 5624,
-            "sha256": "4c1c0f0250d288dbbb71b097279dd29d0c75615dcc8d26e27ea99064c1c2bc35",
+            "chars": 2890,
+            "bytes": 6068,
+            "sha256": "322228a8835be2d4f3210259e646537dc764b24699c6626b4f247f1a5f042ef7",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 7549,
-        "bytes": 15059,
+        "chars": 7773,
+        "bytes": 15503,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 3169,
-        "bytes": 8064,
+        "chars": 3393,
+        "bytes": 8508,
         "tokens": null,
         "read_events": 1
       }

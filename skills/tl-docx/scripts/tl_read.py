@@ -44,6 +44,12 @@ STORY_ROOTS = {
     "header": "hdr", "footer": "ftr", "footnote": "footnotes",
     "endnote": "endnotes", "comment": "comments",
 }
+INCOMPLETE_REVISION_STORY_CODES = {
+    "support_part_missing", "external_support_part_not_read",
+    "support_part_content_type_mismatch", "support_part_xml_unreadable",
+    "support_part_root_unexpected", "support_story_incomplete",
+    "section_story_reference_unavailable",
+}
 
 
 def _qname(node):
@@ -116,6 +122,8 @@ class ReportReader:
         self.chart_numeric_count = 0
         self.vmerge_continuations = 0
         self.vmerge_origins = 0
+        self.revision_markup_count = 0
+        self.revision_scan_complete = True
         self.styles = {}
         self.numbering = {}
         self.numbering_reader = None
@@ -624,7 +632,7 @@ class ReportReader:
         root = self.package.xml(part) if kind == 'main' else self.catalog.xml(part, kind)
         if root is None:
             return
-        revision_issues(self, root, part)
+        self.revision_markup_count += revision_issues(self, root, part)
         context = {'story_kind': kind}
         if part in self.catalog.orphans:
             context['orphan_part'] = True
@@ -673,6 +681,7 @@ class ReportReader:
         """Read the main part and supported related story and metadata parts."""
         main = self.package.main
         if main not in self.names:
+            self.revision_scan_complete = False
             self._issue("main_document_part_missing", main)
             return self.records, self.issues, self._coverage({}, main)
 
@@ -695,6 +704,12 @@ class ReportReader:
         availability['styles'] = self.catalog.state('styles')
         availability['numbering'] = self.catalog.state('numbering')
         availability['core_metadata'] = self.catalog.state('core') if self.include_related else 'excluded'
+        self.revision_scan_complete = not any(
+            issue.get('code') in INCOMPLETE_REVISION_STORY_CODES
+            and issue.get('kind') in STORIES
+            and self.include_related
+            for issue in self.issues
+        )
         coverage = self._coverage(availability, main)
         if self.revisions is not None:
             coverage["revisions"] = self.revisions
@@ -734,6 +749,7 @@ class ReportReader:
         return {
             "status": "partial" if self.issues else "ok",
             "main_part": main,
+            "revision_summary": self._revision_summary(),
             "records_by_type": counts,
             "availability": availability,
             "tables": tables,
@@ -746,6 +762,18 @@ class ReportReader:
                                                                   'smartart_content_not_decoded', 'drawing_graphic_data_unsupported'}}),
                 "visual_rendering": "not_performed", "image_ocr": "not_performed",
             },
+        }
+
+    def _revision_summary(self):
+        """Summarize recognized markup in the story parts inspected by this read."""
+        count = self.revision_markup_count
+        if count == 0 and not self.revision_scan_complete:
+            count = None
+        return {
+            "view": self.revisions or "default",
+            "scope": "inspected_stories",
+            "count": count,
+            "complete": self.revision_scan_complete,
         }
 
 
@@ -762,8 +790,21 @@ def report(package, *, revisions=None, include_related=True, cache_root=None, ca
         cached = load(cache_root, cache_token, package.sha256,
                       {"revisions": revisions, "include_related": include_related})
         if cached is not None:
-            return cached
+            return ensure_revision_summary(package, cached, revisions=revisions,
+                                           include_related=include_related)
     reader = ReportReader(package, revisions=revisions, include_related=include_related)
     result = reader.read()
     validate_report(result)
     return result
+
+
+def ensure_revision_summary(package, report_data, *, revisions=None, include_related=True):
+    """Refresh only the additive summary when reusing a cache from an older reader."""
+    if "revision_summary" in report_data[2]:
+        return report_data
+    fresh_coverage = ReportReader(
+        package, revisions=revisions, include_related=include_related
+    ).read()[2]
+    return report_data[0], report_data[1], {
+        **report_data[2], "revision_summary": fresh_coverage["revision_summary"]
+    }

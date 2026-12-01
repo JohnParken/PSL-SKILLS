@@ -8,14 +8,66 @@ from docx.oxml import parse_xml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tl_docx import arguments, read_result, encode
+from tl_read import ensure_revision_summary, report
 from tl_read_content import content_records, content_coverage
 from tl_read_charts import read_chart
 from test_tl_read_content import record
-from test_tl_read import report_fixture
+from test_tl_read import MemoryPackage, report_fixture
 
 
 class VisibleContentTests(unittest.TestCase):
     """Compare independent visible expectations, omissions and explicit details."""
+    def test_revision_summary_counts_story_markers_and_preserves_view(self):
+        """Count recognized Word revision markup across inspected story parts."""
+        word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+        main = f'''<w:document xmlns:w="{word}"><w:body><w:p>
+          <w:pPr><w:pPrChange/><w:rPrChange/><w:tblPrChange/><w:trPrChange/>
+          <w:tcPrChange/><w:sectPrChange/><w:numberingChange/></w:pPr>
+          <w:ins><w:r><w:t>new</w:t></w:r></w:ins>
+          <w:del><w:r><w:delText>old</w:delText></w:r></w:del>
+          <w:moveFrom><w:r><w:t>from</w:t></w:r></w:moveFrom>
+          <w:moveTo><w:r><w:t>to</w:t></w:r></w:moveTo>
+        </w:p><w:sectPr/></w:body></w:document>'''
+        header = f'''<w:hdr xmlns:w="{word}"><w:p><w:ins><w:r><w:t>header</w:t>
+          </w:r></w:ins></w:p></w:hdr>'''
+        package = MemoryPackage({'word/document.xml': main, 'word/header1.xml': header,
+                                 'word/settings.xml': f'<w:settings xmlns:w="{word}"><w:trackRevisions/></w:settings>'})
+
+        _, _, coverage = report(package)
+        self.assertEqual({'view': 'default', 'scope': 'inspected_stories', 'count': 12, 'complete': True},
+                         coverage['revision_summary'])
+        _, _, selected_view = report(package, revisions='original')
+        self.assertEqual('original', selected_view['revision_summary']['view'])
+        _, _, body_only = report(package, include_related=False)
+        self.assertEqual(11, body_only['revision_summary']['count'])
+
+    def test_revision_summary_omits_unknown_zero_and_selection_scope(self):
+        """Incomplete story scans report unknown totals outside precise selections."""
+        word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+        main = f'<w:document xmlns:w="{word}"><w:body><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:body></w:document>'
+        package = MemoryPackage({'word/document.xml': main})
+        from tl_package import OFFICE_REL
+        package._relationships[(package.main, 'missing-header')] = {
+            'type': OFFICE_REL + 'header', 'target': 'word/missing-header.xml', 'external': False}
+        raw = report(package)
+        self.assertEqual({'view': 'default', 'scope': 'inspected_stories', 'count': None, 'complete': False},
+                         raw[2]['revision_summary'])
+
+        package.sha256 = 'selected-source'
+        selected = read_result(package, arguments(['read', 'sample.docx', '--paragraph-range=1:1']), raw_report=raw)
+        self.assertNotIn('revision_summary', selected['coverage'])
+        self.assertEqual(raw[2]['revision_summary'], selected['document_coverage']['revision_summary'])
+
+    def test_legacy_cached_coverage_gains_current_revision_summary(self):
+        """Old cache tuples gain the additive field without losing coverage."""
+        package = report_fixture()
+        current = report(package)
+        coverage = {key: value for key, value in current[2].items() if key != 'revision_summary'}
+        legacy = (current[0], current[1], coverage)
+        refreshed = ensure_revision_summary(package, legacy)
+        self.assertEqual(current[2]['revision_summary'], refreshed[2]['revision_summary'])
+        self.assertEqual(coverage['status'], refreshed[2]['status'])
+
     def test_default_metadata_is_actionable_not_an_option_dump(self):
         """Hide checksums/default options but retain explicit content selectors."""
         package = SimpleNamespace(main='word/document.xml', sha256='first-source')

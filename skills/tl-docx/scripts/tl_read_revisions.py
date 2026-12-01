@@ -252,11 +252,14 @@ def revision_text(reader, paragraph, legacy=False):
 
 
 def revision_issues(reader, root, part):
-    """Report revision constructs whose effective state cannot be selected."""
+    """Count recognized revision markup and report unresolved revision constructs."""
+    count = 0
     for node in root.iter():
         namespace, local = _name(getattr(node, "tag", None))
         if namespace != WORD_NS:
             continue
+        if local in REVISION_GROUPS or local in PROPERTY_CHANGES:
+            count += 1
         if local in PROPERTY_CHANGES:
             reader._issue(
                 "revision_property_change_unresolved", part, reader._path(node),
@@ -285,3 +288,4 @@ def revision_issues(reader, root, part):
                     )
                 break
             parent = parent.getparent()
+    return count
