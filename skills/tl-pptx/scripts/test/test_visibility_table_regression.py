@@ -47,7 +47,13 @@ class VisibilityTableRegressionTests(unittest.TestCase):
                         Path('page.svg').write_bytes(ET.tostring(root))
                         Path('manifest.json').write_text(json.dumps({'slides': [{'svg': 'page.svg'}]}))
                         output = f'visibility-{int(hidden_display)}.pptx'
-                        with patch('archive_delivery.archive_delivery', return_value={'archive_status': 'success', 'files': [{'output': output, 'archive_status': 'copied', 'archive_verified': True}]}):
+                        with patch(
+                            'archive_delivery.archive_delivery',
+                            return_value={
+                                'archive_status': 'success',
+                                'files': [{'output': output, 'archive_status': 'copied', 'archive_verified': True}],
+                            },
+                        ):
                             result, code = build('manifest.json', output)
                         self.assertEqual(code, 0)
                         self.assertTrue(result['publication']['published'])

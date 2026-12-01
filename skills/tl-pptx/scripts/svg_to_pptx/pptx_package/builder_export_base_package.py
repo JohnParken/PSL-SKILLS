@@ -176,8 +176,6 @@ def export_base_package(state: BuildState) -> None:
     state.notes_slides_created: set[int] = set()
     state.notes_master_parts_used: set[str] = set()
     state.notes_master_theme_parts_created: set[str] = set()
-    state.narration_slides_created: set[int] = set()
-    state.replaced_narration_parts: set[str] = set()
     state.audio_exts_used: set[str] = set()
     state.package_uses_timings = False
     state.mixed_animation_offset = 0

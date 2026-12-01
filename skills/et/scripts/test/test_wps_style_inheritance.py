@@ -54,7 +54,20 @@ class StyleAncestry(unittest.TestCase):
             [xf(164, parent=0), xf(164, 0, 0), xf(164, parent=1)],
             [xf(0), xf(10)],
         )
-        self.assertEqual(resolver.resolve(0), {'status': 'resolved', 'number_format_id': 164, 'source': {'cell_xf_index': 0, 'cell_num_fmt_id': 164, 'apply_number_format_raw': None, 'style_xf_index': 0, 'parent_num_fmt_id': 0}})
+        self.assertEqual(
+            resolver.resolve(0),
+            {
+                'status': 'resolved',
+                'number_format_id': 164,
+                'source': {
+                    'cell_xf_index': 0,
+                    'cell_num_fmt_id': 164,
+                    'apply_number_format_raw': None,
+                    'style_xf_index': 0,
+                    'parent_num_fmt_id': 0,
+                },
+            },
+        )
         self.assertEqual(resolver.resolve(1)['reason'], 'cell_parent_number_format_conflict')
         self.assertEqual(resolver.resolve(2)['reason'], 'cell_parent_number_format_conflict')
         lo_resolver = NumberFormats([xf(165, parent=0)], [xf(164)])

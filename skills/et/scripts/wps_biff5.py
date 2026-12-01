@@ -196,7 +196,11 @@ class LegacyReader(Reader):
             if index not in used:
                 self.problem(record, 'unbound', 'Record outside a verified legacy sheet', 'biff5_unbound_record')
         if self.records.tail:
-            self.salvage_bytes(self.records.tail, self.records.tail_offset, 'unbound', code='biff5_unframed_tail')
+            self.salvage_bytes(
+                self.records.tail, self.records.tail_offset, 'unbound',
+                name='UnboundTailOpaque', code='biff5_unframed_tail',
+                message='Bytes after the last complete BIFF5/7 record cannot form a framed record; retained raw.',
+            )
         return sheets
 
     def put(self, sheet, record, row, col, xf, kind, value, **extra):

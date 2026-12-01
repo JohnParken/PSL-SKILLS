@@ -181,7 +181,7 @@ def export_structure(state: BuildState) -> None:
         state.pruned_roundtrip_payloads = (
             _prune_unreferenced_definition_payload_parts(
                 state.extract_dir,
-                preserved_parts=state.roundtrip_source_parts - state.replaced_narration_parts,
+                preserved_parts=state.roundtrip_source_parts,
             )
         )
         if state.verbose and state.pruned_roundtrip_payloads:

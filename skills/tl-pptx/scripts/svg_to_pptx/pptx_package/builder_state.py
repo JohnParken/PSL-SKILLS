@@ -36,8 +36,6 @@ class BuildState:
     animation_trigger: Any
     arcname: Any
     audio_exts_used: Any
-    audio_path: Any
-    audio_rid: Any
     auto_advance: Any
     base_pptx: Any
     baseline_layout_specs: Any
@@ -68,7 +66,6 @@ class BuildState:
     direct_transition_overlay: Any
     doc_metadata: Any
     dotted_ext: Any
-    duration: Any
     edited_slide_parts: Any
     effect_cfg: Any
     effect_entries: Any
@@ -127,7 +124,6 @@ class BuildState:
     media_hash: Any
     media_name: Any
     media_name_map: Any
-    media_rid: Any
     merge_paragraphs: Any
     mixed_animation_offset: Any
     mixed_count: Any
@@ -145,15 +141,9 @@ class BuildState:
     morph_trace_names: Any
     motion_summary: Any
     names: Any
-    narration_advance_after: Any
     narration_audio: Any
-    narration_lead_in: Any
     narration_padding: Any
-    narration_shape_id: Any
-    narration_slides_created: Any
     narration_start_floor: Any
-    narration_str: Any
-    narration_transition_duration: Any
     native_object_mode: Any
     native_objects: Any
     native_placeholders: Any
@@ -205,9 +195,6 @@ class BuildState:
     png_path: Any
     png_rid: Any
     png_success: Any
-    poster_name: Any
-    poster_path: Any
-    poster_rid: Any
     pptx_structure: Any
     prefix: Any
     prerender_results: Any
@@ -231,20 +218,15 @@ class BuildState:
     reinjected_resources: Any
     rel: Any
     rel_entries: Any
-    rel_id: Any
-    relationship: Any
     rels_dir: Any
     rels_path: Any
     rels_problems: Any
     rels_xml: Any
     removed: Any
-    removed_rids: Any
     renderer_hint: Any
     renderer_name: Any
     renderer_status: Any
-    replaced_narration_parts: Any
     requested_canvas_format: Any
-    requested_media: Any
     resolved: Any
     resolved_advance_after: Any
     resolved_advance_on_click: Any
@@ -287,7 +269,6 @@ class BuildState:
     source_embedded_fonts: Any
     source_motion: Any
     source_motion_slides: Any
-    source_relationships: Any
     source_rels_bytes: Any
     source_slide_bytes: Any
     source_theme_xml: Any
@@ -303,7 +284,6 @@ class BuildState:
     svg_files: Any
     svg_path: Any
     svg_rid: Any
-    svg_stem: Any
     target: Any
     target_ids_by_group: Any
     target_mode: Any

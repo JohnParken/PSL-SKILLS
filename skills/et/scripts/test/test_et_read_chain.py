@@ -157,8 +157,17 @@ class ReadChainTests(unittest.TestCase):
             self.assertEqual(result['status'], 'output_view_error')
 
     def test_source_diagnostics_cursors_cannot_be_mixed(self):
-        _, compact = run_cli(self.task, 'analyze_et.py', 'source.et', '--sheet', 'Data', '--range', 'A1:A20', '--query', 'query.json', '--preview', '--max-output-bytes', '32768')
-        process, rejected = run_cli(self.task, 'analyze_et.py', 'source.et', '--sheet', 'Data', '--range', 'A1:A20', '--query', 'query.json', '--preview', '--source-diagnostics', 'full', '--max-output-bytes', '32768', '--cursor', compact['next_cursor'])
+        _, compact = run_cli(
+            self.task, 'analyze_et.py', 'source.et', '--sheet', 'Data',
+            '--range', 'A1:A20', '--query', 'query.json', '--preview',
+            '--max-output-bytes', '32768',
+        )
+        process, rejected = run_cli(
+            self.task, 'analyze_et.py', 'source.et', '--sheet', 'Data',
+            '--range', 'A1:A20', '--query', 'query.json', '--preview',
+            '--source-diagnostics', 'full', '--max-output-bytes', '32768',
+            '--cursor', compact['next_cursor'],
+        )
         self.assertEqual(process.returncode, 1)
         self.assertEqual(rejected['status'], 'output_view_error')
 

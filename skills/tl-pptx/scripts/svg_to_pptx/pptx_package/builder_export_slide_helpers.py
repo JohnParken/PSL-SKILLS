@@ -1,10 +1,9 @@
-"""Slide round-trip, narration, notes, and validation helpers for export_slides."""
+"""Slide round-trip, notes, and validation helpers for export_slides."""
 # Adapted from hugohe3/ppt-master 7e0df6705de0cd24345210d31f07fcb5a32b6900.
 # MIT; Copyright (c) 2025-2026 Hugo He. See references/LICENSE-PPT-MASTER.txt and references/upstream.md.
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import asdict
 
 from pptx_animations import validate_generated_animation_xml
@@ -17,29 +16,12 @@ from .builder import (
     _apply_roundtrip_slide_overlay,
     _apply_roundtrip_transition_overlay,
     _apply_slide_notes,
-    _part_has_relationship_references,
-    _read_relationships,
-    _remove_relationship,
-    _resolve_package_target,
     _roundtrip_morph_shape_ids,
     _slide_animation_settings,
     _slide_config,
     _slide_transition_settings,
-    _unused_part_path,
 )
 from .builder_state import BuildState
-from .narration import (
-    AUDIO_MARKER_PNG_BYTES,
-    AUDIO_REL_TYPE,
-    IMAGE_REL_TYPE,
-    MEDIA_REL_TYPE,
-    apply_recorded_timing,
-    inject_narration,
-    narration_lead_in_seconds,
-    next_shape_id,
-    probe_audio_duration,
-    remove_narration,
-)
 from .template_structure import TemplateStructureError
 
 
@@ -142,8 +124,6 @@ def _try_motion_overlay(state: BuildState) -> bool:
         and not state.animation_override_requested
         and state.overlay_transition_sound is None
         and not state.morph_group_overrides_by_slide.get(state.svg_path.stem)
-        and not (state.narration_audio and state.narration_audio.get(state.svg_path.stem) is not None)
-        and not state.use_narration_timings
     )
     if not state.direct_transition_overlay:
         return False
@@ -217,83 +197,6 @@ def apply_post_overlay_and_notes(state: BuildState) -> None:
         _record_notes_master(state)
 
 
-def attach_narration_audio(state: BuildState) -> None:
-    """Attach optional narration media and update recorded advance timings."""
-    state.svg_stem = state.svg_path.stem
-    state.audio_path = (
-        state.narration_audio.get(state.svg_stem)
-        if state.narration_audio and not state.is_layout_definition
-        else None
-    )
-    if not state.audio_path:
-        return
-    state.slide_xml_path = state.extract_dir / 'ppt' / 'slides' / f'slide{state.slide_num}.xml'
-    state.rels_path = state.extract_dir / 'ppt' / 'slides' / '_rels' / f'slide{state.slide_num}.xml.rels'
-    state.ext = state.audio_path.suffix.lower()
-    state.slide_xml, state.removed_rids = remove_narration(state.slide_xml_path.read_text(encoding='utf-8'))
-    state.source_relationships = _read_relationships(state.rels_path)
-    for state.rel_id in state.removed_rids:
-        state.relationship = state.source_relationships.get(state.rel_id, {})
-        if state.relationship.get('Target') and state.relationship.get('TargetMode') != 'External':
-            state.replaced_narration_parts.add(_resolve_package_target(
-                f'ppt/slides/slide{state.slide_num}.xml', state.relationship['Target'],
-            ))
-        _remove_relationship(state.rels_path, state.rel_id)
-    state.requested_media = state.media_dir / f'narration{state.slide_num}{state.ext}'
-    if (
-        state.requested_media.exists()
-        and state.requested_media.relative_to(state.extract_dir).as_posix() in state.replaced_narration_parts
-        and not _part_has_relationship_references(
-            state.extract_dir, state.requested_media.relative_to(state.extract_dir).as_posix(),
-        )
-    ):
-        state.requested_media.unlink()
-    state.media_name = _unused_part_path(state.media_dir, f'narration{state.slide_num}{state.ext}').name
-    shutil.copy2(state.audio_path, state.media_dir / state.media_name)
-    state.audio_exts_used.add(state.ext)
-
-    state.poster_name = 'narration_poster.png'
-    state.poster_path = state.media_dir / state.poster_name
-    if state.poster_path.exists() and state.poster_path.read_bytes() != AUDIO_MARKER_PNG_BYTES:
-        state.poster_path = _unused_part_path(state.media_dir, state.poster_name)
-        state.poster_name = state.poster_path.name
-    if not state.poster_path.exists():
-        state.poster_path.write_bytes(AUDIO_MARKER_PNG_BYTES)
-    state.has_any_image = True
-    state.image_exts_used.add('png')
-
-    state.media_rid = _append_relationship(state.rels_path, MEDIA_REL_TYPE, f'../media/{state.media_name}')
-    state.audio_rid = _append_relationship(state.rels_path, AUDIO_REL_TYPE, f'../media/{state.media_name}')
-    state.poster_rid = _append_relationship(state.rels_path, IMAGE_REL_TYPE, f'../media/{state.poster_name}')
-
-    state.narration_shape_id = next_shape_id(state.slide_xml)
-    state.narration_transition_duration = (
-        state.slide_transition_duration if state.slide_transition is not None else 0.0
-    )
-    state.narration_lead_in = narration_lead_in_seconds(
-        state.narration_transition_duration, start_floor=state.narration_start_floor,
-    )
-    state.slide_xml = inject_narration(
-        state.slide_xml, shape_id=state.narration_shape_id, shape_name=state.media_name,
-        audio_rid=state.audio_rid, media_rid=state.media_rid,
-        poster_rid=state.poster_rid, start_delay=state.narration_lead_in,
-    )
-    if state.use_narration_timings:
-        state.duration = probe_audio_duration(state.audio_path)
-        if state.duration is None:
-            raise RuntimeError(f"Unable to read narration duration with ffprobe: {state.audio_path}")
-        state.narration_advance_after = state.narration_lead_in + state.duration + state.narration_padding
-        state.slide_xml = apply_recorded_timing(
-            state.slide_xml, advance_after=state.narration_advance_after,
-            transition_duration=state.slide_transition_duration, transition_effect=state.slide_transition,
-        )
-        state.resolved_advance_after = state.narration_advance_after
-        state.resolved_advance_on_click = False
-        state.package_uses_timings = True
-    state.slide_xml_path.write_text(state.slide_xml, encoding='utf-8')
-    state.narration_slides_created.add(state.slide_num)
-
-
 def validate_slide_motion_and_trace(state: BuildState) -> None:
     """Validate generated slide transition/timing XML and update conversion trace."""
     state.final_slide_xml = state.slide_xml_path.read_text(encoding='utf-8')
@@ -346,5 +249,4 @@ def validate_slide_motion_and_trace(state: BuildState) -> None:
             state.mode_str = " (SVG)"
         state.has_notes = state.slide_num in state.notes_slides_created
         state.notes_str = " +notes" if state.has_notes else ""
-        state.narration_str = " +narration" if state.slide_num in state.narration_slides_created else ""
-        print(f"  {state.progress_label} {state.svg_path.name}{state.mode_str}{state.notes_str}{state.narration_str}")
+        print(f"  {state.progress_label} {state.svg_path.name}{state.mode_str}{state.notes_str}")

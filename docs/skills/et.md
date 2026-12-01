@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261130.1920.0700`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261201.0903.3006`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -360,6 +360,8 @@ BIFF5/7 尚未实现，继续明确拒绝，不仅放宽 BOF。已核对 Microso
 ## 后续推进：BIFF5/7 独立核心已实现
 
 后续新增独立旧版读取路径，替代上一阶段“BIFF5/7 未实现”的当前状态；历史阶段记录仍保留。返回 `biff5_readonly_v1`/`biff5_subset`，仅保存值核心，严格CodePage、不套BIFF8结构，partial和遗漏保留。ET read/metadata/区域预览与分析显式支持新schema；跨技能table-workflow通过公开能力协商支持新schema，要求XLSX提供方显式声明；默认拒绝partial，accept_partial不能绕过未知值遗漏及缺失/错误缓存，保存缓存仍须cached，不改schema绕过门禁。完整边界与实物/合成证据见 [BIFF5与SST维护记录](../maintenance/et/biff5-sst-20261115.md) 和 [运行参考](../../skills/et/references/biff5-readonly.md)。公开Excel95原件195格读取，25项显式跨格式保存值对照通过；两个年代测试表101同坐标有37差异，不宣称整表相同或完整旧格式验收。
+
+BIFF5/7 记录流末尾无法组帧时，返回已读取的保存值及 `partial` 状态。结果保留 `biff5_unframed_tail` 诊断，并记录偏移、字节数和对保存值覆盖范围的未知影响。
 
 ## 2026-11-15 最终整合验收
 

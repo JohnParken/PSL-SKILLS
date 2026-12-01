@@ -43,7 +43,13 @@ class ArtifactRunnerTests(unittest.TestCase):
         self.assertEqual(Path('analysis.json').read_bytes(), b'{"slide_count":1}')
 
     def test_archive_receives_original_input_protection_and_output_digest(self):
-        with patch('archive_delivery.archive_delivery', return_value={'archive_status': 'success', 'files': [{'output': 'bundle.zip', 'archive_status': 'copied', 'archive_verified': True}]}) as archive:
+        with patch(
+            'archive_delivery.archive_delivery',
+            return_value={
+                'archive_status': 'success',
+                'files': [{'output': 'bundle.zip', 'archive_status': 'copied', 'archive_verified': True}],
+            },
+        ) as archive:
             result, code = run_artifact('bundle.zip', '.zip', ['source.pptx'],
                                         lambda: (b'fixture bytes', {'validation': 'fixture'}))
         self.assertEqual(code, 0)

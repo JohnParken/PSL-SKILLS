@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261201.0723.0970"
+version: "20261201.0903.3006"
 description: 创建可编辑的 PPTX 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、按模板制作、图片页重建及版式美化，支持图表、表格、公式、演讲者备注与受控动画；不支持联网检索、旁白字幕或视频导出；.dps/.dpt 与旧版 .ppt/.pot 交 dps。
 dependency:
   python:

@@ -31,7 +31,6 @@ from .builder import (
 )
 from .builder_export_slide_helpers import (
     apply_post_overlay_and_notes,
-    attach_narration_audio,
     try_roundtrip_shortcut,
     validate_slide_motion_and_trace,
 )
@@ -369,7 +368,6 @@ def export_slides(state: BuildState) -> None:
             else:
                 _export_legacy_svg_slide(state)
             apply_post_overlay_and_notes(state)
-            attach_narration_audio(state)
             validate_slide_motion_and_trace(state)
             state.success_count += 1
         except Exception as e:

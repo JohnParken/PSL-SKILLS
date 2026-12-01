@@ -101,6 +101,20 @@ class Biff5CoreTests(unittest.TestCase):
         result = parse_stream(workbook(bad + rec(0x3C, b'ABCD') + number()))
         self.assertEqual(set(result['sheets'][0]['cells']), {'B1'})
 
+    def test_unframed_tail_retains_saved_values_with_partial_diagnostic(self):
+        data = workbook(label(b'known') + number())
+        tail = b'\x01\x02'
+        result = parse_stream(data + tail)
+        self.assertEqual(result['status'], 'partial')
+        self.assertTrue(result['omissions_affect_cell_values'])
+        cells = result['sheets'][0]['cells']
+        self.assertEqual(cells['A1']['value'], 'known')
+        self.assertEqual(cells['B1']['value'], 42)
+        issue = next(issue for issue in result['issues'] if issue['code'] == 'biff5_unframed_tail')
+        self.assertEqual(issue['offset'], len(data))
+        self.assertEqual(issue['bytes'], len(tail))
+        self.assertEqual(issue['cell_value_impact'], 'unknown')
+
     def test_rk_multi_and_bool_blank_values(self):
         records = rec(0xBD, struct.pack('<HHHIHIH', 0, 0, 0, 6, 0, 10, 1))
         records += rec(0xBE, struct.pack('<HHHHH', 1, 0, 0, 0, 1))

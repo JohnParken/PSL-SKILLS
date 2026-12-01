@@ -97,10 +97,13 @@ class RectangleBooleanTests(unittest.TestCase):
                     svg(extra='<style>rect { fill:red }</style>'),
                     svg().replace('viewBox=', 'transform="scale(2)" viewBox='),
                     svg().replace('fill="#112233"','fill="url(#gradient)"',1)]:
-            with self.subTest(bad=bad),self.assertRaises(ContractError): run_xml(bad)
+            with self.subTest(bad=bad), self.assertRaises(ContractError):
+                run_xml(bad)
         for style in [{'stroke':'#123456'},{'fill':'none'},{'opacity':'0.5'}]:
-            with self.assertRaises(ContractError):run_xml(svg(),style=style)
-        with self.assertRaises(ContractError):run_xml(svg(),'fragment')
+            with self.assertRaises(ContractError):
+                run_xml(svg(), style=style)
+        with self.assertRaises(ContractError):
+            run_xml(svg(), 'fragment')
 
     def test_real_adapter_native_hole_and_unchanged_source(self):
         original=os.getcwd()
@@ -136,6 +139,8 @@ class RectangleBooleanTests(unittest.TestCase):
                 signs = [sum(x*v-u*y for (x,y),(u,v) in zip(points,points[1:]+points[:1])) for points in contours]
                 self.assertLess(signs[0]*signs[1],0, 'Hole winding must survive native conversion')
                 self.assertFalse(root.findall('.//p:pic',ns))
-            finally:os.chdir(original)
+            finally:
+                os.chdir(original)
 
-if __name__=='__main__':unittest.main()
+if __name__ == '__main__':
+    unittest.main()

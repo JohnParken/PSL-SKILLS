@@ -18100,8 +18100,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_base_package.py",
-      "sha256": "f2fde0d826510861f37f706f1494c7a804f56876e0dc0825a8b577af6f35e1d4",
-      "bytes": 8345,
+      "sha256": "4d7d90d92dc9af2f3c5eeda5c68cb50741a0ccd6a8688e5c920bc1a361711166",
+      "bytes": 8239,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18121,7 +18121,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Removed export state used only by the retired narration writer."
       ],
       "mapping_evidence": [
         {
@@ -18168,8 +18169,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_slide_helpers.py",
-      "sha256": "a927d0bdf4766e41bf15ab4aa56961f573f630d1b36d4ff3a1742aeba1e7ae0e",
-      "bytes": 16718,
+      "sha256": "0404c5bf010d4c749e1fd4b0ae3867ad6c96a9417cb965ef3b78095844fe54b5",
+      "bytes": 11754,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18189,7 +18190,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Removed the unreachable narration writer while keeping notes and motion handling."
       ],
       "mapping_evidence": [
         {
@@ -18202,8 +18204,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_slides.py",
-      "sha256": "46c99e162373d50baa71cf853bac1cac2f93e61a715695839ba7e1b82c708de9",
-      "bytes": 19939,
+      "sha256": "a4dad59b4048b9600deaca69a56e3de0afd232d86f87cffb280b9da3975b25c6",
+      "bytes": 19869,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18223,7 +18225,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Stopped dispatching to the retired narration writer."
       ],
       "mapping_evidence": [
         {
@@ -18236,8 +18239,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_structure.py",
-      "sha256": "3d0c482aca80acdb4bc49bd1bc161ee9c87acf03a4c93a197bfc02f1667b4730",
-      "bytes": 9366,
+      "sha256": "c32e9d1c677a900b071ad13dfabb3c82fd1ff7b7faebb38c91c6e3bf36b9bd71",
+      "bytes": 9333,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18257,7 +18260,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Preserve source parts when pruning round-trip payloads without a narration replacement exception."
       ],
       "mapping_evidence": [
         {
@@ -19026,8 +19030,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_state.py",
-      "sha256": "9e57b0c4f44da71dee97c815a86e7fd5316c5f7533845fb8468ab822cd0818f9",
-      "bytes": 8824,
+      "sha256": "ee883f309061e7076fc5133097a86895b21182d31da71377e96f14ce2c774301",
+      "bytes": 8335,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19047,7 +19051,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: New explicit state carrier for original function locals; fields uninitialized until assigned; missing unassigned state raises AttributeError rather than UnboundLocalError.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Removed fields that were used exclusively by the retired narration writer."
       ],
       "mapping_evidence": [
         {
@@ -20824,7 +20829,7 @@
       "new_local_adapter_or_guard": 19
     }
   },
-  "skill_version": "20261201.0723.0970",
+  "skill_version": "20261201.0903.3006",
   "removed_from_runtime": [
     {
       "target": "scripts/narration_sync.py",
