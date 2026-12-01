@@ -1133,6 +1133,81 @@ class SkillRuntimePackages(unittest.TestCase):
                     '--et-root', self.work / 'missing-et-provider', expected=1)
         self.assertEqual(fingerprints(self.work), before)
 
+    def test_table_workflow_explicit_tll_xlsx_provider_applies_and_delivers(self):
+        legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
+        if not legacy_python:
+            self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
+        missing = self.invoke('table-workflow', 'table_workflow.py', 'check', '--xlsx-root',
+                              self.installs['tll-xlsx'], expected=1)
+        self.assertIn('tll-xlsx deployment interpreter missing', missing.stdout)
+        installation = tempfile.TemporaryDirectory(prefix='provisioned-', dir=self.root)
+        self.addCleanup(installation.cleanup)
+        provider = Path(installation.name) / 'tll-xlsx'
+        shutil.copytree(self.installs['tll-xlsx'], provider)
+        scripts = provider / 'scripts'
+        scripts.chmod(0o755)
+        slot = scripts / '.venv' / 'bin' / 'python'
+        slot.parent.mkdir(parents=True)
+        slot.write_text(f'#!/bin/sh\nexec {shlex.quote(legacy_python)} "$@"\n', encoding='utf-8')
+        slot.chmod(0o555)
+        scripts.chmod(0o555)
+        self.addCleanup(scripts.chmod, 0o755)
+        self.addCleanup(provider.chmod, 0o755)
+        before = fingerprints(provider)
+
+        def workflow(command, *args, payload=None):
+            return json.loads(self.invoke('table-workflow', 'table_workflow.py', command,
+                                          '--xlsx-root', provider, *args, payload=payload).stdout)
+
+        checked = workflow('check', '--write')
+        self.assertEqual(checked['status'], 'environment-ok')
+        self.assertTrue(checked['task_writable'])
+        self.assertEqual(checked['dependencies']['xlsx']['interface']['skill'], 'tll-xlsx')
+        self.assertTrue(checked['dependencies']['xlsx']['interface']['verify_number_formats'])
+        self.workbook()
+        template = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '余额'},
+                     'A2': {'value': '000123'}, 'B2': {'value': None, 'style': 4}, 'A3': {'value': '乙'}}}]}
+        self.write_json('template.json', template)
+        self.invoke('xlsx', 'xlsx_cli.py', 'run', 'create', 'template.json', 'target.xlsx')
+
+        def region(filename):
+            return {'path': filename, 'sha256': digest((self.work / filename).read_bytes()),
+                    'sheet': 'Data', 'range': 'A1:B3', 'header_rows': '1', 'keys': [{'path': ['机构']}]}
+
+        plan = {'schema_version': 'table_workflow_plan_v1',
+                'sources': {'current': {**region('source.xlsx'), 'unit': '元', 'period': '2026-12',
+                                        'repeated_keys': 'aggregate'}},
+                'target': {**region('target.xlsx'), 'columns': [
+                    {'column': {'path': ['余额']}, 'metric': 'current', 'unit': '元',
+                     'period': '2026-12', 'decimals': 2, 'number_format': '0.00'}]},
+                'metrics': [{'id': 'current', 'source': 'current', 'operation': 'sum',
+                             'measure': {'path': ['金额']}, 'basis': '按机构汇总'}]}
+        applied = workflow('apply', '--output', 'filled.xlsx', '--audit', 'audit.json', payload=plan)
+        self.assertEqual(applied['verification'], 'written_package_and_inputs_passed')
+        self.assertIs(applied['cleanup_complete'], True)
+        for filename in ('filled.xlsx', 'audit.json'):
+            self.assertEqual(applied['delivery'][filename]['archive_status'], 'success')
+            self.assertIs(applied['delivery'][filename]['archive_verified'], True)
+            self.assertEqual((self.work / filename).read_bytes(),
+                             (self.work / 'output' / 'package-test' / filename).read_bytes())
+        filled = json.loads(self.invoke('tll-xlsx', 'xlsx_cli.py', 'run', 'read', 'filled.xlsx',
+                                        interpreter=legacy_python, site_packages=True).stdout)
+        rows = [item['cells'] for item in filled['items'] if item['kind'] == 'row']
+        self.assertEqual([rows[1]['A'], rows[1]['B']['v'], rows[2]['B']['v']], ['000123', '12.00', '8.00'])
+        self.assertEqual([row['B']['fmt'] for row in rows[1:]], ['0.00', '0.00'])
+        audit = json.loads((self.work / 'audit.json').read_bytes())
+        self.assertEqual([write['number_format'] for write in audit['writes']], ['0.00', '0.00'])
+        from openpyxl import load_workbook
+        original = load_workbook(self.work / 'target.xlsx')
+        generated = load_workbook(self.work / 'filled.xlsx')
+        self.addCleanup(original.close)
+        self.addCleanup(generated.close)
+        before_cell, after_cell = original['Data']['B2'], generated['Data']['B2']
+        for attr in ('font', 'fill', 'border', 'alignment', 'protection'):
+            self.assertEqual(copy(getattr(before_cell, attr)), copy(getattr(after_cell, attr)), attr)
+        for region in (plan['sources']['current'], plan['target']):
+            self.assertEqual(digest((self.work / region['path']).read_bytes()), region['sha256'])
+        self.assertEqual(fingerprints(provider), before)
 
 
 if __name__ == '__main__':

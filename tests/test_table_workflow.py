@@ -77,6 +77,12 @@ class WorkflowTests(unittest.TestCase):
     def prepare(self, plan=None):
         return Workflow(self.api).prepare(plan or self.plan)
 
+    def test_older_provider_rejects_opt_in_number_format_before_writing(self):
+        self.plan['target']['columns'][0]['number_format'] = '0.00'
+        with self.assertRaisesRegex(ValueError, 'XLSX provider cannot verify number_format changes'):
+            self.prepare()
+        self.assertEqual({path.name for path in Path('.').iterdir()}, {'current.xlsx', 'prior.xlsx', 'target.xlsx'})
+
     def replace_source(self, rows, name='current'):
         source = self.plan['sources'][name]
         Path(source['path']).unlink()

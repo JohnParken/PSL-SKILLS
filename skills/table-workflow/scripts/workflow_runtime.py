@@ -269,12 +269,15 @@ class Dependencies(LegacyDependencies):
             require(root.is_absolute() and (root / 'SKILL.md').is_file(), 'Supply the confirmed absolute ' + name + ' Skill root')
             skill_text = (root / 'SKILL.md').read_text(encoding='utf-8')
             if name == 'xlsx':
-                actual_skill = 'tl-xlsx' if 'name: tl-xlsx\n' in skill_text else 'xlsx' if 'name: xlsx\n' in skill_text else None
-                require(actual_skill is not None, 'Dependency Skill identity mismatch')
-                if actual_skill == 'tl-xlsx':
+                frontmatter = skill_text.split('\n---', 1)[0].splitlines()
+                names = [line.removeprefix('name: ') for line in frontmatter[1:] if line.startswith('name: ')]
+                require(frontmatter[:1] == ['---'] and len(names) == 1
+                        and names[0] in ('tl-xlsx', 'tll-xlsx', 'xlsx'), 'Dependency Skill identity mismatch')
+                actual_skill = names[0]
+                if actual_skill in ('tl-xlsx', 'tll-xlsx'):
                     slot = root / 'scripts' / '.venv' / 'bin' / 'python'
                     require(slot.is_file() and os.access(slot, os.X_OK),
-                            'tl-xlsx deployment interpreter missing or not executable: scripts/.venv/bin/python')
+                            actual_skill + ' deployment interpreter missing or not executable: scripts/.venv/bin/python')
                     run_cmd = [str(slot), '-I', '-B']
                 else:
                     run_cmd = [sys.executable, '-I', '-S', '-B']
@@ -419,8 +422,9 @@ class Dependencies(LegacyDependencies):
     def lookup(self, left, right, config):
         return self.client.call('lookup', left=left, right=right, config=config)
 
-    def verify_preserved(self, original, candidate, writes):
-        return self.client.call('verify', original=original.handle, candidate=candidate.handle, writes=writes)
+    def verify_preserved(self, original, candidate, writes, *, number_formats=None):
+        parameters = {'number_formats': number_formats} if number_formats else {}
+        return self.client.call('verify', original=original.handle, candidate=candidate.handle, writes=writes, **parameters)
 
     def assert_written(self, candidate, output):
         require(candidate.written and candidate.written['verification'] == 'written_package_passed', 'Publication verification missing')

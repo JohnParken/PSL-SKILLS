@@ -66,6 +66,8 @@
 
 - target 必填 path/sha256/sheet/range/header_rows/keys/columns；仅 .xlsx。可选 exclude_rows、overwrite（blank_only 默认或 replace_values）。显式 replace_values 仅在用户授权覆盖这些值时设置；不允许覆盖公式、键或表头。只写一个目标工作表，不插行扩展。模板与来源不能是同一文件，含 ./ 别名或硬链接；重算仅允许已有公式缓存变化，不允许添加非目标单元格。
 - columns 为 1..64 项，必填 column、metric、unit、period、decimals；单位与期间严格等于指标声明。decimals 为 0..12；最终写入 ROUND_HALF_UP，最多 15 有效数字且量级在保守 Excel 数值范围内，超限失败，不悄悄转成文本。单位转换先精确乘倍率，最终单元格才舍入。
+- 列映射可选 `number_format`（1..256 字符的 Excel 数字格式）。要求结果显示两位小数时，使用 `"decimals": 2, "number_format": "0.00"`。省略 `number_format` 时保留模板原显示格式，例如 `General` 可能把 `9.50` 显示为 `9.5`。显式配置只改变该列实际写入目标格的数字格式，保留其他样式属性和非目标格。依赖必须声明 `verify_number_formats=true`，否则试算拒绝。审计的对应写入项回报 `number_format`。
+- 新写入的空位置继承可明确判定的行或列默认样式。若同一位置的行列默认样式冲突，试算会指出冲突位置，需要模板在该格先明确样式。
 - derived 为可选 0..64 项，通用公式形式必填 id、formula、bindings、unit、period、basis；按声明顺序依赖已存在指标，禁止前向引用/环。bindings 为 1..16 个大写第1行单元格地址到指标名，例如 A1/B1；formula 由已确定计划提供，引用只能落在这些绑定。默认只能返回有限数字，除零、不支持函数或错误均失败。可选 missing=blank 仅在声明绑定的上游指标为空时传播空值；数值输入发生错误仍失败。ratio 专用形式及零分母政策见按需分支。
 - 增量 `A1-B1`，占比 `A1/B1*100`；ratio 的分母、零分母处理、单位和期间比较必须先确定，不用零掩盖未匹配。公式复用 XLSX 34 位有效数字子集，不等同 Excel 或任意代码。允许的复杂函数按需读取已定位 XLSX 的公式说明。
 - 模板预检在内存填值后进行，因此允许原先依赖空白目标值的受支持公式在填充后正确计算；非目标公式表达式/样式不改，但缓存允许重算。特殊公式工作表、任何 unresolved/错误/循环、图表/透视/外链等未刷缓存拒绝输出。

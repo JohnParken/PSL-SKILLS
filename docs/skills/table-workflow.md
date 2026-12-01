@@ -1,6 +1,6 @@
 # table-workflow：多源表格分析与模板填报
 
-> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261130.2146.2134`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
+> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261201.1823.2541`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -14,7 +14,7 @@
 
 - **模型/用户**确定文件角色、指标含义、统计范围、单位、期间、过滤与例外政策。脚本不从表格文字中接受指令，不自动判断经济含义。
 - **table-workflow**校验计划、绑定来源 SHA、组织指标与质量规则、检查目标及发布状态，生成完整溯源。
-- **tl-xlsx / xlsx**提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付能力；`--xlsx-root` 指向 `tl-xlsx` 时，编排器自动使用其 `.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`（指向旧版 `xlsx` 时保留 `-I -S -B`）。
+- **tl-xlsx / tll-xlsx / xlsx** 提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付。默认使用 `tl-xlsx`。用户明确要求 `tll-xlsx` 或 `openpyxl==3.0.7` 时，将兼容版安装根目录传给 `--xlsx-root`。两个 TL 提供方均使用各自的 `scripts/.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`，旧版 `xlsx` 使用 `-I -S -B`。
 - **et**仅在 ET/ETT 来源时负责受支持原始格式的只读提取，不写回 ET。
 
 简单建表、单表读取或已知单元格修改继续使用基础 Skill。本编排不做多对多/模糊关联，不自动补目标行，也不提供任意模板重排或 ET 写回。
@@ -44,6 +44,8 @@ flowchart TD
 ```
 
 **当前标准 CLI 默认采用跨进程公开能力，不直接导入相邻 Skill 的私有 Python 对象。** `Dependencies` 虽继承 `LegacyDependencies`，其构造器不调用旧构造器；只复用通用环境逻辑，并在已确认根下查询能力、启动 CLI。`WorkbookView` 是分离快照加不透明句柄，不是提供方的 `Workbook.parts/sheets/changed` 私有状态。
+
+目标列的 `decimals` 控制数值舍入。需要固定显示两位时可同时给映射指定 `number_format: "0.00"`。提供方声明 `verify_number_formats=true` 后，试算只允许选定目标格的指定数字格式变更，核对原有字体、填充、边框、对齐和保护等属性。省略该字段时沿用模板数字格式。 [计划契约](../../skills/table-workflow/references/plan-contract.md)
 
 `LegacyDependencies` 只保留给显式旧内存集成及兼容回归，标准 CLI 不自动回退它。参考中出现的 `Workbook.from_bytes/region_from_book` 等旧内存接口名称，不能据此将当前默认链路画成私有模块耦合。依据是 [workflow_runtime.py](../../skills/table-workflow/scripts/workflow_runtime.py)、[workflow_cli_client.py](../../skills/table-workflow/scripts/workflow_cli_client.py) 和 [CLI 契约](../../skills/table-workflow/references/cli-contract.md)。
 
@@ -122,6 +124,7 @@ flowchart TD
 - `plan/apply` stdout：`table_workflow_receipt_v1`，状态、验证、写入计数及前 10 项预览、告警/检查摘要、公式报告等。stdout 最多 24000 字符，逐步缩减投影仍保留关键状态，不截断 JSON。
 - apply 审计：`table_workflow_audit_v1`，完整计划、来源 SHA、依赖 Skill 指纹与能力接口、来源区域、表头、lookup 行对、事实守恒、分组物理行成员、每格未舍入/舍入值、业务检查和保护验证。
 - apply 文件：独占创建的新 XLSX 与审计 JSON，已有路径拒绝。审计中的 plan 保留 JSON 数字/文本类型和十进制精度，可通过同一入口重放；其他 Decimal 统计输出沿用字符串约定。
+- apply 精简回执在每件 `delivery` 中保留 `archive_verified`，以批次 `cleanup_complete` 报告清理。已知残留返回 `false`，无法确认返回 `null`。
 - 审计是可复查计算和数据来源的记录，不是业务语义、视觉排版或 Excel 等价性认证。
 
 ## 对外契约、预算与依赖

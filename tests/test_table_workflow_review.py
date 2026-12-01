@@ -106,8 +106,10 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(result['audit_written'])
         self.assertTrue(result['delivery_incomplete'])
         self.assertEqual(result['cleanup'], 'archive_cleanup_incomplete')
+        self.assertIs(result['cleanup_complete'], False)
         self.assertTrue(result['projection_truncated'])
         self.assertEqual(result['delivery']['filled.xlsx']['temporary_residual_count'], 1)
+        self.assertIs(result['delivery']['filled.xlsx']['archive_verified'], False)
         self.assertTrue(Path('filled.xlsx').is_file())
         self.assertTrue(Path('audit.json').is_file())
 
@@ -156,6 +158,10 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(result['delivery_incomplete'])
         self.assertEqual(result['delivery']['filled.xlsx']['reason_code'], 'delivery_call_failed')
         self.assertEqual(result['delivery']['audit.json']['archive_status'], 'success')
+        self.assertEqual(result['cleanup'], 'archive_cleanup_unknown')
+        self.assertIsNone(result['cleanup_complete'])
+        self.assertIs(result['delivery']['filled.xlsx']['archive_verified'], False)
+        self.assertIs(result['delivery']['audit.json']['archive_verified'], True)
         self.assertTrue(Path('filled.xlsx').is_file())
         self.assertTrue(Path('audit.json').is_file())
 

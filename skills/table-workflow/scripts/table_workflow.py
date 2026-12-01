@@ -300,11 +300,17 @@ class Workflow:
         outputs = []
         used = set(keys)
         for item in spec['columns']:
-            fields(item, ['column', 'metric', 'unit', 'period', 'decimals'])
+            fields(item, ['column', 'metric', 'unit', 'period', 'decimals'], ['number_format'])
             col = self.api.headers.resolve_column(item['column'], cols, schema)
             require(col not in used, 'Repeated target column or attempted key overwrite')
             used.add(col)
             require(type(item['decimals']) is int and 0 <= item['decimals'] <= 12, 'decimals must be 0..12')
+            if 'number_format' in item:
+                code = item['number_format']
+                require(isinstance(code, str) and 1 <= len(code) <= 256, 'number_format must be 1..256 characters')
+                interface = self.api.checks['xlsx'].get('interface', {})
+                require(interface.get('verify_number_formats') is True,
+                        'The XLSX provider cannot verify number_format changes; use a current tl-xlsx or tll-xlsx')
             outputs.append({**item, 'column': col})
         return book, schema, key_by_row, outputs
 
@@ -441,10 +447,12 @@ class Workflow:
                     require(len(digits) <= 15 and (rounded == 0 or -307 <= rounded.adjusted() <= 307),
                             'Target value exceeds supported Excel numeric precision/range')
                 patch[ref] = {'value': rounded}
+                format_option = {'number_format': mapping['number_format']} if 'number_format' in mapping else {}
+                patch[ref].update(format_option)
                 writes.append({'sheet': plan['target']['sheet'], 'cell': ref, 'metric': mapping['metric'],
                                'key': [{'type': kind, 'value': val} for kind, val in key],
                                'unrounded_value': value, 'value': rounded, 'unit': mapping['unit'], 'period': mapping['period'],
-                               'decimals': mapping['decimals'], 'rounding': 'ROUND_HALF_UP at final write'})
+                               'decimals': mapping['decimals'], 'rounding': 'ROUND_HALF_UP at final write', **format_option})
         candidate = self.api.open_snapshot(self.snapshots[plan['target']['path']][0], plan['target']['path'])
         require(not any(entry['value'] is None for entry in patch.values())
                 or not any(cell.get('formula') is not None for cells in candidate.cells.values() for cell in cells.values()),
@@ -454,7 +462,12 @@ class Workflow:
         calculation = candidate.calculate()
         if calculation['status'] != 'calculated_subset' or calculation['retained_not_refreshed']:
             raise WorkflowError('Template formula/cache preflight refused output', {'calculation': calculation})
-        self.verify_preserved(template, candidate, {(plan['target']['sheet'], ref): entry['value'] for ref, entry in patch.items()})
+        number_formats = {(plan['target']['sheet'], ref): entry['number_format'] for ref, entry in patch.items()
+                          if 'number_format' in entry}
+        self.verify_preserved(
+            template, candidate, {(plan['target']['sheet'], ref): entry['value'] for ref, entry in patch.items()},
+            number_formats,
+        )
         report = {'schema_version': 'table_workflow_audit_v1', 'status': 'partial' if self.warnings else 'validated',
                   'plan': plan, 'source_fingerprints': {path: digest for path, (_, digest) in self.snapshots.items()},
                   'dependencies': {name: item['skill_sha256'] for name, item in self.api.checks.items()},
@@ -473,7 +486,9 @@ class Workflow:
         return [{'key': [{'type': kind, 'value': value} for kind, value in key], 'physical_rows': [row for row, _ in records]}
                 for key, records in index.items()]
 
-    def verify_preserved(self, original, candidate, writes):
+    def verify_preserved(self, original, candidate, writes, number_formats=None):
+        if number_formats:
+            return self.api.verify_preserved(original, candidate, writes, number_formats=number_formats)
         return self.api.verify_preserved(original, candidate, writes)
 
     def apply(self, plan, output, audit):
@@ -482,7 +497,7 @@ class Workflow:
         require(output_path != audit_path, 'Outputs must be distinct')
         self.publication.update(output=str(output_path), audit=str(audit_path),
                                 final_deliverables=[str(output_path), str(audit_path)],
-                                delivery_incomplete=True, delivery_batch_status='not_ready')
+                                delivery_incomplete=True, delivery_batch_status='not_ready', cleanup_complete=None)
         candidate, report = self.prepare(plan)
         for directory in {output_path.parent, audit_path.parent}:
             probe(directory)
@@ -510,7 +525,7 @@ class Workflow:
                 self.publication['output_written'] = 'unknown'
             self.publication['delivery'] = {
                 str(path): {'archive_status': 'failed', 'reason_code': 'final_batch_not_ready',
-                            'archive_attempted': False, 'files': [],
+                            'archive_attempted': False, 'archive_verified': False, 'files': [],
                             'archive_user_notice': '整批交付尚未准备完整，归档未执行；已生成文件保留供核验。'}
                 for path in (output_path, audit_path)}
             raise WorkflowError('Delivery incomplete; retain existing outputs for inspection, do not regenerate blindly',
@@ -527,20 +542,29 @@ class Workflow:
                     'archive_attempted': None, 'sha256': digest,
                     'archive_user_notice': '交付文件归档未完成，请保留主文件后重试归档。',
                     'warnings': [str(exc)]}
+        for item in delivery.values():
+            files = item.get('files', [])
+            item['archive_verified'] = (
+                item.get('archive_status') == 'success' and bool(files)
+                and all(entry.get('archive_status') in ('copied', 'already_archived')
+                        and entry.get('archive_verified') is True for entry in files)
+            )
+        archive_failed = any(not item['archive_verified'] for item in delivery.values())
         residuals = any(item.get('temporary_residuals') for item in delivery.values())
-        archive_failed = any(
-            item.get('archive_status') != 'success' or not item.get('files')
-            or any(entry.get('archive_status') not in ('copied', 'already_archived')
-                   or entry.get('archive_verified') is not True
-                   for entry in item['files'])
-            for item in delivery.values())
+        cleanup = 'no_workflow_intermediates'
+        cleanup_complete = True
+        if residuals:
+            cleanup, cleanup_complete = 'archive_cleanup_incomplete', False
+        elif any(item['archive_attempted'] is None for item in delivery.values()):
+            cleanup, cleanup_complete = 'archive_cleanup_unknown', None
+        incomplete = cleanup_complete is not True or archive_failed
         return self.receipt(report) | {'delivery': delivery, 'output': str(output_path), 'audit': str(audit_path),
                                       'output_written': True, 'audit_written': True,
                                       'final_deliverables': [str(output_path), str(audit_path)],
-                                      'delivery_batch_status': 'incomplete' if residuals or archive_failed else 'complete',
-                                      'delivery_incomplete': residuals or archive_failed,
+                                      'delivery_batch_status': 'incomplete' if incomplete else 'complete',
+                                      'delivery_incomplete': incomplete,
                                       'workflow_intermediate_files_created': 0, 'write_probes': 'created_read_back_removed',
-                                      'cleanup': 'archive_cleanup_incomplete' if residuals else 'no_workflow_intermediates'}
+                                      'cleanup': cleanup, 'cleanup_complete': cleanup_complete}
 
     def unchanged_inputs(self):
         for path, (_, digest) in self.snapshots.items():
@@ -594,7 +618,8 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
     # Projection must never turn an already published result into a new failure
     # or erase its file identities/partial/cleanup state because diagnostics grew.
     core = ('schema_version', 'status', 'operation', 'verification', 'output', 'audit', 'output_written', 'audit_written',
-            'delivery_incomplete', 'delivery_batch_status', 'final_deliverables', 'cleanup', 'write_count', 'warning_count', 'source_partial_count',
+            'delivery_incomplete', 'delivery_batch_status', 'final_deliverables', 'cleanup', 'cleanup_complete',
+            'write_count', 'warning_count', 'source_partial_count',
             'lookup_count', 'check_count', 'checks_failed', 'checks_unassessed',
             'complete_data_for_computation', 'error_type', 'check_kind', 'artifact_validation', 'task_writable')
     compact = {key: result[key] for key in core if key in result}
@@ -605,6 +630,9 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
         compact['message_truncated'] = True
     if 'delivery' in result:
         compact['delivery'] = {path: {'archive_status': item.get('archive_status', 'unknown'),
+                                     'archive_verified': item.get('archive_verified'),
+                                     'archive_attempted': item.get('archive_attempted'),
+                                     'sha256': item.get('sha256'),
                                      'archive_message': item.get('archive_message'),
                                      'archive_user_notice': item.get('archive_user_notice'),
                                      'temporary_residual_count': len(item.get('temporary_residuals', [])),
@@ -659,13 +687,13 @@ def main():
         if (args.command == 'apply' and not args.verbose and not result['delivery_incomplete']
                 and result.get('status') != 'partial'):
             result['delivery'] = {
-                path: {key: item[key] for key in ('archive_status', 'archive_attempted', 'sha256')}
+                path: {key: item[key] for key in ('archive_status', 'archive_attempted', 'archive_verified', 'sha256')}
                 for path, item in result['delivery'].items()
             }
             result['archive_user_notice'] = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
             keep = {'schema_version', 'status', 'verification', 'output', 'audit', 'output_written',
                     'audit_written', 'final_deliverables', 'delivery', 'delivery_batch_status',
-                    'delivery_incomplete', 'cleanup', 'write_count', 'archive_user_notice', 'warning_count',
+                    'delivery_incomplete', 'cleanup', 'cleanup_complete', 'write_count', 'archive_user_notice', 'warning_count',
                     'warnings_preview', 'warnings_omitted', 'checks_failed', 'checks_unassessed'}
             result = {key: value for key, value in result.items() if key in keep}
         if args.command in ('inspect', 'names'):

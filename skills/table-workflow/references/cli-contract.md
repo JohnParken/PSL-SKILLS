@@ -19,7 +19,7 @@
 
 ## 标准入口
 
-`<skill-root>/scripts/table_workflow.py` 继续提供check/inspect/names/plan/apply，原stdin计划schema、输出schema及0/3/1/2退出码不变。依赖根仍须从实际SKILL读取确认，显式传入--xlsx-root，ET来源另传--et-root，不猜相邻安装路径。没有内置其他技能，独立安装指本技能代码自包含、依赖通过公开CLI可用，不代表无需安装XLSX/ET。
+`<skill-root>/scripts/table_workflow.py` 提供 check/inspect/names/plan/apply。stdin 计划、输出 schema 和 0/3/1/2 退出码不变。`--xlsx-root` 接受已确认安装的 `tl-xlsx`、`tll-xlsx` 或旧 `xlsx`，并按确切的 Skill 身份核对公开能力。`tl-xlsx` 和 `tll-xlsx` 使用各自预置的解释器。ET 来源另传 `--et-root`。依赖根由实际读取的 SKILL 路径确认，不猜相邻安装位置。
 
 ## 默认跨进程链路
 
@@ -103,7 +103,7 @@ XLSX公开 `extract` 另接受 `biff5_readonly_v1`，capabilities 的 `extractio
 
 ## 现场恢复、预算与整批交付
 
-`apply` 清洁成功默认返回两项身份、核验、单项归档状态、一个共享的完整归档通知及清理状态，不含逐项重复消息、归档原件或写入预览；需要完整机器字段的调用方在初次执行前指定 `--verbose`。失败、partial 和交付未完成保留原回执，并继续执行既有 24000 字符有界投影。不要为补回执重复 apply。
+`apply` 清洁成功默认返回两项身份、单项 `archive_attempted`、`archive_status`、`archive_verified`、`sha256` 和批次 `cleanup_complete`，并附一条归档通知。清理字段为 `true` 表示已确认完成，`false` 表示有已知残留，`null` 表示无法确认。失败、partial 和交付未完成继续采用 24000 字符有界投影。详细诊断可在初次执行前指定 `--verbose`。不要为补回执重复 apply。
 
 按本次工具真实 schema 和可见回传核对对应调用、执行状态、真实退出码、输出及截断/转存提示，不预设宿主一定分开返回 stdout/stderr 或具有固定字段。二者可能合并为 `output` 或正文，并附有宿主状态说明；保留全部可见诊断，只解析可确认完整且边界明确的业务 JSON，不把整段混合文本直接当 JSON，也不猜补缺失内容。工具层 `status=success`、调用完成或存在 artifact 不等于业务成功；仍须核对本命令的退出码、业务字段和验收条件。退出码为空/不可见、输出缺失或完整性无法判断时如实报告，停止依赖该结果的步骤；非零退出仍检查可用业务结果和错误诊断。区分未执行、超时、强杀、回传失败与脚本失败，不伪造退出码或缺失字段。 依赖自检 JSON 中的 stdout/stderr 是本脚本已有字段，不代表宿主外层也采用该结构。
 
