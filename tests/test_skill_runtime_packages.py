@@ -867,6 +867,16 @@ class SkillRuntimePackages(unittest.TestCase):
             return json.loads(response.stdout)
 
         self.assertEqual('environment-ok', call('check', '--write')['status'])
+        draft_id = '6074c6a1747e4aadad5635c02012601f'
+        self.assertIn('create-draft', call('capabilities')['capabilities'])
+        self.assertEqual(0, call('draft', 'start', draft_id)['bytes'])
+        appended = call('draft', 'append', draft_id, 0, payload={
+            'blocks': [{'type': 'heading', 'level': 1, 'text': '分段草稿'}]})
+        drafted = call('create', 'drafted.docx', '--draft', draft_id, '--draft-bytes', appended['bytes'])
+        self.assertEqual(('verified', 'success'), (drafted['status'], drafted['archive_status']))
+        self.assertTrue(drafted['cleanup']['draft_removed'])
+        self.assertFalse((self.work / ('.tl-docx-' + draft_id + '.draft.json')).exists())
+        self.assertEqual('分段草稿', call('read', 'drafted.docx', '--summary')['records'][0]['text'])
         styled = call('create', 'styled.docx', '--verbose', payload={
             'profile': 'academic', 'styles': {'body': {'size_pt': 13}},
             'page': {'margin_mm': 20},

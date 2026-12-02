@@ -10,6 +10,9 @@ import json
 from zipfile import BadZipFile
 
 
+MAX_SPEC = 16 * 1024 * 1024
+
+
 class ContractError(ValueError):
     """A failure classified at its actual validation boundary."""
 
@@ -52,6 +55,17 @@ class ContractParser(argparse.ArgumentParser):
 
     def error(self, message):
         raise UsageError()
+
+
+def draft_arguments(actions):
+    """Register the CLI steps for a managed long create specification."""
+    draft = actions.add_parser('draft', help='prepare a long create specification across multiple calls')
+    steps = draft.add_subparsers(dest='draft_action', required=True)
+    for operation in ('start', 'append', 'discard'):
+        command = steps.add_parser(operation)
+        command.add_argument('draft_id')
+        if operation == 'append':
+            command.add_argument('offset', type=int)
 
 
 def failure(exc, action):

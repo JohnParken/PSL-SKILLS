@@ -1,7 +1,7 @@
 ---
 name: tl-docx
-version: "20261202.0422.0610"
-description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不处理旧版 .doc、.rtf 与 .wps（交 wps）。
+version: "20261202.1313.1661"
+description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不支持页面渲染、图片 OCR、DOCX/DOTX 互转，也不处理旧版 .doc、.rtf 与 .wps。
 dependency:
   python:
     - python-docx==1.2.0
@@ -42,11 +42,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 先判定实际操作，再打开表中的对应文件。普通读取、简单新建和编辑副本各只读一份参考；读取结果确有续页时才读续读说明。混合任务取必要分支的并集，不沿链接递归预读。上下文压缩后只恢复本入口和当前分支。创建参数不能用于编辑现有文档，不能用重建冒充保真编辑。
 
-**新建配置直接走 stdin。** 简单报告和复杂公文均在同一个宿主 `execute` 的 `command` 中，用带单引号的 here-document 将完整 JSON 送给 `tl_docx.py create`。不要为传参调用 `write_file` 创建 `.spec.json` 等中转文件。发布暂存、归档和清理由运行入口处理。
+**新建配置按篇幅提交。** 普通短稿在一次 `execute` 中把完整 JSON 送给 `create` 的 stdin。长稿、长表格或曾触发宿主命令截断的任务，直接按 `<skill-root>/references/create-long.md` 用 `draft` 在当前任务目录分段写入，再由 `create` 读取草稿生成 DOCX。两条路径使用同一配置、发布验收和归档流程。归档尝试结束后清理草稿，清理失败单独报告。
 
 **新稿结构。** 无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节。生成前对照用户要求、原稿或拟定提纲，核对各标题的文字、顺序和 `level`。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。发布前核对已声明的段落角色和大纲级别。
 
-查大纲用 `--headings`。已知目标原句、段号未知时，先用 `read` 的 `--details` 定位，按返回的 `next_arguments` 续读。长文先按标题缩小范围。确认正文段号再用 `--paragraph-range START:END --details`。多份交付逐件核对实际文件、回执和收尾。
+普通阅读、正文摘要和问答首批直接用 `read`，采用默认 32 KiB 预算。查大纲用 `--headings`。已知目标原句、段号未知时，先用 `read` 的 `--details` 定位，按返回的 `next_arguments` 续读。只需长文中的一部分时，先按标题缩小范围。确认正文段号再用 `--paragraph-range START:END --details`。多份交付逐件核对实际文件、回执和收尾。
 
 替换正文时按原 run 逐段拼出预期结果。有明确整段目标时，在该段最后一次 `replace_run_text` 声明 `expected_paragraph_after`，用发布前校验防止漏字或重字。新建来源对照表用短标签和页码作表格内容，完整文件名放在表后来源清单。
 
@@ -54,6 +54,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | --- | --- |
 | 阅读、总结、问答 | `<skill-root>/references/read-basic.md` |
 | 简单新建报告 | `<skill-root>/references/create-basic.md` |
+| 长稿分段生成、避免单次宿主命令过长 | `<skill-root>/references/create-long.md`，有专用版式时再读对应参考 |
 | 新建：公文署名、成文日期、横向附件分节 | `<skill-root>/references/writing.md` |
 | 新建：字体、Profile、页面尺寸 | `<skill-root>/references/typography.md` |
 | 新建：复杂公文分节、多级原生编号与起号、复杂表格及页眉页脚 | `<skill-root>/references/advanced-layout.md` |

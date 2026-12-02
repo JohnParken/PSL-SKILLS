@@ -1,6 +1,6 @@
 # 创建与受控编辑
 
-从默认任务目录执行。输出参数只接收任务根目录下的新裸文件名：`create` 和 `edit` 输出 `.docx`；`replace`、批注写入和 `repack` 保留输入的 `.docx` / `.dotx` 扩展名，不执行类型转换。stdin 是单个 UTF-8 JSON，对象键不得重复，上限 16 MiB。用能够保证原样传输的 JSON 序列化方式提交，不把文档文字拼成命令。示例使用带单引号的 here-document。
+从默认任务目录执行。输出参数只接收任务根目录下的新裸文件名：`create` 和 `edit` 输出 `.docx`；`replace`、批注写入和 `repack` 保留输入的 `.docx` / `.dotx` 扩展名，不执行类型转换。配置是单个 UTF-8 JSON，对象键不得重复，上限 16 MiB。用能够保证原样传输的 JSON 序列化方式提交，不把文档文字拼成命令。示例使用带单引号的 here-document。
 
 ## 命名与同名处理
 
@@ -8,7 +8,7 @@
 
 ## 新建
 
-完整执行命令见 `<skill-root>/references/create-basic.md`。使用下方复杂参数时同样在单次 `execute` 调用中把完整 JSON 直接送进 `create` 的 stdin，避免另建 `.spec.json` 中转文件。仅需标题、正文和规则表格时不用预读本参考。以下 `blocks`、Profile 和页面设置属于 `create`；已有文档只走下方 `edit` 的明确 `operations`，不可把创建格式当编辑格式，也不可用重建替代未支持的保真编辑。
+完整执行命令见 `<skill-root>/references/create-basic.md`。短稿直接给 `create` 的 stdin 提交 JSON；长稿按 `<skill-root>/references/create-long.md` 用 `draft` 分次提交相同配置。仅需标题、正文和规则表格时不用预读本参考。以下 `blocks`、Profile 和页面设置属于 `create`；已有文档只走下方 `edit` 的明确 `operations`，不可把创建格式当编辑格式，也不可用重建替代未支持的保真编辑。
 
 详细 Profile、角色样式和毫米页面参数见 `<skill-root>/references/typography.md`。顶层必需 `blocks`；可选 `theme`（`official`、`business`、`academic`）、`page`（`orientation`、`margins_cm`）、`metadata`、`header`、`footer`。页边距键为 `top`、`bottom`、`left`、`right`，单位 cm。公文正文默认仿宋和 Times New Roman 16 pt、固定行距 28 pt、首行 2 字、两端对齐。正文自然分页，明确需要时才加分页块或分节块。
 
@@ -43,7 +43,7 @@
 
 ## 回执
 
-创建、编辑在内存中验证后，先登记独占暂存名再发布。发布后核对目标身份与摘要，记录归档结果并清理暂存和清单。退出 0 表示主业务成功，1 表示操作或发布失败，3 表示主文件已发布但本轮清理未完成。归档沿用公共生命周期实现，参见来源清单 `<skill-root>/references/lifecycle-upstream.json`。使用 `archive 已发布.docx --sha256 回执中的SHA256` 重试归档。归档失败时保留已验收主文件。
+创建、编辑在内存中验证后，先登记独占暂存名再发布。发布后核对目标身份与摘要，记录归档结果并清理暂存和清单。退出 0 表示主业务成功，1 表示操作或发布失败，3 表示主文件已发布且发布或归档阶段的暂存清理未完成。长稿草稿在归档尝试结束后清理，失败时用 `cleanup.draft_removed=false` 单独报告，保留原退出码。归档沿用公共生命周期实现，参见来源清单 `<skill-root>/references/lifecycle-upstream.json`。使用 `archive 已发布.docx --sha256 回执中的SHA256` 重试归档。归档失败时保留已验收主文件。
 
 ## 原清单恢复
 

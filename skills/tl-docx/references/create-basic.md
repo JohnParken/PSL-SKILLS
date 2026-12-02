@@ -1,6 +1,6 @@
 # 简单新建
 
-先运行前述 `check --write`，再通过宿主 `execute` 执行以下命令。使用安全序列化生成完整 JSON，在同一个 `command` 中用带单引号的 here-document 直接送入 `create` 的 stdin。输出参数只传新文件裸文件名。不要另建 `.spec.json` 等配置中转文件。
+先运行前述 `check --write`。短稿使用安全序列化生成完整 JSON，在同一个 `execute` 的 `command` 中用带单引号的 here-document 送入 `create` 的 stdin。输出参数只传新文件裸文件名。长稿按 `<skill-root>/references/create-long.md` 分段提交。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" create \"报告.docx\" --exact-name <<'JSON'\n{\"blocks\":[{\"type\":\"title\",\"text\":\"工作报告\"},{\"type\":\"heading\",\"level\":1,\"text\":\"工作概况\"},{\"type\":\"paragraph\",\"text\":\"在这里填写正文。\"},{\"type\":\"table\",\"header\":true,\"rows\":[[\"项目\",\"结果\"],[\"示例项目\",\"已完成\"]]}]}\nJSON\n")

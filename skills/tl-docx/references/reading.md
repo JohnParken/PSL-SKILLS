@@ -17,12 +17,12 @@
 ## 普通阅读：默认内容优先
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --max-output-bytes 12000")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --details --max-output-bytes 12000")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --full --max-output-bytes 12000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --details")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --full")
 ```
 
-默认 JSON 内容视图 stdout 自动应用 32,768 字节（32 KiB）首屏预算，超限自动分页并返回 `next_arguments`；普通任务推荐显式传 `--max-output-bytes 12000`，大记录自动分片。`--full` 选择完整记录视图，stdout 同样分页。`--all-content` 结果超限时可用 `-o` 显式导出。预算是 UTF-8 字节，不是 token 或输入解析内存上限。
+默认 JSON 内容视图 stdout 自动使用 32,768 字节（32 KiB）预算，超限自动分页并返回 `next_arguments`，大记录自动分片。需要更小的响应时，可在首批显式传较低的 `--max-output-bytes`。`--full` 选择完整记录视图，stdout 同样分页。`--all-content` 结果超限时可用 `-o` 显式导出。预算以完整 stdout 的 UTF-8 字节计，模型 token 与输入解析内存另计。
 
 普通 `read` 默认返回内容优先 JSON，`--content` 是显式同义选项；`--full` 才返回原完整记录。内容视图不输出纯样式、编号和分节定义，只按可核对的来源身份去除重复表示，不按相同文字跨位置去重。表格保留所有行；嵌套表格父格的 `text` 留空并标记 `content_in_following_records=true`，其直属段落与内表按原顺序在后续记录呈现，不能把该空串理解成没有内容。图片是否 OCR 由 `coverage.drawing_content.image_ocr` 统一说明。
 
@@ -63,17 +63,17 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"月报.docx\" --report --table-header 3:2 -o 报告.json --delivery")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"月报.docx\" --compact-json --tables rows --max-output-bytes 12000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"月报.docx\" --compact-json --tables rows")
 ```
 
 `--report` 补充表头跨度及逐列标签路径、网格省略列、纵向合并总跨度、各行合并分组、图形位置和独立 `chart_point` 记录。图表一维 A1 引用可提供源单元格坐标；数值仍来自原缓存。散点图保留 x/y，气泡图另保留 bubble_size；多级类别按 XML 保存层序与稀疏点呈现，不推断视觉父级跨度。增强报告与内容视图隐藏原图表公式及外部工作簿目标，`--full` 保留原完整字段。`--table-header 表号:行数` 可多次指定不同表，0 表示无表头。默认先用连续且未覆盖全表的重复表头标记，否则首行只是候选。`header.status` 为 `confirmed`、`candidate` 或 `none`，`confirmation_basis` 区分显式范围和文档重复表头标记；confirmed 仅确认范围依据，不表示列的业务含义已核验。候选通过 `header_candidate_unconfirmed` 标记，不能当作已确认表头。结构有歧义时保留物理单元格并标明映射不可用。 图表系列的 `cache_summary` 区分 available/partial/unavailable，各维度只统计已观察索引的缓存。`point.display` 仅对 `0%` 及最多六位零小数的简单百分比给出显示文字，保留原始数值；其他格式、缺值、非法或极端数字显式标记，不宣称图表真实标签或外部数据已更新。`--compact-json` 每表仅预览前两行，`table_rows_omitted` 报告省略量，`--tables rows` 取全表。重复章节标题用 `--section-occurrence` 从 1 开始消歧。
 
 用 `-o` 将本次输出保存到新文件，JSON 用 `.json`、纯文字用 `.txt`、原始 XML 用 `.xml`。排版检查也可导出 JSON。导出采用同一报告视图，按显式分页参数保存当前一批，省略分页参数可导出完整报告。普通 `-o` 是内部结果，stdout 读取保持不变且不归档；仅当报告本身是最终交付物时加 `--delivery`。保存时 stdout 返回回执，含 `result.read_status` 和可用分页信息；启用 `--delivery` 后回执包含独立归档状态。报告导出最多 64 MiB，不覆盖已有文件；归档失败按原回执摘要重试。文件和报告均保留缺失诊断。
 
-`read` 退出 0 时，`status=ok` 或 `partial`，后者带 `issues`，保留已读记录。分页时每批都带全局覆盖、`start`、`end`、`total`、`has_more`。`end` 为排他索引。普通内容默认按 32 KiB 分页；加 `--max-output-bytes 12000` 可收紧 JSON UTF-8 字节数（含末尾换行）。普通游标视图版本为 `read-view-v7`，缓存解析版本为 `tl-report-7`；更早的不同版本游标和缓存不可混用，升级解析版本前用原版本和原 token 释放已有缓存。续读只用 `next_arguments`（按元素传入，末页为 null）；游标与源文件 SHA-256、API 版本及视图绑定。预算放不下下一完整记录时退出 1，增加预算再读取；不拼接被截断的工具文本。
+`read` 退出 0 时，`status=ok` 或 `partial`，后者带 `issues`，保留已读记录。分页时每批都带全局覆盖、`start`、`end`、`total`、`has_more`。`end` 为排他索引。普通内容默认按 32 KiB 分页。普通游标视图版本为 `read-view-v7`，缓存解析版本为 `tl-report-7`；更早的不同版本游标和缓存不可混用，升级解析版本前用原版本和原 token 释放已有缓存。续读只用 `next_arguments`（按元素传入，末页为 null），原读取预算随之传递。游标与源文件 SHA-256、API 版本及视图绑定。需调整预算时从首批开始。不拼接被截断的工具文本。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"月报.docx\" --max-output-bytes 12000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"月报.docx\"")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" validate \"月报.docx\"")
 ```
 
@@ -103,7 +103,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 超长单记录的无损分片
 
-`--fragment-records --max-output-bytes 12000` 可显式启用 JSON/结构片段协议。标准 stdout 在记录过大时自动进入同一协议。超过单批预算的记录变为 `record_fragment`，含 source_record_index、source_type、source_sha256、fragment_index、character_start/end、total_characters、final_fragment 和 json_fragment。按同源记录顺序拼接 json_fragment，核对字符偏移、末片和 SHA-256，再解析 JSON 得到原记录。字符偏移指序列化 JSON 字符，不是原文位置；不要直接向用户展示 JSON 片段。
+`--fragment-records --max-output-bytes 32768` 可显式启用 JSON/结构片段协议。标准 stdout 在记录过大时自动进入同一协议。超过单批预算的记录变为 `record_fragment`，含 source_record_index、source_type、source_sha256、fragment_index、character_start/end、total_characters、final_fragment 和 json_fragment。按同源记录顺序拼接 json_fragment，核对字符偏移、末片和 SHA-256，再解析 JSON 得到原记录。字符偏移指序列化 JSON 字符，不是原文位置；不要直接向用户展示 JSON 片段。
 
 按原序重放 `next_arguments`，保留视图选项、分片开关及实际预算。实际预算变化拒绝旧游标，曾使用超过 32 KiB 预算的概况 stdout 分片须从首批重启。source_record_total 是原记录数，分页 total 是含片段的输出单元数。小记录保持原结构。此功能不减少解析输入内存，不绕过总量限制；覆盖或诊断等元信息仍计入预算。分片封装升级前取得的分片游标须从首批重启。
 

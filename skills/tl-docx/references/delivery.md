@@ -8,6 +8,8 @@
 
 仅当 `archive_verified=true` 时展示完整成功提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。部分、失败、未尝试或未确认状态按 `archive_message` 和 `archive_user_notice` 如实表述。缺少当前宿主归档信息时保留主文件。需要核对 `result.content_verification`、`publication`、`cleanup` 或完整归档明细时，在原 `create`/写入命令加 `--verbose`；不要为取得详细回执再次生成文件。
 
+长稿的草稿最后清理。`cleanup.draft_removed=false` 只表示草稿清理未完成，已确认的归档结果和 `create` 原退出码继续有效。已归档时照常交付并展示归档成功提示，另行报告草稿残留。清理重试见 `<skill-root>/references/create-long.md`。
+
 归档失败后只重试实际主文件，使用裸文件名并传入原始发布回执中的 `sha256`，不重跑生成。独立单文件 `archive` 命令的 `--sha256` 是可选参数；省略仍兼容旧调用，安全重试应传原始摘要：
 
 ```python

@@ -156,6 +156,15 @@ class ContinuationTests(unittest.TestCase):
         self.assertNotIn('next_cursor', page)
         self.assertNotIn('continuation', page)
         self.assertIn('--max-output-bytes=32768', page['next_arguments'])
+        resume = [arg for arg in page['next_arguments'] if not arg.startswith('--max-output-bytes=')]
+        receipt, _ = self.invoke(['read', *resume, '-o', 'next.json', '--', self.source])
+        self.assertEqual('exported', receipt['status'])
+        exported_page = self.task / 'next.json'
+        self.assertGreater(exported_page.stat().st_size, 12000)
+        self.assertLessEqual(exported_page.stat().st_size, 32768)
+        resumed = json.loads(exported_page.read_bytes())
+        self.assertEqual(page['end'], resumed['start'])
+        self.assertEqual(expected['records'][resumed['start']:resumed['end']], resumed['records'])
 
         collected = list(page['records'])
         while page['has_more']:

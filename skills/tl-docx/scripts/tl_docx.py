@@ -16,10 +16,9 @@ from zipfile import BadZipFile
 if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from tl_contract import ContractError, ContractParser, UsageError, failure, read_continuation
+from tl_contract import MAX_SPEC, ContractError, ContractParser, UsageError, draft_arguments, failure, read_continuation
 
 API_VERSION = 1
-MAX_SPEC = 16 * 1024 * 1024
 MIN_BUDGET = 512
 DEFAULT_OUTPUT_BUDGET = 32_768
 CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', 'edit-docx', 'validate', 'archive',
@@ -30,8 +29,7 @@ CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', '
                 'default-content-read', 'full-record-read', 'visible-content-v2', 'stored-chart-annotations',
                 'creation-content-verification', 'format-run-preservation-guard', 'cache-output-handoff', 'addressed-cell-run-edit',
                 'addressed-header-footer-run-edit', 'structured-errors', 'complete-read-continuation', 'external-format-check',
-                'guarded-merged-cell-origin-edit', 'bounded-resource-screening', 'edit-paragraph-postcondition']
-
+                'guarded-merged-cell-origin-edit', 'bounded-resource-screening', 'edit-paragraph-postcondition', 'create-draft']
 
 
 def encode(payload):
@@ -240,11 +238,7 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     bounded_cli = getattr(args, '_bounded_stdio', False) and not getattr(args, 'all_content', False) and args.format in ('json', 'structure')
     if args.max_output_bytes is not None:
         budget = args.max_output_bytes
-    elif bounded_cli:
-        budget = DEFAULT_OUTPUT_BUDGET
-    elif args.cursor is not None:
-        budget = 12_000
-    elif default_stdout_content or summary_stdout:
+    elif bounded_cli or args.cursor is not None or default_stdout_content or summary_stdout:
         budget = DEFAULT_OUTPUT_BUDGET
     else:
         budget = None
@@ -589,6 +583,9 @@ def execute(args, cache_delivery=None):
     with task_root() as root:
         if args.action == 'check':
             return self_check(args, Document, Package, version), 0
+        if args.action == 'draft' or getattr(args, 'draft', None) is not None:
+            from tl_create_draft import run_draft  # pylint: disable=import-outside-toplevel
+            return run_draft(root, args, write_document)
         if args.action == 'release-cache':
             from tl_read_cache import release  # pylint: disable=import-outside-toplevel
             return release(root, args.token), 0
@@ -704,12 +701,13 @@ def create_verified_bytes(specification, read_image):
     return data, {'blocks': len(expected['blocks']), 'content_verification': checked}
 
 
-def write_document(root, args, package):
+def write_document(root, args, package, *, payload=None):
     """Prepare and validate a document before creating any publication files."""
     from tl_io import output_name, read_task, suggested_name  # pylint: disable=import-outside-toplevel
     from tl_package import Package  # pylint: disable=import-outside-toplevel
 
-    payload = sys.stdin.buffer.read(MAX_SPEC + 1)
+    if payload is None:
+        payload = sys.stdin.buffer.read(MAX_SPEC + 1)
     if len(payload) > MAX_SPEC:
         raise ValueError('JSON specification exceeds 16 MiB')
     specification = decode(payload)
@@ -850,9 +848,13 @@ def arguments(argv):
     unpacker.add_argument('source')
     unpacker.add_argument('-o', '--output')
     unpacker.add_argument('--delivery', action='store_true')
+    draft_arguments(actions)
     for action in ('create', 'edit', 'comments', 'replace', 'repack'):
         writer = actions.add_parser(action)
-        if action != 'create':
+        if action == 'create':
+            writer.add_argument('--draft', help='consume a managed draft in place of stdin')
+            writer.add_argument('--draft-bytes', type=int, help='expected final draft byte count')
+        else:
             writer.add_argument('source')
         writer.add_argument('output', nargs='?')
         writer.add_argument('--exact-name', action='store_true')
@@ -862,6 +864,8 @@ def arguments(argv):
             writer.add_argument('--parts', nargs='+')
             writer.add_argument('--require-no-placeholders', action='store_true')
     args = parser.parse_args(argv)
+    if args.action == 'create' and (args.draft is None) != (args.draft_bytes is None):
+        parser.error('--draft and --draft-bytes must be supplied together')
     if args.action == 'read':
         alternate_view = args.format != 'json' or any((args.report, args.compact_json, args.summary, args.headings, args.tables))
         if args.content and alternate_view:
