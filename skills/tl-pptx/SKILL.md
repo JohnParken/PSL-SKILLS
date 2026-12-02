@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261202.0422.0610"
+version: "20261202.0711.4196"
 description: 创建可编辑的 PPTX 演示文稿，或只读提取、导入与重建已有 PPTX。适合汇报、教学、按模板制作、图片页重建及版式美化，支持图表、表格、公式、演讲者备注与受控动画；不支持联网检索、旁白字幕或视频导出；.dps/.dpt 与旧版 .ppt/.pot 交 dps。
 dependency:
   python:
@@ -65,9 +65,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 封面或表格速览 | `quick OUTPUT.pptx`，从 stdin 读取上例 JSON |
 | 原生 builder，普通备注/动画/转场 | `build OUTPUT.pptx MANIFEST.json` |
 | 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes include\|omit --max-output-bytes N --cursor TOKEN --within-slide]`；默认 `include` 读取备注，`omit` 省略备注。遇到本地附件超链接时可加 `--allow-office-compat` 省略目标并返回 partial。纯 stdout JSON，不写盘不归档 |
-| 逐页正文/表格/图表/SmartArt及结构、备注与诊断（写盘归档） | `analyze OUTPUT.json INPUT.pptx`；保留覆盖与编辑能力诊断 |
-| 原生 PPTX 导入可编辑工作区 | `import OUTPUT.zip INPUT.pptx` |
-| 原生工作区编辑、页序/重复、备注与运动覆盖 | `rebuild OUTPUT.pptx MANIFEST.json` |
+| 逐页正文/表格/图表/SmartArt及结构、备注与诊断 | `analyze OUTPUT.json INPUT.pptx [--cleanup-manifest PLAN.json]`；已登记的临时结果不归档 |
+| 原生 PPTX 导入可编辑工作区 | `import OUTPUT.zip INPUT.pptx [--cleanup-manifest PLAN.json]`；继续编辑时先登记工作区和全部编辑草稿 |
+| 仅读导入回执所列的一页可编辑 SVG | `workspace-read WORKSPACE.zip AUTHORING.svg`；按 `next_offset` 和原 `workspace_sha256` 续读 |
+| 将一页 SVG 复制为登记过的编辑草稿 | `workspace-copy WORKSPACE.zip AUTHORING.svg DRAFT.svg --cleanup-manifest PLAN.json` |
+| 原生工作区编辑、页序/重复、备注与运动覆盖 | `rebuild OUTPUT.pptx MANIFEST.json`；正文使用 `edits`，讲者备注使用 `notes`，重建后 `inspect --notes include` 分别核对 |
 | 提取模板参考事实与authoring材料 | `template-import OUTPUT.zip INPUT.pptx`，不自动生成四类spec |
 | 模板创建/注册/应用/预览诊断 | `template-create` / `template-register` / `template-apply` / `template-preview`；须通过独立发行包完整性检查及各操作输入校验 |
 
@@ -75,7 +77,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"汇报.pptx\" \"page_01.svg\" \"page_02.svg\"")
 ```
 
-备注、主题或原生往返按需读 `<skill-root>/references/usage.md`；图表/表格/公式读 `<skill-root>/references/native-objects.md`；仅已提供离线资源包时读 `<skill-root>/references/offline-assets.md`。高级门禁、归档和异常恢复读 `<skill-root>/references/workflows.md`。受保护入口须通过清单、来源与 SHA-256 验证，不得绕过或调用内部实现。固定依赖和许可见 `<skill-root>/references/dependency-groups.json` 和 `<skill-root>/references/upstream.md`。不联网、不自动渲染。
+备注、主题或原生往返按需读 `<skill-root>/references/usage.md`；只交付最终 PPTX 时先登记工作区和其他临时文件，使用带 `--cleanup-manifest` 的 `import`；定位文字和备注优先用 `inspect --notes include`，需要分析 JSON 时按同一清单登记并传给 `analyze`。图表/表格/公式读 `<skill-root>/references/native-objects.md`；仅已提供离线资源包时读 `<skill-root>/references/offline-assets.md`。高级门禁、归档和异常恢复读 `<skill-root>/references/workflows.md`。受保护入口须通过清单、来源与 SHA-256 验证，不得绕过或调用内部实现。固定依赖和许可见 `<skill-root>/references/dependency-groups.json` 和 `<skill-root>/references/upstream.md`。不联网、不自动渲染。
 
 核对写入 `status=verified`、`publication.published=true`、结构结果和实际主文件；结构不等于视觉，不把整页图片当原生可编辑。inspect stdout（含换行）最多 32 KiB，`--max-output-bytes` 仅接受 512–32768；续读沿用原命令与游标。若下一页自身过大，自动返回无损页内片段；完成后恢复整页分页。显式 `--within-slide` 仍可对所有选中页使用片段。退出 3 不当全文。SVG 检查另看 `validation.passed`，不能仅凭退出 0。自动归档以原始已验证发布 SHA-256 为期望值，在独占发布链接前核对源文件和完整候选；不符时以 `archive_digest_mismatch` 拒绝，发布后仍复核。归档只用宿主本次 questionId；清洁成功回执折叠细节，排障用 `--verbose`，但不为补回执重跑写入。只有完整归档成功才提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”；失败、部分、跳过、未知及清理未完成分别说明。保留已验收主文件，仅凭原回执 SHA-256 重试归档，具体命令见 `<skill-root>/references/usage.md#预算回执与恢复`；不公开归档位置或 ID，链接仅用宿主确认的实际主文件。禁止在普通演示任务中改写 Skill。
 <!-- SKILL_DEFINITION_END -->

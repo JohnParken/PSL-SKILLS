@@ -29,6 +29,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 - **PNG 与 Office 兼容容错：** 严格模式遇到 `IEND` 后 ≤1024 零字节提示 `--allow-png-zero-padding`；遇到 Office 被动矢量/常见图片（SVG/EMF/WMF/GIF/WebP/BMP/TIFF）、`ppt/fonts/` 嵌入字体或页间跳转动作（`ppaction://hlinksldjump` 等）提示 `--allow-office-compat`。触发有限兼容后返回 `structural_validation=partial`、`diagnostics` 与退出码 3；宏、ActiveX、OLE、`ppaction://program`、非 XLSX 嵌入与危险外链仍严格拒绝。
 - **本地附件超链接：** `inspect --allow-office-compat` 可保留正文并省略本地附件超链接的目标。允许省略的范围为无越界段的相对路径、无主机的本地 `file:///` 链接，以及 PowerPoint 明确标记 `ppaction://noaction` 的空点击关系 ID。省略链接目标时只在 `local_hyperlink_target_omitted` 中汇总次数，退出 3；网络共享、程序动作及外部资源关系仍拒绝。
 - **非正文元数据：** 仅显式 `inspect --allow-office-compat` 略过正确类型和路径的 `ppt/printerSettings/printerSettingsN.bin`、包级 `docProps/thumbnail.jpeg` 的至多 32 KiB 纯零尾部（原有 ≤1024 字节兼容不变；含嵌入 XLSX，仍检查 JPEG 主体）、`customXml/itemN.xml` 的惰性处理指令（仍解析 XML，拒绝 DTD、实体和样式表）。每种按 `code`、`scope` 汇总 `count`，不返回路径或内容。普通幻灯片图像、正文、关系、嵌入文件及资源预算不豁免；只读且不更改源文件。
+- **备注母版清单缺失：** `inspect --allow-office-compat` 仅在清单元素缺失时接受演示文稿唯一的内部备注母版关系，并核对母版、主题关系和每页备注的回指。结果保留 `notes_master_roster_missing` 和 `partial`。显式清单损坏、重复或外部关系仍拒绝。
 - **`--slides` 与 `--notes`：** `--slides` 为 1 起算升序无重叠范围；`--notes omit` 删除备注及其表图并不参与 `--search`。`coverage.validation=all_package_parts` 表示已检验全包。
 
 ## JSON 预算与分页

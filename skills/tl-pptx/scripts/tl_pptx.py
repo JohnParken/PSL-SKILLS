@@ -105,6 +105,46 @@ def _write_inspect_stdout(response):
         sys.stdout.write(response)
 
 
+def workspace_read(workspace, member, offset, workspace_sha256, budget):
+    """Return a lossless slice whose complete JSON fits the requested byte budget."""
+    from tl_roundtrip import authoring_member
+    if not 512 <= budget <= CLI_INSPECT_OUTPUT_LIMIT or offset < 0:
+        raise ArgumentError('Use a nonnegative offset and a 512..32768 byte budget')
+    if offset and not workspace_sha256:
+        raise ArgumentError('Continuation requires the workspace SHA-256 from the first response')
+    digest, _, payload = authoring_member(workspace, member)
+    if workspace_sha256 is not None and workspace_sha256 != digest:
+        raise ContractError('Workspace changed; restart authoring inspection from offset zero')
+    content = payload.decode('utf-8')
+    if offset > len(content):
+        raise ArgumentError('Offset exceeds the authoring SVG character count')
+
+    def page(end):
+        return {'status': 'ok', 'api_version': API_VERSION, 'workspace_sha256': digest,
+                'member': member, 'offset': offset, 'content': content[offset:end],
+                'next_offset': end if end < len(content) else None}
+
+    def fits(result):
+        return len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode('utf-8')) + 1 <= budget
+
+    low, high = offset, min(len(content), offset + budget)
+    # Test the finite endpoint separately: a null cursor can be shorter than a
+    # numeric one and therefore need not satisfy the search's monotonicity.
+    last = page(high)
+    if fits(last):
+        return last
+    while low < high:
+        mid = (low + high + 1) // 2
+        if fits(page(mid)):
+            low = mid
+        else:
+            high = mid - 1
+    result = page(low)
+    if low == offset:
+        raise ContractError('Authoring SVG response does not fit the requested budget')
+    return result
+
+
 def _archive_verified(result, outputs=None):
     items = result.get('files') or []
     exact = outputs is None or sorted(item.get('output', '') for item in items) == sorted(outputs)
@@ -190,23 +230,27 @@ def convert(inputs, output, notes=None):
                     'api_version': API_VERSION}, 1
 
 
-def run_artifact(output, suffix, protected, producer):
+def run_artifact(output, suffix, protected, producer, *, cleanup_manifest=None):
     """Publish one fully validated artifact, preserving archive failure state."""
     bare_name(output, suffix)
     if os.path.lexists(output):
         raise ContractError('Output already exists; choose a new filename')
+    if cleanup_manifest is not None:
+        from tl_roundtrip import require_planned_output
+        require_planned_output(output, suffix, cleanup_manifest)
     from tl_workspace import check_task_root, lifecycle, receipt
     check_task_root()
     with lifecycle() as journal:
         try:
-            return _produce_artifact(output, suffix, protected, producer, journal)
+            return _produce_artifact(output, suffix, protected, producer, journal,
+                                     is_intermediate=cleanup_manifest is not None)
         except Exception as exc:
             return {'status': 'error', 'error_type': type(exc).__name__,
                     'message': str(exc)[:1000], 'api_version': API_VERSION,
                     'cleanup': receipt(journal)}, 1
 
 
-def _produce_artifact(output, suffix, protected, producer, journal):
+def _produce_artifact(output, suffix, protected, producer, journal, *, is_intermediate):
     """Preserve validated outputs when cleanup or archiving is partial."""
     from archive_delivery import archive_delivery
     from tl_workspace import receipt
@@ -219,6 +263,9 @@ def _produce_artifact(output, suffix, protected, producer, journal):
               'sha256': hashlib.sha256(payload).hexdigest(),
               'upstream_diagnostics_present': bool(diagnostic_stream.getvalue()),
               'cleanup': receipt(journal)}
+    if is_intermediate:
+        result['archive_status'] = 'not_required'
+        return result, 0 if result['cleanup']['cleanup_complete'] else 3
     try:
         result['archive'] = archive_delivery([output], protected_inputs=protected, expected_sha256=result['sha256'])
         result['archive']['archive_user_notice'] = delivery_notice(result['archive'], [output])
@@ -555,9 +602,21 @@ def main(argv=None):
         operation = sub.add_parser(command)
         operation.add_argument('output')
         operation.add_argument('input')
+        operation.add_argument('--cleanup-manifest', help='publish a registered temporary file without archiving')
     restoration = sub.add_parser('rebuild')
     restoration.add_argument('output')
     restoration.add_argument('manifest')
+    workspace_reader = sub.add_parser('workspace-read', help='read one flat authoring SVG as bounded UTF-8 JSON')
+    workspace_reader.add_argument('workspace')
+    workspace_reader.add_argument('member')
+    workspace_reader.add_argument('--offset', type=int, default=0)
+    workspace_reader.add_argument('--workspace-sha256')
+    workspace_reader.add_argument('--max-output-bytes', type=int, default=16 * 1024)
+    workspace_copy = sub.add_parser('workspace-copy', help='copy one flat authoring SVG to a registered draft')
+    workspace_copy.add_argument('workspace')
+    workspace_copy.add_argument('member')
+    workspace_copy.add_argument('output')
+    workspace_copy.add_argument('--cleanup-manifest', required=True)
     for command in ('template-import', 'template-preview', 'template-create', 'template-register'):
         operation = sub.add_parser(command)
         operation.add_argument('output')
@@ -651,6 +710,11 @@ def main(argv=None):
                 allow_office_compat=args.allow_office_compat,
             )
             code = 3 if result['status'] == 'partial' else 0
+        elif args.command == 'workspace-read':
+            environment_check(write=False)
+            result = workspace_read(args.workspace, args.member, args.offset, args.workspace_sha256,
+                                    args.max_output_bytes)
+            code = 0
         elif args.command == 'svg-check':
             environment_check(write=False)
             result, code = svg_check_operation(args.inputs, quick=args.quick, verbose=args.verbose)
@@ -668,13 +732,18 @@ def main(argv=None):
                 result, code = quick(args.output, sys.stdin.buffer)
             elif args.command == 'rebuild':
                 result, code = rebuild(args.manifest, args.output)
+            elif args.command == 'workspace-copy':
+                from tl_roundtrip import copy_authoring_member
+                result, code = copy_authoring_member(args.workspace, args.member, args.output, args.cleanup_manifest)
+                result['api_version'] = API_VERSION
             elif args.command.startswith('template-'):
                 result, code = template_operation(args)
             elif args.command in ('analyze', 'import'):
                 from tl_roundtrip import analyze_pptx, import_workspace
                 operation = analyze_pptx if args.command == 'analyze' else import_workspace
                 suffix = '.json' if args.command == 'analyze' else '.zip'
-                result, code = run_artifact(args.output, suffix, [args.input], lambda: operation(args.input))
+                result, code = run_artifact(args.output, suffix, [args.input], lambda: operation(args.input),
+                                            cleanup_manifest=args.cleanup_manifest)
             else:
                 result, code = convert(args.inputs, args.output)
     except ArgumentError as exc:
@@ -701,7 +770,7 @@ def main(argv=None):
                       archive_user_notice=archive['archive_user_notice'],
                       cleanup_complete=cleanup['cleanup_complete'])
     output_command = getattr(args, 'command', None) or command_hint
-    compact = output_command in (*COMPACT_WRITE_COMMANDS, 'inspect')
+    compact = output_command in (*COMPACT_WRITE_COMMANDS, 'inspect', 'workspace-read')
     response = json.dumps(result, ensure_ascii=False, separators=(',', ':') if compact else None) + '\n'
     if output_command == 'inspect' and len(response.encode('utf-8')) > CLI_INSPECT_OUTPUT_LIMIT:
         result = {
@@ -715,7 +784,7 @@ def main(argv=None):
         }
         code = 1
         response = json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n'
-    if output_command == 'inspect':
+    if output_command in ('inspect', 'workspace-read'):
         _write_inspect_stdout(response)
     else:
         sys.stdout.write(response)

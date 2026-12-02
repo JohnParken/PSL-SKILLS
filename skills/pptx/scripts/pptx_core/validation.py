@@ -798,45 +798,10 @@ def _notes_text(root: ET.Element, understood_choices: set[ET.Element]) -> tuple[
     return paragraphs, math_paragraphs
 
 
-def _master_roster(package: _Package, main_name: str) -> tuple[set[str], set[str]]:
-    root = package.xml[main_name]
-    relationships = package.relationships.get(main_name, {})
-    rosters = root.findall("{" + P_NS + "}sldMasterIdLst")
-    if len(rosters) != 1 or not list(rosters[0]):
-        raise ValidationError("PPTX: presentation must contain a nonempty slide master roster")
-    identifiers: set[int] = set()
-    master_targets: set[str] = set()
-    for entry in rosters[0]:
-        if entry.tag != "{" + P_NS + "}sldMasterId":
-            raise ValidationError("PPTX: invalid slide master roster entry")
-        identifier = _integer(entry.get("id", ""), 2147483648, 4294967295, "slide master ID")
-        relation = relationships.get(entry.get("{" + R_NS + "}id", ""))
-        if identifier in identifiers or relation is None or relation.external or relation.kind != REL_BASE + "slideMaster":
-            raise ValidationError("PPTX: duplicate master ID or invalid master relationship")
-        identifiers.add(identifier)
-        if relation.target in master_targets:
-            raise ValidationError("PPTX: slide master roster reuses the same part")
-        master_targets.add(relation.target)
-        _typed_root(package, relation.target, "sldMaster", "presentationml.slideMaster+xml")
-        _find_relationship(package, relation.target, REL_BASE + "theme")
-    note_rosters = root.findall("{" + P_NS + "}notesMasterIdLst")
-    if len(note_rosters) > 1:
-        raise ValidationError("PPTX: duplicate notes master roster")
-    note_targets: set[str] = set()
-    for entry in list(note_rosters[0]) if note_rosters else []:
-        if entry.tag != "{" + P_NS + "}notesMasterId":
-            raise ValidationError("PPTX: invalid notes master roster entry")
-        relation = relationships.get(entry.get("{" + R_NS + "}id", ""))
-        if relation is None or relation.external or relation.kind != REL_BASE + "notesMaster" or relation.target in note_targets:
-            raise ValidationError("PPTX: invalid or duplicate notes master relationship")
-        note_targets.add(relation.target)
-        _typed_root(package, relation.target, "notesMaster", "presentationml.notesMaster+xml")
-        _find_relationship(package, relation.target, REL_BASE + "theme")
-    return master_targets, note_targets
-
-
 def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_compat: bool = False,
              include_content: bool = True, hints_out: list[dict] | None = None) -> dict:
+    from .master_roster import read_master_roster
+
     budget = _Budget()
     diagnostics: list = []
     metadata_counts: Counter[tuple[str, str]] = Counter()
@@ -851,7 +816,9 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
                        for (scope, code), count in sorted(metadata_counts.items()))
     main_name = _root_part(package, PRESENTATION_TYPE, "{" + P_NS + "}presentation")
     presentation = package.xml[main_name]
-    master_targets, note_master_targets = _master_roster(package, main_name)
+    master_targets, note_master_targets = read_master_roster(
+        package, main_name, allow_office_compat=allow_office_compat, diagnostics=diagnostics,
+    )
     sizes = presentation.findall("{" + P_NS + "}sldSz")
     if len(sizes) != 1:
         raise ValidationError("PPTX: presentation must contain one slide size")

@@ -64,4 +64,6 @@ build/rebuild 在支持的上游契约内处理普通文本备注、无声转场
 
 自行创建临时 SVG 或 JSON 时，先运行本包 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/lifecycle.py" check`，核对退出 0、`status=environment-ok` 和 `task_writable=true`。保持任务目录，通过同一脚本调用 `plan 清单.json --file 临时.svg --deliverable 演示.pptx`；按需重复 `--file`，用 `--protect` 保留用户原件。先确认清单和临时名尚不存在，退出 0 后才创建临时输入。
 
+多页往返在创建前一次登记会用到的工作区 ZIP、每张编辑 SVG、页序 JSON 和重建 JSON；仅为本轮中间结果的分析 JSON 也一并登记。每个名字由一份清单管理。处理途中新增草稿时，可用另一份清单登记尚不存在的新名字，已有清单继续管理原先的文件。用 `import` 和 `analyze` 创建纯中间结果时，在命令末尾加 `--cleanup-manifest 清单.json`，核对 `archive_status=not_required`。单独交付 ZIP 或分析报告时使用默认归档入口。
+
 业务进程退出且验收通过后，调用 `seal 清单.json --outcome success --verified --archive-status 实际归档状态`；业务失败则用 `seal 清单.json --outcome failed`。再调用 `clean 清单.json`，核对退出 0、`cleanup_complete=true` 和 `manifest_removed=true`。清理失败只按原清单恢复。此入口管理调用方登记的临时项，归档和 runner 私有工作区仍由业务入口处理。

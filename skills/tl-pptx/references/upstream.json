@@ -20513,8 +20513,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "6ceaa5b2ac5e15f4c36c558eee0175812ffc6c6e336774dfdf8b10b1e7974cfc",
-      "bytes": 36702,
+      "sha256": "36c5575b8c13daaefe08a20eb2200e6a656801665bfc7afb8a60985bcc5788ee",
+      "bytes": 40494,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
@@ -20567,8 +20567,8 @@
     },
     {
       "target": "scripts/tl_roundtrip.py",
-      "sha256": "74dd1fa0273b0406262f9c878e1d61e170ddf5fab35dda5236f020280f261816",
-      "bytes": 18373,
+      "sha256": "b5772722146c8b423dc24f00e6ae7a01e02a99c865fdfc0b1d68f9e0e0b3ad6a",
+      "bytes": 21060,
       "classification": "new_local_adapter_or_guard",
       "origin": {
         "kind": "new local",

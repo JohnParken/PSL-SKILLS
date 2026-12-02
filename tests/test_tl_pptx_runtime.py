@@ -172,7 +172,7 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         self.assertEqual(completed.returncode, expected,
                          f'exit={completed.returncode}\nstdout={completed.stdout}\nstderr={completed.stderr}')
         self.assertEqual(len(completed.stdout.strip().splitlines()), 1, completed.stdout)
-        if args[0] == 'inspect':
+        if args[0] in ('inspect', 'workspace-read'):
             budget = 32768
             if '--max-output-bytes' in args:
                 requested = int(args[args.index('--max-output-bytes') + 1])
@@ -283,10 +283,51 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         self.assertEqual(analysis['slide_count'], 1)
         self.assertIn('Original source text', json.dumps(analysis['content']))
         self.assertIn('Native note', json.dumps(analysis['notes']))
-        self.invoke('import', 'workspace.zip', 'built.pptx')
-        (self.task / 'rebuild.json').write_text(json.dumps({'workspace': 'workspace.zip'}), encoding='utf-8')
+        self.invoke('import', 'workspace.zip', 'built.pptx', '--cleanup-manifest', 'draft-cleanup.json', expected=1)
+        self.assertFalse((self.task / 'workspace.zip').exists())
+        self.invoke('plan', 'draft-cleanup.json', '--file', 'draft.svg', '--file', 'workspace.zip',
+                    '--file', 'scratch-analysis.json', '--file', 'rebuild.json', '--file', 'pages.json',
+                    '--protect', 'built.pptx', '--deliverable', 'rebuilt.pptx', script='lifecycle.py')
+        scratch = self.invoke('analyze', 'scratch-analysis.json', 'built.pptx',
+                              '--cleanup-manifest', 'draft-cleanup.json')
+        imported = self.invoke('import', 'workspace.zip', 'built.pptx', '--cleanup-manifest', 'draft-cleanup.json')
+        self.assertEqual(scratch['archive_status'], 'not_required')
+        self.assertEqual(imported['archive_status'], 'not_required')
+        self.assertFalse(list(self.task.glob('output/*/workspace.zip')))
+        self.assertFalse(list(self.task.glob('output/*/scratch-analysis.json')))
+        member, = imported['validation']['authoring_files']
+        first = self.invoke('workspace-read', 'workspace.zip', member, '--max-output-bytes', '512')
+        self.assertIsNotNone(first['next_offset'])
+        self.invoke('workspace-read', 'workspace.zip', member, '--offset', '1', expected=2)
+        self.invoke('workspace-read', 'workspace.zip', '../source.svg', expected=1)
+        parts = [first['content']]
+        page = first
+        while page['next_offset'] is not None:
+            self.assertLess(len(parts), 100)
+            page = self.invoke('workspace-read', 'workspace.zip', member, '--offset',
+                               str(page['next_offset']), '--workspace-sha256', first['workspace_sha256'])
+            parts.append(page['content'])
+        with zipfile.ZipFile(self.task / 'workspace.zip') as archive:
+            expected_svg = archive.read('authoring-svg-flat/' + member)
+        self.assertEqual(''.join(parts).encode('utf-8'), expected_svg)
+        self.invoke('workspace-copy', 'workspace.zip', member, 'unregistered.svg', '--cleanup-manifest',
+                    'draft-cleanup.json', expected=1)
+        copied = self.invoke('workspace-copy', 'workspace.zip', member, 'draft.svg',
+                             '--cleanup-manifest', 'draft-cleanup.json')
+        self.assertEqual(copied['archive_status'], 'not_required')
+        self.assertEqual((self.task / 'draft.svg').read_bytes(), expected_svg)
+        self.assertFalse(list(self.task.glob('output/*/draft.svg')))
+        page_plan = {'schema': 'ppt-master.roundtrip-page-plan.v1', 'pages': [{'source_slide': 1}]}
+        (self.task / 'pages.json').write_text(json.dumps(page_plan), encoding='utf-8')
+        config = {'workspace': 'workspace.zip', 'page_plan': 'pages.json'}
+        (self.task / 'rebuild.json').write_text(json.dumps(config), encoding='utf-8')
         rebuilt = self.invoke('rebuild', 'rebuilt.pptx', 'rebuild.json')
         self.assertTrue(rebuilt['publication']['published'])
+        self.invoke('seal', 'draft-cleanup.json', '--outcome', 'success', '--verified',
+                    '--archive-status', 'success', script='lifecycle.py')
+        self.invoke('clean', 'draft-cleanup.json', script='lifecycle.py')
+        for name in ('draft.svg', 'workspace.zip', 'scratch-analysis.json', 'rebuild.json', 'pages.json', 'draft-cleanup.json'):
+            self.assertFalse((self.task / name).exists())
         with zipfile.ZipFile(self.task / 'built.pptx') as source, zipfile.ZipFile(self.task / 'rebuilt.pptx') as target:
             self.assertEqual(source.read('ppt/slides/slide1.xml'), target.read('ppt/slides/slide1.xml'))
             def linked_note(package):

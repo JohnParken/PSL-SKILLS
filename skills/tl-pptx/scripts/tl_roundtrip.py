@@ -281,14 +281,8 @@ def _validate_edit(data, destination, workspace, budget=None):
     validate_svg(etree.tostring(tree), budget=budget.setdefault('decoded', [0]))
 
 
-def rebuild_workspace(zip_name, *, edits=None, page_plan=None, notes=None, animation_config=None):
-    """Rebuild from verified source plus explicit task-local edit snapshots.
-
-    Uploaded backing/configuration is not executed. All trusted backing and
-    manifests are regenerated from the validated original PPTX, then only
-    declared editable SVGs and bounded page-plan/notes/motion inputs are applied.
-    """
-    bundle = inspect_workspace_zip(read_local(zip_name, '.zip', MAX_ARCHIVE_BYTES))
+def _native_workspace(payload):
+    bundle = inspect_workspace_zip(payload)
     metadata, entries = bundle['metadata'], bundle['entries']
     if metadata.get('kind') != 'native-roundtrip':
         raise ContractError('Expected native-roundtrip workspace bundle')
@@ -296,6 +290,65 @@ def rebuild_workspace(zip_name, *, edits=None, page_plan=None, notes=None, anima
     if source is None or _digest(source) != metadata.get('source_sha256'):
         raise ContractError('Workspace original source identity mismatch')
     inspect_package(source)
+    return source, entries
+
+
+def authoring_member(zip_name, svg_name):
+    """Snapshot one manifest-checked flat SVG as data, along with the original deck."""
+    bare_name(svg_name, '.svg')
+    payload = read_local(zip_name, '.zip', MAX_ARCHIVE_BYTES)
+    source, entries = _native_workspace(payload)
+    member = entries.get(f'authoring-svg-flat/{svg_name}')
+    if member is None:
+        raise ContractError('Unknown flat authoring SVG; use a name reported by import')
+    return _digest(payload), source, member
+
+
+def require_planned_output(output, suffix, manifest_name):
+    """Check that a new temporary file belongs to the caller's active plan."""
+    from controlled_cleanup import TaskFiles, _validate
+    bare_name(output, suffix)
+    bare_name(manifest_name, '.json')
+    with TaskFiles() as task:
+        plan = _validate(task.load(manifest_name), manifest_name, task)
+        if plan['phase'] != 'planned' or not any(
+            item['path'] == output and item['kind'] == 'file' for item in plan['entries']
+        ):
+            raise ContractError('Register the new temporary filename in a planned cleanup manifest first')
+        if task.optional(output) is not None:
+            raise ContractError('Output already exists; choose a new temporary filename')
+
+
+def copy_authoring_member(zip_name, svg_name, output, manifest_name):
+    """Write an explicitly registered draft after the native SVG edit safety check."""
+    from tl_guard import publish_exclusive
+    from tl_workspace import lifecycle, receipt
+    require_planned_output(output, '.svg', manifest_name)
+    archive_sha, source, member = authoring_member(zip_name, svg_name)
+    with lifecycle() as journal:
+        with private_workspace(prefix='tl-pptx-workspace-copy-') as directory:
+            workspace, _ = _import_private(source, Path(directory).resolve())
+            baseline = workspace / 'authoring-svg-flat' / svg_name
+            if not baseline.is_file():
+                raise ContractError('Authoring SVG name is absent from the regenerated source')
+            _validate_edit(member, baseline, workspace)
+        cleanup = receipt(journal)
+        if not cleanup['cleanup_complete']:
+            return {'status': 'error', 'error_type': 'CleanupError',
+                    'message': 'Private validation workspace could not be cleaned', 'cleanup': cleanup}, 3
+    return {'status': 'copied', 'member': svg_name, 'workspace_sha256': archive_sha,
+            'sha256': _digest(member), 'publication': publish_exclusive(output, member, '.svg'),
+            'archive_status': 'not_required', 'cleanup': cleanup}, 0
+
+
+def rebuild_workspace(zip_name, *, edits=None, page_plan=None, notes=None, animation_config=None):
+    """Rebuild from verified source plus explicit task-local edit snapshots.
+
+    Uploaded backing/configuration is not executed. All trusted backing and
+    manifests are regenerated from the validated original PPTX, then only
+    declared editable SVGs and bounded page-plan/notes/motion inputs are applied.
+    """
+    source, _ = _native_workspace(read_local(zip_name, '.zip', MAX_ARCHIVE_BYTES))
     edits = {} if edits is None else edits
     if not isinstance(edits, dict) or len(edits) > MAX_SLIDES:
         raise ContractError('Edits must be a bounded authoring-name to local-filename mapping')

@@ -102,7 +102,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" import \"工作区.zip\" \"原稿.pptx\"")
 ```
 
-`analyze` 当前 `content` 含原生分析器支持的逐页文本、表格、图表和 SmartArt，同时报告来源哈希、页数、画布、主题、备注和诊断。按实际字段回传有用内容，不倾倒无用结构；保留未支持/遗漏/编辑能力限制。图表缓存不冒称实时值，图片不自动OCR，解析支持不等于任意对象完整覆盖。`import` 产生带完整文件清单/哈希及原始 PPTX 的工作区 ZIP，回执 `validation.authoring_files` 给出真实可编辑 SVG 名称。读取工作区时使用宿主支持且有界的 ZIP/文件读取能力；不得执行包内内容，不自行修改身份 manifest 或信任其中外部路径。
+`analyze` 当前 `content` 含原生分析器支持的逐页文本、表格、图表和 SmartArt，同时报告来源哈希、页数、画布、主题、备注和诊断。按实际字段回传有用内容，不倾倒无用结构；保留未支持/遗漏/编辑能力限制。图表缓存不冒称实时值，图片不自动OCR，解析支持不等于任意对象完整覆盖。`import` 产生带完整文件清单/哈希及原始 PPTX 的工作区 ZIP，回执 `validation.authoring_files` 给出真实可编辑 SVG 名称。不得执行包内内容、修改工作区身份清单或信任其中的外部路径。
+
+用真实导入回执里的 SVG 名运行 `tl_pptx.py workspace-read 工作区.zip 实际页面.svg`。这是仅读入口，无需解包，不写文件。JSON 中的 `content` 是 SVG 字符片段，默认整条 stdout 最多 16 KiB，`--max-output-bytes` 接收 512–32768。若 `next_offset` 非 null，用同一成员、`--offset` 和返回的 `--workspace-sha256` 续读，依次拼接 `content`；结束后才视为取得完整 SVG。
 
 保留内容不修改、只验证重建的 `rebuild.json`：
 
@@ -114,7 +116,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" rebuild \"重建.pptx\" \"rebuild.json\"")
 ```
 
-修改某页时，从工作区读取对应 authoring SVG 的副本到任务根目录新文件，例如 `edited_01.svg`；只改授权内容。将 `edits` 写为 `{"实际authoring名称.svg":"edited_01.svg"}`，键必须来自真实导入回执/工作区，不能照抄猜测。保留已有身份/原生引用属性，不新增未经登记的外部引用。
+修改某页时，先按 `<skill-root>/references/workflows.md#临时输入清理` 一次登记本轮工作区 ZIP、全部编辑 SVG、重建 JSON 和需要的页序 JSON。用 `import 工作区.zip 原稿.pptx --cleanup-manifest 清单.json` 创建临时工作区，再用 `tl_pptx.py workspace-copy 工作区.zip 实际页面.svg edited_01.svg --cleanup-manifest 清单.json` 取得每页副本。后者回执 `status=copied`、`archive_status=not_required`；确认回执和实物后只改授权内容。将 `edits` 写为 `{"实际页面.svg":"edited_01.svg"}`，键取自真实导入回执。保留已有身份和原生引用属性，不新增未经登记的外部引用。完成重建与归档核验后，按原清单清理草稿。
 
 页序选择/重复可在 `rebuild.json` 加 `"page_plan":"pages.json"`，两页原稿的 `pages.json` 例子：
 
@@ -122,7 +124,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 {"schema":"ppt-master.roundtrip-page-plan.v1","pages":[{"source_slide":2},{"source_slide":1},{"source_slide":2}]}
 ```
 
-页号为源 PPTX 的 1-based 页号，必须存在；总数 1–50。重复页由适配器生成唯一名称。`notes` 可按实际输出 SVG stem 映射字符串，`animation_config` 可提供受支持的运动覆盖；不凭空猜造 slide/group ID。受影响页、passthrough/patch 和最终结构检查独立核对。无编辑保留语义并不承诺整个 ZIP 字节相同。
+页号为源 PPTX 的 1-based 页号，必须存在；总数 1–50。仅重排时沿用导入回执中的 SVG 名称。重复页可在该页计划项中显式给唯一的 `"svg":"review_copy.svg"`，也可由适配器生成名字。
+
+`edits` 用于页内对象，`notes` 用于讲者备注。若源第 2 页对应 `slide_02.svg`，重排到第 1 页后，仍用 `"notes":{"slide_02":"提醒同事复核附件。"}` 修改该页的备注。需要同时改另一页正文时，例如在 `rebuild.json` 写入：
+
+```json
+{"workspace":"工作区.zip","page_plan":"pages.json","edits":{"slide_01.svg":"edited_01.svg"},"notes":{"slide_02":"提醒同事复核附件。"}}
+```
+
+键取目标页的实际输出 SVG 名去掉 `.svg`。仅改备注的页面可省略 `edits` 项；只写需变更的备注。重建后用 `inspect OUTPUT.pptx --notes include` 分别核对 `text` 和 `notes`、重排后页码和受保护内容。`animation_config` 可提供受支持的运动覆盖。无编辑保留语义并不承诺整个 ZIP 字节相同。
 
 ## 布尔与文字轮廓
 

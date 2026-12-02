@@ -160,6 +160,7 @@
     "scripts/pptx_core/images.py",
     "scripts/pptx_core/inspection.py",
     "scripts/pptx_core/inspection_fragments.py",
+    "scripts/pptx_core/master_roster.py",
     "scripts/pptx_core/office_compat.py",
     "scripts/pptx_core/package.py",
     "scripts/pptx_core/runtime.py",

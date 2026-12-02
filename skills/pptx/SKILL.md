@@ -1,6 +1,6 @@
 ---
 name: pptx
-version: "20261202.0422.0610"
+version: "20261202.0711.4196"
 description: 仅在用户明确指定旧 pptx 技能或要求复验该兼容入口时使用。可制作受支持的可编辑 PPTX 汇报，或有界读取既有 PPTX 的正文、备注、表格与图表保存值，适合复核已有流程的结果与结构。日常 PPTX 读写走 tl-pptx，旧版 PPT 只读交 dps。
 ---
 
@@ -39,7 +39,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 最短任务路径
 
 - **创建：** 自检 `check --write-probe` 后，默认用 `layout` JSON 经 stdin 创建并回读。封面使用 `cover`，表格页直接填写 `columns` 和 `rows`。更多版式、大表或已有配置的 `--dry-run` 见 `<skill-root>/references/creation.md`。自定义 SVG、图片、合并格、公式先看 `<skill-root>/references/input-contract.md`，需要示例再读 `<skill-root>/assets/example.json`。
-- **读取：** 自检 `check` 后，先 `inspect report.pptx --summary` 总览；再默认 32 KiB 整页分页与 `compact` 视图按需读。遇到本地附件超链接或有限 Office 媒体兼容问题，可用 `inspect --allow-office-compat` 提取正文，省略的本地链接只报告数量。单页自身超出预算时，CLI 自动改用无损页内片段；按原命令带回游标续读，片段完成后继续整页分页。需要时仍可显式用 `--within-slide` 对所有选中页分片。可用 `--slides` 精读、`--search` 定位、`validate` 仅验结构。范围、分页、分片及显式只读兼容见 `<skill-root>/references/bounded-reading.md`；表图字段查 `<skill-root>/references/reading-content.md`。仅做来源审查才读 `<skill-root>/references/provenance.md`。
+- **读取：** 自检 `check` 后，先 `inspect report.pptx --summary` 总览；再默认 32 KiB 整页分页与 `compact` 视图按需读。用 `--notes include` 读取讲者备注。遇到本地附件超链接、有限 Office 媒体或备注母版清单兼容问题，可用 `inspect --allow-office-compat` 提取内容并核对诊断。单页自身超出预算时，CLI 自动改用无损页内片段；按原命令带回游标续读，片段完成后继续整页分页。需要时仍可显式用 `--within-slide` 对所有选中页分片。可用 `--slides` 精读、`--search` 定位、`validate` 仅验结构。范围、分页、分片及显式只读兼容见 `<skill-root>/references/bounded-reading.md`；表图字段查 `<skill-root>/references/reading-content.md`。仅做来源审查才读 `<skill-root>/references/provenance.md`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - deck.pptx --readback <<'JSON'\n{\"schema\":\"psl.pptx.v1\",\"slides\":[{\"layout\":\"bullets\",\"title\":\"季度结论\",\"bullets\":[\"跟进核心指标\"]}]}\nJSON\n")

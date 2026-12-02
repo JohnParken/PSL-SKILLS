@@ -12,7 +12,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 from pptx_core.package import ConvertedSlide, build_presentation
 from test_images import JPEG_BASELINE
-from test_package import SHAPE, read_parts, slide_xml
+from test_package import NAMESPACES, SHAPE, read_parts, slide_xml
 from test_validation import REL_BASE, REL_NS, add_default, replace_xml, workbook_parts, zipped
 import test_workflow
 
@@ -37,6 +37,8 @@ def decorate_thumbnail(parts, padding=b"\x00\x01\x00"):
 
 
 class OfficeMetadataCompatTests(unittest.TestCase):
+    root: Path
+
     setUp = test_workflow.WorkflowTests.setUp
     tearDown = test_workflow.WorkflowTests.tearDown
     invoke = test_workflow.WorkflowTests.invoke
@@ -80,6 +82,32 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         self.assertTrue(result["pagination"]["complete"])
         self.assertEqual(slides, self.invoke("inspect", baseline, "--full")[1]["slides"])
         self.assertEqual(sha256((self.root / name).read_bytes()).hexdigest(), digest)
+
+    def test_missing_notes_roster_uses_one_checked_presentation_relationship(self):
+        members = read_parts(build_presentation([ConvertedSlide(slide_xml(SHAPE), notes="原备注")]))
+        presentation = ET.fromstring(members["ppt/presentation.xml"])
+        roster = presentation.find("p:notesMasterIdLst", NAMESPACES)
+        presentation.remove(roster)
+        replace_xml(members, "ppt/presentation.xml", presentation)
+        name = self.save(members)
+        self.assert_failure("inspect", name, "--notes", "include")
+        self.assert_failure("validate", name)
+        proc, result = self.invoke("inspect", name, "--notes", "include", "--allow-office-compat")
+        self.assertEqual(proc.returncode, 3, result)
+        self.assertEqual(result["slides"][0]["notes"], ["原备注"])
+        self.assertEqual(result["diagnostics"], [
+            {"code": "notes_master_roster_missing", "scope": "presentation", "count": 1},
+        ])
+
+        # A duplicate relationship or a present but empty roster is still rejected.
+        duplicate = dict(members)
+        add_relation(duplicate, "ppt/_rels/presentation.xml.rels", "rExtraNotes",
+                     REL_BASE + "notesMaster", "notesMasters/notesMaster1.xml")
+        self.assert_failure("inspect", self.save(duplicate), "--allow-office-compat")
+        roster.clear()
+        presentation.insert(1, roster)
+        replace_xml(members, "ppt/presentation.xml", presentation)
+        self.assert_failure("inspect", self.save(members), "--allow-office-compat")
 
     def test_package_thumbnail_and_embedded_workbook_thumbnail(self):
         members = self.deck()
