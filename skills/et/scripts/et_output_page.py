@@ -5,6 +5,7 @@ import hashlib
 import json
 
 from et_content import summarize_source_context
+from et_content_page import DEFAULT_OUTPUT_BUDGET
 from et_table_analysis import analyze
 from et_table_preview import preview
 from wps_read_view import encoded, fail, validate_bytes
@@ -29,7 +30,7 @@ def _binding(query, is_preview, source_diagnostics):
     return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
 
-def page(source, data, query, *, is_preview=False, max_bytes=12000, cursor=None, continuation_args=None,
+def page(source, data, query, *, is_preview=False, max_bytes=DEFAULT_OUTPUT_BUDGET, cursor=None, continuation_args=None,
          source_diagnostics='full'):
     """Recalculate the full selection each call, then page rows and groups only.
 

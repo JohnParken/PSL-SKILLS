@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261201.0903.3006`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.1313.1661`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -202,7 +202,7 @@ CFB 文件头 FAT 数量为 0 时，可从 DIFAT 明确列出的 FAT 扇区推�
 ### UTF-8 字节预算与续读
 
 - 读取 CLI `--max-output-bytes`（512 至 32768）与默认字符预算 65536 同时生效；真实 JSON、转义和末尾换行都计入。仅指定字节预算也启用视图；`has_more` 与 `next_cursor` 一致，概况无后续页不表示已返回全部值。字符/字节都不是 token。
-- `analyze_et.py` 的分析和 `--preview` 同样接受 `--max-output-bytes` 与 `--cursor`，保留原 schema，增加 `output_page_revision=1`、coverage、has_more/next_cursor。只传游标时预算默认 12000；无新参数时旧 CLI/API 不变。
+- `analyze_et.py` 的分析和 `--preview` 同样接受 `--max-output-bytes` 与 `--cursor`，保留原 schema，增加 `output_page_revision=1`、coverage、has_more/next_cursor。只传游标时预算默认 32768 字节。无分页参数时返回完整分析结果。
 - 游标绑定源 SHA-256、完整查询、范围、表头与模式；续读可调整预算，不能更改统计口径。每次仍完整解析并计算全部匹配数据，只有 rows/groups 分页，profiles/totals/质量报告及源 partial 不裁剪。limit/group_limit 是每页上限；0 表示不请求该结果流。
 - 分析入口逐整行或整组输出，行优先、组可后续返回；顶层 `has_more=false` 才结束所请求的全部流。不可省略的元数据或单行/组放不下时明确 `output_view_error`/退出1，不切开值、不返回无法推进的空成功页。有效字节预算也约束失败 JSON。
 

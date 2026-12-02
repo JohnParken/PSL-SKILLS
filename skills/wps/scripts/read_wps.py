@@ -182,7 +182,7 @@ def read(path, **options):
 
 MAX_JSON_OUTPUT_BYTES = 16 * 1024 * 1024
 DEFAULT_OUTPUT_BUDGET = 32768
-DEFAULT_AUTO_PAGE_SIZE = 8000
+DEFAULT_AUTO_PAGE_SIZE = DEFAULT_OUTPUT_BUDGET
 
 
 def encode_result(result):
@@ -268,7 +268,7 @@ def _cached_content_cli(args, options, *, explicit_page):
 
     cache = ReadCache()
     entry = token = None
-    default_budget = 12000 if explicit_page else DEFAULT_OUTPUT_BUDGET
+    default_budget = DEFAULT_OUTPUT_BUDGET
     max_chars = default_budget if args.max_output_chars is None else args.max_output_chars
     max_bytes = default_budget if args.max_output_bytes is None else args.max_output_bytes
     try:
@@ -461,13 +461,14 @@ def main():
             if args.reading_mode != 'standard':
                 result = _transport_page(
                     project_content(result) if args.profile == 'content' else result, data, options, args,
-                    max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
-                    max_bytes=12000 if args.max_output_bytes is None else args.max_output_bytes,
+                    max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
+                    max_bytes=DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes,
                 )
             else:
                 result = project(result, data, options, summary=args.summary, sheet=args.sheet,
                                  page_size=200 if args.page_size is None else args.page_size, cursor=args.cursor,
-                                 max_chars=12000 if args.max_output_chars is None else args.max_output_chars, max_bytes=effective_max_bytes,
+                                 max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
+                                 max_bytes=effective_max_bytes,
                                  compact_selection=compact_selection)
         except (ParseError, OSError) as exc:
             result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))

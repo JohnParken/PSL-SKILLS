@@ -16,6 +16,7 @@ _REF_TEXT_TAGS = (
     'MediaFile', 'Annotations', 'Attachments', 'CustomTags', 'Extensions', 'Signatures', 'SchemaLoc',
 )
 _PAGE_TEXT_SCHEMAS = {'content': 'ofd-content-2', 'body': 'ofd-body-1', 'body-lines': 'ofd-body-2'}
+DEFAULT_MAX_OUTPUT_CHARS = 32768
 
 
 def _discover_additional_xml_parts(package):
@@ -183,7 +184,8 @@ def parents_chain(node, parents):
         node = parents.get(node)
 
 
-def project_output(result, mode, *, document=None, page=None, max_chars=12000, source_sha256=None):
+def project_output(result, mode, *, document=None, page=None,
+                   max_chars=DEFAULT_MAX_OUTPUT_CHARS, source_sha256=None):
     """Return an explicit bounded view, retaining the full source outcome/diagnostics."""
     if mode == 'full':
         return result
@@ -512,7 +514,8 @@ def _fit_record_to_reading_budget(view, record, record_fields, position, offset,
 
 
 def project_reading(result, *, document, page, page_end=None, text_layer='all',
-                    max_chars=12000, cursor=None, reading_format='detail', max_bytes=None):
+                    max_chars=DEFAULT_MAX_OUTPUT_CHARS, cursor=None,
+                    reading_format='detail', max_bytes=None):
     """Return a compact, resumable projection of selected page text runs."""
     if not isinstance(reading_format, str) or (reading_format != 'detail' and reading_format not in _PAGE_TEXT_SCHEMAS):
         raise ReadError('invalid reading format')

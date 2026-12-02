@@ -81,7 +81,7 @@ class PDFCommandTests(unittest.TestCase):
         check = self.run_cli('--check')
         self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b'environment-ok\n', b''))
         capabilities = self.read('--capabilities')
-        self.assertEqual(capabilities['limits']['default_output_bytes'], 16384)
+        self.assertEqual(capabilities['limits']['default_output_bytes'], 32768)
         self.assertEqual(capabilities['projection_revision'], 3)
         self.assertEqual(capabilities['views'], ['standard', 'compact'])
         self.assertIn('compact_table_rows', capabilities['features'])

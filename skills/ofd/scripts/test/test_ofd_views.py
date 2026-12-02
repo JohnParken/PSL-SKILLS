@@ -78,6 +78,14 @@ class OfdViewTests(unittest.TestCase):
         with self.assertRaises(READER.ReadError):
             READER.project_output(self.source, 'page-text', document=1, page=1, max_chars=size - 1)
         self.source['diagnostics'] = [{'code': 'synthetic', 'detail': 'x' * 20000}]
+        summary = READER.project_output(self.source, 'summary')
+        summary_size = len(json.dumps(summary, ensure_ascii=False, allow_nan=False)) + 1
+        self.assertGreater(summary_size, 12000)
+        self.assertLessEqual(summary_size, 32768)
+        self.assertEqual(READER.project_output(self.source, 'summary'), summary)
+        with self.assertRaisesRegex(READER.ReadError, 'budget'):
+            READER.project_output(self.source, 'summary', max_chars=12000)
+        self.source['diagnostics'] = [{'code': 'synthetic', 'detail': 'x' * 33000}]
         with self.assertRaisesRegex(READER.ReadError, 'budget'):
             READER.project_output(self.source, 'summary')
 

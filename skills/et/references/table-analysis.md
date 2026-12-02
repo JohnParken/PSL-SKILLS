@@ -146,9 +146,9 @@ sum 和 median 在有界 Decimal 精度下精确计算，不经过 float；mean 
 
 ## 可选字节预算与续读
 
-CLI字节分页另返回 `continuation_entrypoint=analyze_et.py` 和 `next_arguments` 数组，末页数组为null。数组含range/sheet、原query文件参数、header-rows或preview模式、预算与游标，不含输入路径或可执行Shell字符串。将其逐参数安全传给已定位的同一脚本和同一原始输入；保持query内容和source_sha256不变。预算可提高，但不要省略原已提高预算而回落默认12000。缺参数可按仍完整的原页数组补齐续读；scope/数组已丢失则重新读取必要结果，不猜游标。默认内容页、旧单元格视图与本入口游标不能混用，preview与analysis模式也不能交换。宿主截断须先取回完整JSON再续读；partial/退出3保留可靠结果并按缺口继续，不用 `&&` 或 `check=True` 无条件丢弃。每页仍完整解析原文件，无持久化快照。
+CLI字节分页另返回 `continuation_entrypoint=analyze_et.py` 和 `next_arguments` 数组，末页数组为null。数组含range/sheet、原query文件参数、header-rows或preview模式、预算与游标，不含输入路径或可执行Shell字符串。将其逐参数安全传给已定位的同一脚本和同一原始输入；保持query内容和source_sha256不变。预算可提高，但不要省略原已提高预算而回落到默认 32 KiB。缺参数可按仍完整的原页数组补齐续读；scope/数组已丢失则重新读取必要结果，不猜游标。默认内容页、旧单元格视图与本入口游标不能混用，preview与analysis模式也不能交换。宿主截断须先取回完整JSON再续读；partial/退出3保留可靠结果并按缺口继续，不用 `&&` 或 `check=True` 无条件丢弃。每页仍完整解析原文件，无持久化快照。
 
-在原命令添加 `--max-output-bytes 24000`，可对 `--preview` 或分析结果按 UTF-8 字节预算分页；512..67108864，包含真实紧凑 JSON 的全部字段、转义与末尾换行。仅传游标时分析分页预算默认12000；本分析入口非分页完整JSON固定64MiB字节上限，没有字符预算参数。预算不是token数。
+在原命令添加 `--max-output-bytes 32768`，可对 `--preview` 或分析结果按 UTF-8 字节预算分页；512..67108864，包含真实紧凑 JSON 的全部字段、转义与末尾换行。仅传游标时分析分页预算默认 32768 字节；本分析入口非分页完整JSON固定64MiB字节上限，没有字符预算参数。预算不是token数。
 
 新模式保留原 schema、partial、源诊断、统计质量报告和分母，另加 `output_page_revision=1`、`has_more`、`coverage` 与 `next_cursor`。`row_page`/`group_page` 另加 `has_more`、`next_offset`；旧 total/offset/returned/truncated 含义保留。`coverage` 对每条结果流声明是否请求、初始 offset 和覆盖范围；偏移之前的行不属于本次输出覆盖，不能据末页声称已经返回整个结果表。`limit=0` 或 `group_limit=0` 表示不请求对应结果流，仍完整计算统计，不产生该流的续读；独立预览仍要求limit为1..50。
 

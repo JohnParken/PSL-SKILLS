@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from et_content import summarize_source_context
+from et_content_page import DEFAULT_OUTPUT_BUDGET
 from et_table_analysis import analyze
 from et_table_data import need, MAX_QUERY_BYTES
 from et_table_preview import preview
@@ -78,6 +79,9 @@ def main(argv=None):
         parser.error('input, --sheet and --range are required')
     if args.preview and args.header_rows is not None:
         parser.error('--preview inspects undeclared rows; do not combine it with --header-rows')
+    budget = args.max_output_bytes
+    if budget is None and args.cursor is not None:
+        budget = DEFAULT_OUTPUT_BUDGET
     try:
         query = load_query(args.query) if args.query is not None else {}
         query.update(sheet=args.sheet, range=args.cell_range)
@@ -85,10 +89,9 @@ def main(argv=None):
             query['header_rows'] = args.header_rows
         data = read_input(args.input)
         source = read_bytes(data, source=str(args.input))
-        if args.max_output_bytes is not None or args.cursor is not None:
+        if budget is not None:
             from et_output_page import page
             from wps_read_view import encoded as encode_page
-            budget = 12000 if args.max_output_bytes is None else args.max_output_bytes
             result = page(source, data, query, is_preview=args.preview, max_bytes=budget, cursor=args.cursor,
                           continuation_args=_continuation_arguments(args, budget),
                           source_diagnostics=args.source_diagnostics)
@@ -102,7 +105,6 @@ def main(argv=None):
     except (ParseError, OSError) as error:
         result = failure(getattr(error, 'status', 'io_error'), getattr(error, 'location', {'stage': 'input'}), str(error))
         encoded = json.dumps(result, ensure_ascii=False)
-    budget = 12000 if args.cursor is not None and args.max_output_bytes is None else args.max_output_bytes
     if budget is not None and budget >= 512:
         from wps_read_view import check_serialized_bytes
         try:

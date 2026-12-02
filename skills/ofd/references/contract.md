@@ -6,7 +6,7 @@
 
 ## 默认文本与接口迁移
 
-CLI 直接执行 `read_ofd.py input.ofd` 返回 `ofd-body-2`，默认 page 层；旧的无分隔正文与游标用 `--reading-format body`（`ofd-body-1`）。两种正文投影对应不同字符偏移。显式 `--reading-format content` 或 Python `read_ofd(path)` 保留 `ofd-content-2`、默认 all 及其游标。均默认读取第 1 文档第 1 页，默认预算 12,000 字符。CLI 另有 32 KiB 整包硬上限，可传 `--max-output-bytes 512..32768` 收紧。CLI 输出一个 UTF-8 JSON 到 stdout，无磁盘产物。`--capabilities` / Python `capabilities()` 返回 `interface_version=2`、默认视图/文档/页/预算和各 schema，不读取文件、不代替环境自检。
+CLI 直接执行 `read_ofd.py input.ofd` 返回 `ofd-body-2`，默认 page 层；旧的无分隔正文与游标用 `--reading-format body`（`ofd-body-1`）。两种正文投影对应不同字符偏移。显式 `--reading-format content` 或 Python `read_ofd(path)` 保留 `ofd-content-2`、默认 all 及其游标。均默认读取第 1 文档第 1 页，默认预算 32,768 个 JSON 字符，含末尾换行。CLI 另将完整 UTF-8 JSON 输出限制为 32 KiB，可传 `--max-output-bytes 512..32768` 收紧；`--max-output-chars` / Python `max_chars` 也可分别收紧。Python API 默认 `max_bytes=None`，没有字节预算，只有显式提供 `max_bytes` 时才受字节限制。CLI 输出一个 UTF-8 JSON 到 stdout，无磁盘产物。`--capabilities` / Python `capabilities()` 返回 `interface_version=2`、默认视图/文档/页/预算和各 schema，不读取文件、不代替环境自检。
 
 `ofd-body-2` 的 partial 响应可在 `max_chars` 和配置的 `max_bytes`（若有）均至少为 1024、且含摘要的基础响应头能放入预算时，附加按诊断次数降序、代码升序排列的 `issues_summary`，最多 3 个代码及各自次数。仅有诊断代码被省略时附加 `omitted_issue_group_count`；摘要不含原始样例，`issue_count` 保留完整总数。续读在同一合格预算下仍返回相同摘要；低于任一门槛或头部不适配时省略摘要。两种正文投影均提供此摘要。
 
@@ -18,7 +18,7 @@ CLI 只接受任务目录内相对路径，拒绝绝对路径、父目录段和�
 
 content-2 保留 `source_sha256,status,title,scope,coverage,records,done`，有缺口时有 `diagnostics`，未完成时有 `next_cursor`。每条记录仅含 `page,character_offset,text`，其偏移相对于该页筛选后连接的文字；空页仍返回空文字与诊断。`scope.document_count` 是 DocBody 数，`scope.page_count` 是当前文档页数；逐文档逐页读取并续完每页游标才能核对全文覆盖。`done=true` 仅表示当前范围返回完毕。标题只取唯一纯文字 `DocInfo/Title`，不从文件名或第一行推断；无可用标题为 null。标题 JSON 超过 256 字符或响应预算的八分之一时标记 `title_omitted=true`，页面文字仍保留。
 
-`--cursor TOKEN` / Python `cursor` 续读同一来源、文档、页范围、文字层及格式。content-2 游标绑定格式，不能与 detail 或旧 content 游标混用；损坏、超长、错范围、越界、输入变化均拒绝。`--max-output-chars` / Python `max_chars` 为 512..2097152，默认12000，按最终 JSON 编码字符数含换行验算。诊断或至少一个文字字符与游标无法装入时失败，不删诊断、不静默截断。相同 code/source/detail 的重复诊断合并并以 `count` 表示次数，仍为 partial；不同诊断完整保留。
+`--cursor TOKEN` / Python `cursor` 续读同一来源、文档、页范围、文字层及格式。content-2 游标绑定格式，不能与 detail 或旧 content 游标混用；损坏、超长、错范围、越界、输入变化均拒绝。`--max-output-chars` / Python `max_chars` 为 512..2097152，默认 32768，按最终 JSON 编码字符数含换行验算。诊断或至少一个文字字符与游标无法装入时失败，不删诊断、不静默截断。相同 code/source/detail 的重复诊断合并并以 `count` 表示次数，仍为 partial；不同诊断完整保留。仅默认预算调整，接口版本、schema 和游标格式不变；可显式传 `12000` 保留较小预算。
 
 reading 使用轻量解析：保留全量容器安全检查、所选 XML 的解析与资源限制、模板和复合对象文字；不构造 XML 事件清单、节点交叉索引、祖先属性、完整对象/资源目录，也不解析无关页、注释和签名。仍完整读取输入字节并在内存保存所选 XML，不宣称流式处理或全文件 XML 验证。完整结构估算预算仅用于结构导出；正文由实际保留记录预算和原有 XML、事件、展开节点等限制控制。
 

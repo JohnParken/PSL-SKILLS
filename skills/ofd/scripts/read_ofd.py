@@ -23,7 +23,7 @@ from ofd_common import (
 )
 from ofd_package import Package, declare_payloads
 from ofd_structure import (
-    _cursor_payload, _make_cursor, catalogue_structure, parents_chain,
+    DEFAULT_MAX_OUTPUT_CHARS, _cursor_payload, _make_cursor, catalogue_structure, parents_chain,
     project_output, project_reading,
 )
 
@@ -575,7 +575,8 @@ def capabilities():
     """Describe the interface transition without reading a document."""
     return dict(interface_version=2, default_view='reading', default_reading_format='body-lines',
                 default_api_reading_format='content', body_schema='ofd-body-2', legacy_body_schema='ofd-body-1',
-                default_document=1, default_page=1, default_max_output_chars=12000, max_cli_output_bytes=32768,
+                default_document=1, default_page=1,
+                default_max_output_chars=DEFAULT_MAX_OUTPUT_CHARS, max_cli_output_bytes=32768,
                 default_reading_version_policy='reading', default_structure_version_policy='known',
                 reading_schema='ofd-content-2', detail_schema='ofd-reading-1',
                 structure_schema='ofd-read-3', structure_api='read_ofd_structure',
@@ -609,7 +610,8 @@ def read_ofd(path, *, task_root=None, version_policy=None, view='reading', docum
                        line_hints=reading_format == 'body-lines')
     return project_reading(result, document=document, page=page_start, page_end=page_end,
                            text_layer=text_layer, reading_format='content' if reading_format is None else reading_format,
-                           max_chars=12000 if max_chars is None else max_chars, cursor=cursor, max_bytes=max_bytes)
+                           max_chars=DEFAULT_MAX_OUTPUT_CHARS if max_chars is None else max_chars,
+                           cursor=cursor, max_bytes=max_bytes)
 
 
 def _write_stdout(data):
@@ -688,7 +690,8 @@ def main(argv=None):
             result = read_ofd_structure(args.input, task_root='.', version_policy=args.version_policy or 'known')
         if scoped and view != 'reading':
             result = project_output(result, view, document=args.document, page=args.page,
-                                    max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
+                                    max_chars=(DEFAULT_MAX_OUTPUT_CHARS if args.max_output_chars is None
+                                               else args.max_output_chars),
                                     source_sha256=args.source_sha256)
         data = (json.dumps(result, ensure_ascii=False, allow_nan=False) + '\n').encode('utf-8')
         if len(data) > budget:

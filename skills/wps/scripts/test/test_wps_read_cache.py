@@ -56,7 +56,7 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(assemble_pages(cached), assemble_pages(ordinary))
 
     def test_source_change_errors_then_explicit_cleanup_and_absent_fallback(self):
-        _, first = self.cli('--cache')
+        _, first = self.cli('--cache', '--page-size', '8000')
         args = first['next_arguments']
         token = next(arg.split('=', 1)[1] for arg in args if arg.startswith('--cache-token='))
         cache_file, = self.files()

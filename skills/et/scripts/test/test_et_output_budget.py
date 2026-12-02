@@ -245,6 +245,30 @@ class OutputBudgetTests(unittest.TestCase):
             self.assertLessEqual(len(too_small.stdout), 512)
             self.assertEqual(json.loads(too_small.stdout)['status'], 'output_view_error')
 
+    def test_analysis_cli_cursor_without_byte_option_uses_shared_default(self):
+        rows = ''.join(f'<row r="{index}"><c r="A{index}" t="inlineStr"><is><t>{"example" * 250}</t></is></c></row>'
+                       for index in range(1, 26))
+        worksheet = f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData></worksheet>'
+        raw = package(extra_parts={'xl/worksheets/sheet1.xml': worksheet})
+        with tempfile.TemporaryDirectory(prefix='et-cursor-budget-') as directory:
+            work = Path(directory)
+            (work / 'input.et').write_bytes(raw)
+            script = Path(__file__).resolve().parents[1] / 'analyze_et.py'
+            command = [sys.executable, '-I', '-S', '-B', str(script), 'input.et',
+                       '--sheet', 'Data', '--range', 'A1:A25', '--preview']
+            first = subprocess.run([*command, '--max-output-bytes', '5000'], cwd=work, capture_output=True, check=False)
+            self.assertIn(first.returncode, (0, 3), first.stderr + first.stdout)
+            self.assertLessEqual(len(first.stdout), 5000)
+            start = json.loads(first.stdout)
+            second = subprocess.run([*command, '--cursor', start['next_cursor']], cwd=work, capture_output=True, check=False)
+            self.assertIn(second.returncode, (0, 3), second.stderr + second.stdout)
+            self.assertGreater(len(second.stdout), 12000)
+            self.assertLessEqual(len(second.stdout), 32768)
+            resumed = json.loads(second.stdout)
+            self.assertEqual(start['row_page']['next_offset'], resumed['row_page']['offset'])
+            flags = resumed['next_arguments']
+            self.assertEqual('32768', flags[flags.index('--max-output-bytes') + 1])
+
     def test_cli_preserves_long_failure_as_explicit_budget_failure(self):
         output = io.StringIO()
         with patch('analyze_et.read_input', return_value=b'x'), patch('analyze_et.read_bytes', side_effect=OSError('😀' * 10000)):

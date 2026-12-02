@@ -1,6 +1,6 @@
 # OFD：默认文本读取
 
-文档核对日期：2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261201.0723.0970`。业务执行以本轮所需 Skill 及参考为准；本文说明当前只读路径。
+文档核对日期：2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.1313.1661`。业务执行以本轮所需 Skill 及参考为准；本文说明当前只读路径。
 
 读取脚本只通过 stdout 返回结果。OFD 读取无需创建结果文件、写入探针或归档清单。
 
@@ -110,7 +110,7 @@ CLI 默认返回 `ofd-body-2`：按页连接的非模板层文字、来源指纹
 
 普通阅读默认额外试读根属性的规范 ASCII 1.x 声明（小版本 1–3 位、无前导零）的安全共同子集（partial）；结构视图及显式 `--version-policy known` 仍只接受 1.0/1.1/1.2；显式 `compatible` 可尝试规定范围内未知 1.x 共同子集，但必须 partial。OFD-A 的存储读取不等于归档规范认证，详见 [兼容策略](../../skills/ofd/references/compatibility.md)。
 
-[输出视图](../../skills/ofd/references/output-views.md) 说明默认 reading 的范围契约：直接传文件先读第 1 文档第 1 页，按文档和页范围解析必要 XML。body 与 content-2 将同页文字连接，一条记录只含 `page,character_offset,text`；不猜段落、空格或表格。需要来源时显式使用 `--reading-format detail`，保留 `ofd-reading-1` 的逐条记录。默认预算12000字符，含最终JSON末尾换行；长页使用游标续读。body 不返回诊断样例；预算满足门槛时首包和续包均按码返回最多三组次数，其他码用 `omitted_issue_group_count` 计数。显式 content 首包按码聚合，续包只保留总计及省略标记，仍保持 partial。detail 从首包另开序列，保留有界诊断。`page` 文字层仅排除模板来源，不证明正文语义或可见性。
+[输出视图](../../skills/ofd/references/output-views.md) 说明默认 reading 的范围契约：直接传文件先读第 1 文档第 1 页，按文档和页范围解析必要 XML。body 与 content-2 将同页文字连接，一条记录只含 `page,character_offset,text`；不猜段落、空格或表格。需要来源时显式使用 `--reading-format detail`，保留 `ofd-reading-1` 的逐条记录。CLI 每批默认限制为 32,768 个 JSON 字符及 32 KiB UTF-8 字节，含末尾换行；长页使用游标续读。body 不返回诊断样例；预算满足门槛时首包和续包均按码返回最多三组次数，其他码用 `omitted_issue_group_count` 计数。显式 content 首包按码聚合，续包只保留总计及省略标记，仍保持 partial。detail 从首包另开序列，保留有界诊断。`page` 文字层仅排除模板来源，不证明正文语义或可见性。
 
 CLI 默认改为 body，Python API 保持 content。结构消费方需使用 `--view full`、`read_ofd_structure()` 或 `read_ofd(..., view="full")`；显式结构 schema/字段未改变。旧 content-1 已升级到 content-2，页内偏移改为连接后页文本的偏移，旧 content 游标须从当前页重新开始；content/detail 之间也不混用游标。`summary`、`page-text` 和底层 `project_reading()` 的 detail 默认契约仍保留，前两者仍先做完整读取。
 

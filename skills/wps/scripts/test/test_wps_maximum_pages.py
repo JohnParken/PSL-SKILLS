@@ -123,6 +123,33 @@ class MaximumPagesTests(unittest.TestCase):
             operation()
         self.assertEqual(caught.exception.status, "output_view_error")
 
+    def cli_pages(self, script, directory, filename, flags, *, result,
+                  max_chars=32768, max_bytes=32768, page_size=32768,
+                  first_fragment_min=None):
+        fragments, pages = [], []
+        for page_number in range(100):
+            proc = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", script, filename, *flags],
+                cwd=directory, capture_output=True, text=True, check=False,
+            )
+            self.assertIn(proc.returncode, (0, 3), proc.stderr + proc.stdout)
+            self.assertLessEqual(len(proc.stdout), max_chars)
+            self.assertLessEqual(len(proc.stdout.encode("utf-8")), max_bytes)
+            view = json.loads(proc.stdout)
+            self.assertEqual(view["schema_version"], "wps_maximum_page_v1")
+            self.assertLessEqual(len(view["payload_fragment"]), page_size)
+            if page_number == 0 and first_fragment_min is not None:
+                self.assertGreater(len(view["payload_fragment"]), first_fragment_min)
+            fragments.append(view["payload_fragment"])
+            pages.append(view)
+            flags = view["next_arguments"]
+            if flags is None:
+                break
+        else:
+            self.fail("CLI pagination failed to terminate")
+        self.assertEqual(json.loads("".join(fragments)), result)
+        return pages
+
     def test_source_options_result_and_page_size_bound(self):
         result = {"status": "ok", "text": "X" * 100}
         options = {"reading_mode": "maximum"}
@@ -297,6 +324,8 @@ class MaximumPagesTests(unittest.TestCase):
                 self.assertLessEqual(len(proc.stdout), 32768)
                 view = json.loads(proc.stdout)
                 self.assertEqual(view["schema_version"], "wps_maximum_page_v1")
+                if not fragments:
+                    self.assertGreater(len(view["payload_fragment"]), 12000)
                 fragments.append(view["payload_fragment"])
                 self.assertNotIn("offset_unit", view)
                 self.assertNotIn("next_cursor", view)
@@ -305,7 +334,9 @@ class MaximumPagesTests(unittest.TestCase):
                 if cursor is None:
                     self.assertIsNone(flags)
                     break
-                self.assertIn("32768", flags)
+                self.assertIn(["--page-size", "32768"], [flags[i:i + 2] for i in range(len(flags) - 1)])
+                self.assertIn(["--max-output-chars", "32768"], [flags[i:i + 2] for i in range(len(flags) - 1)])
+                self.assertIn(["--max-output-bytes", "32768"], [flags[i:i + 2] for i in range(len(flags) - 1)])
             self.assertIsNone(cursor)
             self.assertEqual(json.loads("".join(fragments)), full_json)
 
@@ -314,6 +345,43 @@ class MaximumPagesTests(unittest.TestCase):
                 cwd=directory, capture_output=True, text=True, check=False,
             )
             self.assertEqual(rejected.returncode, 2)
+
+    def test_cli_explicit_and_cached_default_budgets_and_lower_replay(self):
+        script = str(Path(__file__).resolve().parents[1] / "read_wps.py")
+        data = b"{\\rtf1 " + (b"Budget defaults stay consistent. " * 1500) + b"}"
+        content = project_content(read_bytes(data, source="large.wps", reading_mode="content",
+                                             compatibility="data"))
+        maximum = read_bytes(data, source="large.wps", reading_mode="maximum", compatibility="data")
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "large.wps").write_bytes(data)
+            defaults = [
+                ("explicit content", ["--reading-mode", "content", "--page-size", "32768"], content),
+                ("cached content", ["--cache", "--page-size", "32768"], content),
+                ("maximum", ["--reading-mode", "maximum", "--page-size", "32768"], maximum),
+            ]
+            for label, flags, expected in defaults:
+                with self.subTest(mode=label):
+                    pages = self.cli_pages(script, directory, "large.wps", flags, result=expected,
+                                           first_fragment_min=12000)
+                    self.assertGreater(len(pages), 1)
+                    first_flags = pages[0]["next_arguments"]
+                    for pair in (("--page-size", "32768"),
+                                 ("--max-output-chars", "32768"),
+                                 ("--max-output-bytes", "32768")):
+                        self.assertIn(list(pair), [first_flags[i:i + 2] for i in range(len(first_flags) - 1)])
+                    if label == "cached content":
+                        self.assertEqual(list(Path(directory).glob(".wps-read-*.cache")), [])
+
+            smaller = ["--reading-mode", "maximum", "--page-size", "6000",
+                       "--max-output-chars", "12000", "--max-output-bytes", "12000"]
+            pages = self.cli_pages(script, directory, "large.wps", smaller, result=maximum,
+                                   max_chars=12000, max_bytes=12000, page_size=6000)
+            self.assertGreater(len(pages), 1)
+            first_flags = pages[0]["next_arguments"]
+            for pair in (("--page-size", "6000"),
+                         ("--max-output-chars", "12000"),
+                         ("--max-output-bytes", "12000")):
+                self.assertIn(list(pair), [first_flags[i:i + 2] for i in range(len(first_flags) - 1)])
 
 
 if __name__ == "__main__":

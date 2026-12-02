@@ -89,7 +89,62 @@ class OfdReadingTests(unittest.TestCase):
         self.assertEqual(view['unexamined_member_count'], 500)
         self.assertEqual(view['parsed_member_count'], 3)
         self.assertTrue(view['omitted_member_inventory'])
-        self.assertLessEqual(len(json.dumps(view, ensure_ascii=False)) + 1, 12000)
+        self.assertLessEqual(len(json.dumps(view, ensure_ascii=False)) + 1,
+                             READER.DEFAULT_MAX_OUTPUT_CHARS)
+
+    def test_default_budget_is_32k_and_smaller_cli_budget_resumes_losslessly(self):
+        text = 'A' * 16000
+        self.write(BASE.fixture(text=text))
+
+        self.assertEqual(READER.capabilities()['default_max_output_chars'], 32768)
+        default = self.cli('source.ofd')
+        self.assertEqual(default.returncode, 0, default.stdout)
+        default_view = json.loads(default.stdout)
+        self.assertGreater(len(default.stdout), 12000)
+        self.assertLessEqual(len(default.stdout), 32768)
+        self.assertLessEqual(len(default.stdout.encode('utf-8')), 32768)
+        self.assertEqual(default_view['records'][0]['text'], text)
+        self.assertTrue(default_view['done'])
+
+        self.write(BASE.fixture(text='P' * 7000))
+        page_text = self.cli('source.ofd', '--view', 'page-text', '--document', '1', '--page', '1')
+        self.assertEqual(page_text.returncode, 0, page_text.stdout)
+        self.assertGreater(len(page_text.stdout), 12000)
+        self.assertLessEqual(len(page_text.stdout.encode('utf-8')), 32768)
+        self.assertEqual(json.loads(page_text.stdout)['documents'][0]['pages'][0]['text_runs'][0]['text'], 'P' * 7000)
+
+        self.write(BASE.fixture(text=text))
+        chunks = []
+        cursor_args = ()
+        for _ in range(5):
+            response = self.cli('source.ofd', '--reading-format', 'content',
+                                '--max-output-chars', '12000', *cursor_args)
+            self.assertEqual(response.returncode, 0, response.stdout)
+            self.assertLessEqual(len(response.stdout), 12000)
+            self.assertLessEqual(len(response.stdout.encode('utf-8')), 32768)
+            view = json.loads(response.stdout)
+            chunks.extend(record['text'] for record in view['records'])
+            if view['done']:
+                break
+            self.assertTrue(view['records'])
+            cursor_args = ('--cursor', view['next_cursor'])
+        self.assertTrue(view['done'])
+        self.assertEqual(''.join(chunks), text)
+
+    def test_api_default_has_character_budget_without_cli_byte_budget(self):
+        text = '汉' * 12000
+        self.write(BASE.fixture(text=text))
+        view = READER.read_ofd(self.path)
+        encoded = json.dumps(view, ensure_ascii=False) + '\n'
+        self.assertLessEqual(len(encoded), READER.DEFAULT_MAX_OUTPUT_CHARS)
+        self.assertGreater(len(encoded.encode('utf-8')), 32768)
+        self.assertEqual(view['records'][0]['text'], text)
+        self.assertTrue(view['done'])
+
+        byte_bounded = READER.read_ofd(self.path, max_bytes=32768)
+        bounded_json = json.dumps(byte_bounded, ensure_ascii=False) + '\n'
+        self.assertLessEqual(len(bounded_json.encode('utf-8')), 32768)
+        self.assertFalse(byte_bounded['done'])
 
     def test_content_format_shows_title_and_text_with_partial_diagnostics(self):
         """Expose a document title without repeating source fields per text run."""

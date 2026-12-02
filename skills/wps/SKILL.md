@@ -1,7 +1,7 @@
 ---
 name: wps
-version: "20261201.1328.4655"
-description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；按要求创建 .wps/.rtf 文档、执行内容重排副本，或将 .docx 导出转换为 .wps/.rtf/.doc。原生 DOCX 读写与受控编辑优先交 tl-docx。
+version: "20261202.1313.1661"
+description: 读取 .wps、.rtf 与旧版 .doc 的正文、表格、文本框及图表保存值并报告缺口；可创建 RTF 内核的 .wps/.rtf 文档、生成受控重排副本，或将 .docx 导出为 .wps/.rtf/.doc。不支持原位无损编辑、OCR，也不用于常规原生 .docx 读写与编辑。
 ---
 
 # WPS 文字读取、RTF 创建与受控重排
@@ -44,7 +44,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")
 ```
 
-每次 stdout 最多 32 KiB。默认正文、JSON 章节/段落选读及大纲在超限时返回 `wps_maximum_page_v1`。逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
+每次 stdout 最多 32 KiB。content/maximum 的自动或显式分片默认 `page-size`、`max-output-chars` 和 `max-output-bytes` 均为 32768；standard 主文视图默认仍按 200 条主文项分页，字符和字节预算默认均为 32768。指定更小预算时，逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
 
 **新稿结构。** 依用户要求和稿件内容编排。无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节，逐项核对预定标题的文字、顺序和 `level`。正文编号保留其原有角色。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。
 

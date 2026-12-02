@@ -12,17 +12,17 @@
 
 ## CLI
 
-先按主入口完成定位与读取自检；始终留在任务目录，输入只使用原本获准的文件：
+先按主入口完成定位与读取自检；始终留在任务目录，输入只使用原本获准的文件。以下命令走默认 content 读取和自动分片路径，无需指定预算；CLI 的 `page-size`、`max-output-chars` 和 `max-output-bytes` 默认均为32768：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --page-size 8000 --max-output-chars 12000 --max-output-bytes 12000")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")
 ```
 
 CLI 的 content/maximum 分片只返回一套续读参数：将 `next_arguments` 逐元素安全追加到同一文件的调用，禁止用空格直接拼接。数组含有效页长、双预算、非默认解析选项与游标，不含脚本或输入路径，不再重复返回顶层游标。没有下一页时数组为 null。若预算放不下外壳及至少一个字符，明确失败；增大预算后重试，不能改写游标或复用其他文件的游标。跨模式或 profile 续读拒绝，必须从头开始。
 
-- `page_size` 默认8000，范围1..262144，指规范JSON的Unicode字符数，不是正文长度。
-- `max-output-chars` 默认12000，范围512..2097152。
-- `max-output-bytes` 默认12000，范围512..32768，包含完整外层JSON与最终换行的真实UTF-8字节。
+- CLI `page-size` 默认32768，范围1..262144，指规范JSON的Unicode字符数，不是正文长度。
+- CLI `max-output-chars` 默认32768，范围512..2097152。
+- CLI `max-output-bytes` 默认32768，范围512..32768，包含完整外层JSON与最终换行的真实UTF-8字节。
 - 上限同时生效，实际片段可能小于page-size。预算小到放不下外壳或一个字符时明确失败，不返回空转游标。
 - 单条超长正文、表格单元格、修订或诊断可以跨片，不因它大于单页预算而丢弃。
 - 全部规范JSON另受256 MiB传输上限保护；输入、解压、XML、文本与其他原资源检查照常执行。此限额不是承诺可以解析任意大文件。
@@ -43,8 +43,8 @@ CLI 的 content/maximum 分片只返回一套续读参数：将 `next_arguments`
 
 运行模块为 `<skill-root>/scripts/wps_maximum_pages.py`；按已确认根定位，不猜相邻Skill。
 
-- `read_page(data, page_size=8000, cursor=None, max_output_chars=12000, max_output_bytes=12000, **parse_options)`：data为不可变bytes；此高级分页 API 保留原返回游标字段及默认 maximum，内容优先时显式传 reading_mode="content"；standard 会拒绝。
-- `project(result, data, options, page_size=8000, cursor=None, max_chars=12000, max_bytes=12000)`：把已经解析的完整结果作无损传输投影。
+- `read_page(data, page_size=8000, cursor=None, max_output_chars=12000, max_output_bytes=12000, **parse_options)`：data为不可变bytes；此高级分页 API 保留原返回游标字段和默认值，内容优先时显式传 reading_mode="content"；standard 会拒绝。
+- `project(result, data, options, page_size=8000, cursor=None, max_chars=12000, max_bytes=12000)`：把已经解析的完整结果作无损传输投影，并保留原默认值。
 - `assemble_pages(pages)`：校验按顺序提供的页面，拒绝缺页、重复、乱序、混源、内容/摘要不符，返回重组后的完整JSON对象。重组最多65536页，超过时明确失败并需以更大片重新读取；需要保存所有页面或完整结果的内存，不是流式文档分析器。
 
 旧read()/read_bytes()仍默认返回完整结果，不因新增分页自动改变其返回schema。新API不会执行文档指令、联网或写文件。

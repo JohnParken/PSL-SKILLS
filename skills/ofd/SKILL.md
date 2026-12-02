@@ -1,6 +1,6 @@
 ---
 name: ofd
-version: "20261201.0723.0970"
+version: "20261202.1313.1661"
 description: 用于读取已有 OFD 1.0、1.1、1.2 文档，并试读其他规范写法的 1.x 的共同子集，默认提取正文文字和页码，支持长文档逐页读取及页内续读，并保留扫描页和内容缺口提示。适合查阅、摘要和文字分析；明确要求时可检查底层结构。只读，不提供创建、编辑、渲染、OCR、验签或格式转换。
 ---
 
@@ -49,7 +49,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" 'input.ofd' --document 1 --page 1 --cursor '返回的实际游标'")
 ```
 
-默认不返回文档元数据、结构、资源、附件、签章或诊断列表。按 `status`、短提示及 `issue_count` 如实说明缺口；partial 时，只有 `--max-output-chars` 与配置的 `--max-output-bytes`（若有）都至少为 1024，且汇总可放入基础响应头，才附加 `issues_summary`，按数量降序、诊断码升序列出最多 3 组的次数；有省略组时才附加 `omitted_issue_group_count`。不含诊断样例。无可提取文字不等于文档没有正文。仅排障才从首包以 `--reading-format detail` 读有界诊断。按诊断摘要决定是否需要详查，单独的 `unresolved_font` 表示字体关联未解析。旧无分隔正文和游标用 `--reading-format body`（`ofd-body-1`）；机器消费者也可用 `--reading-format content`（旧标题、诊断字段、默认 all 及同格式旧游标）；Python API 默认不变。`done=false` 时核对 `source_sha256` 并沿用范围、文字层和格式并安全传入 `next_cursor`，按页码和 `character_offset` 拼接；`done=true` 仅指本范围完成。默认同时限制为 12,000 字符和 32 KiB。按完整 UTF-8 JSON 核对字节，包含末尾换行。可用 `--max-output-bytes` 收紧。
+默认不返回文档元数据、结构、资源、附件、签章或诊断列表。按 `status`、短提示及 `issue_count` 如实说明缺口；partial 时，只有 `--max-output-chars` 与配置的 `--max-output-bytes`（若有）都至少为 1024，且汇总可放入基础响应头，才附加 `issues_summary`，按数量降序、诊断码升序列出最多 3 组的次数；有省略组时才附加 `omitted_issue_group_count`。不含诊断样例。无可提取文字不等于文档没有正文。仅排障才从首包以 `--reading-format detail` 读有界诊断。按诊断摘要决定是否需要详查，单独的 `unresolved_font` 表示字体关联未解析。旧无分隔正文和游标用 `--reading-format body`（`ofd-body-1`）；机器消费者也可用 `--reading-format content`（旧标题、诊断字段、默认 all 及同格式旧游标）；Python API 默认不变。`done=false` 时核对 `source_sha256` 并沿用范围、文字层和格式并安全传入 `next_cursor`，按页码和 `character_offset` 拼接；`done=true` 仅指本范围完成。默认字符预算为 32,768 个 JSON 字符，含末尾换行。CLI 另将完整 UTF-8 JSON（含末尾换行）限制为 32 KiB；可分别用 `--max-output-chars` 和 `--max-output-bytes` 收紧。Python API 默认不设 UTF-8 字节预算，可通过 `max_bytes` 指定。
 
 | 触发条件 | 只加载所需参考 |
 |---|---|

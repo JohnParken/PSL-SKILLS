@@ -1,6 +1,6 @@
 # tl-pdf：读取一份或多份 PDF
 
-Skill 版本 `20261202.0711.4196`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
+Skill 版本 `20261202.1313.1661`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
 
 修订 3 修复表格外曲线坐标判断导致的整页投影失败，文本和可识别表格继续返回，并保留必要的图形读取缺口。修订 2 引入的表格字形去重继续生效。旧游标需按原范围重新读取。
 
@@ -10,7 +10,7 @@ Skill 版本 `20261202.0711.4196`。部署命令和最短读取流程见 [正式
 
 1. 通过目录相对安全打开读取普通文件，拒绝符号链接、硬链接及越界路径。输入以同一份有界字节快照参与解析和指纹计算。
 2. 工作进程离线解析目标文件。概况通过 `pages` 返回页数。内容按物理页投影文本和可识别表格，返回文件名、页码、内容和具体缺口，每份可读文件首个选中页的首块另带 `total_pages`。可读文件的页范围超出文档时，该项以 `page_range_outside_document` 和数值 `total_pages` 返回实际页数；输入超过预算、解析失败、加密或图形扫描缺口保留原有状态。
-3. 默认每次输出最多 16 KiB 紧凑 UTF-8 JSON，可调整到 4–32 KiB。长页可拆文本片段和表格行。游标绑定当前文件内容、输入顺序、范围、视图和投影版本。目录和通用解析诊断留在运行时。
+3. 默认每次输出最多 32 KiB 紧凑 UTF-8 JSON，可调整到 4–32 KiB。长页可拆文本片段和表格行。游标绑定当前文件内容、输入顺序、范围、视图和投影版本。目录和通用解析诊断留在运行时。
 
 参考 Anthropic 的文本及表格任务分流，借鉴 Codex 对文本抽取与视觉复核的区分，以及 MiniMax 的短入口与按任务加载。实现保留 PSL-SKILLS 现有的只读命令、结构与内容边界及独立分发模式。来源见 [Anthropic PDF](https://github.com/anthropics/skills/tree/main/skills/pdf)、[Codex PDF](https://github.com/openai/skills/tree/main/skills/.curated/pdf)、[MiniMax PDF](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-pdf)。
 
@@ -28,6 +28,6 @@ uv run --locked --group tl-pdf --python 3.12 python -I -B tools/run_skill_tests.
 
 两平台、独立包和公开样本的结果见 [首版验收](../maintenance/tl-pdf/validation.md)。
 
-本版在 macOS arm64、Python 3.14.10 上读取 30 份本地公开样本的 16 KiB 首批。标准视图与修改前首批逐字节一致。紧凑视图在保持 629 个表格行的同时，将显式空值从 1,108 个减少到 350 个，返回 40 个候选印刷页码。合计 stdout 从 313,067 字节减至 312,978 字节。
+历史对照在 macOS arm64、Python 3.14.10 上以 16 KiB 预算读取 30 份本地公开样本的首批。标准视图与修改前首批逐字节一致。紧凑视图在保持 629 个表格行的同时，将显式空值从 1,108 个减少到 350 个，返回 40 个候选印刷页码。合计 stdout 从 313,067 字节减至 312,978 字节。
 
 北京理工大学决算、农业银行季度报告和央行在香港发行人民币央票公告的首批显式空值分别从 212 到 34、176 到 24、143 到 0。三份文件均续读到末页。将紧凑表格解码并放回候选页码后，两视图对应的表格、正文及读取缺口一致。计数以 JSON 单元格为单位，本轮未测宿主模型 token 或实际阅读准确率。
