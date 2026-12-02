@@ -94,10 +94,17 @@
   - **Body**:
     > Hi [Recipient Name],
     >
-    > I hope your week is going well. I'm following up on the API integration test results originally targeted for Wednesday.
+    > Following up on the API integration test results originally targeted for Wednesday.
     >
     > Could you let us know if your team has run into any blockers, and whether you expect to share the results by Friday? That will help us keep the next milestone on track.
     >
     > Best regards,
     > [Your Name]
   - **【待核与补充建议】**：〔待确认：收件人姓名、具体日期及如遇延期时的备选排期〕。
+
+### 短例二：英文学术摘要安全润色（保留 Hedging，不夸大结论）
+
+**合成素材：** 在 120 名参与者的对照实验中，采用新提示策略使任务完成时间平均缩短 18%（p < 0.05），但尚未在跨语种场景中验证。
+
+- **过度断言与中式表达（差）**：*In this paper, we proposed a revolutionary prompting method. Our experiment with 120 people definitively proves that it can reduce completion time by 18% in all scenarios.*
+- **安全学术润色（好）**：*In a controlled study (n = 120), the proposed prompting strategy was associated with an 18% reduction in mean task completion time (p < 0.05). These findings suggest potential efficiency gains within the tested setting, though generalizability across languages remains to be evaluated.*〔待核实：具体统计检验方法与效应量区间〕

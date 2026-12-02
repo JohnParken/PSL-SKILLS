@@ -1333,21 +1333,21 @@
         "files": [
           {
             "path": "general-writing/SKILL.md",
-            "chars": 5890,
-            "bytes": 12704,
-            "sha256": "4fbcfb26e50bb4748b510b0f61acf7b89b98713253541b73a808d5f1d2ae0697",
+            "chars": 5902,
+            "bytes": 12716,
+            "sha256": "e24303510dc147e8a755384a8ba68ff80f1209ec85e9327c7fed6f825e8e0b58",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 5890,
-        "bytes": 12704,
+        "chars": 5902,
+        "bytes": 12716,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 299,
-        "bytes": -387,
+        "chars": 311,
+        "bytes": -375,
         "tokens": null,
         "read_events": 0
       }

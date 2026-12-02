@@ -38,7 +38,7 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | Skill | 基线版本 | 文档内容与核心边界 |
 | --- | --- | --- |
 | [document-navigation](skills/document-navigation.md) | 20261202.2022.4980 | 在 `./` 用 `ls -la` 核对混合格式、未指明名称或需盘点的附件，再按实际格式、操作与可用能力交接。单一明确格式可直接使用具备所需能力的入口。 |
-| [general-writing](skills/general-writing.md) | 20261202.2020.4857 | 原 `bank-writing` 更名升级：通用职场、新媒体、商业方案、技术学术、跨语言英文、创意演讲及银行材料写作、去AI味与错别字核稿，党建表述按原文、主体和时点审校。支持长文共创门控、分级占位交付及通用/银行双模月报复盘。默认交付文本，DOCX/PPTX 按需交接 `tl-docx`/`tl-pptx`。 |
+| [general-writing](skills/general-writing.md) | 20261202.2306.4000 | 原 `bank-writing` 更名升级：通用职场、新媒体、商业方案、技术学术、跨语言英文、创意演讲及银行材料写作、去AI味与错别字核稿，党建表述按原文、主体和时点审校。支持长文共创门控、分级占位交付及通用/银行双模月报复盘。默认交付文本，DOCX/PPTX 按需交接 `tl-docx`/`tl-pptx`。 |
 | [tl-docx](skills/tl-docx.md) | 20261202.2022.4980 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，整次 stdout 最多 32 KiB，编辑 run 用 `--details` 定位，超长记录自动续读；新增长稿分段写入任务目录草稿后生成，支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [tl-xlsx](skills/tl-xlsx.md) | 20261202.2022.4980 | 基于 `openpyxl` + `pandas` 默认紧凑行分页读取、`preview`、`pandas-profile`、按需 `check-layout` 与 `audit-formulas`；新建使用默认报表样式，支持自动识别或逐表指定标题、表头及无表头布局；支持原生图表、`number_format` 与保留缓存的受控编辑，不直接读取 ET/ETT。 |
 | [tll-xlsx](skills/tll-xlsx.md) | 20261202.2022.4980 | 固定 `openpyxl 3.0.7`，作为独立运行包，提供 XLSX/XLSM 读写、保留缓存的受控编辑、公式和表格分析。 |

@@ -1,6 +1,6 @@
 # general-writing：通用写作、银行经营解读与多格式文本交接
 
-> 文档核对日期为 2026-12-02（客户端时区）。当前 Skill 源码基线为工作区本次更名（原 `bank-writing` → `general-writing`）与通用写作体系升级，Skill 版本为 `20261202.2020.4857`。历史验收记录对应各自基线。[运行规则](../../skills/general-writing/SKILL.md)
+> 文档核对日期为 2026-12-02（客户端时区）。当前 Skill 源码基线为工作区本次更名（原 `bank-writing` → `general-writing`）与通用写作体系升级，Skill 版本为 `20261202.2306.4000`。历史验收记录对应各自基线。[运行规则](../../skills/general-writing/SKILL.md)
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 

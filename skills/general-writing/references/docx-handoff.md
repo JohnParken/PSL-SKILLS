@@ -30,15 +30,15 @@
 
 ## 导出规格的JSON选择
 
-简单JSON（短文本、少量字段、浅层结构）可直接写；复杂JSON（长正文、多层对象或数组、表格批量数据、大量引号或反斜杠）必须用Python构造dict/list，再用json.dumps(..., ensure_ascii=False, allow_nan=False)序列化，不手工拼接JSON。Python语法与业务字段仍需核对，序列化成功不等于业务验收通过。 本技能仍直接交付文本，不为写作生成JSON或Python文件。用户要求DOCX时，交接已确认正文、数据与缺口；读取已定位tl-docx主入口后使用其复杂JSON调用模板。由tl-docx导出阶段构造和序列化数据，复用原runner及成功/失败清理；不猜相邻技能路径，不在写作阶段执行生成脚本。
+简单JSON（短文本、少量字段、浅层结构）可直接写；复杂JSON（长正文、多层对象或数组、表格批量数据、大量引号或反斜杠）必须用Python构造dict/list，再用json.dumps(..., ensure_ascii=False, allow_nan=False)序列化，不手工拼接JSON。Python语法与业务字段仍需核对，序列化成功不等于业务验收通过。本技能仍直接交付文本，不为写作生成JSON或Python文件。用户要求导出 DOCX 或 PPTX 时，交接已确认正文、结构层级/分页大纲、数据与缺口；读取已定位的 `tl-docx` 或 `tl-pptx` 主入口后按其复杂JSON调用模板执行。由目标提供方在导出阶段构造和序列化数据，复用原runner及成功/失败清理；不猜相邻技能路径，不在写作阶段执行生成脚本。
 
 ## 文件交接的归档与执行边界
 
 **归档展示边界（始终适用）**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
 
-按 `tl-docx` 的回执核对归档。紧凑回执以 `archive_verified=true` 确认全部归档成功。详细回执须为 `archive_status=success`，`files` 非空且数量等于 `requested_count`，每项均为 `copied` 或 `already_archived` 且 `archive_verified=true`。核验全部成功后，原样展示回执中提供的 `archive_user_notice`。归档失败或状态未确认时保留已验收的主文件，按实际状态提示，不为归档重跑生成。
+按 `tl-docx` 或 `tl-pptx` 的回执核对归档。紧凑回执以 `archive_verified=true` 确认全部归档成功。详细回执须为 `archive_status=success`，`files` 非空且数量等于 `requested_count`，每项均为 `copied` 或 `already_archived` 且 `archive_verified=true`。核验全部成功后，原样展示回执中提供的 `archive_user_notice`。归档失败或状态未确认时保留已验收的主文件，按实际状态提示，不为归档重跑生成。
 
-文件名取已核验的 `tl-docx` 回执。`archive_output`、`files[].archive_output` 及主文件实际位置仅供模型核验。
+文件名取已核验的 `tl-docx` 或 `tl-pptx` 回执。`archive_output`、`files[].archive_output` 及主文件实际位置仅供模型核验。
 
 回复前分别核对业务、归档与清理。失败、部分成功、跳过、待交接、未知与清理未完成时说明实际影响，用自然语言概括已确认原因。原始诊断与退出码留作模型核验和恢复。
 
