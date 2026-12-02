@@ -202,8 +202,9 @@ def export_dashboard(result,output):
     appearance={'preset':'readable','sheets':{sheet['name']:{'header_rows':'1','column_widths':{'A':24},'wrap_text':sheet['name'] in ('Metadata','Warnings')} for sheet in sheets}}
     appearance['sheets']['Alerts']['category_columns']=[column_name(len(dims)+10)]
     book=Workbook.create({'sheets':sheets},appearance=appearance)
-    book.save(output)
-    return {'status':'exported','output':str(output),'output_written':True,'formulas_created':0,'charts_created':False,'total_cells':report.count}
+    sha256=book.save(output)
+    return {'status':'exported','output':str(output),'output_written':True,'sha256':sha256,
+            'formulas_created':0,'charts_created':False,'total_cells':report.count}
 
 
 def main():
@@ -219,7 +220,8 @@ def main():
         if args.xlsx:
             result['export']=export_dashboard(result,args.xlsx)
         if args.xlsx:
-            finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')])
+            finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')],
+                            expected_sha256=result['export'].get('sha256'))
         print(json.dumps(result,ensure_ascii=False,default=str))
         return 0
     except (ValueError,OSError,LookupError,DecimalException) as exc:

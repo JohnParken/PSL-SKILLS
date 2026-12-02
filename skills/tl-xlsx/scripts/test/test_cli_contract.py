@@ -43,8 +43,12 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(published['final_deliverables'], ['final.xlsx'])
             self.assertFalse(Path('output').exists())
             before = Path('final.xlsx').read_bytes()
-            failed = session.execute('delivery', {'output': 'final.xlsx', 'protected_inputs': []})
+            request = {'output': 'final.xlsx', 'protected_inputs': []}
+            with self.assertRaisesRegex(ValueError, 'original publication SHA-256'):
+                session.execute('delivery', request)
+            failed = session.execute('delivery', request | {'expected_sha256': published['sha256']})
             self.assertEqual(failed['delivery']['archive_status'], 'failed')
+            self.assertEqual(failed['delivery']['reason_code'], 'current_question_id_unavailable')
             for question in ('current', 'current', 'latest'):
                 os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [
                     {'name': 'questionId', 'value': question}]})

@@ -15,9 +15,9 @@ import xlsx_match as matching
 import xlsx_lookup as lookup
 import formula_engine as formula
 from xlsx_wps_result import load_result_bytes
-from xlsx_delivery import finish_delivery, validate_input_path, validate_output_path, validate_delivery_output
+from xlsx_delivery import finish_delivery, validate_output_path, validate_delivery_output
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, SKILL_NAME
-from _artifact_runtime.archive_delivery import _archive_digest
+from _artifact_runtime.archive_delivery import _archive_digest, archive_receipt, valid_publication_sha256
 
 OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region', 'target_headers', 'resolve_column',
               'address', 'address_many', 'column_name', 'typed_value', 'typed_values', 'validate_query', 'matches', 'index_rows',
@@ -26,7 +26,8 @@ OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region',
 
 def capabilities():
     return {'protocol': PROTOCOL, 'interface_version': 2, 'delivery_filename_only': True, 'skill': SKILL_NAME,
-            'delivery_expected_sha256': True, 'verify_number_formats': True,
+            'delivery_expected_sha256': True, 'delivery_requires_publication_sha256': True,
+            'verify_number_formats': True,
             'operations': list(OPERATIONS),
             'extraction_schemas': ['biff5_readonly_v1', 'biff8_readonly_v1', 'ooxml_spreadsheet_readonly_v1'],
             'content_page_schema': 'tl_xlsx_content_page_v1',
@@ -204,13 +205,14 @@ class Session:
             require(core.Workbook.load(output).parts == book.parts and _archive_digest(output) == digest,
                     'Written package does not match validated package')
             return {'output_written': True, 'verification': 'written_package_passed',
-                    'output': str(output), 'delivery_required': True, 'archive_attempted': False,
-                    'archive_status': 'not_attempted', 'final_deliverables': [str(output)], 'sha256': digest}
+                    'output': str(output), 'delivery_required': True, 'cleanup_complete': True,
+                    **archive_receipt({'archive_status': 'not_attempted'}, [output], attempted=False, sha256=digest)}
         if operation == 'delivery':
             output = validate_delivery_output(p['output'])
-            validate_input_path(output)
+            digest = p.get('expected_sha256')
+            require(valid_publication_sha256(digest), 'Delivery requires the original publication SHA-256')
             result = {'output': str(output)}
-            finish_delivery(result, str(output), p['protected_inputs'], expected_sha256=p.get('expected_sha256'))
+            finish_delivery(result, str(output), p['protected_inputs'], expected_sha256=digest)
             return result
         raise ValueError('Capability not implemented')
 

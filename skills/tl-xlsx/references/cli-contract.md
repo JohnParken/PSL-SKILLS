@@ -2,7 +2,7 @@
 
 ## 入口与操作
 
-先按主入口完成环境自检。标准业务命令与跨技能编排（如 `table-workflow`）共用 `<skill-root>/scripts/xlsx_cli.py`，底层直接复用本技能的解析、分析与公式计算实现，不维护第二套逻辑。生产环境使用本技能预置解释器并保留 `-I -B`（不加 `-S`）：
+先按主入口完成环境自检。标准业务命令与公开能力协议共用 `<skill-root>/scripts/xlsx_cli.py`，底层直接复用本技能的解析、分析与公式计算实现，不维护第二套逻辑。生产环境使用本技能预置解释器并保留 `-I -B`（不加 `-S`）：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" capabilities")
@@ -46,7 +46,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | calculate | handle | 返回 `calculation` 及更新后 `view`；须核对 `calculated_subset`、`issues` 与 `retained_not_refreshed` |
 | verify | original,candidate,writes:{(sheet,ref):expected},number_formats? | 独立核验目标值、非目标格、样式、公式及未改 ZIP 成员。可选 `number_formats` 为已声明的目标格到 Excel 格式串的映射，仅放行匹配该格式的目标变更，保留其他样式。通过返回 `true`。 |
 | publish | handle,output | 任务根目录独占裸文件名写出并回读校验 ZIP 成员 SHA-256，返回 `delivery_required=true` |
-| delivery | output,protected_inputs:list,expected_sha256?:str | 对最终文件执行归档，返回 `delivery`。传入预期摘要时，在归档复制前和发布暂存副本前核对原发布字节 |
+| delivery | output,protected_inputs:list,expected_sha256:str | 对最终文件执行归档，返回 `delivery`。在归档复制前和发布暂存副本前按原始发布摘要核对字节 |
 
 ## 仅元数据与批量类型值
 
@@ -58,7 +58,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 版本与兼容策略
 
-能力接口版本为 `interface_version=2`，声明 `delivery_filename_only=true`，传输协议标识为 `psl_capabilities_v1`（`<skill-root>/scripts/xlsx_cli_protocol.py` 与关联技能保持字节级一致）。`publish`/`delivery` 的 `output` 仅接收任务根目录裸文件名。调用方须先核对 `capabilities`；仅在 `delivery_expected_sha256=true` 时传 `expected_sha256`。旧调用未提供该字段时，按归档开始时的文件快照核验。
+能力接口版本为 `interface_version=2`，声明 `delivery_filename_only=true`，传输协议标识为 `psl_capabilities_v1`（`<skill-root>/scripts/xlsx_cli_protocol.py` 与关联技能保持字节级一致）。`publish` 与 `delivery` 的 `output` 仅接收任务根目录裸文件名。调用方须先核对 `delivery_expected_sha256=true`，再传原发布回执的 `sha256`。新提供方通过 `delivery_requires_publication_sha256=true` 声明摘要必填，旧调用缺少摘要时会收到协议拒绝。
 
 仅当 `capabilities.verify_number_formats=true` 时，调用方才可先用 `patch` 在明确授权的目标格设置 `number_format`，再用 `verify` 核对同一组选定格式。默认验证继续保护目标样式。
 

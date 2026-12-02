@@ -233,21 +233,24 @@ def main(argv=None) -> int:
             return 1
 
         try:
-            from wps_delivery import finish_delivery, format_write_receipt
-            result = create_document(
-                spec=spec,
-                output_path=output_file,
-                compact_receipt=args.compact_receipt,
-                theme_override=args.theme,
-            )
-            inputs = [args.spec] if args.spec and Path(args.spec).is_file() else []
-            finish_delivery(result, output_file, inputs)
+            from wps_delivery import apply_deferred_cleanup, finish_delivery, format_write_receipt
+            from wps_task_paths import deferred_cleanup_scope
+            with deferred_cleanup_scope() as cleanup:
+                result = create_document(
+                    spec=spec,
+                    output_path=output_file,
+                    compact_receipt=args.compact_receipt,
+                    theme_override=args.theme,
+                )
+                inputs = [args.spec] if args.spec and Path(args.spec).is_file() else []
+                finish_delivery(result, output_file, inputs)
+            apply_deferred_cleanup(result, cleanup)
             out_payload = format_write_receipt(result, output=output_file, verbose=args.verbose)
             if out_payload is result:
                 print(json.dumps(out_payload, ensure_ascii=False, indent=2))
             else:
                 print(json.dumps(out_payload, ensure_ascii=False, separators=(",", ":")))
-            return 0
+            return 0 if result.get('business_cleanup_complete') is not False else 1
         except Exception as exc:
             print(
                 json.dumps({

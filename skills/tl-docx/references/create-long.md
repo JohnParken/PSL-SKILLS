@@ -26,6 +26,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" create \"报告.docx\" --exact-name --draft 3b597eab1b9c48b19784df648916e142 --draft-bytes 156")
 ```
 
-`create` 先生成、校验并发布 DOCX，完成归档尝试后再清理草稿。生成失败时，在失败收尾阶段清理。草稿清理失败时，回执保留原退出码、主文件和归档结果，以 `cleanup.draft_removed=false` 和 `cleanup.cleanup_complete=false` 报告残留。归档成功时照常交付 DOCX 并展示成功提示，另外报告草稿清理未完成。
+`create` 先生成、校验并发布 DOCX，完成归档尝试后再清理草稿。生成失败时，在失败收尾阶段清理。草稿清理失败时，回执保留原退出码、主文件和归档结果，以 `cleanup.draft_removed=false` 和 `cleanup.cleanup_complete=false` 报告残留。归档成功时按 `<skill-root>/references/delivery.md` 的用户回复规则列出纯文本文件名并展示成功提示，另外报告草稿清理未完成。
 
 生成前取消、进程异常中断或需要重试草稿清理时，确认对应进程已退出，再用 `draft discard 草稿ID` 清理原登记草稿。草稿身份无法确认时保留文件。归档或主文件发布需要恢复时，按原回执处理。

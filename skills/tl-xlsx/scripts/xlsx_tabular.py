@@ -4,6 +4,7 @@
 import argparse
 import csv
 from copy import deepcopy
+import hashlib
 import io
 import json
 import re
@@ -84,8 +85,9 @@ def import_table(source, output, sheet='Sheet1', encoding='utf-8-sig', numeric_c
         appearance = deepcopy(appearance)
         appearance['sheets'][sheet].setdefault('header_rows', None if header_rows==0 else '1:'+str(min(header_rows,rows)))
     book = Workbook.create({'sheets': [{'name': sheet, 'cells': cells}]}, appearance=appearance)
-    book.save(output)
+    sha256 = book.save(output)
     return {'status': 'imported', 'rows': rows, 'columns': width, 'output_written': True,
+            'sha256': sha256,
             'numeric_columns': sorted(columns), 'formulas_created': 0,
             'appearance': book.appearance_report}
 
@@ -151,7 +153,8 @@ def export_table(source, output, sheet, cell_range=None, formula_mode='reject', 
             Path(output).unlink(missing_ok=True)
         raise
     return {'status': 'exported', 'rows': r2-r1+1, 'columns': c2-c1+1,
-            'output_written': True, 'unverified_formula_caches': cached,
+            'output_written': True, 'sha256': hashlib.sha256(payload).hexdigest(),
+            'unverified_formula_caches': cached,
             'escaped_text_cells': escaped, 'text_mode': text_mode,
             'values': 'raw values; number formats and date display are not applied'}
 
@@ -185,7 +188,8 @@ def main():
         else:
             result = export_table(args.input, args.output, args.sheet, args.cell_range,
                                   args.formulas, args.text)
-        finish_delivery(result, args.output, [args.input, getattr(args, 'appearance', None)])
+        finish_delivery(result, args.output, [args.input, getattr(args, 'appearance', None)],
+                        expected_sha256=result.get('sha256'))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (ValueError, OSError, LookupError, csv.Error, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:

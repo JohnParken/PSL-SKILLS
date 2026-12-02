@@ -79,15 +79,21 @@ class WorkflowTests(unittest.TestCase):
         process, result = self.invoke('create', '-', 'report.pptx', payload=config())
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertEqual(result['archive_status'], 'success', result)
+        self.assertIs(result['archive_attempted'], True)
+        self.assertEqual(result['final_deliverables'], ['report.pptx'])
         self.assertIs(result['archive_verified'], True)
         self.assertIs(result['cleanup_complete'], True)
         self.assertNotIn('files', result)
-        self.assertNotIn('archive_message', result)
+        self.assertEqual(result['archive_message'], '归档完成')
+        self.assertTrue(result['sha256'])
         self.assertIn('请到云空间查看', result['archive_user_notice'])
         verbose, details = self.invoke('create', '-', 'detailed.pptx', '--verbose', payload=config())
         self.assertEqual(verbose.returncode, 0, verbose.stderr)
+        self.assertIs(details['archive_attempted'], True)
+        self.assertEqual(details['final_deliverables'], ['detailed.pptx'])
         self.assertIs(details['archive_verified'], True)
         self.assertIs(details['cleanup_complete'], True)
+        self.assertEqual(details['archive_message'], '归档完成')
         self.assertTrue(details['files'][0]['archive_verified'])
         self.assertLess(len(process.stdout.encode('utf-8')), len(verbose.stdout.encode('utf-8')))
         self.assertEqual((self.root/'report.pptx').read_bytes(),
@@ -100,19 +106,50 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["structural_validation"], "passed")
         self.assertEqual(result["archive_status"], "failed")
+        self.assertIs(result["archive_attempted"], True)
+        self.assertEqual(result["final_deliverables"], ["cover.pptx"])
         self.assertIs(result["archive_verified"], False)
         self.assertIs(result["cleanup_complete"], True)
         self.assertEqual(result["reason_code"], "current_question_id_unavailable")
         self.assertNotIn("请到云空间查看", result["archive_user_notice"])
         self.assertNotIn("files", result)
         self.assertNotIn("fallback_reason", result)
-        self.assertLess(len(process.stdout), 480)
+        self.assertEqual(result["archive_diagnostics"][0]["reason_code"], "missing_router_config")
+        self.assertIn("缺少宿主归档配置", result["archive_diagnostics"][0]["message"])
+        self.assertLess(len(process.stdout), 600)  # Compact receipt now carries the shared top-level fields.
         self.assertTrue((self.root / "cover.pptx").is_file())
         self.assertFalse((self.root / "output").exists())
         verbose, details = self.invoke("create", "-", "details.pptx", "--verbose", payload=config())
         self.assertEqual(verbose.returncode, 0, verbose.stderr)
         self.assertEqual(details["files"][0]["reason_code"], result["reason_code"])
         self.assertIn("warnings", details)
+
+    def test_requested_disk_readback_finishes_before_archive_attempt(self):
+        import archive_delivery
+        from pptx import main
+        from pptx_core.runtime import TaskError
+
+        environment = {'ROUTER_CONFIG_VARIABLES': json.dumps(
+            {'commonParam': [{'name': 'questionId', 'value': 'readback-order'}]})}
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        stream = io.TextIOWrapper(io.BytesIO(json.dumps(config()).encode('utf-8')))
+        previous = Path.cwd()
+        try:
+            os.chdir(self.root)
+            with patch.dict(os.environ, environment), patch('sys.stdin', stream):
+                with patch('pptx_core.runtime._compact_readback',
+                           side_effect=TaskError('injected readback failure', 'write_failed')):
+                    with patch.object(archive_delivery, 'archive_delivery') as archive:
+                        with patch('sys.stdout', stdout), patch('sys.stderr', stderr):
+                            code = main(['create', '-', 'readback.pptx', '--readback'])
+        finally:
+            os.chdir(previous)
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(stdout.getvalue())['error']['code'], 'write_failed')
+        archive.assert_not_called()
+        self.assertTrue((self.root / 'readback.pptx').is_file())
+        self.assertFalse((self.root / 'output' / 'readback-order').exists())
 
     def test_create_preserves_failed_cleanup_receipt_and_main_file(self):
         from pptx import _write_receipt
@@ -135,15 +172,17 @@ class WorkflowTests(unittest.TestCase):
                 result = _write_receipt(create("deck.json", "review.pptx"))
         finally:
             os.chdir(previous)
-        self.assertEqual(result["archive_status"], "failed")
-        self.assertIs(result["archive_verified"], False)
+        self.assertEqual(result["archive_status"], "success")
+        self.assertIs(result["archive_verified"], True)
         self.assertIs(result["cleanup_complete"], False)
         self.assertEqual(result["temporary_files"], 1)
         (residual,) = result["temporary_residuals"]
         self.assertTrue((self.root / residual).is_file())
         self.assertEqual(result["structural_validation"], "passed")
         self.assertTrue((self.root / "review.pptx").is_file())
-        self.assertNotIn("请到云空间查看", result["archive_user_notice"])
+        self.assertIn("请到云空间查看", result["archive_user_notice"])
+        self.assertEqual((self.root / "output/archive-cleanup/review.pptx").read_bytes(),
+                         (self.root / "review.pptx").read_bytes())
 
     def test_current_question_archive_conflict_keeps_main_file(self):
         """A real conflicting final name in an isolated task never signals archive success."""
@@ -155,6 +194,8 @@ class WorkflowTests(unittest.TestCase):
         process, report = self.invoke('create', '-', 'conflict.pptx', payload=config())
         self.assertEqual(process.returncode, 0, process.stderr)  # Main output state is independent.
         self.assertEqual(report['archive_status'], 'failed')
+        self.assertIs(report['archive_attempted'], True)
+        self.assertEqual(report['final_deliverables'], ['conflict.pptx'])
         self.assertIs(report['archive_verified'], False)
         self.assertIs(report['cleanup_complete'], True)
         self.assertEqual(report['files'][0]['reason_code'], 'archive_conflict')

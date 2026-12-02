@@ -14,12 +14,14 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from run_wps_task import create_document, main as create_cli
 from run_wps_job import run_job
+from export_wps import main as export_cli
 from wps_delivery import finish_delivery, format_write_receipt
 from test_wps_ooxml import package
+from test_wps_export import create_mock_cfb_with_word_document
 from _wps_artifact_runtime.controlled_cleanup import finalize_cleanup, finalize_failed_cleanup
 from _wps_artifact_runtime import archive_delivery
 
@@ -74,6 +76,9 @@ class DeliveryTests(unittest.TestCase):
             finish_delivery(result, 'main.wps')
             receipt = format_write_receipt(result, output='main.wps')
         self.assertEqual(receipt['archive_status'], 'success')
+        self.assertTrue(receipt['archive_attempted'])
+        self.assertEqual(receipt['final_deliverables'], ['main.wps'])
+        self.assertEqual(receipt['archive_message'], '归档完成')
         self.assertEqual(receipt['sha256'], result['published_sha256'])
         self.assertTrue(receipt['archive_verified'])
         self.assertTrue(receipt['cleanup_complete'])
@@ -156,7 +161,6 @@ class DeliveryTests(unittest.TestCase):
         base = {'status': 'success', 'output_written': True,
                 'publication_verification': 'identity_and_bytes_verified', 'cleanup_complete': True}
         for field, value, reason in (
-                ('cleanup_complete', False, 'internal_cleanup_incomplete'),
                 ('publication_verification', 'unknown', 'publication_not_verified'),
                 ('output_written', False, 'final_output_not_published'),
                 ('status', 'failed', 'business_result_not_accepted')):
@@ -172,22 +176,16 @@ class DeliveryTests(unittest.TestCase):
                 self.assertNotIn('没有需要', delivery['archive_user_notice'])
                 archive.assert_not_called()
 
-    def test_cleanup_recovery_retries_same_main_under_current_id(self):
+    def test_cleanup_incomplete_does_not_block_verified_archive(self):
         with self.working():
             result = create_document(SPEC, Path('recover.wps'))
             original = Path('recover.wps').read_bytes()
             result['cleanup_complete'] = False
             finish_delivery(result, 'recover.wps')
-            self.assertEqual(result['delivery']['archive_status'], 'failed')
-            self.assertFalse(Path('output').exists())
-            self.assertEqual(Path('recover.wps').read_bytes(), original)
-            # Simulate a separately verified cleanup recovery, not regeneration.
-            result['cleanup_complete'] = True
-            os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps(
-                {'commonParam': [{'name': 'questionId', 'value': 'current-retry'}]})
-            finish_delivery(result, 'recover.wps')
             self.assertEqual(result['delivery']['archive_status'], 'success')
-            self.assertEqual(Path('output/current-retry/recover.wps').read_bytes(), original)
+            self.assertTrue(result['delivery']['archive_verified'])
+            self.assertTrue((Path('output/wps-test/recover.wps')).is_file())
+            self.assertEqual(Path('recover.wps').read_bytes(), original)
             finish_delivery(result, 'recover.wps')
             self.assertEqual(result['delivery']['files'][0]['archive_status'], 'already_archived')
             self.assertEqual(Path('recover.wps').read_bytes(), original)
@@ -203,12 +201,105 @@ class DeliveryTests(unittest.TestCase):
         self.archived(json.loads(edited.stdout), 'edited.wps')
         docx = package('<w:p><w:r><w:t>Exported text</w:t></w:r></w:p>')
         (self.root / 'input.docx').write_bytes(docx)
-        exported = self.cli('export_wps.py', 'convert', 'input.docx', '--backend', 'rtf', '--output', 'exported.wps')
+        exported = self.cli('export_wps.py', 'convert', 'input.docx', '--backend', 'rtf', '--output', 'exported.wps', '--verify-read', '--verbose')
         self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
-        self.archived(json.loads(exported.stdout), 'exported.wps')
+        exported_result = json.loads(exported.stdout)
+        self.archived(exported_result, 'exported.wps')
+        self.assertEqual(exported_result['readback']['status'], 'readback-ok')
+        self.assertFalse(list(self.root.glob('.tmp_wps_readback_*')))
         self.assertEqual((self.root / 'input.docx').read_bytes(), docx)
         self.assertEqual((self.root / 'created.wps').read_bytes(), original)
         self.assertEqual(json.loads((self.root / 'spec.json').read_text(encoding='utf-8')), SPEC)
+
+    def test_libreoffice_workspace_and_candidate_cleanup_follow_archive(self):
+        (self.root / 'input.docx').write_bytes(package(
+            '<w:p><w:r><w:t>Hello 中文</w:t></w:r></w:p><w:p><w:r><w:t>第二段</w:t></w:r></w:p>'))
+        workspaces = []
+        real_archive = archive_delivery.archive_delivery
+
+        def fake_converter(command, **kwargs):
+            private = Path(command[command.index('--outdir') + 1])
+            workspaces.append(private)
+            (private / 'input.doc').write_bytes(create_mock_cfb_with_word_document())
+            return MagicMock(returncode=0, stdout='converted', stderr='')
+
+        def archive_after_publish(outputs, protected_inputs=(), *, expected_sha256=None):
+            workspace = workspaces[0]
+            self.assertTrue(workspace.is_dir())
+            output = Path(outputs[0])
+            self.assertEqual(output.stat().st_nlink, 2)
+            candidates = list(self.root.glob('.tmp_wps_publish_*.rtf'))
+            self.assertEqual(len(candidates), 1)
+            self.assertTrue(candidates[0].samefile(output))
+            return real_archive(outputs, protected_inputs, expected_sha256=expected_sha256)
+
+        stdout = io.StringIO()
+        with (self.working(), patch('export_wps.find_soffice', return_value='/usr/bin/soffice'),
+              patch('export_wps.subprocess.run', side_effect=fake_converter),
+              patch('wps_delivery.archive_delivery', side_effect=archive_after_publish),
+              patch.object(sys, 'argv', ['export_wps.py', 'convert', 'input.docx', '--backend', 'libreoffice',
+                                         '--output', 'lo.wps', '--verbose']),
+              contextlib.redirect_stdout(stdout)):
+            with self.assertRaises(SystemExit) as exit_status:
+                export_cli()
+            code = exit_status.exception.code
+        result = json.loads(stdout.getvalue())
+        self.assertEqual(code, 0)
+        self.assertEqual(result['delivery']['archive_status'], 'success')
+        self.assertTrue(result['cleanup_complete'], result)
+        self.assertEqual(len(workspaces), 1)
+        self.assertFalse(workspaces[0].exists())
+        self.assertFalse(list(self.root.glob('.tmp_wps_publish_*.rtf')))
+        self.assertEqual((self.root / 'lo.wps').stat().st_nlink, 1)
+        self.assertEqual((self.root / 'lo.wps').read_bytes(), (self.root / 'output/wps-test/lo.wps').read_bytes())
+
+    def test_libreoffice_workspace_cleanup_failure_keeps_verified_archive(self):
+        (self.root / 'input.docx').write_bytes(package(
+            '<w:p><w:r><w:t>Hello 中文</w:t></w:r></w:p><w:p><w:r><w:t>第二段</w:t></w:r></w:p>'))
+        workspaces = []
+        real_archive = archive_delivery.archive_delivery
+        real_unlink = os.unlink
+
+        def fake_converter(command, **kwargs):
+            private = Path(command[command.index('--outdir') + 1])
+            workspaces.append(private)
+            (private / 'input.doc').write_bytes(create_mock_cfb_with_word_document())
+            return MagicMock(returncode=0, stdout='converted', stderr='')
+
+        def deny_workspace_cleanup(path, *args, **kwargs):
+            if str(path) in ('input.doc', 'input.docx'):
+                archived = Path('output/wps-test/lo.wps')
+                self.assertTrue(archived.is_file())
+                self.assertEqual(hashlib.sha256(archived.read_bytes()).hexdigest(),
+                                 hashlib.sha256(Path('lo.wps').read_bytes()).hexdigest())
+                raise PermissionError('injected workspace cleanup failure')
+            return real_unlink(path, *args, **kwargs)
+
+        stdout = io.StringIO()
+        with (self.working(), patch('export_wps.find_soffice', return_value='/usr/bin/soffice'),
+              patch('export_wps.subprocess.run', side_effect=fake_converter),
+              patch.object(os, 'unlink', deny_workspace_cleanup),
+              patch.object(os, 'supports_dir_fd', os.supports_dir_fd | {deny_workspace_cleanup}),
+              patch('wps_delivery.archive_delivery', wraps=real_archive),
+              patch.object(sys, 'argv', ['export_wps.py', 'convert', 'input.docx', '--backend', 'libreoffice',
+                                         '--output', 'lo.wps', '--verbose']),
+              contextlib.redirect_stdout(stdout)):
+            try:
+                export_cli()
+            except SystemExit as exit_status:
+                code = exit_status.code
+            else:
+                code = 1
+        result = json.loads(stdout.getvalue())
+        self.assertEqual(code, 1)
+        self.assertEqual(result['delivery']['archive_status'], 'success')
+        self.assertTrue(result['delivery']['archive_verified'])
+        self.assertTrue(result['business_cleanup_complete'] is False)
+        self.assertFalse(result['cleanup_complete'])
+        self.assertTrue(result['cleanup_issues'])
+        self.assertTrue(workspaces[0].is_dir())
+        self.assertFalse(list(self.root.glob('.tmp_wps_publish_*.rtf')))
+        self.assertEqual((self.root / 'lo.wps').stat().st_nlink, 1)
 
     def test_runner_accepts_dot_prefixed_inputs_with_owned_config(self):
         source = br'{\rtf1 Reliable text\par}'
@@ -390,11 +481,15 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(result['delivery']['failed_count'], 1)
 
     def test_published_output_with_an_extra_hard_link_is_archived(self):
+        candidate_names = []
         def link_before_delivery(result, output, protected_inputs):
-            self.assertTrue(result['cleanup_complete'])
-            self.assertEqual(Path(output).stat().st_nlink, 1)
-            os.link(output, 'alias.wps')
+            self.assertFalse(result['cleanup_complete'])
             self.assertEqual(Path(output).stat().st_nlink, 2)
+            candidates = list(Path('.').glob('.tmp_wps_*.rtf'))
+            self.assertEqual(len(candidates), 1)
+            candidate_names.append(candidates[0])
+            os.link(output, 'alias.wps')
+            self.assertEqual(Path(output).stat().st_nlink, 3)
             return finish_delivery(result, output, protected_inputs)
 
         capture = io.StringIO()
@@ -404,6 +499,9 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.archived(json.loads(capture.getvalue()), 'main.wps')
         self.assertTrue((self.root / 'main.wps').samefile(self.root / 'alias.wps'))
+        self.assertEqual((self.root / 'main.wps').stat().st_nlink, 2)
+        self.assertEqual(len(candidate_names), 1)
+        self.assertFalse((self.root / candidate_names[0]).exists())
         read = self.cli('read_wps.py', 'alias.wps')
         self.assertEqual(read.returncode, 1)
         self.assertEqual(json.loads(read.stdout)['status'], 'unsupported')
@@ -509,6 +607,32 @@ class DeliveryTests(unittest.TestCase):
             self.assertTrue(report['cleanup_complete'])
         self.assertEqual((self.root / 'job.wps').read_bytes(), original)
         self.assertFalse(list(self.root.glob('wps-job-*')))
+
+    def test_job_cleans_planned_configs_with_archive_temporary_residual(self):
+        residual = '.archive-owned-residual.tmp'
+
+        def child(command, **kwargs):
+            (self.root / 'job.wps').write_bytes(b'published bytes')
+            (self.root / residual).write_bytes(b'archive temporary')
+            result = {
+                'status': 'success', 'output_written': True,
+                'publication_verification': 'identity_and_bytes_verified',
+                'business_cleanup_complete': True, 'cleanup_complete': False,
+                'delivery': {'archive_status': 'success', 'archive_verified': True,
+                             'cleanup_complete': False, 'temporary_residuals': [residual]},
+            }
+            return MagicMock(returncode=0, stdout=json.dumps(result), stderr='')
+
+        with self.working(), patch('run_wps_job.subprocess.run', side_effect=child):
+            code, result = self.job()
+        self.assertEqual(code, 1)
+        self.assertEqual(result['delivery']['archive_status'], 'success')
+        self.assertTrue(result['job_cleanup']['cleanup_complete'])
+        self.assertFalse(result['cleanup_complete'])
+        self.assertEqual(result['job_status'], 'cleanup_incomplete')
+        self.assertFalse(list(self.root.glob('wps-job-*')))
+        self.assertTrue((self.root / residual).is_file())
+        self.assertEqual((self.root / 'job.wps').read_bytes(), b'published bytes')
 
     def test_timeout_is_pending_and_does_not_guess_worker_has_stopped(self):
         with self.working(), patch('run_wps_job.subprocess.run', side_effect=subprocess.TimeoutExpired('worker', 120)):

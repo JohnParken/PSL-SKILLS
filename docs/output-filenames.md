@@ -25,7 +25,7 @@
 | table-workflow | `apply` 的 `--output`、`--audit` 各传裸文件名，随后交给已配置的 XLSX 提供方归档 |
 | et | `--output` 使用裸文件名，明确交付时加 `--delivery`，单独归档同样使用裸文件名 |
 | dps | 只从任务顶层读取演示文件并向 stdout 返回有界 JSON，交付形式为内容页与续读游标 |
-| bank-writing | 纯文本，无文件写入脚本；授权DOCX交接只指定文件名 |
+| general-writing | 纯文本，无文件写入脚本；授权 DOCX / PPTX 交接只指定裸文件名 |
 | skill-development-standards | 检查器stdout；统一业务输出规则说明，不改维护目标目录或检查器路径参数 |
 
 ## 跨 Skill 兼容

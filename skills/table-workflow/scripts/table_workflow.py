@@ -4,6 +4,8 @@ from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+import re
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,6 +14,139 @@ from workflow_runtime import Dependencies, fields, probe, read_request, require,
 SCHEMA = 'table_workflow_plan_v1'
 MAX_WRITES = 10000
 MAX_REPORT_BYTES = 16 * 1024 * 1024
+ARCHIVE_RECEIPT_FIELDS = ('archive_status', 'archive_attempted', 'archive_verified', 'archive_message',
+                          'archive_user_notice')
+ARCHIVE_DIAGNOSTIC_FIELD = 'archive_diagnostics'
+MAX_ARCHIVE_DIAGNOSTICS_PER_FILE = 4
+MAX_ARCHIVE_DIAGNOSTICS = 8
+ARCHIVE_WORKFLOW_MESSAGES = {
+    'final_batch_not_ready': '最终交付批次未准备完整，归档未执行。',
+    'delivery_call_failed': '归档调用未能确认结果；未取得可读取的已确认原因。',
+    'archive_receipt_mismatch': '归档回执未能证明指定文件与发布摘要相匹配。',
+    'archive_cause_unconfirmed': '提供方未返回可读取的已确认归档原因。',
+}
+ARCHIVE_PROVIDER_MESSAGES = {
+    'missing_router_config': '缺少宿主归档配置',
+    'missing_question_id': '宿主归档配置缺少本轮任务标识 questionId。',
+    'invalid_question_id': '宿主提供的本轮任务标识 questionId 格式无效。',
+    'archive_conflict': '已有同名归档副本，内容与本次交付文件不同。',
+    'archive_digest_mismatch': '文件内容与原始发布 SHA-256 不一致。',
+    'archive_cross_device': '任务目录和归档目标位于不同挂载点。',
+    'archive_permission_denied': '系统拒绝归档所需的文件读取或写入权限。',
+    'archive_storage_full': '归档所需的存储空间不足。',
+}
+
+
+def bare_archive_output(value):
+    if isinstance(value, str) and value not in ('', '.', '..') and '/' not in value and '\\' not in value:
+        return value
+    return None
+
+
+def safe_archive_reason_code(value):
+    if isinstance(value, str) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}', value):
+        return value
+    return None
+
+
+def safe_archive_message(value):
+    if not isinstance(value, str) or not value or len(value) > 240:
+        return None
+    if not any('\u3400' <= char <= '\u9fff' for char in value):
+        return None
+    checked = value
+    for token in ('SHA-256', 'questionId', 'commonParam', 'JSON'):
+        checked = checked.replace(token, '')
+    if re.search(r'[\\/\\\\:]|[0-9]|(?i:traceback|exception|error|question.?id|uuid)', checked):
+        return None
+    if re.search(r'[A-Za-z]{5,}', checked):
+        return None
+    return value
+
+
+def archive_diagnostic(reason_code, message, output=None):
+    code = safe_archive_reason_code(reason_code) or 'archive_cause_unconfirmed'
+    safe_message = safe_archive_message(message) or ARCHIVE_WORKFLOW_MESSAGES.get(
+        code, ARCHIVE_WORKFLOW_MESSAGES['archive_cause_unconfirmed'])
+    item = {'reason_code': code, 'message': safe_message}
+    output = bare_archive_output(output)
+    if output is not None:
+        item['output'] = output
+    return item
+
+
+def provider_archive_diagnostics(receipt, output):
+    if receipt.get('archive_status') not in ('failed', 'partial', 'unknown', 'not_attempted'):
+        return []
+    raw = receipt.get(ARCHIVE_DIAGNOSTIC_FIELD)
+    diagnostics = []
+    seen = set()
+    if isinstance(raw, list):
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            code = safe_archive_reason_code(entry.get('reason_code'))
+            if code is None:
+                continue
+            message = safe_archive_message(entry.get('message')) or ARCHIVE_PROVIDER_MESSAGES.get(code)
+            diagnostic = archive_diagnostic(code, message, output)
+            key = (diagnostic['reason_code'], diagnostic['message'], diagnostic.get('output'))
+            if key not in seen:
+                seen.add(key)
+                diagnostics.append(diagnostic)
+            if len(diagnostics) >= MAX_ARCHIVE_DIAGNOSTICS_PER_FILE:
+                break
+    if diagnostics:
+        return diagnostics
+
+    files = receipt.get('files')
+    item = next((entry for entry in files if isinstance(entry, dict) and entry.get('output') == output
+                 and entry.get('archive_status') == 'failed'), {}) if isinstance(files, list) else {}
+    code = safe_archive_reason_code(item.get('reason_code') or item.get('error_code') or receipt.get('reason_code'))
+    if code == 'current_question_id_unavailable':
+        fallback = safe_archive_reason_code(receipt.get('fallback_reason'))
+        if fallback in ARCHIVE_PROVIDER_MESSAGES:
+            code = fallback
+        else:
+            return [archive_diagnostic(code, '未能确认宿主任务标识；提供方未返回可读取的已确认原因。', output)]
+    return [archive_diagnostic(code, ARCHIVE_PROVIDER_MESSAGES.get(code), output)]
+
+
+def collect_archive_diagnostics(delivery):
+    result = []
+    seen = set()
+    for item in delivery.values():
+        for diagnostic in item.get(ARCHIVE_DIAGNOSTIC_FIELD, []):
+            key = (diagnostic['reason_code'], diagnostic['message'], diagnostic.get('output'))
+            if key not in seen:
+                seen.add(key)
+                result.append(diagnostic)
+            if len(result) >= MAX_ARCHIVE_DIAGNOSTICS:
+                break
+    return result
+
+
+def batch_archive_receipt(delivery):
+    receipts = list(delivery.values())
+    verified = sum(item['archive_verified'] is True for item in receipts)
+    attempts = [item['archive_attempted'] for item in receipts]
+    attempted = True if True in attempts else None if None in attempts else False
+    if verified == len(receipts) and verified:
+        state, message, notice = 'success', '归档完成', '🎉 文件归档成功，请到云空间查看。 ☁️✨'
+    elif verified:
+        state, message = 'partial', '部分归档完成'
+        notice = '部分文件归档成功，请到云空间查看已归档文件；其余文件归档未完成。'
+    elif all(value is False for value in attempts):
+        state, message = 'not_attempted', '归档尚未执行'
+        notice = '整批交付尚未准备完整，归档未执行。'
+    elif any(item['archive_status'] == 'unknown' for item in receipts):
+        state, message = 'unknown', '归档状态未确认'
+        notice = '归档结果尚未确认，请先核对文件结果。'
+    else:
+        state, message = 'failed', '归档未完成'
+        notice = '🥺 本次归档未完成，请先核对文件结果。 📄'
+    return dict(archive_status=state, archive_attempted=attempted, archive_verified=state == 'success',
+                archive_message=message, archive_user_notice=notice)
 
 
 class WorkflowError(ValueError):
@@ -584,14 +719,19 @@ class Workflow:
         self.unchanged_inputs()
         report['output'] = output_path.as_posix()
         report['audit'] = audit_path.as_posix()
+        publishing_file = output_path
         try:
-            candidate.save(output_path)
+            written_sha256 = candidate.save(output_path)
             self.publication['output_written'] = True
-            written_sha256 = self.api.assert_written(candidate, output_path)
+            require(isinstance(written_sha256, str) and re.fullmatch(r'[0-9a-f]{64}', written_sha256) is not None,
+                    'Original publication SHA-256 is missing')
+            self.api.assert_written(candidate, output_path)
+            publishing_file = None
             self.unchanged_inputs()
             self.publication['verification'] = 'workbook_and_inputs_passed'
             report['verification'] = 'written_package_and_inputs_passed'
-            report['output_sha256'] = written_sha256 or hashlib.sha256(output_path.read_bytes()).hexdigest()
+            report['output_sha256'] = written_sha256
+            publishing_file = audit_path
             raw = encode(report).encode('utf-8')
             require(len(raw) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB')
             with audit_path.open('xb') as stream:
@@ -603,11 +743,17 @@ class Workflow:
         except Exception as exc:
             if self.publication['output_written'] is False and output_path.exists():
                 self.publication['output_written'] = 'unknown'
+            diagnostic = archive_diagnostic('final_batch_not_ready', ARCHIVE_WORKFLOW_MESSAGES['final_batch_not_ready'],
+                                            None if publishing_file is None else publishing_file.name)
             self.publication['delivery'] = {
                 str(path): {'archive_status': 'failed', 'reason_code': 'final_batch_not_ready',
                             'archive_attempted': False, 'archive_verified': False, 'files': [],
-                            'archive_user_notice': '整批交付尚未准备完整，归档未执行；已生成文件保留供核验。'}
+                            'archive_message': '归档尚未执行',
+                            'archive_user_notice': '整批交付尚未准备完整，归档未执行；已生成文件保留供核验。',
+                            ARCHIVE_DIAGNOSTIC_FIELD: [diagnostic]}
                 for path in (output_path, audit_path)}
+            self.publication[ARCHIVE_DIAGNOSTIC_FIELD] = [diagnostic]
+            self.publication.update(batch_archive_receipt(self.publication['delivery']))
             raise WorkflowError('Delivery incomplete; retain existing outputs for inspection, do not regenerate blindly',
                                 {'reason': str(exc), 'output_exists': output_path.exists(), 'audit_exists': audit_path.exists()}) from exc
         delivery = {}
@@ -615,21 +761,43 @@ class Workflow:
             result = {'sha256': digest}
             try:
                 self.api.finish_delivery(result, str(path), [*self.snapshots, *(str(other) for other in (output_path, audit_path) if other != path)])
-                delivery[path.as_posix()] = result['delivery'] | {'archive_attempted': True, 'sha256': digest}
+                delivery[path.as_posix()] = result['delivery'] | {
+                    'archive_attempted': result.get('archive_attempted', True), 'sha256': digest}
             except Exception as exc:
+                message = ('归档调用超时，结果未确认。'
+                           if isinstance(exc, (TimeoutError, subprocess.TimeoutExpired))
+                           else ARCHIVE_WORKFLOW_MESSAGES['delivery_call_failed'])
+                diagnostic = archive_diagnostic('delivery_call_failed', message, path.name)
                 delivery[path.as_posix()] = {
-                    'archive_status': 'failed', 'reason_code': 'delivery_call_failed', 'files': [],
+                    'archive_status': 'unknown', 'reason_code': 'delivery_call_failed', 'files': [],
                     'archive_attempted': None, 'sha256': digest,
+                    'archive_message': '归档状态未确认',
                     'archive_user_notice': '交付文件归档未完成，请保留主文件后重试归档。',
-                    'warnings': [str(exc)]}
-        for item in delivery.values():
+                    ARCHIVE_DIAGNOSTIC_FIELD: [diagnostic]}
+        for path, item in delivery.items():
             files = item.get('files', [])
+            diagnostics = provider_archive_diagnostics(item, Path(path).name)
             item['archive_verified'] = (
-                item.get('archive_status') == 'success' and bool(files)
-                and all(entry.get('archive_status') in ('copied', 'already_archived')
-                        and entry.get('archive_verified') is True for entry in files)
+                item.get('archive_status') == 'success' and item['archive_attempted'] is True
+                and item.get('archive_contract') == 'archive-delivery-v2'
+                and all(type(item.get(key)) is int for key in ('requested_count', 'completed_count', 'failed_count'))
+                and item.get('requested_count') == item.get('completed_count') == 1 and item.get('failed_count') == 0
+                and isinstance(files, list) and len(files) == 1 and isinstance(files[0], dict)
+                and files[0].get('output') == path and files[0].get('sha256') == item['sha256']
+                and files[0].get('archive_status') in ('copied', 'already_archived')
+                and files[0].get('archive_verified') is True
             )
-        archive_failed = any(not item['archive_verified'] for item in delivery.values())
+            if item.get('archive_status') == 'success' and not item['archive_verified']:
+                item.update(archive_status='unknown', reason_code='archive_receipt_mismatch',
+                            archive_message='归档状态未确认',
+                            archive_user_notice='归档结果尚未确认，请先核对文件结果。')
+                diagnostics.insert(0, archive_diagnostic(
+                    'archive_receipt_mismatch', ARCHIVE_WORKFLOW_MESSAGES['archive_receipt_mismatch'], Path(path).name))
+            if diagnostics:
+                item[ARCHIVE_DIAGNOSTIC_FIELD] = diagnostics
+            else:
+                item.pop(ARCHIVE_DIAGNOSTIC_FIELD, None)
+        archive = batch_archive_receipt(delivery)
         residuals = any(item.get('temporary_residuals') for item in delivery.values())
         cleanup = 'no_workflow_intermediates'
         cleanup_complete = True
@@ -637,14 +805,19 @@ class Workflow:
             cleanup, cleanup_complete = 'archive_cleanup_incomplete', False
         elif any(item['archive_attempted'] is None for item in delivery.values()):
             cleanup, cleanup_complete = 'archive_cleanup_unknown', None
-        incomplete = cleanup_complete is not True or archive_failed
-        return self.receipt(report) | {'delivery': delivery, 'output': str(output_path), 'audit': str(audit_path),
-                                      'output_written': True, 'audit_written': True,
-                                      'final_deliverables': [str(output_path), str(audit_path)],
-                                      'delivery_batch_status': 'incomplete' if incomplete else 'complete',
-                                      'delivery_incomplete': incomplete,
-                                      'workflow_intermediate_files_created': 0, 'write_probes': 'created_read_back_removed',
-                                      'cleanup': cleanup, 'cleanup_complete': cleanup_complete}
+        incomplete = cleanup_complete is not True or not archive['archive_verified']
+        result = self.receipt(report) | archive | {'delivery': delivery, 'output': str(output_path), 'audit': str(audit_path),
+                                                   'output_written': True, 'audit_written': True,
+                                                   'final_deliverables': [str(output_path), str(audit_path)],
+                                                   'delivery_batch_status': 'incomplete' if incomplete else 'complete',
+                                                   'delivery_incomplete': incomplete,
+                                                   'workflow_intermediate_files_created': 0,
+                                                   'write_probes': 'created_read_back_removed',
+                                                   'cleanup': cleanup, 'cleanup_complete': cleanup_complete}
+        diagnostics = collect_archive_diagnostics(delivery)
+        if diagnostics:
+            result[ARCHIVE_DIAGNOSTIC_FIELD] = diagnostics
+        return result
 
     def unchanged_inputs(self):
         for path, (_, digest) in self.snapshots.items():
@@ -699,6 +872,7 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
     # or erase its file identities/partial/cleanup state because diagnostics grew.
     core = ('schema_version', 'status', 'operation', 'verification', 'output', 'audit', 'output_written', 'audit_written',
             'delivery_incomplete', 'delivery_batch_status', 'final_deliverables', 'cleanup', 'cleanup_complete',
+            *ARCHIVE_RECEIPT_FIELDS, ARCHIVE_DIAGNOSTIC_FIELD,
             'write_count', 'warning_count', 'source_partial_count',
             'lookup_count', 'check_count', 'checks_failed', 'checks_unassessed',
             'complete_data_for_computation', 'error_type', 'check_kind', 'artifact_validation', 'task_writable')
@@ -709,14 +883,19 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
         compact['message'] = result['message'][:1000]
         compact['message_truncated'] = True
     if 'delivery' in result:
-        compact['delivery'] = {path: {'archive_status': item.get('archive_status', 'unknown'),
-                                     'archive_verified': item.get('archive_verified'),
-                                     'archive_attempted': item.get('archive_attempted'),
-                                     'sha256': item.get('sha256'),
-                                     'archive_message': item.get('archive_message'),
-                                     'archive_user_notice': item.get('archive_user_notice'),
-                                     'temporary_residual_count': len(item.get('temporary_residuals', [])),
-                                     'details_omitted_due_to_budget': True} for path, item in result['delivery'].items()}
+        compact['delivery'] = {}
+        for path, item in result['delivery'].items():
+            summary = {'archive_status': item.get('archive_status', 'unknown'),
+                       'archive_verified': item.get('archive_verified'),
+                       'archive_attempted': item.get('archive_attempted'),
+                       'sha256': item.get('sha256'),
+                       'archive_message': item.get('archive_message'),
+                       'archive_user_notice': item.get('archive_user_notice'),
+                       'temporary_residual_count': len(item.get('temporary_residuals', [])),
+                       'details_omitted_due_to_budget': True}
+            if item.get(ARCHIVE_DIAGNOSTIC_FIELD):
+                summary[ARCHIVE_DIAGNOSTIC_FIELD] = item[ARCHIVE_DIAGNOSTIC_FIELD]
+            compact['delivery'][path] = summary
     if 'files' in result:
         compact['files'] = [{key: item[key] for key in ('path', 'sha256', 'source_status')} for item in result['files'][:3]]
         compact['files_omitted_due_to_budget'] = max(0, len(result['files']) - 3)
@@ -767,14 +946,14 @@ def main():
         if (args.command == 'apply' and not args.verbose and not result['delivery_incomplete']
                 and result.get('status') != 'partial'):
             result['delivery'] = {
-                path: {key: item[key] for key in ('archive_status', 'archive_attempted', 'archive_verified', 'sha256')}
+                path: {key: item[key] for key in (*ARCHIVE_RECEIPT_FIELDS, 'sha256', ARCHIVE_DIAGNOSTIC_FIELD)
+                       if key in item}
                 for path, item in result['delivery'].items()
             }
-            result['archive_user_notice'] = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
             keep = {'schema_version', 'status', 'verification', 'output', 'audit', 'output_written',
                     'audit_written', 'final_deliverables', 'delivery', 'delivery_batch_status',
-                    'delivery_incomplete', 'cleanup', 'cleanup_complete', 'write_count', 'archive_user_notice', 'warning_count',
-                    'warnings_preview', 'warnings_omitted', 'checks_failed', 'checks_unassessed'}
+                    'delivery_incomplete', 'cleanup', 'cleanup_complete', 'write_count', *ARCHIVE_RECEIPT_FIELDS, 'warning_count',
+                    ARCHIVE_DIAGNOSTIC_FIELD, 'warnings_preview', 'warnings_omitted', 'checks_failed', 'checks_unassessed'}
             result = {key: value for key, value in result.items() if key in keep}
         if args.command in ('inspect', 'names'):
             write_read_result(result)

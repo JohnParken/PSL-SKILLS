@@ -14,7 +14,7 @@ EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf')
 class ExecuteExampleTests(unittest.TestCase):
     def test_file_deliveries_use_bare_name_in_main_entry(self):
         """Keep the output and archive rule visible before loading optional references."""
-        skills = ('bank-writing', 'et', 'pptx', 'table-workflow',
+        skills = ('et', 'general-writing', 'pptx', 'table-workflow',
                   'tl-docx', 'tl-pptx', 'wps')
         for name in skills:
             with self.subTest(skill=name):

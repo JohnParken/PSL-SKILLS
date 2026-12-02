@@ -13,6 +13,233 @@ import secrets
 
 ACTIVE = ContextVar('wps_task_paths', default=None)
 WRITES = ContextVar('wps_candidate_writes', default=None)
+CLEANUP_SCOPE = ContextVar('wps_deferred_cleanup', default=None)
+
+
+class DeferredCleanup:
+    """Hold verified task-owned cleanup callbacks until delivery has been archived."""
+
+    def __init__(self):
+        self._resources = ExitStack()
+        self._states = []
+        self._closed = False
+
+    def defer_stack(self, resources, state):
+        self._states.append(state)
+
+        def close_resources():
+            try:
+                resources.close()
+            except Exception as exc:
+                state['cleanup_complete'] = False
+                state.setdefault('cleanup_issues', []).append({'reason': str(exc)})
+
+        self._resources.callback(close_resources)
+
+    def defer(self, callback, state):
+        self._states.append(state)
+
+        def cleanup():
+            try:
+                callback()
+            except Exception as exc:
+                state['cleanup_complete'] = False
+                state.setdefault('cleanup_issues', []).append({'reason': str(exc)})
+
+        self._resources.callback(cleanup)
+
+    def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        self._resources.close()
+
+    def report(self):
+        issues = []
+        for state in self._states:
+            issues.extend(state.get('cleanup_issues') or [])
+        return {
+            'cleanup_complete': all(state.get('cleanup_complete') is True for state in self._states),
+            'cleanup_issues': issues,
+        }
+
+
+@contextmanager
+def deferred_cleanup_scope():
+    """Defer only cleanup explicitly registered for a verified publication."""
+    scope = DeferredCleanup()
+    token = CLEANUP_SCOPE.set(scope)
+    try:
+        yield scope
+    finally:
+        CLEANUP_SCOPE.reset(token)
+        scope.close()
+
+
+def defer_cleanup(callback, state):
+    """Register one task-owned cleanup callback; return false outside a CLI scope."""
+    scope = CLEANUP_SCOPE.get()
+    if scope is None:
+        return False
+    scope.defer(callback, state)
+    return True
+
+
+class TaskTemporaryDirectory:
+    """Temporary workspace that can be retained through CLI archival."""
+
+    def __init__(self, *, prefix, directory):
+        self.state = {'cleanup_complete': False, 'cleanup_issues': []}
+        self._access = ACTIVE.get()
+        self._temporary = None
+        self._parent = None
+        self._root = None
+        self._name = None
+        self._parent_identity = None
+        self._root_identity = None
+        self._keep = False
+        self._done = False
+        self._registered = False
+        if CLEANUP_SCOPE.get() is not None and self._access is not None:
+            try:
+                required = (os.mkdir, os.open, os.stat, os.unlink, os.rmdir)
+                if (not all(call in os.supports_dir_fd for call in required)
+                        or os.stat not in os.supports_follow_symlinks or os.listdir not in os.supports_fd):
+                    raise ValueError('Descriptor-based temporary workspace cleanup unavailable')
+                self._name = prefix + secrets.token_hex(16)
+                self.path = self._access.root / self._name
+                self._parent = os.dup(self._access.descriptor)
+                parent_info = os.fstat(self._parent)
+                access_info = os.fstat(self._access.descriptor)
+                if (parent_info.st_dev, parent_info.st_ino) != (access_info.st_dev, access_info.st_ino):
+                    raise ValueError('Task directory changed before temporary workspace registration')
+                self._parent_identity = (parent_info.st_dev, parent_info.st_ino)
+                # Register ownership before making the private directory name live.
+                self._registered = defer_cleanup(self._cleanup_deferred, self.state)
+                os.mkdir(self._name, mode=0o700, dir_fd=self._parent)
+                self._root = os.open(self._name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=self._parent)
+                root_info = os.fstat(self._root)
+                named = os.stat(self._name, dir_fd=self._parent, follow_symlinks=False)
+                if (not stat.S_ISDIR(named.st_mode)
+                        or (root_info.st_dev, root_info.st_ino) != (named.st_dev, named.st_ino)):
+                    raise ValueError('Temporary workspace identity could not be confirmed')
+                self._root_identity = (root_info.st_dev, root_info.st_ino)
+                self._device = root_info.st_dev
+            except (OSError, ValueError):
+                self._done = True
+                self.state['cleanup_complete'] = False
+                self.state['cleanup_issues'].append({'reason': 'Temporary workspace setup could not be verified',
+                                                     'temporary': self._name})
+                self._close_pinned_descriptors()
+                raise
+        else:
+            self._temporary = tempfile.TemporaryDirectory(prefix=prefix, dir=directory)
+            self.path = Path(self._temporary.name).absolute()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if not self._keep or exc_type is not None:
+            self.cleanup()
+            if not self._registered and self.state.get('cleanup_complete') is not True:
+                issue = (self.state.get('cleanup_issues') or [{'reason': 'Temporary workspace cleanup failed'}])[0]
+                raise OSError(issue.get('reason', 'Temporary workspace cleanup failed'))
+
+    def retain_for_archive(self, result):
+        """Hold only a verified successful publication across the archive call."""
+        self._keep = bool(
+            self._registered
+            and isinstance(result, dict)
+            and result.get('status') in ('success', 'partial')
+            and result.get('output_written') is True
+            and result.get('publication_verification') == 'identity_and_bytes_verified'
+        )
+        return self._keep
+
+    def _close_pinned_descriptors(self):
+        for attr in ('_root', '_parent'):
+            descriptor = getattr(self, attr)
+            if descriptor is None:
+                continue
+            setattr(self, attr, None)
+            try:
+                os.close(descriptor)
+            except OSError as exc:
+                self.state['cleanup_complete'] = False
+                self.state['cleanup_issues'].append({'reason': str(exc), 'temporary': str(self.path)})
+
+    def _cleanup_deferred(self):
+        self.cleanup()
+
+    def cleanup(self):
+        if self._done:
+            return
+        self._done = True
+        try:
+            if self._registered:
+                def live():
+                    parent_info = os.fstat(self._parent)
+                    named = os.stat(self._name, dir_fd=self._parent, follow_symlinks=False)
+                    root_info = os.fstat(self._root)
+                    if ((parent_info.st_dev, parent_info.st_ino) != self._parent_identity
+                            or not stat.S_ISDIR(named.st_mode)
+                            or (named.st_dev, named.st_ino) != self._root_identity
+                            or (root_info.st_dev, root_info.st_ino) != self._root_identity):
+                        raise ValueError('Temporary workspace identity changed; unknown entry retained')
+
+                live()
+                _empty_task_workspace(self._root, live, self._device)
+                live()
+                try:
+                    current = os.stat(self._name, dir_fd=self._parent, follow_symlinks=False)
+                except FileNotFoundError:
+                    raise ValueError('Temporary workspace disappeared before final removal')
+                if (current.st_dev, current.st_ino) != self._root_identity:
+                    raise ValueError('Temporary workspace changed before final removal')
+                os.rmdir(self._name, dir_fd=self._parent)
+            else:
+                self._temporary.cleanup()
+            self.state['cleanup_complete'] = True
+        except (OSError, ValueError, RecursionError) as exc:
+            self.state['cleanup_complete'] = False
+            self.state['cleanup_issues'].append({'reason': str(exc), 'temporary': str(self.path)})
+        finally:
+            self._close_pinned_descriptors()
+
+
+def _empty_task_workspace(descriptor, live, device):
+    """Remove only ordinary, single-link files under a pinned workspace root."""
+    for name in os.listdir(descriptor):
+        live()
+        info = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+        if info.st_dev != device:
+            raise OSError('Unexpected mounted filesystem; temporary workspace retained')
+        if stat.S_ISDIR(info.st_mode):
+            child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor)
+            try:
+                if not os.path.samestat(info, os.fstat(child)):
+                    raise OSError('Temporary subdirectory changed')
+
+                def child_live():
+                    live()
+                    named = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+                    if not os.path.samestat(named, os.fstat(child)):
+                        raise OSError('Temporary subdirectory changed')
+
+                _empty_task_workspace(child, child_live, device)
+                child_live()
+                os.rmdir(name, dir_fd=descriptor)
+            finally:
+                os.close(child)
+        elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+            live()
+            current = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+            if not os.path.samestat(info, current):
+                raise OSError('Temporary file changed')
+            os.unlink(name, dir_fd=descriptor)
+        else:
+            raise OSError('Unexpected link or special entry; temporary workspace retained')
 
 
 class TaskPaths:
@@ -171,36 +398,42 @@ def write_capabilities():
 
 def _verify_published(path, identity, expected, *, parent=None, candidate=False):
     """Verify the immutable snapshot and return its confirmed SHA-256 digest."""
+    from _wps_artifact_runtime.archive_delivery import ArchiveDigestMismatch, ArchiveEvidenceError
+
     options = {} if parent is None else {'dir_fd': parent}
     descriptor = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0), **options)
     with os.fdopen(descriptor, 'rb') as stream:
         before = os.fstat(stream.fileno())
         size, digest = expected
-        if (not stat.S_ISREG(before.st_mode) or (before.st_dev, before.st_ino) != identity
-                or before.st_size != size or hashlib.sha256(stream.read(size + 1)).hexdigest() != digest):
-            raise ValueError('Candidate bytes changed; publication stopped' if candidate
-                             else 'Published file differs from validated candidate; inspect before retry')
+        mismatch = ('Candidate bytes changed; publication stopped' if candidate
+                    else 'Published file differs from validated candidate; inspect before retry')
+        if not stat.S_ISREG(before.st_mode) or (before.st_dev, before.st_ino) != identity or before.st_size != size:
+            raise ArchiveEvidenceError(mismatch, 'publication_type_or_size_changed')
+        if hashlib.sha256(stream.read(size + 1)).hexdigest() != digest:
+            raise ArchiveDigestMismatch(mismatch)
         after = os.fstat(stream.fileno())
         named = os.stat(path, follow_symlinks=False, **options)
         if ((before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)
                 or (named.st_dev, named.st_ino) != identity):
-            raise ValueError('Published file changed during verification; inspect before retry')
+            raise ArchiveEvidenceError('Published file changed during verification; inspect before retry', 'archive_source_changed')
     return digest
 
 
 def verify_delivery_output(path, receipt):
     """Verify the published inode and bytes, even if that inode has another name."""
+    from _wps_artifact_runtime.archive_delivery import ArchiveEvidenceError
     from wps_cfb import MAX_FILE_BYTES
 
     target = Path(receipt.get('publication_target') or '')
     if target.absolute() != path.absolute():
-        raise ValueError('Delivery filename differs from verified publication')
+        raise ArchiveEvidenceError('Delivery filename differs from verified publication', 'publication_name_mismatch')
     identity = receipt.get('published_identity')
     size = receipt.get('file_size')
     digest = receipt.get('published_sha256')
-    if (not identity or type(size) is not int or not 0 <= size <= MAX_FILE_BYTES
-            or not digest or not hasattr(os, 'O_NOFOLLOW')):
-        raise ValueError('Verified publication evidence is unavailable')
+    if not identity or type(size) is not int or not 0 <= size <= MAX_FILE_BYTES or not digest:
+        raise ArchiveEvidenceError('Verified publication evidence is unavailable', 'publication_evidence_missing')
+    if not hasattr(os, 'O_NOFOLLOW'):
+        raise ArchiveEvidenceError('Safe publication verification requires O_NOFOLLOW', 'archive_safe_io_unavailable')
     access = ACTIVE.get()
     parent_context = access.parent(path) if access is not None else nullcontext((None, path))
     with parent_context as (parent, name):
@@ -218,7 +451,8 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
     else:
         write_capabilities()
         parent_context = access.parent(target, create=True)
-    with parent_context as (parent, target_name), ExitStack() as resources:
+    with ExitStack() as resources:
+        parent, target_name = resources.enter_context(parent_context)
         parent_identity = None
         if parent is None:
             parent_path = Path(target).parent
@@ -276,13 +510,10 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
 
         publish.receipt = state
         primary = None
-        try:
-            yield candidate, publish
-        except BaseException as exc:
-            primary = exc
-            raise
-        finally:
-            cleanup_error = None
+        cleanup_error = None
+
+        def cleanup_candidate():
+            nonlocal cleanup_error
             try:
                 remaining = os.stat(temporary, follow_symlinks=False, **options)
                 if (remaining.st_dev, remaining.st_ino) != identity:
@@ -296,6 +527,21 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
                 state['cleanup_issues'].append({'reason': str(exc), 'temporary': str(candidate)})
             finally:
                 WRITES.reset(token)
+
+        try:
+            yield candidate, publish
+        except BaseException as exc:
+            primary = exc
+            raise
+        finally:
+            cleanup_scope = CLEANUP_SCOPE.get()
+            if (primary is None and cleanup_scope is not None
+                    and state.get('publication_verification') == 'identity_and_bytes_verified'):
+                state['cleanup_deferred'] = True
+                resources.callback(cleanup_candidate)
+                cleanup_scope.defer_stack(resources.pop_all(), state)
+            else:
+                cleanup_candidate()
             if primary is not None:
                 primary.publication = dict(state)
             elif cleanup_error is not None:

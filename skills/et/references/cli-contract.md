@@ -4,7 +4,7 @@
 
 ## 入口
 
-标准读取与外部编排共用 `<skill-root>/scripts/et_cli.py`；实际解析仍由原read_et实现，旧read_et API保留；run/read_et.py CLI 默认改为有界内容页，完整内容显式使用 --all-content，原输出显式使用 --profile full。先按主入口完成环境自检；原生XLSX交给对应技能。
+标准读取与外部编排共用 `<skill-root>/scripts/et_cli.py`；实际解析仍由原read_et实现，旧read_et API保留；run/read_et.py CLI 默认改为有界内容页，完整内容显式使用 --all-content，原输出显式使用 --profile full。先按主入口完成环境自检。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" capabilities")
@@ -79,7 +79,7 @@ UTF-8 JSON；进程流每行一个完整报文，不将大数据打印到模型�
 
 `run ./input.et --output 读取结果.json --delivery` 将完整读取 JSON 声明为用户最终交付（Python 3.10+）；写后流式核对 manifest 字节数、SHA-256 和稳定文件身份，再保护原件调用本包归档。清单新增 final_deliverables、output_written、delivery，读取状态与退出码 0/3 保留；归档失败可能业务退出 0，必须检查 delivery.archive_status。--delivery 必须与 --output 同用，不能用于 --check 或有界视图。内部 --output 不自动归档。
 
-归档失败保留已写 JSON，修复配置或目标问题后只调用 archive_delivery.py 显式清单重试，按当次宿主 questionId 归档；不要重跑读取覆盖文件。宿主另存分析 JSON 时也须明确最终清单、保留 partial/范围诊断并验收后归档。协议 read/metadata 仍只返回数据，不自动声明文件交付；旧消费者无需新增参数。
+归档失败保留已写 JSON，修复配置或目标问题后，用实际文件名和原始回执的 `sha256` 调用 `<skill-root>/scripts/archive_delivery.py` 重试。按当前宿主 questionId 归档。宿主另存分析 JSON 时，保存后先验收并记录原始发布摘要和 partial/范围诊断，再归档。协议 `read` 和 `metadata` 继续只返回数据。
 
 ## 独立解析期分页接口
 

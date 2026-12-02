@@ -1,10 +1,10 @@
 # 文件交付生命周期、复杂 JSON 调用模板与故障恢复
 
-先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检` 中的归档展示边界：任何机器回执、日志、`archive_output`、`files[].archive_output`、内部归档目录与任务 ID 均禁止出现在面向用户的正文、代码块或链接中；主文件仅使用宿主确认的真实交付引用。
+面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
 
 ## 受控运行器 `run_xlsx_task.py` 与自动归档覆盖
 
-所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。白名单覆盖全部 12 个写文件 CLI：
+所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出及专项报表在原有自动收尾触发点归档，并在顶层回执保留发布 SHA-256。该摘要必须来自本次 `Workbook.save()` 返回值，或来自实际写入的 UTF-8 CSV/TSV 字节；禁止在归档时从磁盘重算摘要来重建发布身份。白名单覆盖全部 12 个写文件 CLI：
 - `stdlib_xlsx.py`（`create` / `edit` / `calculate`）
 - `xlsx_tabular.py`（`import` / `export`）
 - `xlsx_result_export.py`
@@ -21,9 +21,13 @@
 
 主文件已写入且收尾状态确定时，公式 `incomplete` 和已保留特殊公式缓存的 `partial` 编辑均默认输出精简回执，分别退出 2 和 3。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。`--preserve-caches` 的精简回执报告 `calculation_status="not_run"`。逐格诊断和清理明细使用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果。归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。清理异常或发布结果不明时检查原回执和原清理清单。
 
+失败、部分成功或归档结果未确认时，默认回执中的 `archive_diagnostics` 给出已知原因。按原因条目的文件名和中文 `message` 说明实际发生了什么，不能确认具体原因时明确说明。批次原因可覆盖整份清单。隐藏归档路径、任务标识值和原始异常日志。
+
 创建与编辑的精简和详细回执均保留输入告警 `input_warnings`。其中 `formula_like_literal` 表示本次规格以 `value` 写入了以 `=` 开头的文本。记录包含受影响的总数 `count`、至多五个 `cells` 示例（`sheet` 和 `cell`）和改用 `formula` 的提示。计算结果状态与归档状态仍按各自回执判断。
 
 ## 归档状态核验与标准用户话术
+
+先按原发布摘要核验归档副本，再清理归档暂存及本轮登记的配置。归档暂存有残留时继续清理可确认归属的业务配置。已核验归档保留 `archive_status=success` 和 `archive_verified=true`，清理结果另报 `cleanup_complete=false`。
 
 归档读取本轮环境 `ROUTER_CONFIG_VARIABLES` 中的 `questionId`，核对源与目标 SHA-256。保留回执中的机器字段 `archive_message` 供内部核验，面向用户仅按完整核验后的状态采用 `archive_user_notice` 或等义话术：
 - 默认回执 `archive_status="success"` 且 `archive_verified=true` 表示非空完整清单的每项均已复制或为已核验同内容副本。完整回执在 `delivery.files` 中逐项核对。此时采用“🎉 文件归档成功，请到云空间查看。 ☁️✨”。
@@ -42,7 +46,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root
 
 ## 自定义临时文件登记 `xlsx_lifecycle.py` 与单独归档重试
 
-1. **单独归档重试**。环境恢复后，使用回执中的实际文件名和原发布 SHA-256，只重试归档。摘要不符时报告 `archive_digest_mismatch` 并保留现有文件。
+1. **单独归档重试**。环境恢复后，使用回执中的实际文件名和原发布 SHA-256，只重试归档。每个文件都必须提供 `--sha256`；多文件脚本按文件名顺序重复提供对应摘要。只使用原发布回执中的摘要，不从当前磁盘文件生成替代值。摘要缺失或无效时归档失败且不复制；摘要不符时报告 `archive_digest_mismatch` 并保留现有文件。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" 报告.xlsx --sha256 回执中的SHA256 --protect-input 原件.xlsx")

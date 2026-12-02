@@ -31,7 +31,7 @@ import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ('bank-writing', 'document-navigation', 'dps', 'et', 'ofd', 'pptx',
+NAMES = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
          'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps')
 
 
@@ -535,7 +535,8 @@ class SkillRuntimePackages(unittest.TestCase):
                     '--protect', 'input.txt', '--deliverable', 'final.txt')
         (self.work / 'temporary.txt').write_bytes(b'owned temporary')
         (self.work / 'final.txt').write_bytes(b'verified result')
-        archived = self.invoke('tl-xlsx', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt')
+        archived = self.invoke('tl-xlsx', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt',
+                               '--sha256', digest(b'verified result'))
         self.assertEqual(json.loads(archived.stdout)['archive_status'], 'success')
         self.invoke('table-workflow', 'lifecycle.py', 'seal', 'task.cleanup.json', '--outcome', 'success',
                     '--verified', '--archive-status', 'success')
@@ -552,11 +553,11 @@ class SkillRuntimePackages(unittest.TestCase):
                 self.invoke('skill-development-standards', 'check_skill.py', installed, '--strict')
 
     def test_bank_writing_complete_reference_closure(self):
-        skill = self.installs['bank-writing']
-        source = ROOT / 'skills/bank-writing'
+        skill = self.installs['general-writing']
+        source = ROOT / 'skills/general-writing'
         expected = {p.relative_to(source).as_posix() for p in (source / 'references').rglob('*') if p.is_file()}
         self.assertTrue(expected)
-        self.assertTrue(expected.issubset(self.before['bank-writing']))
+        self.assertTrue(expected.issubset(self.before['general-writing']))
         for path in skill.rglob('*.md'):
             for relative in re.findall(r'<skill-root>/([A-Za-z_][A-Za-z0-9_./-]*)', path.read_text(encoding='utf-8')):
                 self.assertTrue((skill / relative.rstrip('.')).exists(), f'{path.name}: missing {relative}')

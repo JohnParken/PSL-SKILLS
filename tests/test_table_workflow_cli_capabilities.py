@@ -67,6 +67,8 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}):
             result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
             self.assertFalse(result['delivery_incomplete'])
+            self.assertTrue(result['archive_verified'])
+            self.assertEqual(result['archive_message'], '归档完成')
             for name in ('filled.xlsx', 'audit.json'):
                 self.assertEqual(result['delivery'][name]['archive_status'], 'success')
                 self.assertEqual(Path(name).read_bytes(), (Path('output/workflow-cli-test')/name).read_bytes())
@@ -74,6 +76,7 @@ class CliCapabilityTests(fixtures.WorkflowTests):
             conflict.write_bytes(b'existing protected archive')
             result = Workflow(self.api).apply(self.plan, 'second.xlsx', 'second.json')
             self.assertTrue(result['delivery_incomplete'])
+            self.assertEqual(result['archive_status'], 'partial')
             self.assertEqual(conflict.read_bytes(), b'existing protected archive')
             self.assertTrue(Path('second.xlsx').is_file())
         with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': '{invalid'}):
@@ -120,6 +123,7 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         self.assertEqual(caps['skill'], 'tl-xlsx')
         self.assertEqual(caps['interface_version'], 2)
         self.assertTrue(caps['delivery_expected_sha256'])
+        self.assertTrue(caps['delivery_requires_publication_sha256'])
 
         wf = Workflow(deps)
         names_res = wf.names({'path': 'current.xlsx'})
@@ -151,6 +155,23 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         self.assertEqual(changed['delivery']['tl-changed.xlsx']['files'][0]['reason_code'], 'archive_digest_mismatch')
         self.assertFalse(Path('output/bound-delivery/tl-changed.xlsx').exists())
         self.assertEqual(changed['delivery']['tl-changed.json']['archive_status'], 'success')
+
+    def test_batch_rejects_receipt_for_a_different_digest(self):
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'batch-digest-mismatch'}]})
+        finish = self.api.finish_delivery
+
+        def alter_receipt(result, path, protected):
+            finish(result, path, protected)
+            if path.endswith('.json'):
+                result['delivery']['files'][0]['sha256'] = '0' * 64
+
+        with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}),
+              patch.object(self.api, 'finish_delivery', side_effect=alter_receipt)):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+        self.assertTrue(result['delivery_incomplete'])
+        self.assertEqual(result['archive_status'], 'partial')
+        self.assertFalse(result['archive_verified'])
+        self.assertEqual(result['delivery']['audit.json']['reason_code'], 'archive_receipt_mismatch')
 
 
 # Tests requiring fixture mutation of ZIP internals remain in the compatibility
@@ -228,7 +249,8 @@ class WireTests(unittest.TestCase):
         self.assertIs(current['delivery_filename_only'], True)
         ready = subprocess.CompletedProcess([], 0, json.dumps({'status': 'ready', 'check_kind': 'environment',
                                                              'artifact_validation': 'not_run'}), '')
-        for changes in ({'interface_version': 1}, {'delivery_filename_only': False}, {'delivery_filename_only': None}):
+        for changes in ({'interface_version': 1}, {'delivery_filename_only': False}, {'delivery_filename_only': None},
+                        {'delivery_expected_sha256': False}, {'delivery_expected_sha256': None}):
             bad = subprocess.CompletedProcess([], 0, json.dumps(current | changes), '')
             with self.subTest(changes=changes), patch('workflow_runtime.Dependencies.run_process', side_effect=[ready, bad]):
                 with self.assertRaises(ValueError):

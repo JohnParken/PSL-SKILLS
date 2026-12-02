@@ -2,7 +2,7 @@
 
 维护资源说明：文中 `docs/maintenance/wps/` 与 `skills/wps/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；运行任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
 
-最终回复先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检` 中的归档展示边界：完整或精简机器回执均不整段转贴；`archive_output` 和 `files[].archive_output` 不能作为下载地址。正文、链接文字与链接目标均不得带出归档路径、目录或任务 ID；异常仅概括实际影响，主文件链接只使用宿主确认的真实主文件引用。
+面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
 
 ## 统一归档契约
 
@@ -14,21 +14,23 @@
 
 ## 默认交付
 
-普通成功时简洁告知文档已生成并提供宿主实际支持的主文件链接，不逐项复述机器回执、后端或内部格式。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code` 和 `fallback_reason`；`archive_failures` 按文件仅列 `output` 与 `reason_code`；可选 `archive_temp_residual_count` 表示归档临时残留数）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`。业务失败、partial 与收尾异常保留原完整诊断边界；需要完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
+普通成功时列出实际文件名并给出归档成功提示。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`final_deliverables`、`archive_attempted`、`archive_status`、`archive_message`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code` 和 `fallback_reason`；`archive_failures` 按文件仅列 `output` 与 `reason_code`；可选 `archive_temp_residual_count` 表示归档临时残留数）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`。业务失败、partial 与收尾异常保留原完整诊断边界；需要完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
 
-创建、重排编辑和导出CLI在主文件发布后核验通过、内部候选清理完成后，自动调用随包公共归档实现；不用再调用外部artifact-lifecycle。裸读取、inspect、check及底层Python生成/编辑/转换API不归档。简单任务继续用原CLI的stdin或内联JSON，不为收尾创建额外文件。
+创建、重排编辑和导出CLI在主文件身份及字节核验通过、请求的追加回读通过后，先调用随包公共归档实现，再按原身份和受控路径清理内部候选及工作区；不用再调用外部artifact-lifecycle。裸读取、inspect、check及底层Python生成/编辑/转换API不归档。简单任务继续用原CLI的stdin或内联JSON，不为收尾创建额外文件。
+
+失败、部分成功或归档结果未确认时，默认回执中的 `archive_diagnostics` 给出已知原因。按原因条目的文件名和中文 `message` 说明实际发生了什么，不能确认具体原因时明确说明。批次原因可覆盖整份清单。隐藏归档路径、任务标识值和原始异常日志。
 
 主文件保留在任务目录，归档只是复制。配置从 `ROUTER_CONFIG_VARIABLES` 的 `commonParam/questionId` 读取，缺失、格式错误或 ID 无效时返回 `delivery.archive_status=failed`。归档冲突时保留历史，归档失败时保留已生成的主文件。归档复制和校验失败沿用业务状态及退出码，须分别核对归档、发布和清理结果。
 
 自动归档先核对本次发布主文件的原路径、身份、大小和 SHA-256，未通过时返回 `delivery_verification_failed`。归档入口以原始发布摘要为期望值，校验主文件和写入完成的归档候选。归档入口检测到摘要变化时返回 `archive_digest_mismatch`，并在独占发布归档链接前停止。发布后仍复核身份、大小和摘要，复核失败时报告归档失败并保留已有副本供检查。若已核验的主文件多了硬链接，WPS 按原路径、文件身份和内容核对同一普通文件。上传原件、配置和候选文件仍执行既有路径和硬链接校验，软链接、替换后的主文件及受保护输入的别名仍被拒绝。
 
-失败后仅重试归档，传实际主文件裸文件名及原始发布回执中的 `sha256`；不重跑业务。独立单文件归档 CLI 的 `--sha256` 为可选参数，省略仍兼容旧调用：
+失败后仅重试归档，传实际主文件裸文件名及原始发布回执中的 `sha256`。独立归档 CLI 必须为每个交付文件提供一个 `--sha256`，多个文件按文件名参数的顺序传入。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/archive_delivery.py\" \"工作汇报.wps\" --sha256 \"<原始发布回执中的 SHA-256>\"")
 ```
 
-partial结果可归档其已明确验收的可用子集，但原partial、源诊断、格式遗漏和退出3继续保留。发布/追加回读未通过或内部清理未完成时不归档，返回 failed、delivery_not_ready 及 blocking_reasons，保留请求文件清单；不是 not_required，也不能用归档掩盖失败。清理须按原受控清单核实恢复，不能只手动改状态。恢复后重新核对主文件发布摘要，仅重试归档，使用重试时宿主当前 questionId，不重新生成或覆写主文件。归档暂存删除失败的temporary_residuals须说明未完成，不能宣称目录已清干净。
+partial结果可归档其已明确验收的可用子集，但原partial、源诊断、格式遗漏和退出3继续保留。主文件发布或请求的追加回读未通过时不归档，返回 failed、delivery_not_ready 及 blocking_reasons，保留请求文件清单；不是 not_required，也不能用归档掩盖失败。候选文件、LibreOffice 工作区及回读副本在归档尝试结束后再按原身份和受控路径清理；清理失败保留残留，报告 `business_cleanup_complete=false` 和 `cleanup_complete=false`，但不撤销已核验的归档结果或主文件。直接业务 CLI 对这些业务临时文件清理失败仍退出1；归档暂存残留单独保留在 `delivery.temporary_residuals`，不改变业务 CLI 退出码。受控 job 即使归档暂存有残留，仍清理本次登记的配置文件，并将总清理状态标为未完成。恢复时核对原清单和主文件发布摘要，仅重试归档，使用重试时宿主当前 questionId，不重新生成或覆写主文件。归档暂存删除失败的temporary_residuals须说明未完成，不能宣称目录已清干净。
 
 用户已明确后续宿主上传机制，归档成功即提示去云空间查看，无需等待映射确认；不宣称已验证上传完成或展示时效。保留机器 `archive_message`，用户展示 `archive_user_notice`，按以下完整结果核对：
 
@@ -39,7 +41,7 @@ partial结果可归档其已明确验收的可用子集，但原partial、源诊
 - 待交接：“文件待交接归档，归档完成后再提示到云空间查看。”。
 - 未知或缺少可靠结果：“归档结果尚未确认，请先核对文件结果。”。空清单不得成功；入口拒绝或汇总 failed 按失败报告，只有状态无法确认时使用未知提示。
 
-退出 0、主文件成功或单项成功不能替代完整归档结果。主业务失败不得称生成成功，归档与清理状态独立。隐藏归档物理路径、目录、ID和原始日志，保留真实主文件链接，不虚构下载能力。
+退出 0、主文件成功或单项成功不能替代完整归档结果。主业务失败不得称生成成功，归档与清理状态独立。
 
 
 ## 确需落盘JSON时

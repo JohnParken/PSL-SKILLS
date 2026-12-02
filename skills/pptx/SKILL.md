@@ -1,12 +1,12 @@
 ---
 name: pptx
-version: "20261202.1435.0770"
-description: 仅在用户明确指定旧版 pptx 技能或要求复验该标准库兼容入口时使用，可按内置版式或受限 SVG 创建 PPTX，并有界读取既有 PPTX 的正文、备注、表格与图表保存值。不用于常规默认 PPTX 任务，不支持任意旧稿编辑、公式保真、渲染及 .ppt/.dps 格式。
+version: "20261202.2022.4980"
+description: 创建可编辑的 PPTX 演示文稿，或按受限 SVG 生成幻灯片；也可有界提取既有 PPTX 的正文、备注、表格和图表保存值。支持内置版式，不提供任意既有稿件编辑、公式保真、渲染、OCR 或 .ppt/.pot 处理。
 ---
 
 # PPTX 创建与内容读取
 
-此入口用于用户明确选用旧 `pptx` Skill 的兼容流程。日常 PPTX 读写交 `tl-pptx`。
+`pptx` 可按内置版式或受限 SVG 创建 PPTX，并有界读取既有 PPTX 的正文、备注、表格与图表保存值。
 
 多文件比对（含混合格式）只按需读 `<skill-root>/references/bounded-reading.md` 的“多文件比对”小节；普通单文件跳过。
 
@@ -51,6 +51,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 1. stdout 为单个 `psl.pptx.result.v1` JSON（通过退出 0，只读兼容 partial 退出 3，失败退出 2）；核对真实退出码与完整回传，工具层 success 不等于业务成功，截断或状态未知时停止依赖。
 2. `inspect` stdout（含换行）不得超过 32 KiB；须核对 `pagination.complete=true` 且 `next_cursor=null`，未完成须带原参数与 `--cursor` 续读。单页自动分片时按片段偏移完整拼接并解析一次，继续使用相同命令与返回游标；不把 `--summary`（含 80 字 `heading_preview`）、选区或末页当作全文。
 3. 创建核对退出 0、`ok=true`、`structural_validation=passed` 与 `--readback`（`verified=true`、`sha256_match=true` 及逐页摘要，无需再跑 `inspect`）；哈希不符停止交付，如实报告 `visual_validation=not_run` 与客户端未验证范围。
-4. 自动随包归档以本次已验证发布文件的原始 SHA-256 为期望值；在独占发布归档链接前核对源文件和完整候选，摘要不符以 `archive_digest_mismatch` 拒绝，并在链接发布后再次核验。失败保留主文件，仅按 `<skill-root>/references/creation.md#自动归档与安全重试` 重试归档，不重建。核对 `archive_status=success` 和 `archive_verified=true` 后才用成功提示。另看 `cleanup_complete`，为 false 时说明清理待处理。**归档隐私：** 正文/链接不得暴露归档路径、目录或任务 ID，只交付真实主文件链接。
+4. 自动随包归档以本次已验证发布文件的原始 SHA-256 为期望值；在独占发布归档链接前核对源文件和完整候选，摘要不符以 `archive_digest_mismatch` 拒绝，并在链接发布后再次核验。失败保留主文件，仅按 `<skill-root>/references/creation.md#自动归档与安全重试` 重试归档，不重建。核对 `archive_status=success` 和 `archive_verified=true` 后才用成功提示。另看 `cleanup_complete`，为 false 时说明清理待处理。
+
+**交付回复**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
 
 `create` 清洁归档成功、或仅因缺少有效宿主 questionId 而未归档时，默认返回短回执；后者仍是 `archive_status=failed`，并附原因码。其他归档失败保留诊断，`--verbose` 取完整回执；`validate` 仍为只读。
+
+归档失败、部分成功或结果未确认时，读取回执中的 `archive_diagnostics`，按受影响文件用自然语言说明工具确认的具体原因。原因无法确认时直接说明，勿推测。

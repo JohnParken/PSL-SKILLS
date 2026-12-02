@@ -4,7 +4,7 @@
 
 ## 范围和结果
 
-- 返回独立 `biff5_readonly_v1`、`format=biff5_subset`、`biff_version=5/7`，不会冒充 BIFF8；默认 partial。ET metadata、区域预览和分析显式接受此 schema，其它消费者须显式声明支持，不能改字段绕过拒绝。table-workflow 已通过公开能力协商接受新 schema，但要求 XLSX 提供方声明 `extraction_schemas` 包含它；默认拒绝 partial，显式 `accept_partial` 也不能放行未知值遗漏或缺失/错误缓存，使用保存缓存仍须显式 `cached`。
+- 返回 `biff5_readonly_v1`、`format=biff5_subset`、`biff_version=5/7`，默认 `partial`。本入口的 metadata、区域预览和内置分析接受此 schema。保留原 schema、覆盖字段和诊断，有值遗漏、缺失公式缓存或缓存错误时按实际证据处理。使用公式保存缓存须显式选择 `cached`。
 - 核心读取 Number、RK、MulRK、Blank、MulBlank、BoolErr、Label，以及 Formula 的保存数值/布尔/错误和紧邻 String 文本缓存。保留前导零、Decimal 精度及缓存未验证标记；不转写或执行旧版公式 token，不把未识别缓存当零或空字符串。
 - 旧网格上限为 16384 行、256 列；BoundSheet 名称是字节字符串，旧 XF 16 字节仅保留槽位与原始格式编号。Dimensions、格式、图形、名称、合并等未实现元数据只保留原始证据，不套用 BIFF8 结构，不作日期/样式继承推断。
 - 字符串仅按唯一、显式支持的 CodePage 严格解码，不用系统区域、猜测编码或替代字符。当前显式编码为 437/850/852/866、932/936/949/950、1250–1258、10000。缺失、冲突、未知或不可解码时省略文字并报告；数值仍可保留。表名不可读时使用带 `name_unavailable` 与 `name_raw_hex` 的结果内标识，不称它为原表名。

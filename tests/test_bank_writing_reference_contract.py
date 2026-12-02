@@ -8,7 +8,7 @@ import re
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1] / 'skills' / 'bank-writing'
+ROOT = Path(__file__).resolve().parents[1] / 'skills' / 'general-writing'
 
 
 def reference(name):
@@ -90,11 +90,10 @@ class BankWritingReferenceContractTests(unittest.TestCase):
 
     def test_combined_flow_keeps_order_and_target_fact_handoff(self):
         """Summary-to-imitation handoff must not certify or import source facts."""
-        combined = reference('summary-and-imitation.md')
+        combined = reference('style-imitation.md').split('## 先摘要再仿写', 1)[1].split('## 短例：', 1)[0]
         stages = re.findall(r'^\d+\. \*\*(.+?)。\*\*', combined, re.MULTILINE)
         self.assertEqual(stages, ['摘要', '事实交接', '仿写', '复核与交付'])
-        for target in ('summary-reading.md', 'style-imitation.md'):
-            self.assertIn('<skill-root>/references/' + target, combined)
+        self.assertIn('<skill-root>/references/summary-reading.md', combined)
         self.assertIn('若摘要对象是范文', combined)
         self.assertIn('不能成为新稿事实来源', combined)
         self.assertIn('不等于真实性已核验', combined)
@@ -299,6 +298,9 @@ class BankWritingReferenceContractTests(unittest.TestCase):
             'new-media-content.md',
             'business-proposals.md',
             'technical-and-longform.md',
+            'english-and-bilingual.md',
+            'creative-and-public-speaking.md',
+            'humanize-and-style.md',
         )
         for name in new_refs:
             with self.subTest(reference=name):
@@ -309,10 +311,51 @@ class BankWritingReferenceContractTests(unittest.TestCase):
                 self.assertNotIn('〔待核实〕', body)
                 self.assertRegex(body, r'〔待(?:核实|补充|确认)：[^〕]+〕')
 
-        manifest_path = Path(__file__).resolve().parents[1] / 'packaging' / 'runtime-manifests' / 'bank-writing.json'
+        for merged in ('length-check.md', 'summary-and-imitation.md', 'business-topic.md'):
+            self.assertFalse((ROOT / 'references' / merged).exists(), f'{merged} should be consolidated')
+
+        self.assertIn('name: general-writing', entry)
+        self.assertIn('长文分阶段共创门控', entry)
+        self.assertIn('分级占位符交付策略', entry)
+        self.assertIn('tl-pptx', entry)
+        self.assertIn('## 二、PPTX 演示文稿交接（`tl-pptx`）', reference('docx-handoff.md'))
+
+        manifest_path = Path(__file__).resolve().parents[1] / 'packaging' / 'runtime-manifests' / 'general-writing.json'
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
         for name in new_refs:
             self.assertIn(f'references/{name}', manifest['files'])
+
+    def test_shared_operation_references_support_general_and_banking_contexts(self):
+        """Shared operation references must not force bank-only tone onto general writing."""
+        editing = reference('editing-and-integration.md')
+        self.assertIn('按目标文体与受众对齐语感', editing)
+        self.assertIn('非金融文稿不套金融术语', editing)
+        self.assertIn('## 文本长度核验', editing)
+
+        summary = reference('summary-reading.md')
+        self.assertIn('### 通用长文、调研报告、论文与访谈摘要方法', summary)
+        self.assertIn('### 金融长文与监管通报高密度摘要方法', summary)
+
+        imitation = reference('style-imitation.md')
+        self.assertIn('### 跨文体范文的五层风格分析', imitation)
+        self.assertIn('不可把公文对仗强套到新媒体或散文仿写中', imitation)
+        self.assertIn('## 个人风格锚定（Voice 画像）', imitation)
+
+        review = reference('writing-review.md')
+        self.assertIn('### 分文体文风对齐与套话过滤', review)
+        self.assertIn('### 全领域通用事实、逻辑与合规核验', review)
+
+        combined = reference('combined-writing.md')
+        self.assertIn('## 深度内容 → 多平台传播矩阵', combined)
+        self.assertIn('## 经营事实 → 汇报 → 请示', combined)
+
+        self.assertIn('非银行月报严格按实际行业指标解读', reference('monthly-report.md'))
+        self.assertIn('## 通用业务与运营复盘报告结构', reference('business-review.md'))
+        self.assertIn('### 银行业务条线专题撰写要点', reference('business-review.md'))
+        self.assertIn('不构成执业法律意见', reference('workplace-general.md'))
+        self.assertIn('点对点技术/商务偏离表规范', reference('business-proposals.md'))
+        self.assertIn('【待核与补充建议】', reference('new-media-content.md'))
+        self.assertIn('【待核与补充建议】', reference('creative-and-public-speaking.md'))
 
 
 if __name__ == '__main__':

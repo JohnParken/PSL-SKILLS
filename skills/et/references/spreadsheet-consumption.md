@@ -5,8 +5,8 @@
 先完成主入口共同自检和任务路径确认；仅Python标准库，不安装、转换、重算或执行宏/外链。退出0/3分别要求status为ok/partial且JSON完整；退出1/2停止分析，不把失败当空表。partial保留全部可用数据与issues/reading_assessment，不能当作完整格式兼容或最新缓存，但也不自动等同于停止：`cell_value_coverage=complete_within_declared_sheets` 且 `omissions_affect_cell_values=false` 时，普通读取、筛选排序和统计可继续，只需说明格式/元数据缺口；只有值遗漏、未读声明表或缺缓存才限制完整数据结论。
 
 - 只看结构、逐格查看或主正文分页：有界输出（`<skill-root>/references/bounded-reading.md`）；`wps_read_view_v1`是投影，不能交给只接受原schema的XLSX分析器，也不能把所有页拼成伪造的原完整schema。
-- 程序分析ET/ETT：使用 read_et.py --profile full 取得原完整提取JSON（Python API 与 read 协议默认仍为 full），接受`biff5_readonly_v1`、`biff8_readonly_v1`或`ooxml_spreadsheet_readonly_v1`；下方消费示例保留同一结果。内置只读分析使用 `<skill-root>/scripts/et_table_analysis.py` 的 `analyze(result, query)`，查询和输出见 `<skill-root>/references/table-analysis.md`。XLSX并非本包依赖，另有对应技能时才按其入口交接，不猜相邻目录。
-- WPS文字、API异常、reading_assessment覆盖细节或二进制来源：按任务读结果契约（`<skill-root>/references/reading-assessment.md`），普通ET消费不加载MS-DOC段落证据。
+- 程序分析 ET/ETT：使用 `read_et.py --profile full` 取得完整提取 JSON（Python API 与 read 协议默认仍为 full），接受 `biff5_readonly_v1`、`biff8_readonly_v1` 或 `ooxml_spreadsheet_readonly_v1`；下方消费示例保留同一结果。内置只读分析使用 `<skill-root>/scripts/et_table_analysis.py` 的 `analyze(result, query)`，查询和输出见 `<skill-root>/references/table-analysis.md`。本入口不读取 XLSX 原件，也不负责模板填报或文件写回；外部消费者须自行声明并校验所需 schema 与 partial 边界。
+- 核对 API 异常、`reading_assessment` 覆盖细节或二进制来源时，阅读结果契约（`<skill-root>/references/reading-assessment.md`）。
 - 未知schema、无效JSON、工具结果截断、status/退出码不符，均停止依赖分析。只有JSON完整并不证明全部单元格、缓存或元数据完整。
 
 ## 最小共同契约

@@ -1,7 +1,7 @@
 ---
 name: tl-docx
-version: "20261202.1441.0459"
-description: 读取、创建、校验与受控编辑 DOCX/DOTX 文档（公文、报告、通知、申报书及复杂表格），提取正文、合并单元格、修订与图表保存值；支持多级编号、分节版式、模板填充与线程批注。不支持页面渲染、图片 OCR、DOCX/DOTX 互转，也不处理旧版 .doc、.rtf 与 .wps。
+version: "20261202.2022.4980"
+description: 读取与校验 DOCX/DOTX，提取正文、合并表格、修订和图表保存值。可创建 DOCX 公文、报告、通知及申报书，并受控修改 DOCX 副本。支持多级编号、分节版式、模板填充与线程批注。不支持 DOCX/DOTX 互转、页面渲染、图片 OCR 或旧版 .doc、.rtf、.wps 文件。
 dependency:
   python:
     - python-docx==1.2.0
@@ -68,6 +68,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 部件级解包和重包 | `<skill-root>/references/package-editing.md` |
 
 写入操作发布的最终文件自动进入归档流程；归档用原始已验证发布 SHA-256 绑定源文件与完整候选，在独占发布链接前不符时以 `archive_digest_mismatch` 拒绝，发布后仍复核。`read`、`validate`、`unpack` 的 `-o` 默认保存内部结果，不归档。仅当报告文件本身是最终交付物时加 `--delivery`。纯 stdout 读取最多 32 KiB。JSON 大记录自动分片，按 `next_arguments` 续读。普通读取不走发布或归档流程。默认写入回执给出文件摘要和归档核验摘要；需要完整发布、清理及验证明细时在原命令加 `--verbose`。各回执字段与原摘要重试规则见 `<skill-root>/references/delivery.md`。
+
+**交付回复**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
+
+归档失败、部分成功或结果未确认时，读取回执中的 `archive_diagnostics`，按受影响文件用自然语言说明工具确认的具体原因。原因无法确认时直接说明，勿推测。
 
 禁止在普通 Word 任务中修改此 Skill。
 <!-- SKILL_DEFINITION_END -->

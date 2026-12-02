@@ -7,7 +7,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import types
 import unittest
 from unittest.mock import patch
 
@@ -68,6 +67,12 @@ class CliRegressionTests(unittest.TestCase):
             receipt = json.loads(stdout.getvalue())
             self.assertEqual(code, 3, receipt)  # No host archive ID in the standalone test.
             self.assertEqual(receipt['status'], 'verified')
+            self.assertEqual(receipt['archive_status'], 'failed')
+            self.assertTrue(receipt['archive_attempted'])
+            self.assertEqual(receipt['final_deliverables'], ['result.pptx'])
+            self.assertFalse(receipt['archive_verified'])
+            self.assertTrue(receipt['sha256'])
+            self.assertTrue(receipt['cleanup_complete'])
             self.assertTrue(receipt['cleanup']['cleanup_complete'])
             self.assertEqual({item.name for item in task.iterdir()}, {'result.pptx'})
             presentation = Presentation('result.pptx')
@@ -104,14 +109,11 @@ class CliRegressionTests(unittest.TestCase):
 
     def test_archive_exception_preserves_verified_publication(self):
         """Archive failure is partial delivery, not an unreported output file."""
-        archive_module = types.ModuleType('archive_delivery')
-        def fail_archive(*_args, **_kwargs):
-            raise OSError('injected archive failure')
-        archive_module.archive_delivery = fail_archive
+        import archive_delivery
+
         with task_directory() as workspace:
             Path('input.svg').write_text(SVG, encoding='utf-8')
-            # Isolated provider replacement: the original import table is restored.
-            with patch.dict(sys.modules, {'archive_delivery': archive_module}):
+            with patch.object(archive_delivery, 'archive_delivery', side_effect=OSError('injected archive failure')):
                 with patch.object(tl_assemble, 'assemble_pptx', return_value=(b'verified bytes', {'status': 'verified'})):
                     result, code = tl_pptx.convert(['input.svg'], 'result.pptx')
             self.assertEqual(code, 3)
@@ -119,19 +121,79 @@ class CliRegressionTests(unittest.TestCase):
             self.assertTrue(result['publication']['published'])
             self.assertTrue(result['cleanup']['cleanup_complete'])
             self.assertEqual(result['archive']['archive_status'], 'failed')
+            self.assertTrue(result['archive_attempted'])
+            self.assertEqual(result['final_deliverables'], ['result.pptx'])
+            self.assertFalse(result['archive_verified'])
+            self.assertEqual(result['archive_diagnostics'][0]['reason_code'], 'archive_exception')
+            self.assertIn('工具无法确认更具体的原因', result['archive_diagnostics'][0]['message'])
+            self.assertTrue(result['cleanup_complete'])
             self.assertEqual(Path('result.pptx').read_bytes(), b'verified bytes')
             self.assertEqual(Path('input.svg').read_text(encoding='utf-8'), SVG)
             self.assertEqual({item.name for item in workspace.iterdir()}, {'input.svg', 'result.pptx'})
 
+    def test_convert_archives_before_workspace_cleanup_failure(self):
+        from archive_delivery import archive_delivery
+
+        original_unlink = os.unlink
+        events = []
+        archive_copy = Path('output/workspace-order/result.pptx')
+
+        def observe_archive(*args, **kwargs):
+            snapshot, = Path('.').glob('tl-pptx-convert-*/slide_01.svg')
+            self.assertEqual(snapshot.read_text(encoding='utf-8'), SVG)
+            result = archive_delivery(*args, **kwargs)
+            events.append('archive verified')
+            return result
+
+        def fail_private_unlink(path, *, dir_fd=None):
+            if path == 'slide_01.svg' and dir_fd is not None:
+                events.append('private cleanup attempted')
+                self.assertEqual(archive_copy.read_bytes(), Path('result.pptx').read_bytes())
+                raise PermissionError('injected private snapshot cleanup failure')
+            return original_unlink(path, dir_fd=dir_fd)
+
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'workspace-order'}]})
+        stdout = io.StringIO()
+        with task_directory():
+            Path('input.svg').write_text(SVG, encoding='utf-8')
+            with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}),
+                  patch.object(tl_pptx, 'environment_check'), contextlib.redirect_stdout(stdout),
+                  patch('archive_delivery.archive_delivery', side_effect=observe_archive),
+                  patch('tl_workspace.os.unlink', side_effect=fail_private_unlink)):
+                code = tl_pptx.main(['convert', 'result.pptx', 'input.svg'])
+            result = json.loads(stdout.getvalue())
+            self.assertEqual(code, 3, result)
+            self.assertEqual(events, ['archive verified', 'private cleanup attempted'])
+            self.assertEqual(result['status'], 'verified')
+            self.assertEqual(result['archive_status'], 'success')
+            self.assertTrue(result['archive_verified'])
+            self.assertIn('文件归档成功', result['archive_user_notice'])
+            self.assertFalse(result['cleanup_complete'])
+            self.assertFalse(result['cleanup']['cleanup_complete'])
+            retained, = result['cleanup']['retained']
+            self.assertEqual((Path(retained) / 'slide_01.svg').read_text(encoding='utf-8'), SVG)
+            self.assertEqual(archive_copy.read_bytes(), Path('result.pptx').read_bytes())
+            self.assertEqual(Path('input.svg').read_text(encoding='utf-8'), SVG)
+
     def test_archive_residual_marks_verified_quick_cleanup_incomplete(self):
-        with task_directory(), patch('archive_delivery.archive_delivery', return_value={
-            'archive_status': 'failed', 'files': [], 'temporary_residuals': ['example.tmp'],
-        }):
+        def success_with_residual(outputs, *, protected_inputs, expected_sha256):
+            return {
+                'archive_contract': 'archive-delivery-v2', 'archive_status': 'success',
+                'requested_count': 1, 'completed_count': 1, 'failed_count': 0,
+                'files': [{'output': outputs[0], 'archive_status': 'copied', 'archive_verified': True,
+                           'sha256': expected_sha256}],
+                'temporary_residuals': ['example.tmp'],
+            }
+
+        with task_directory(), patch('archive_delivery.archive_delivery', side_effect=success_with_residual):
             spec = b'{"schema":"tl-pptx.quick.v1","slides":[{"layout":"cover","title":"Report"}]}'
             result, code = tl_pptx.quick('result.pptx', io.BytesIO(spec))
             self.assertEqual(code, 3, result)
             self.assertTrue(result['publication']['published'])
+            self.assertEqual(result['archive_status'], 'success')
+            self.assertTrue(result['archive_verified'])
             self.assertFalse(result['cleanup']['cleanup_complete'])
+            self.assertFalse(result['cleanup_complete'])
             self.assertEqual(result['cleanup']['status'], 'incomplete')
 
     @unittest.skipUnless(hasattr(os, 'mkfifo'), 'POSIX FIFO test')
@@ -161,13 +223,14 @@ class CliRegressionTests(unittest.TestCase):
 
     def test_conversion_exception_cleans_snapshots_without_output(self):
         """Failed conversion removes only registered snapshots and preserves input."""
-        archive_module = types.ModuleType('archive_delivery')
-        archive_module.archive_delivery = lambda *_args, **_kwargs: self.fail('archive must not run')
+        import archive_delivery
+
         with task_directory() as workspace:
             Path('input.svg').write_text(SVG, encoding='utf-8')
-            with patch.dict(sys.modules, {'archive_delivery': archive_module}):
+            with patch.object(archive_delivery, 'archive_delivery') as archive:
                 with patch.object(tl_assemble, 'assemble_pptx', side_effect=ValueError('injected conversion failure')):
                     result, code = tl_pptx.convert(['input.svg'], 'result.pptx')
+            archive.assert_not_called()
             self.assertEqual(code, 1)
             self.assertEqual(result['status'], 'error')
             self.assertTrue(result['cleanup']['cleanup_complete'])

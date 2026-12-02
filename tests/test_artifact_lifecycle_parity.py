@@ -1,5 +1,4 @@
 """Repository-only guard for frozen runtime sources and tracked local changes."""
-from difflib import unified_diff
 import hashlib
 import json
 from pathlib import Path
@@ -11,28 +10,19 @@ DIGEST_BOUND_FILES = {'archive_delivery.py', 'artifact_files.py'}
 
 
 class ParityTests(unittest.TestCase):
-    def assert_local_delta(self, original, installed, pin):
-        delta = ''.join(unified_diff(original.decode().splitlines(keepends=True),
-                                     installed.decode().splitlines(keepends=True)))
-        self.assertTrue(delta)
-        self.assertEqual(hashlib.sha256(delta.encode()).hexdigest(), pin)
-
     def test_tl_docx_uses_tracked_delivery_copy(self):
         source = BASELINE / 'scripts'
         target = ROOT / 'skills/tl-docx'
         manifest = json.loads((target / 'references/lifecycle-upstream.json').read_text(encoding='utf-8'))
         self.assertEqual({item['file'] for item in manifest['files']},
                          {'archive_delivery.py', 'artifact_files.py', 'output_location.py', 'router_config.py'})
-        self.assertEqual({item['file'] for item in manifest['files'] if 'local_diff_sha256' in item}, DIGEST_BOUND_FILES)
         for item in manifest['files']:
             with self.subTest(file=item['file']):
                 original = (source / item['file']).read_bytes()
                 installed = (target / 'scripts' / item['file']).read_bytes()
-                if item['file'] in DIGEST_BOUND_FILES:
-                    self.assert_local_delta(original, installed, item['local_diff_sha256'])
-                    self.assertEqual(hashlib.sha256(installed).hexdigest(), item['installed_sha256'])
-                else:
-                    self.assertEqual(original, installed)
+                self.assertNotIn('local_diff_sha256', item)
+                self.assertEqual(original, installed)
+                self.assertEqual(hashlib.sha256(installed).hexdigest(), item['installed_sha256'])
                 self.assertEqual(hashlib.sha256(original).hexdigest(), item['sha256'])
 
     def test_recorded_upstream_hashes_match_public_lifecycle_baseline(self):
@@ -50,20 +40,16 @@ class ParityTests(unittest.TestCase):
             metadata = json.loads((ROOT / 'skills' / skill / 'references/lifecycle-upstream.json').read_text())
             self.assertEqual({item['file'] for item in metadata['files']},
                              {'archive_delivery.py', 'artifact_files.py', 'output_location.py', 'router_config.py'})
-            local = {item['file'] for item in metadata['files'] if 'local_diff_sha256' in item}
-            self.assertEqual(local, DIGEST_BOUND_FILES if skill == 'pptx' else set())
             for item in metadata['files']:
                 with self.subTest(skill=skill, file=item['file']):
                     source = (BASELINE / 'scripts' / item['file']).read_bytes()
                     installed = (ROOT / 'skills' / skill / 'scripts' / item['file']).read_bytes()
-                    if item['file'] in local:
-                        self.assert_local_delta(source, installed, item['local_diff_sha256'])
-                    else:
-                        self.assertEqual(source, installed)
+                    self.assertNotIn('local_diff_sha256', item)
+                    self.assertEqual(source, installed)
                     self.assertEqual(hashlib.sha256(source).hexdigest(), item['source_sha256'])
                     self.assertEqual(hashlib.sha256(installed).hexdigest(), item['installed_sha256'])
 
-    def test_tl_pptx_tracks_the_same_local_archive_changes(self):
+    def test_tl_pptx_tracks_the_shared_archive_runtime(self):
         root = ROOT / 'skills/tl-pptx'
         records = json.loads((root / 'references/upstream.json').read_text())['files']
         for name in sorted(DIGEST_BOUND_FILES):
@@ -73,7 +59,8 @@ class ParityTests(unittest.TestCase):
                 original = (BASELINE / relative).read_bytes()
                 installed = (root / relative).read_bytes()
                 self.assertEqual(installed, (ROOT / 'skills/pptx' / relative).read_bytes())
-                self.assert_local_delta(original, installed, entry['local_diff_sha256'])
+                self.assertNotIn('local_diff_sha256', entry)
+                self.assertEqual(original, installed)
                 self.assertEqual(hashlib.sha256(original).hexdigest(), entry['origin']['sha256'])
                 self.assertEqual(hashlib.sha256(installed).hexdigest(), entry['sha256'])
 

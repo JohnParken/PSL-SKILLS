@@ -122,6 +122,20 @@ class ArchiveReceiptTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(),
                          (self.task / 'output' / 'retry-success' / 'retry.docx').read_bytes())
 
+    def test_archive_retry_reports_changed_bytes_even_when_document_no_longer_parses(self):
+        initial = self.invoke('create', 'retry.docx', payload=SPECIFICATION)
+        source = self.task / 'retry.docx'
+        source.write_bytes(b'replaced with bytes that are not a Word document')
+        environment = self.router_environment(self.base_environment, 'retry-changed')
+        receipt = self.invoke('archive', 'retry.docx', '--sha256', initial['sha256'], environment=environment, status=1)
+        self.assertEqual(receipt['archive_status'], 'failed')
+        self.assertIs(receipt['archive_attempted'], False)
+        cause, = receipt['archive_diagnostics']
+        self.assertEqual((cause['output'], cause['reason_code']), ('retry.docx', 'archive_digest_mismatch'))
+        self.assertIn('原始发布 SHA-256', cause['message'])
+        self.assertFalse((self.task / 'output').exists())
+        self.assertEqual(source.read_bytes(), b'replaced with bytes that are not a Word document')
+
     def test_report_output_is_internal_unless_delivery_is_explicit(self):
         """Plain report exports remain internal; --delivery tracks one final file."""
         environment = self.router_environment(self.base_environment, 'report-delivery')

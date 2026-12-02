@@ -57,7 +57,7 @@ class MinimalRuntimeChecks(unittest.TestCase):
 
     def test_scriptless_and_lifecycle_are_not_misclassified(self):
         """Do not force execution on guidance or remove lifecycle write checks."""
-        bank = (ROOT / "skills/bank-writing/SKILL.md").read_text(encoding="utf-8")
+        bank = (ROOT / "skills/general-writing/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("纯对话写作无需目录探针或执行环境自检", bank)
         navigation = (ROOT / "skills/document-navigation/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("导航无脚本，不创建文件或写入探针", navigation)

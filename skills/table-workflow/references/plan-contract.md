@@ -123,7 +123,9 @@
 
 成功/失败均返回 JSON，CLI用法错误由 argparse 输出 stderr/退出2；按宿主实际分流或合流回传保留同次调用的输出、诊断和可知退出状态，不把非零结果丢弃或截断JSON继续解析。内部异常细节供定位，不原样展示敏感原文或归档配置给最终用户。依赖子进程自检有60秒超时；超时、信号终止、未启动分别返回真实状态与 exit_code=null，保留可得 stdout/stderr。XLSX 自检解析完整 JSON 和必需标记，不以字符串包含 ready 判成功；整个业务过程仍受宿主预算控制。
 
-主文件、审计、归档分别验收。输出过程中失败可能已有本轮最终文件，报告 output_written/audit_written 和 verification：写前失败为 false；主文件已验收但审计失败时 output_written=true；审计打开后未完整写入为 incomplete；无法确认的写入为 unknown，另保留实际存在诊断。源公式计算失败保留原 calculation 报告。不能把存在当成完整验收，且不自动删除或覆盖重跑；强杀不承诺事务性两文件发布。归档由 XLSX finish_delivery 分别处理两份最终文件；有 temporary_residuals 时明确清理未完成，不再重复登记/清理。没有本编排器自建中间文件，探针仅删除本次独占文件。未知历史文件始终受保护。
+主文件、审计、归档分别验收。输出过程中失败可能已有本轮最终文件，报告 output_written/audit_written 和 verification：写前失败为 false；主文件已验收但审计失败时 output_written=true；审计打开后未完整写入为 incomplete；无法确认的写入为 unknown，另保留实际存在诊断。源公式计算失败保留原 calculation 报告。不能把存在当成完整验收，且不自动删除或覆盖重跑；强杀不承诺事务性两文件发布。XLSX 提供方须声明 `delivery_expected_sha256=true`。按两份文件各自的原发布 SHA-256 调用提供方 `delivery`，并按实际文件名及摘要复核每份归档回执。补归档继续用原发布回执的摘要。有 `temporary_residuals` 时明确清理未完成，不重复登记或清理。没有本编排器自建中间文件，探针仅删除本次独占文件。未知历史文件始终受保护。
+
+归档未完成时，回执可附 `archive_diagnostics`，用安全原因代码、中文说明和可选裸文件名说明实际原因。默认、详细及预算压缩回执均保留可读取的原因；旧提供方没有诊断时只补充可识别的稳定原因代码并说明未取得已确认原因，不转发原始异常、路径或标识符。
 
 ## 依赖交接
 

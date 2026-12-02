@@ -4,7 +4,7 @@ Registration is in-memory, before creation. The private tree is one aggregate:
 only trusted producer code may write inside it. This is not a process sandbox,
 crash recovery, or a guarantee against another writer running as the same user.
 """
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 import os
 from pathlib import Path
@@ -14,7 +14,7 @@ import stat
 
 from tl_guard import ContractError
 
-_ACTIVE = ContextVar("tl_workspaces", default=None)
+_ACTIVE = ContextVar("tl_workspaces", default=(None, None))
 _DIR = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 
 
@@ -27,14 +27,15 @@ def check_task_root():
 
 
 @contextmanager
-def lifecycle():
-    """Collect only reservations made by this invocation; do not search ./."""
+def lifecycle(*, defer_cleanup=False):
+    """Track this invocation's reservations and optionally hold them through archiving."""
     journal = []
-    token = _ACTIVE.set(journal)
-    try:
-        yield journal
-    finally:
-        _ACTIVE.reset(token)
+    with ExitStack() as cleanup:
+        token = _ACTIVE.set((journal, cleanup if defer_cleanup else None))
+        try:
+            yield journal
+        finally:
+            _ACTIVE.reset(token)
 
 
 def receipt(journal):
@@ -83,12 +84,21 @@ def _empty(fd, live, device):
 @contextmanager
 def private_workspace(*, prefix):
     """Plan, exclusively create, pin, and retire a private task-root aggregate."""
+    journal, deferred_cleanup = _ACTIVE.get()
+    with ExitStack() as workspace:
+        yield workspace.enter_context(_pinned_workspace(prefix, journal))
+        if deferred_cleanup is not None:
+            deferred_cleanup.enter_context(workspace.pop_all())
+
+
+@contextmanager
+def _pinned_workspace(prefix, journal):
+    """Hold the original descriptors until the workspace's cleanup runs."""
     check_task_root()
     if not re.fullmatch(r"tl-[a-z0-9-]+-", prefix):
         raise ContractError("Invalid private workspace prefix")
     if not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW") or os.listdir not in os.supports_fd:
         raise ContractError("Descriptor-based workspace cleanup unavailable")
-    journal = _ACTIVE.get()
     name = prefix + secrets.token_hex(16)
     entry = {"name": name, "state": "planned"}
     if journal is not None:

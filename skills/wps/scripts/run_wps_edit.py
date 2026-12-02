@@ -804,17 +804,22 @@ def main(argv=None) -> int:
             parser.error("Batch spec must be a list of operations or a dict containing 'operations'")
 
     try:
-        from wps_delivery import finish_delivery, format_write_receipt
-        res = execute_edit_task(input_file, output_file, operations, theme=theme, allow_lossy_reflow=args.allow_lossy_reflow)
-        inputs = [input_file]
-        if args.command == 'batch' and args.spec and Path(args.spec).is_file():
-            inputs.append(args.spec)
-        finish_delivery(res, output_file, inputs)
+        from wps_delivery import apply_deferred_cleanup, finish_delivery, format_write_receipt
+        from wps_task_paths import deferred_cleanup_scope
+        with deferred_cleanup_scope() as cleanup:
+            res = execute_edit_task(input_file, output_file, operations, theme=theme, allow_lossy_reflow=args.allow_lossy_reflow)
+            inputs = [input_file]
+            if args.command == 'batch' and args.spec and Path(args.spec).is_file():
+                inputs.append(args.spec)
+            finish_delivery(res, output_file, inputs)
+        apply_deferred_cleanup(res, cleanup)
         out_payload = format_write_receipt(res, output=output_file, verbose=args.verbose)
         if out_payload is res:
             print(json.dumps(out_payload, ensure_ascii=False, indent=2))
         else:
             print(json.dumps(out_payload, ensure_ascii=False, separators=(",", ":")))
+        if res.get('business_cleanup_complete') is False:
+            return 1
         return 3 if args.allow_lossy_reflow and res["partial"] else 0
     except Exception as exc:
         print(json.dumps({

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from archive_delivery import archive_receipt
 import tl_pptx
 from tl_guard import ContractError
 from tl_workspace import check_task_root, lifecycle, private_workspace, receipt
@@ -80,15 +81,36 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ContractError):
                 tl_pptx.environment_check(True, require_deployment=False)
 
-    def test_partial_batch_never_announces_completion(self):
-        result = {"archive_status":"partial","files":[{"output":"a","archive_status":"copied"},
-                                                     {"output":"b","archive_status":"failed"}]}
-        self.assertEqual(tl_pptx.delivery_notice(result), "归档未完成")
-        self.assertEqual(tl_pptx.delivery_notice({"archive_status":"success","files":[]}), "归档未完成")
-        result["archive_status"] = "success"
-        result["files"][1]["archive_status"] = "already_archived"
-        self.assertEqual(tl_pptx.delivery_notice(result, ["a","b"]), "归档未完成")
-        for item in result["files"]:
-            item["archive_verified"] = True
-        self.assertEqual(tl_pptx.delivery_notice(result, ["a","b"]), tl_pptx.ARCHIVE_SUCCESS_NOTICE)
-        self.assertEqual(tl_pptx.delivery_notice(result, ["a","b","c"]), "归档未完成")
+    def test_common_receipt_never_announces_unverified_batch_completion(self):
+        partial = {
+            'archive_contract': 'archive-delivery-v2', 'archive_status': 'partial',
+            'requested_count': 2, 'completed_count': 1, 'failed_count': 1,
+            'files': [
+                {'output': 'a', 'archive_status': 'copied', 'archive_verified': True},
+                {'output': 'b', 'archive_status': 'failed', 'archive_verified': False},
+            ],
+        }
+        receipt = archive_receipt(partial, ['a', 'b'], attempted=True)
+        self.assertIs(receipt['archive_verified'], False)
+        self.assertEqual(receipt['archive_status'], 'partial')
+        self.assertIn('部分文件归档成功', receipt['archive_user_notice'])
+
+        invalid_success = {'archive_contract': 'archive-delivery-v2', 'archive_status': 'success',
+                           'requested_count': 1, 'completed_count': 1, 'failed_count': 0, 'files': []}
+        receipt = archive_receipt(invalid_success, ['a'], attempted=True)
+        self.assertIs(receipt['archive_verified'], False)
+        self.assertEqual(receipt['archive_status'], 'unknown')
+        self.assertNotIn('文件归档成功', receipt['archive_user_notice'])
+
+        valid_success = {
+            'archive_contract': 'archive-delivery-v2', 'archive_status': 'success',
+            'requested_count': 2, 'completed_count': 2, 'failed_count': 0,
+            'files': [
+                {'output': 'a', 'archive_status': 'copied', 'archive_verified': True},
+                {'output': 'b', 'archive_status': 'already_archived', 'archive_verified': True},
+            ],
+        }
+        receipt = archive_receipt(valid_success, ['a', 'b'], attempted=True)
+        self.assertIs(receipt['archive_verified'], True)
+        self.assertIn('文件归档成功', receipt['archive_user_notice'])
+        self.assertIs(archive_receipt(valid_success, ['a', 'b', 'c'], attempted=True)['archive_verified'], False)

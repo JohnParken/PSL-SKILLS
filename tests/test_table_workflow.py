@@ -516,7 +516,7 @@ class WorkflowTests(unittest.TestCase):
             config = json.dumps({'commonParam': [{'name': 'questionId', 'value': question_id}]})
             with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}):
                 for name in result['final_deliverables']:
-                    receipt = {}
+                    receipt = {'sha256': result['delivery'][name]['sha256']}
                     self.api.finish_delivery(receipt, name, ['current.xlsx', 'prior.xlsx', 'target.xlsx'])
                     self.assertEqual(receipt['delivery']['archive_status'], 'success')
                     self.assertEqual(receipt['delivery']['files'][0]['archive_status'], expected)
@@ -542,6 +542,157 @@ class WorkflowTests(unittest.TestCase):
             result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
         self.assertEqual(result['cleanup'], 'archive_cleanup_incomplete')
         self.assertTrue(result['delivery_incomplete'])
+
+    def test_verified_archive_retains_batch_success_when_cleanup_fails(self):
+        archive = self.api.finish_delivery
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'workflow-cleanup-residual'}]})
+
+        def archive_with_residual(result, path, protected):
+            archive(result, path, protected)
+            if path.endswith('.xlsx'):
+                result['delivery'].update(temporary_residuals=['archive-owned.tmp'], cleanup_complete=False)
+
+        with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}),
+              patch.object(self.api, 'finish_delivery', side_effect=archive_with_residual)):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+        self.assertEqual(result['archive_status'], 'success')
+        self.assertTrue(result['archive_verified'])
+        self.assertFalse(result['cleanup_complete'])
+        self.assertTrue(result['delivery_incomplete'])
+        for name in result['final_deliverables']:
+            self.assertEqual(Path('output/workflow-cleanup-residual', name).read_bytes(), Path(name).read_bytes())
+
+    def test_mixed_archive_receipts_preserve_provider_diagnostics_per_file(self):
+        provider_diagnostic = {
+            'reason_code': 'archive_target_unavailable',
+            'message': '归档目标暂不可用，文件未完成归档。',
+            'output': '/private/provider/filled.xlsx',
+        }
+
+        def finish_delivery(result, path, protected):
+            name = Path(path).name
+            verified = name == 'audit.json'
+            result['archive_attempted'] = True
+            result['delivery'] = {
+                'archive_status': 'success' if verified else 'failed',
+                'archive_contract': 'archive-delivery-v2',
+                'requested_count': 1,
+                'completed_count': 1 if verified else 0,
+                'failed_count': 0 if verified else 1,
+                'files': [{'output': path, 'sha256': result['sha256'],
+                           'archive_status': 'copied' if verified else 'failed',
+                           'archive_verified': verified}],
+            }
+            if not verified:
+                result['delivery']['archive_diagnostics'] = [provider_diagnostic]
+
+        with patch.object(self.api, 'finish_delivery', side_effect=finish_delivery):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        expected = {'reason_code': 'archive_target_unavailable',
+                    'message': '归档目标暂不可用，文件未完成归档。', 'output': 'filled.xlsx'}
+        self.assertEqual(result['archive_status'], 'partial')
+        self.assertEqual(result['delivery_batch_status'], 'incomplete')
+        self.assertEqual(result['delivery']['filled.xlsx']['archive_diagnostics'], [expected])
+        self.assertEqual(result['archive_diagnostics'], [expected])
+        self.assertNotIn('archive_diagnostics', result['delivery']['audit.json'])
+
+    def test_provider_sha256_diagnostic_survives_receipt_compaction(self):
+        diagnostic = {'reason_code': 'archive_digest_mismatch',
+                      'message': '归档副本 SHA-256 与发布摘要不一致。'}
+        def archive_delivery(*args, **kwargs):
+            return {'archive_status': 'failed', 'reason_code': 'archive_digest_mismatch',
+                    'archive_diagnostics': [diagnostic], 'files': []}
+
+        with patch('xlsx_delivery.archive_delivery', side_effect=archive_delivery):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        result['budget_probe'] = 'x' * 5000
+        compact = bounded_result(result, limit=3000)
+        self.assertTrue(compact['details_omitted_due_to_budget'])
+        self.assertEqual(compact['delivery']['filled.xlsx']['archive_diagnostics'], [{
+            'reason_code': 'archive_digest_mismatch',
+            'message': '归档副本 SHA-256 与发布摘要不一致。',
+            'output': 'filled.xlsx',
+        }])
+        self.assertEqual(compact['archive_diagnostics'][0]['message'], diagnostic['message'])
+
+    def test_older_provider_reason_code_reports_unconfirmed_cause_safely(self):
+        def finish_delivery(result, path, protected):
+            result['archive_attempted'] = True
+            result['delivery'] = {
+                'archive_status': 'failed',
+                'reason_code': 'current_question_id_unavailable',
+                'files': [],
+            }
+
+        with patch.object(self.api, 'finish_delivery', side_effect=finish_delivery):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        diagnostic = result['delivery']['filled.xlsx']['archive_diagnostics'][0]
+        self.assertEqual(diagnostic['reason_code'], 'current_question_id_unavailable')
+        self.assertIn('提供方未返回可读取的已确认原因。', diagnostic['message'])
+        self.assertEqual(diagnostic['output'], 'filled.xlsx')
+
+    def test_older_provider_item_code_explains_a_confirmed_conflict(self):
+        def finish_delivery(result, path, protected):
+            result['delivery'] = {'archive_status': 'failed', 'files': [
+                {'output': path, 'archive_status': 'failed', 'error_code': 'archive_conflict'}]}
+
+        with patch.object(self.api, 'finish_delivery', side_effect=finish_delivery):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        cause, = result['delivery']['filled.xlsx']['archive_diagnostics']
+        self.assertEqual((cause['output'], cause['reason_code']), ('filled.xlsx', 'archive_conflict'))
+        self.assertIn('同名归档副本', cause['message'])
+
+    def test_delivery_call_failure_reports_unknown_without_raw_exception(self):
+        with patch.object(self.api, 'finish_delivery', side_effect=RuntimeError('private /tmp/archive-id')):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        self.assertEqual(result['archive_status'], 'unknown')
+        self.assertEqual([item['reason_code'] for item in result['archive_diagnostics']],
+                         ['delivery_call_failed', 'delivery_call_failed'])
+        self.assertEqual([item['output'] for item in result['archive_diagnostics']], ['filled.xlsx', 'audit.json'])
+        self.assertNotIn('private', encode(result))
+        self.assertNotIn('/tmp/archive-id', encode(result))
+
+    def test_archive_receipt_mismatch_has_workflow_owned_diagnostic(self):
+        def mismatched_delivery(result, path, protected):
+            result['archive_attempted'] = True
+            result['delivery'] = {
+                'archive_status': 'success',
+                'archive_contract': 'archive-delivery-v2',
+                'requested_count': 1,
+                'completed_count': 1,
+                'failed_count': 0,
+                'files': [{'output': path, 'sha256': '0' * 64,
+                           'archive_status': 'copied', 'archive_verified': True}],
+            }
+
+        with patch.object(self.api, 'finish_delivery', side_effect=mismatched_delivery):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        self.assertEqual(result['archive_status'], 'unknown')
+        self.assertEqual(result['delivery']['filled.xlsx']['reason_code'], 'archive_receipt_mismatch')
+        self.assertEqual(result['delivery']['filled.xlsx']['archive_diagnostics'][0], {
+            'reason_code': 'archive_receipt_mismatch',
+            'message': '归档回执未能证明指定文件与发布摘要相匹配。',
+            'output': 'filled.xlsx',
+        })
+
+    def test_final_batch_not_ready_identifies_failed_publication_safely(self):
+        workflow = Workflow(self.api)
+        with patch.object(self.api, 'assert_written', side_effect=RuntimeError('private /tmp/archive-id')):
+            with self.assertRaises(WorkflowError):
+                workflow.apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        self.assertEqual(workflow.publication['archive_status'], 'not_attempted')
+        self.assertEqual(workflow.publication['archive_diagnostics'], [{
+            'reason_code': 'final_batch_not_ready',
+            'message': '最终交付批次未准备完整，归档未执行。',
+            'output': 'filled.xlsx',
+        }])
 
     def test_preserve_untouched_zip_content_and_style(self):
         book = self.api.xlsx.Workbook.load('target.xlsx')
@@ -662,6 +813,43 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(failure['status'], 'failed')
         self.assertTrue(failure['message_truncated'])
         self.assertTrue(failure['diagnostics_omitted_due_to_budget'])
+
+    def test_archive_diagnostics_survive_receipt_budget_fallback(self):
+        diagnostic = {'reason_code': 'archive_target_unavailable',
+                      'message': '归档目标暂不可用，文件未完成归档。', 'output': 'filled.xlsx'}
+        receipt = {
+            'schema_version': 'table_workflow_receipt_v1',
+            'status': 'validated',
+            'operation': 'apply',
+            'verification': 'written_package_and_inputs_passed',
+            'output': 'filled.xlsx',
+            'audit': 'audit.json',
+            'output_written': True,
+            'audit_written': True,
+            'delivery_incomplete': True,
+            'delivery_batch_status': 'incomplete',
+            'final_deliverables': ['filled.xlsx', 'audit.json'],
+            'cleanup': 'no_workflow_intermediates',
+            'cleanup_complete': True,
+            'archive_status': 'failed',
+            'archive_diagnostics': [diagnostic],
+            'delivery': {'filled.xlsx': {
+                'archive_status': 'failed',
+                'archive_verified': False,
+                'archive_attempted': True,
+                'sha256': 'a' * 64,
+                'archive_diagnostics': [diagnostic],
+                'provider_details': 'x' * 4000,
+            }},
+            'message': 'x' * 6000,
+        }
+
+        compact = bounded_result(receipt, limit=3000)
+
+        self.assertLessEqual(len(encode(compact)), 3000)
+        self.assertTrue(compact['projection_truncated'])
+        self.assertEqual(compact['archive_diagnostics'], [diagnostic])
+        self.assertEqual(compact['delivery']['filled.xlsx']['archive_diagnostics'], [diagnostic])
 
 
 if __name__ == '__main__':

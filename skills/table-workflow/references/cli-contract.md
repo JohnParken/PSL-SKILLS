@@ -19,7 +19,7 @@
 
 ## 标准入口
 
-`<skill-root>/scripts/table_workflow.py` 提供 check/inspect/names/plan/apply。stdin 计划、输出 schema 和 0/3/1/2 退出码不变。`--xlsx-root` 接受已确认安装的 `tl-xlsx` 或 `tll-xlsx`，并按确切的 Skill 身份核对公开能力。`tl-xlsx` 和 `tll-xlsx` 使用各自预置的解释器。ET 来源另传 `--et-root`。依赖根由实际读取的 SKILL 路径确认，不猜相邻安装位置。
+`<skill-root>/scripts/table_workflow.py` 提供 check/inspect/names/plan/apply。计划使用 stdin，退出码为 0/3/1/2。`--xlsx-root` 传宿主确认的工作簿读写提供方根目录，有 ET/ETT 来源时追加 `--et-root`。本入口从这些安装根目录定位公开 CLI 和预置解释器。先用 `check` 核对提供方身份和所需公开能力。
 
 ## 默认跨进程链路
 
@@ -31,7 +31,7 @@
 
 inspect返回有界预览、不是计算输入；plan完整试算不写文件；apply只发布已有模板副本及审计JSON，保护原件、目标键/公式/样式和非目标内容。ET原值、公式缓存与partial覆盖门禁不变。仅明确接受且覆盖契约允许的partial继续，结果仍partial；未知遗漏和缺失缓存不能放行。
 
-退出0为本命令完成，3为partial或交付收尾不完整，1失败，2参数usage。先读取完整JSON，检查output_written/audit_written/verification、归档及清理状态，不能用进程退出或传输ok替代业务验收。归档失败保留主文件，不重跑生成、不向用户展示内部归档路径。CLI中断或超时可能已写出，先检查，不自动重试publish/delivery。
+退出0为本命令完成，3为partial或交付收尾不完整，1失败，2参数usage。先读取完整JSON，检查output_written/audit_written/verification、归档及清理状态，不能用进程退出或传输ok替代业务验收。归档失败保留主文件，只重试归档。面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。CLI中断或超时可能已写出，先检查，不自动重试publish/delivery。
 
 客户端每请求120秒超时、关联id与协议校验、stderr最多保留8192字节并标记截断；失败不丢弃进程诊断。超时后终止会话并将副作用标为uncertain。不会重试或回退旧接口。
 

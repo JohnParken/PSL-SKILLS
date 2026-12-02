@@ -723,35 +723,32 @@ def create(config: str, output: str, *, dry_run: bool = False, readback: bool = 
             dry_result["layout_warnings"] = list(deck.layout_warnings)
         return dry_result
     publish_exclusive(destination, data)
-    from archive_delivery import archive_delivery
-    delivery = archive_delivery([output_name], [] if config == "-" else [config], expected_sha256=digest)
-    files = delivery["files"]
-    archive_verified = (
-        delivery["archive_status"] == "success" and len(files) == 1
-        and files[0].get("output") == output_name
-        and files[0].get("archive_status") in ("copied", "already_archived")
-        and files[0].get("archive_verified") is True
-    )
-    temporary_files = len(delivery.get("temporary_residuals", []))
-    result = {
-        "output": output_name, "bytes": len(data), "sha256": digest, **summary,
-        **delivery, "archive_verified": archive_verified,
-        "temporary_files": temporary_files, "cleanup_complete": temporary_files == 0,
-    }
-    if deck.sanitize_control_chars:
-        result["sanitized_control_chars"] = deck.sanitized_control_chars
-    if deck.layout_warnings:
-        result["layout_warnings"] = list(deck.layout_warnings)
+    readback_result = None
     if readback:
         assert inspected_in_memory is not None
         disk_data = read_limited(task_path(output_name), MAX_PPTX_BYTES)
         disk_digest = hashlib.sha256(disk_data).hexdigest()
         if disk_digest != digest or disk_data != data:
             raise TaskError("Published file SHA-256 mismatch on readback", "write_failed")
-        result["readback"] = _compact_readback(
+        readback_result = _compact_readback(
             {"input": output_name, "sha256": disk_digest, **inspected_in_memory},
             digest,
         )
+    from archive_delivery import archive_delivery, archive_receipt
+    delivery = archive_delivery([output_name], [] if config == "-" else [config], expected_sha256=digest)
+    receipt = archive_receipt(delivery, [output_name], attempted=True, sha256=digest)
+    temporary_files = len(delivery.get("temporary_residuals", []))
+    result = {
+        "output": output_name, "bytes": len(data), "sha256": digest, **summary,
+        **delivery, **receipt,
+        "temporary_files": temporary_files, "cleanup_complete": temporary_files == 0,
+    }
+    if deck.sanitize_control_chars:
+        result["sanitized_control_chars"] = deck.sanitized_control_chars
+    if deck.layout_warnings:
+        result["layout_warnings"] = list(deck.layout_warnings)
+    if readback_result is not None:
+        result["readback"] = readback_result
     return result
 
 

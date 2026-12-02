@@ -12,7 +12,7 @@
 - **Formula 保存缓存**：统计各工作表 `cache_status`（数值、文本、布尔、错误及缺失），保留“需重新计算”标志计数及可能过时风险。**不执行公式、不解码表达式、不验证缓存是否最新，不将缺失当作零或空字符串**。
 - **复杂 XF 格式证据**：从已经读取的 20 字节 XF 记录保留原始字体索引、数字格式标识及其余格式/对齐字节，始终标记 `effective_formatting=unknown`、`style_inheritance_resolved=false`；不将格式字节解释成业务最终显示效果。
 
-该独立审计器不修改 `read_et.py`、`wps_biff8.py`、`wps_ooxml.py`，默认普通读取 JSON、文字读取分支、`ok/partial` 及退出码均保持原状。它**只消费**现有受控 BIFF8 结果；不能对 DOCX、MS-DOC、OOXML 工作簿或其他 WPS 私有容器调用。没有引入 WPS/LibreOffice、第三方包、网络或写入。
+该独立审计器只消费本入口已核验的 BIFF8 结果，输出追加的存储证据。运行只需 Python 标准库，使用本地只读输入。
 
 ## 第二阶段：受限的 Font/公式计算/XF 直接来源
 
@@ -39,7 +39,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/wps_biff8_audit.py\" input.et")
 ```
 
-入口输出单份独立 JSON，`schema_version=biff8_stored_evidence_audit_v1`，只包含证据索引、CP 区间、公式状态计数和原始 XF 元数据，**不回传工作表文本或公式计算结果**。若上游 `read_wps.read` 返回 `ok` 则退出 0、`partial` 则退出 3；上游不支持、校验失败或输入不是 BIFF8 子集则退出 1，按 `source_status` 说明，不改变或重试读取策略；上游 partial 结果可被审计。输入原件不会被修改。
+入口输出单份独立 JSON，`schema_version=biff8_stored_evidence_audit_v1`，只包含证据索引、CP 区间、公式状态计数和原始 XF 元数据，**不回传工作表文本或公式计算结果**。`source_status=ok` 时退出 0，`partial` 时退出 3；格式不支持、校验失败或输入不是 BIFF8 子集时退出 1，并通过 `source_status` 说明读取状态。partial 源结果仍可审计。输入原件不会被修改。
 
 ## 结果字段与拒绝边界
 
@@ -53,7 +53,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 四份固定真实 ET/ETT 原件的独立保存值回归
 
-维护专用 GitHub Actions `41185939341` 已按清单中固定的上游 URL 下载 4 份原件，并在校验文件大小与 SHA-256 后运行旧版的独立保存值验证器（`verify_et_samples.py`）。**198 个已冻结的保存值均匹配**，其中 **33 项为仍未验证新鲜度的 Formula 缓存**。新增 BIFF8 审计器也对四份文件成功运行，并再验原件哈希不变。运行时 WPS Skill 不下载文件，不加入新的联网/安装依赖，也没有将这四份第三方文件分发到 Skill 包中。
+维护专用 GitHub Actions `41185939341` 已按清单中固定的上游 URL 下载 4 份原件，并在校验文件大小与 SHA-256 后运行旧版的独立保存值验证器（`verify_et_samples.py`）。**198 个已冻结的保存值均匹配**，其中 **33 项为仍未验证新鲜度的 Formula 缓存**。新增 BIFF8 审计器也对四份文件成功运行，并再验原件哈希不变。ET 运行入口不下载文件，不加入新的联网/安装依赖，也没有将这四份第三方文件分发到运行包中。
 
 实际观察：四份样本中共有 **0 条带富格式 SST 字符串**；Font 来源记录分别为 4/9/9/9 条，计算元数据分别为 6/2/2/2 条，XF 记录分别为 21/73/31/42 条。**真实样本验证的是读取及审计操作不会破坏已冻结的保存值**，不是对真实富字符串字体生效、计算结果的新鲜度或复杂格式最终显示的认证。软件制作版本未知，不能将零条富文本样本当作富文本兼容性通过。可复现工具为仓库根目录的 `tests/wps_biff8_audit_real_samples.py`；详见机器证据（`docs/maintenance/et/biff8-stored-audit-evidence.json`）与样本清单（`docs/maintenance/et/et-real-samples.json`）。
 

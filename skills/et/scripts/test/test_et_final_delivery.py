@@ -48,6 +48,11 @@ class FinalDeliveryTests(unittest.TestCase):
         self.assertEqual(receipt['status'], 'partial')
         self.assertEqual(receipt['final_deliverables'], ['final.json'])
         self.assertTrue(receipt['archive_attempted'])
+        self.assertIs(receipt['archive_verified'], True)
+        self.assertEqual(receipt['sha256'], receipt['output']['sha256'])
+        self.assertEqual(receipt['archive_status'], 'success')
+        self.assertEqual(receipt['archive_message'], '归档完成')
+        self.assertIs(receipt['cleanup_complete'], True)
         self.assertEqual(receipt['delivery']['archive_status'], 'success')
         self.assertTrue(receipt['delivery']['files'][0]['archive_verified'])
         self.assertEqual((self.task / 'final.json').read_bytes(), (self.task / 'output/one/final.json').read_bytes())
@@ -57,11 +62,16 @@ class FinalDeliveryTests(unittest.TestCase):
     def test_missing_id_preserves_json_and_archive_only_retry_uses_current_id(self):
         created = self.call(['source.et', '--output', 'final.json', '--delivery'])
         self.assertIn(created.returncode, (0, 3), created.stderr)
-        self.assertEqual(json.loads(created.stdout)['delivery']['archive_status'], 'failed')
+        original_receipt = json.loads(created.stdout)
+        self.assertEqual(original_receipt['delivery']['archive_status'], 'failed')
+        self.assertEqual(original_receipt['archive_status'], 'failed')
+        self.assertIs(original_receipt['archive_verified'], False)
+        self.assertTrue(original_receipt['sha256'])
         before = (self.task / 'final.json').read_bytes()
         self.assertFalse((self.task / 'output').exists())
         for question in ('new', 'new', 'latest'):
-            retry = self.call(['final.json', '--protect-input', 'source.et'], question, 'archive_delivery.py')
+            retry = self.call(['final.json', '--protect-input', 'source.et',
+                               '--sha256', original_receipt['sha256']], question, 'archive_delivery.py')
             self.assertEqual(retry.returncode, 0, retry.stderr)
             self.assertEqual(json.loads(retry.stdout)['archive_status'], 'success')
         self.assertEqual((self.task / 'final.json').read_bytes(), before)
@@ -78,6 +88,9 @@ class FinalDeliveryTests(unittest.TestCase):
             receipt = json.loads(stdout.getvalue())
             result = receipt['delivery']
             self.assertFalse(receipt['archive_attempted'])
+            self.assertFalse(receipt['archive_verified'])
+            self.assertEqual(receipt['sha256'], receipt['output']['sha256'])
+            self.assertTrue(receipt['cleanup_complete'])
             self.assertEqual(result['archive_status'], 'failed')
             self.assertEqual(result['files'][0]['output'], 'final.json')
             self.assertFalse(result['files'][0]['archive_verified'])
@@ -104,6 +117,63 @@ class FinalDeliveryTests(unittest.TestCase):
             self.assertEqual(result['files'][0]['archive_output'], 'output/current/final.json')
             self.assertEqual(result['files'][0]['archive_status'], 'failed')
             self.assertFalse(result['files'][0]['archive_verified'])
+        finally:
+            os.chdir(old)
+
+    def test_final_file_substituted_before_finalize_is_rejected_against_original_digest(self):
+        import archive_delivery
+
+        original_finalize = archive_delivery.finalize_delivery
+        observed = {}
+
+        def replace_before_finalize(output, protected_inputs, **kwargs):
+            observed['sha256'] = kwargs.get('expected_sha256')
+            Path(output).write_bytes(b'substituted after save verification')
+            return original_finalize(output, protected_inputs, **kwargs)
+
+        old = Path.cwd()
+        try:
+            os.chdir(self.task)
+            with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [
+                    {'name': 'questionId', 'value': 'substitute'}]})}):
+                with patch.object(sys, 'argv', ['read_et', 'source.et', '--output', 'final.json', '--delivery']):
+                    with patch('archive_delivery.finalize_delivery', side_effect=replace_before_finalize):
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(read_et.main(), 0)
+            receipt = json.loads(stdout.getvalue())
+            self.assertEqual(observed['sha256'], receipt['sha256'])
+            self.assertEqual(receipt['archive_status'], 'failed')
+            self.assertFalse(receipt['archive_verified'])
+            self.assertEqual(receipt['delivery']['files'][0]['reason_code'], 'archive_digest_mismatch')
+            self.assertFalse((self.task / 'output' / 'substitute' / 'final.json').exists())
+        finally:
+            os.chdir(old)
+
+    def test_archive_residue_is_reported_as_incomplete_cleanup(self):
+        import archive_delivery
+
+        class ArchiveResidue(RuntimeError):
+            temporary_residuals = ['.archive-residual.tmp']
+
+        def leave_archive_residue(*_args, **_kwargs):
+            Path('.archive-residual.tmp').write_bytes(b'residual')
+            raise ArchiveResidue('injected archive temporary cleanup failure')
+
+        old = Path.cwd()
+        try:
+            os.chdir(self.task)
+            with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [
+                    {'name': 'questionId', 'value': 'residual'}]})}):
+                with patch.object(sys, 'argv', ['read_et', 'source.et', '--output', 'final.json', '--delivery']):
+                    with patch('archive_delivery._copy_main_to_archive', side_effect=leave_archive_residue):
+                        with redirect_stdout(io.StringIO()) as stdout:
+                            self.assertEqual(read_et.main(), 0)
+            receipt = json.loads(stdout.getvalue())
+            self.assertEqual(receipt['archive_status'], 'failed')
+            self.assertFalse(receipt['archive_verified'])
+            self.assertIs(receipt['cleanup_complete'], False)
+            self.assertEqual(receipt['delivery']['temporary_residuals'], ['.archive-residual.tmp'])
+            self.assertTrue((self.task / '.archive-residual.tmp').is_file())
         finally:
             os.chdir(old)
 

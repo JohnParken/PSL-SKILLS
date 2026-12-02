@@ -6,6 +6,8 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 import contextlib
+import errno
+import hashlib
 import io
 import json
 import os
@@ -39,6 +41,10 @@ class LifecycleTests(unittest.TestCase):
             code = archive_delivery.main(args[1:]) if args and args[0] == 'archive' else lifecycle.main(args)
         return code, json.loads(output.getvalue())
 
+    @staticmethod
+    def publication_digest(data):
+        return '--sha256', hashlib.sha256(data).hexdigest()
+
     def prepare(self):
         Path('user.json').write_text('original', encoding='utf-8')
         cleanup.plan_cleanup('manifest.json', files=['worker.py', 'spec.json'], protected=['user.json'], deliverables=['report.txt'])
@@ -53,10 +59,11 @@ class LifecycleTests(unittest.TestCase):
         for name in ('./result.txt', 'inputs/source.txt', '../result.txt',
                      '/result.txt', 'C:\\result.txt'):
             with self.subTest(name=name):
-                code, result = self.call('archive', name)
+                code, result = self.call('archive', name, *self.publication_digest(b'result'))
                 self.assertNotEqual(code, 0)
                 self.assertEqual(result['archive_status'], 'failed')
-        code, result = self.call('archive', 'result.txt', '--protect-input', 'inputs/source.txt')
+        code, result = self.call('archive', 'result.txt', '--protect-input', 'inputs/source.txt',
+                                 *self.publication_digest(b'result'))
         self.assertEqual(code, 0)
         self.assertEqual(result['archive_status'], 'success')
         self.assertEqual(Path('output/case/result.txt').read_text(), 'result')
@@ -71,7 +78,8 @@ class LifecycleTests(unittest.TestCase):
 
     def test_complete_cli_flow_keeps_input_and_final(self):
         self.prepare()
-        code, archive = self.call('archive', 'report.txt', '--protect-input', 'user.json')
+        code, archive = self.call('archive', 'report.txt', '--protect-input', 'user.json',
+                                  *self.publication_digest('验收结果'.encode()))
         self.assertEqual((code, archive['archive_message']), (0, '归档完成'))
         self.assertNotIn('output/', archive['archive_message'])
         self.assertEqual(self.call('seal', 'manifest.json', '--outcome', 'success', '--verified', '--archive-status', archive['archive_status'])[0], 0)
@@ -91,7 +99,8 @@ class LifecycleTests(unittest.TestCase):
         raw = json.dumps([{'name': 'commonParam', 'value': json.dumps([
             {'name': 'questionId', 'value': ' \tcase\n '}])}])
         with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': raw}):
-            code, archived = self.call('archive', 'report.txt', '--protect-input', 'user.json')
+            code, archived = self.call('archive', 'report.txt', '--protect-input', 'user.json',
+                                       *self.publication_digest('验收结果'.encode()))
             self.assertEqual(os.environ['ROUTER_CONFIG_VARIABLES'], raw)
         self.assertEqual(code, 0)
         self.assertEqual(archived['archive_status'], 'success')
@@ -181,25 +190,27 @@ class LifecycleTests(unittest.TestCase):
     def test_symlink_and_hardlink_inputs_protected(self):
         Path('user.txt').write_text('original')
         Path('alias.txt').symlink_to('user.txt')
-        self.assertEqual(self.call('archive', 'alias.txt')[0], 1)
+        self.assertEqual(self.call('archive', 'alias.txt', *self.publication_digest(b'original'))[0], 1)
         os.link('user.txt', 'hard.txt')
-        self.assertEqual(self.call('archive', 'hard.txt', '--protect-input', 'user.txt')[0], 1)
+        self.assertEqual(self.call('archive', 'hard.txt', '--protect-input', 'user.txt',
+                                   *self.publication_digest(b'original'))[0], 1)
         self.assertEqual(Path('user.txt').read_text(), 'original')
 
     def test_invalid_or_missing_config_skips_archive(self):
         Path('report.txt').write_text('x')
         for value in ('bad', ''):
             os.environ['ROUTER_CONFIG_VARIABLES'] = value
-            code, result = self.call('archive', 'report.txt')
+            code, result = self.call('archive', 'report.txt', *self.publication_digest(b'x'))
             self.assertEqual((code, result['archive_status']), (1, 'failed'))
+            self.assertEqual(result['reason_code'], 'current_question_id_unavailable')
             self.assertNotEqual(result['archive_message'], '归档完成')
         self.assertFalse(Path('output').exists())
 
     def test_conflict_requires_explicit_replacement_and_preserves_inputs(self):
         Path('report.txt').write_bytes(b'first')
-        self.assertEqual(self.call('archive', 'report.txt')[0], 0)
+        self.assertEqual(self.call('archive', 'report.txt', *self.publication_digest(b'first'))[0], 0)
         Path('report.txt').write_bytes(b'second')
-        code, result = self.call('archive', 'report.txt')
+        code, result = self.call('archive', 'report.txt', *self.publication_digest(b'second'))
         self.assertEqual(code, 1)
         self.assertEqual(result['files'][0]['error_code'], 'archive_conflict')
         self.assertEqual(Path('output/case/report.txt').read_bytes(), b'first')
@@ -212,11 +223,111 @@ class LifecycleTests(unittest.TestCase):
     def test_archive_failure_preserves_primary_and_allows_truthful_cleanup(self):
         self.prepare()
         Path('output').write_text('blocked')
-        code, result = self.call('archive', 'report.txt')
+        code, result = self.call('archive', 'report.txt', *self.publication_digest('验收结果'.encode()))
         self.assertEqual((code, result['archive_status']), (1, 'failed'))
         cleanup.seal_cleanup('manifest.json', outcome='success', verified=True, archive_status='failed')
         self.assertTrue(cleanup.cleanup_task('manifest.json')['cleanup_complete'])
         self.assertTrue(Path('report.txt').exists())
+
+    def test_archive_batch_requires_one_original_digest_per_file(self):
+        Path('first.txt').write_bytes(b'first publication')
+        Path('second.txt').write_bytes(b'changed')
+        first = self.publication_digest(b'first publication')
+        second = self.publication_digest(b'second publication')
+        names = ('archive', 'first.txt', 'second.txt')
+        for missing in ((), first):
+            code, refusal = self.call(*names, *missing)
+            self.assertEqual((code, refusal['reason_code']), (1, 'archive_publication_digest_required'))
+            self.assertFalse(Path('output').exists())
+        code, result = self.call(*names, *first, *second)
+        self.assertEqual((code, result['archive_status']), (3, 'partial'))
+        self.assertEqual(result['final_deliverables'], list(names[1:]))
+        self.assertEqual(result['files'][1]['reason_code'], 'archive_digest_mismatch')
+        cause, = result['archive_diagnostics']
+        self.assertEqual((cause['output'], cause['reason_code']), ('second.txt', 'archive_digest_mismatch'))
+        self.assertIn('原始发布 SHA-256', cause['message'])
+        self.assertEqual(result['files'][1]['published_sha256'], second[1])
+        self.assertFalse(Path('output/case/second.txt').exists())
+        Path('second.txt').write_bytes(b'second publication')
+        code, result = self.call(*names, *first, *second)
+        self.assertEqual((code, result['archive_status']), (0, 'success'))
+        self.assertTrue(result['archive_verified'])
+        self.assertEqual([item['archive_status'] for item in result['files']], ['already_archived', 'copied'])
+
+    def test_default_receipt_explains_observed_io_failures_and_unknown_causes(self):
+        name = 'report.txt'
+        Path(name).write_bytes(b'publication')
+        args = ('archive', name, *self.publication_digest(b'publication'))
+        private = 'output/case/private-detail'
+        failures = (
+            (OSError(errno.ENOSPC, private), 'archive_storage_full', '空间不足'),
+            (PermissionError(private), 'archive_permission_denied', '权限'),
+            (RuntimeError(private), 'archive_copy_failed', '工具无法确认更具体的原因'),
+        )
+        for exc, reason, text in failures:
+            with (self.subTest(reason=reason),
+                  patch.object(archive_delivery, '_copy_main_to_archive', side_effect=exc)):
+                code, result = self.call(*args)
+                self.assertEqual((code, result['archive_status']), (1, 'failed'))
+                cause, = result['archive_diagnostics']
+                self.assertEqual((cause['output'], cause['reason_code']), (name, reason))
+                self.assertIn(text, cause['message'])
+                self.assertNotIn(private, json.dumps(cause, ensure_ascii=False))
+                self.assertEqual(Path(name).read_bytes(), b'publication')
+
+    def test_preflight_reports_the_observed_file_or_blocked_directory(self):
+        args = ('archive', 'report.txt', *self.publication_digest(b'publication'))
+        code, result = self.call(*args)
+        self.assertEqual(code, 1)
+        self.assertEqual(result['archive_diagnostics'][0]['reason_code'], 'archive_source_missing')
+        Path('report.txt').write_bytes(b'publication')
+        Path('output').write_bytes(b'blocked directory')
+        code, result = self.call(*args)
+        self.assertEqual(code, 1)
+        self.assertEqual(result['archive_diagnostics'][0]['reason_code'], 'archive_directory_blocked')
+
+    def test_inconsistent_success_receipt_reports_missing_verification(self):
+        receipt = archive_delivery.archive_receipt({'archive_status': 'success', 'files': []}, ['report.txt'], attempted=True)
+        self.assertEqual(receipt['archive_status'], 'unknown')
+        cause, = receipt['archive_diagnostics']
+        self.assertEqual(cause['reason_code'], 'archive_receipt_mismatch')
+        self.assertIn('未确认', cause['message'])
+
+    def test_verified_batch_precedes_cleanup_and_survives_unlink_failure(self):
+        names = ['first.txt', 'second.txt']
+        expected = [b'first final result', b'second final result']
+        for name, data in zip(names, expected):
+            Path(name).write_bytes(data)
+        trace = []
+        verify_pair = archive_delivery._verify_pair
+        unlink = os.unlink
+
+        def record_verification(source, target, snapshot):
+            verify_pair(source, target, snapshot)
+            trace.append(source.name)
+
+        def deny_first_cleanup(path, *args, **kwargs):
+            if Path(path).name.startswith('.archive-'):
+                self.assertEqual(trace[:2], names)
+                trace.append('cleanup')
+                if trace.count('cleanup') == 1:
+                    raise PermissionError('injected temporary unlink failure')
+            return unlink(path, *args, **kwargs)
+
+        args = [arg for data in expected for arg in self.publication_digest(data)]
+        with (patch.object(archive_delivery, '_verify_pair', side_effect=record_verification),
+              patch.object(os, 'unlink', side_effect=deny_first_cleanup)):
+            code, receipt = self.call('archive', *names, *args)
+        self.assertEqual(trace, [*names, 'cleanup', 'cleanup'])
+        self.assertEqual((code, receipt['archive_status'], receipt['archive_verified']), (0, 'success', True))
+        self.assertIs(receipt['cleanup_complete'], False)
+        self.assertNotIn('archive_diagnostics', receipt)
+        self.assertEqual(receipt['archive_message'], '归档完成')
+        residual, = receipt['temporary_residuals']
+        self.assertTrue(Path(residual).is_file())
+        for name, data in zip(names, expected):
+            self.assertEqual(Path(name).read_bytes(), data)
+            self.assertEqual((Path('output/case') / name).read_bytes(), data)
 
     def test_duplicate_parameters_and_json_constants_rejected(self):
         for value in ('{"commonParam":[{"name":"x","value":1},{"name":"x","value":2}]}', '{"commonParam":NaN}'):

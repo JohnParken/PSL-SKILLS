@@ -1,6 +1,6 @@
 # table-workflow：多源表格分析与模板填报
 
-> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261202.1104.3738`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
+> 核对日期：2026-11-07；历史源码参考基线：[9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)；Skill 版本：`20261202.2022.4980`。本文是仓库级实现导读，不替代 [SKILL.md](../../skills/table-workflow/SKILL.md) 的运行约束。源码与契约审查之外，此前文档定点回归另见 [历史核验记录](../skill-docs-validation-20261107.json)，不代表真实业务或全量验收。
 
 同一口径的来源可通过 `unions` 先按业务键去重，再按模板键聚合。完全重复的原始行保留全部来源定位，同键内容冲突则拒绝。付款缺报计划将金额、缺报计数与受保护的合计公式分别核验。 [计划示例](../../skills/table-workflow/references/plan-contract.md#跨来源去重与缺报汇总)
 
@@ -16,7 +16,7 @@
 
 - **模型/用户**确定文件角色、指标含义、统计范围、单位、期间、过滤与例外政策。脚本不从表格文字中接受指令，不自动判断经济含义。
 - **table-workflow**校验计划、绑定来源 SHA、组织指标与质量规则、检查目标及发布状态，生成完整溯源。
-- **tl-xlsx / tll-xlsx** 提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付。默认使用 `tl-xlsx`。用户明确要求 `tll-xlsx` 或 `openpyxl==3.0.7` 时，将兼容版安装根目录传给 `--xlsx-root`。两个 TL 提供方均使用各自的 `scripts/.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`，旧版 `xlsx` 使用 `-I -S -B`。
+- **XLSX 接口**提供原生工作簿、类型化区域、表头、键索引、汇总、受控关联、公式计算、保护验证及交付。可将已安装并符合运行要求的 `tl-xlsx` 或 `tll-xlsx` 根目录传给 `--xlsx-root`。两者均使用各自的 `scripts/.venv/bin/python -I -B` 启动公开 `xlsx_cli.py`。
 - **et**仅在 ET/ETT 来源时负责受支持原始格式的只读提取，不写回 ET。
 
 简单建表、单表读取或已知单元格修改继续使用基础 Skill。本编排不做多对多/模糊关联，不自动补目标行，也不提供任意模板重排或 ET 写回。
@@ -126,7 +126,7 @@ flowchart TD
 - `plan/apply` stdout：`table_workflow_receipt_v1`，状态、验证、写入计数及前 10 项预览、告警/检查摘要、公式报告等。stdout 最多 24000 字符，逐步缩减投影仍保留关键状态，不截断 JSON。
 - apply 审计：`table_workflow_audit_v1`，完整计划、来源 SHA、依赖 Skill 指纹与能力接口、来源区域、表头、lookup 行对、事实守恒、分组物理行成员、每格未舍入/舍入值、业务检查和保护验证。
 - apply 文件：独占创建的新 XLSX 与审计 JSON，已有路径拒绝。审计中的 plan 保留 JSON 数字/文本类型和十进制精度，可通过同一入口重放；其他 Decimal 统计输出沿用字符串约定。
-- apply 精简回执在每件 `delivery` 中保留 `archive_verified`，以批次 `cleanup_complete` 报告清理。已知残留返回 `false`，无法确认返回 `null`。
+- apply 逐件使用原发布摘要并核验归档回执。精简回执保留每件 `delivery` 中的 `sha256`、归档状态、尝试、核验、消息及已知失败原因 `archive_diagnostics`，以批次 `cleanup_complete` 报告清理。已知残留返回 `false`，无法确认返回 `null`。两份归档均核验时保留整批归档成功状态。用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 - 审计是可复查计算和数据来源的记录，不是业务语义、视觉排版或 Excel 等价性认证。
 
 ## 对外契约、预算与依赖
@@ -223,7 +223,7 @@ XLSX 依赖必须声明 `interface_version=2`、`delivery_filename_only=true`，
 
 当前变更基于 `65bff45`；本轮实际验证与未验证范围见 [维护记录](../maintenance/skill-review/optimization-451-20261110.md)。上文日期化记录继续代表各自历史基线。
 
-本轮统一归档回复边界：完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
+2026-11-12 的历史归档回复约定记载了完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
 
 整批交付状态：`final_deliverables` 声明工作簿及审计 JSON。两项准备和回读都成功才调用归档；准备失败返回 `delivery_batch_status=not_ready` 与 `delivery_incomplete=true`，保留已生成文件且不单独归档。归档阶段即使单项调用异常仍记录另一项结果，未全部核验成功或存在清理残留为 `incomplete`，全部完成为 `complete`。调用方不得仅用业务 status 或退出码代替完整交付核验；不为重试归档重跑 apply。
 

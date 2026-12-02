@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
   "evidence_kind": "human_authored_expectations_not_model_or_host_measurement",
-  "maintenance_note": "仓库级维护场景；入口变化后须人工复核期望再刷新哈希，不自动宣称通过。原skill_selection_cases/results保留历史。 2026-11-09已人工核对：本轮仅分发/维护路径和版本调整，业务description未变，现有正负与混合场景期望保持；刷新入口指纹不代表模型选择测试。 2026-11-09 Python文件1000行上限维护后再次人工复核31例：代码按职责拆分、六技能版本更新与规范新增硬限制未扩展业务能力；保留已有DOCX字体编辑保护说明及描述精简，现有正负、混合与格式边界期望不变。刷新前当前选路和加载证据分别保存在同目录*_before_python_line_limit_20261109.json；模型选路和宿主usage未测。 2026-11-09 Pylint维护后人工复核：et、ofd、pptx、wps的SKILL.md仅更新版本至20261109.1911.3810，description、正文与选择边界不变；31例和57个读取计划保持原样。刷新前快照逐字保存在同目录*_before_pylint_fixes_20261109.json；新加载快照在Linux/Python 3.12.14重新计算，仍非模型选路或宿主usage实测。 2026-11-09 环境说明调整：人工复核31例选择期望及57个计划读取路径，业务描述、触发边界与按需参考不变；将任务目录、自检前移并保留各技能真实依赖，更新入口哈希。此为人工预期与静态测量，不代表模型选路或宿主 usage 实测。 2026-11-09 已逐项复核31条人工期望：本轮澄清路径映射、清理及输入输出边界，不改变技能选择范围；保留全部期望。刷新仅表示源码绑定，不代表真实模型选路或宿主使用量测量。 2026-11-09 逐项复核31例：仅移除 DOCX 不可执行的路径映射确认要求并更新版本，description及选择边界未变；原期望保留。本次为人工期望检查，不是模型选路实测。 本轮人工复核31项期望及计划读取范围：调整结果判读与大结果续读，不改变业务description或技能选择边界；原期望保留，未测真实模型选路与宿主usage。 2026-11-10 复核31例：本轮用户文件顶层查找及 execute 示例调整不改变业务 description 和技能选择边界，保留原有人工期望；更新指纹不是模型选路或宿主 usage 实测。 2026-11-10 WPS 交付提示调整：description 与适用边界不变，人工期望保留；指纹与静态加载记录更新不代表模型选路或宿主 usage 实测。 2026-11-10 WPS RTF/OOXML 读取恢复和可见性调整：description 与现有正负选路边界不变，人工期望保留；指纹及静态加载快照更新不是模型选路或宿主 usage 实测。 2026-11-10 优先项4/5/1：逐项复核既有31例并新增10例自然任务及易混淆边界；7项description遵循实际能力，ET/XLSX按需分流，PPTX公式读取保留限制。原快照逐字保存在*_before_review_451_20261110.json；41项均为人工期望，不是模型/宿主选路实测。 2026-11-10 OFD 写入暂停：保留读取选路并新增写入不可用边界；人工期望不代表模型实测。 2026-11-11 人工复核 ET 有界恢复和银行月报分析的选择边界，新增月报文字分析期望；更新指纹与静态加载快照不代表模型选路或宿主使用量实测。 2026-11-11 人工复核现有选择期望：宿主结果引用读取规则与 ET 既有可见性变更不改变各 Skill 的 description 或选路范围，保留用例；刷新指纹不是模型选路实测。 2026-11-11 OFD Skill 读取优先规则调整，不改变业务 description 或人工选择边界；更新指纹不代表模型选路或宿主读取实测。 2026-11-11 OFD 默认文本重构：人工复核7项相关读取/结构/混合/OCR/渲染/写入边界，原期望不变；新增普通文字读取期望。仅刷新 OFD 指纹，不代表模型触发实测。原 OFD 静态证据保存在 docs/maintenance/ofd/default-content-prior-evidence-20261111.json。 2026-11-12 OFD模板恢复：人工复核8个涉及OFD的选择场景，读取/结构显式请求及禁止写入、渲染、OCR边界不变；刷新OFD指纹与读取计划，不代表真实模型选择或host usage测量。 2026-11-12 ET规范修复：人工复核6项涉及ET的选择场景，保存值读取/统计、只读、不重算及原生XLSX分工不变；仅刷新ET指纹和受影响读取计划，不代表真实模型选路或host usage测量。 2026-11-12 ET Mixin计数器初始化契约修复：仅版本变化，人工复核ET选择边界不变；指纹刷新不代表模型实测。 2026-11-12 新增纯指导document-navigation：逐项复核原45例，原有能力期望保持；增加10例定位/已就绪/查看/混合/缺映射/歧义/不支持格式及纯文本边界。仅新增导航指纹，旧快照逐字保存在docs/maintenance/document-navigation/selection-before-20261112.json。本记录是人工期望，不是DeepAgents模型触发实测。 2026-11-12 按用户建议将导航触发扩为文档处理意图，不要求格式已知或上下文缺失；人工逐项复核55例，37个既有文档操作场景加入导航，更新3个导航边界并新增9例无格式自然请求及关键词反例，共64例。旧55例逐字保存在docs/maintenance/document-navigation/selection-before-intent-trigger-20261112.json；仅刷新导航指纹，不代表真实模型选路测量。 2026-11-12 分批提交前逐项复核64例，保留所有提示、选择期望与理由；归档展示和当前ET说明未改变既定任务选择边界，仅同步11个入口哈希。前版完整保存在skill_selection_current_cases_before_batch_commit_20261112.json。 2026-11-13 已核对旧 DOC/WPS 分组和合并、原生 DOCX 和 ET 边界。WPS 最大模式新增表格证据，原选择期望继续适用。 2026-11-13 提交前复核现有格式边界，新增 tl-docx 组件读取正反例并刷新入口指纹；归档和临时路径改动不扩大格式支持，真实模型选路仍未测。 2026-11-13 TL-DOCX 对齐：复核组件读取和旧 DOC 反例仍适用，新增 Profile/角色样式创建期望；入口支持执行与顶层定位规范。仅刷新 TL 入口哈希，不代表真实模型选路。 2026-11-14 人工复核 TL-DOCX 选择边界：新增能力仍属文档读取/受控编辑与创建，既有期望保留；原生样式、缓存、受控修订、部件包和静态审查不表示任意编辑/渲染。指纹刷新不是模型选路实测。 2026-11-14 读取完整性增强后人工复核TL-DOCX选路：关系定位、公式/图表/编号、部分恢复和显式分片未扩大到旧DOC、OCR或完整渲染；既有期望保留。更新指纹不是模型选路实测。 2026-11-14 TL内容优先视图：人工复核既有格式和受控操作边界不变，显式内容投影不扩大OCR或视觉渲染支持；刷新入口指纹不代表模型选路实测。 2026-11-14 WPS DOC兼容：人工复核legacy-doc-reading、native-docx-reading及wps-app-native-xlsx边界，保持既有选择期望；实际内容路由和局部绘图恢复不扩大OCR、全格式或生产者认证，仅刷新WPS指纹。 2026-11-14 ET：人工复核读取/不写入边界不变；缺少表达式token时保留完整固定头中的公式缓存，不扩大格式或重算能力。只刷新ET入口指纹。 2026-11-14 验收脱敏：DOCX仅合成测试文字及版本变更，入口描述、业务能力和原选择期望未变；刷新DOCX指纹，不代表模型选路实测。 2026-11-14 TL浅入口：默认内容读取与简单创建闭环不扩大格式支持或任意编辑边界，人工复核既有期望保留；仅刷新TL入口指纹，非模型选路或token实测。 2026-11-14 最小环境检查：人工核对技能业务description和格式边界未变，原选择期望保留；仅读与实际写入分流不是宿主行为强制，刷新指纹不代表模型选路实测。 2026-11-15 bank-writing精修：人工复核原有银行写作选择边界，新增季度复盘、讲话、投诉、公关、普通客户邮件与业务审批反例；description补齐既有能力，新增期望与指纹更新不是模型或DeepAgents选路实测。 2026-11-15 摘要/改写最小精修：人工复核既有bank-writing选择期望，能力及纯文本边界不变；明确要点提炼、原稿压缩改写与新增判断的内部路由，组合流程保持事实隔离。仅刷新bank-writing指纹，非自动选路实测。 2026-11-15 参考证据边界精修：人工复核14条涉及bank-writing的既有正负与混合场景，description与纯文本能力不变，保留全部76条选择期望；修复示例、制度和状态边界，仅刷新入口版本指纹，非DeepAgents选路测量。 同日补核：相同实体的独立目标证据、规划能力状态与公文期间进一步对齐；入口正文及description不变，14条相关选择期望继续适用，保留全部场景并刷新版本指纹。 2026-11-15 人工复核23项ET/WPS相关原期望：文本表格识别、CJK类型证据、OOXML逐行解析、PAPX/嵌套读取未改变原正负路由。新增3项内容识别/布局边界人工预期；静态哈希更新不是模型或DeepAgents宿主选路实测。 Astra坐标复核后保持原选择预期：起点偏移按证据解析，无法恢复的HTML视觉行序仍禁止矩形分析；刷新ET版本指纹不代表宿主实测。 2026-11-15 最终整合：人工复核ET/WPS及XLSX/跨表既有格式、只读、缓存与partial边界，保留选择期望；新增BIFF5有限读取和显式能力协商不扩大为任意格式或重算，解析期分页不代替完整证据。仅刷新四技能指纹及当前静态加载快照，不代表模型选路、host usage或真实token测量。 2026-11-15 WPS公开嵌套后续：maximum已知FIB缺扩展兼容仍为partial，标准模式和未知结构仍拒绝；人工复核原WPS/旧DOC/原生DOCX及ET边界不变，保留既有期望，仅更新当前WPS指纹，非模型选路实测。 2026-11-16 独立集成复核ET/WPS相关26项选择期望：声明编码与旧工作表BOF兼容、已闭合前格的嵌套边界不改变只读/格式分工/partial限制；保留全部期望，仅刷新ET/WPS入口指纹和受影响的静态读取证据。不是模型选路、host usage或真实token测量。 2026-11-16 内容读取与缓存清理：人工复核37项涉及DOCX/ET/WPS的既有选择场景，格式分工、保存值/缓存与partial、OCR/无损编辑边界不变；旧DOC图片/图表场景须显式maximum，ET原schema交接须full或原协议。保留选择期望，刷新三入口指纹；原快照逐字保存在*_before_content_reading_20261116.json。不是模型选路、host usage或token实测。 2026-11-16 uname兼容维护：本轮入口仅更新时间戳版本，description、任务路由及既有正负/边界期望均未改；保留全部cases，只刷新入口指纹。原当前快照保存为*_before_uname_20261116.json，不代表模型选路或宿主实测。 2026-11-16 报告要素复核：人工检查涉及DOCX/WPS的34项正负/混合场景，原生DOCX仍由DOCX读取；WPS按实际OOXML内容兼容不是优先选路扩张。表内编号、公式存储文本、图表保存值和MC选择仍受partial与非视觉边界约束，保留期望；刷新入口指纹与静态加载快照，前版保存在*_before_report_elements_20261116.json，不代表模型选路、host usage或token实测。 同日四技能默认可读投影复核37项相关期望：保留原格式路由；默认有用内容含支持的图表缓存，DOCX显式report、ET/WPS显式full、TL-DOCX full/details保留原结构。默认投影不是视觉/OCR或缓存重算，选择期望不变。刷新仍仅静态证据。 2026-11-16 ET默认有界页：独立人工复核12项ET相关选择期望，保留全部79项case与格式、只读、保存缓存及原schema交接边界；默认页和完整content不能替代full协议。只刷新ET入口指纹，原快照保存在*_before_et_default_page_20261116.json，不代表模型选路或宿主token测量。 2026-11-16 ET连续链：独立复核12项ET相关原期望；新增续读参数提示、partial3与同源核对不扩大格式/只读/缓存边界，保留79项case。只刷新ET入口指纹，前版快照保存为*_before_et_read_chain_20261116.json；CLI串联不等于DeepAgents模型自主编排验收。 2026-11-16 TL-DOCX独立门禁：人工复核9项相关正负与文本边界场景，生成核验/格式差异守卫/缓存失败收尾不扩张格式或视觉能力，保留全部case。仅刷新TL入口指纹，前版逐字保存在*_before_tl_gates_20261116.json；不是模型选路或宿主usage实测。 2026-11-16 TL-DOCX后续协议：复核原9项TL相关期望，有限cell/story编辑、稳定错误和结构化续读不改变格式/组件/纯文字写作边界，保留79项case及其他指纹；只刷新TL入口，前版保存在*_before_tl_contract_20261116.json，不是模型选路或hostusage实测。 2026-11-16 TL资源与只读核验：人工复核原9项相关期望，合并原点仅显式几何限域，外部格式仅单操作非视觉核验；资源上限和Expat安全前提不改变格式路由。保留79项case及全部非TL指纹，前版逐字保存为*_before_tl_resources_20261116.json。非模型选路实测。 同批最终审查修复缓存外层元数据计入资源预算的边界，操作与选择范围不变；仅同步TL最终版本指纹。 2026-11-17 TL-DOCX 指导与分页补丁写回：人工复核 9 项相关场景，DOCX/DOTX 读取、组件依赖、受控创建和纯文本边界保持，保留全部 cases 与其他指纹；仅刷新 TL 入口指纹，不是模型选路或宿主 token 实测。 2026-11-17 TL 显式解释器：人工复核原 9 项相关期望，部署入口变化不扩张 DOCX/DOTX、组件和纯文字边界，保留全部 cases 和非 TL 指纹。前版保存在 *_before_tl_python_20261117.json；非模型或宿主实测。 2026-11-18 ET读取入口试点：人工复核12项ET相关选择期望，保留全部cases和非ET指纹；默认内容、只读、缓存、partial及格式选择边界不变。仅更新ET指纹，前版逐字保存在*_before_et_read_pilot_20261118.json；非模型选路或宿主usage实测。 2026-11-18 三技能提示精简：人工复核39项涉及WPS/XLSX/OFD的选择期望，格式/只读/编辑范围不变；更新旧图表场景理由为默认content而非强制maximum，include/exclude保持。仅刷新三个入口指纹，其他既有陈旧指纹单独报告。非模型选路或宿主usage实测。 2026-11-18 基于 a05a1d5 逐项复核与 DOCX/PPTX 及其 TL 版本有关的 34 个既有正例、反例和混合用例。文档格式、标准库与第三方依赖、普通读取与原生重建/模板的区分未改原预期；新增旁白/字幕/视频非目标反例，区分演讲者备注。仅更新四个相关入口的指纹，不代表真实模型选路。 本轮文件定位按职责收敛，保留现有格式、任务、依赖及上传优先约定，选路期望不变，入口哈希与静态加载证据更新不代表宿主实测。 2026-11-20 离线/无无头浏览器精简：人工复核 tl-pptx 四条相关正负与边界选择期望不变，说明仅收口离线、无浏览器视觉预览及清理已禁用旧布尔/轮廓/音效残留；刷新 tl-pptx 入口指纹，非模型或宿主实测。 2026-11-20 第一阶段运行包瘦身与孤儿引用清理：人工复核 docx、et、wps、xlsx、tl-pptx 既有正负与边界选路期望不变，description 未改；仅清理未引用脚本/孤儿维护桩与补齐路由引用并同步入口指纹，非模型或宿主实测。 2026-11-20 第二阶段选路明确与参考头部去重：在 document-navigation 中明确有 tl- 即选 tl-（DOCX/DOTX→tl-docx、PPTX→tl-pptx），放宽参考文档路径说明重复校验并迁移 cli-contract.md 至 references/，10 个 Skill description 未改；刷新对应入口指纹，非模型或宿主实测。 2026-11-20 第三阶段批次C代码模块化重构（独立部署拆分）：仅拆分 xlsx、tl-docx、wps、et、tl-pptx 内部模块并更新版本与文档，业务能力与 description 未改；刷新五技能入口指纹，非模型或宿主实测。 2026-11-20 工程优化与第二梯队代码拆分：放行默认 .venv 中 tl-docx 站点包验收，精简规范入口并补充单篇加载提示，拆分 ofd/et/tl-pptx 第二梯队大函数，增加 wps/et 共享原语一致性检查并归档 80 份无链接历史快照；五技能 description 未改，刷新对应入口指纹，非模型或宿主实测。 2026-11-25 pptx 读后生成稳定性优化：仅更新 pptx 入口、参考与运行时诊断/`--dry-run` 预检，未改 description 与既有选路边界，复核全部 pptx 相关正负/混合/边界期望不变；刷新 pptx 入口指纹，非模型选路或宿主实测。 同日 pptx 读后生成提速优化：新增声明式 `layout`/`theme` 排版器与 `create --readback` 一步回读校验，仅更新 pptx 入口/参考与清单，未改 description 与既有选路边界，复核全部 pptx 相关期望不变；刷新 pptx 入口指纹，非模型选路或宿主实测。 同日 pptx 进阶优化：新增 `cards`/`timeline` 版式、`table` 主题样式与右侧解读、`sanitize_control_chars` 显式清洗及精简 `SKILL.md` 体积，未改 description 与既有选路边界，复核全部 pptx 相关期望不变；刷新 pptx 入口指纹，非模型选路或宿主实测。 2026-11-26 tl-docx execute 示例格式统一：仅将 tl-docx 入口与参考的命令行示例统一为 execute(command=...) 包装格式并同步版本，未改 description 与既有选路边界，复核全部 tl-docx 相关期望不变；刷新 tl-docx 入口指纹，非模型或宿主实测。 2026-11-26 tl-docx/docx 正文默认两端对齐：两技能新建文档默认正文样式对齐调整为 justify（两端对齐），未改 description 与既有选路边界，复核全部 docx/tl-docx 相关期望不变；刷新 docx 与 tl-docx 入口指纹，非模型或宿主实测。 2026-11-26 pptx 默认分页与先总览后分页读取：pptx inspect 默认启用 32 KiB 整页有界分页并支持 --full/--summary 架构总览，微调 pptx description 说明“先读总览再默认分页”，人工复核全部 pptx 相关正负/混合/边界期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 同日 pptx 创建提示词按需分层优化：精简入口冗余并解耦 creation.md 与 input-contract.md，移除创建侧与读取边界的交叉污染，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 同日 pptx 读取视图与检索优化：新增 --view compact、--search 及原生标题占位符优先的 heading_preview，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 2026-11-26 bank-writing 轻量核稿与党建官媒规范增强：人工复核既有 bank-writing 正负与边界选择期望保持不变，description 补入党建材料与错别字核稿审校并保持纯文本无脚本；新增党建与官媒核稿正向用例，仅刷新 bank-writing 入口指纹，不是模型或宿主选路实测。 同日 pptx 全链路读写深度增强：inspect 默认切换为 --view compact，补齐隐藏页/图片描述/外链/SmartArt 与 --allow-office-compat，新增 layout=image、英文按词折行与 layout_warnings，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 同日 pptx P0 生成链路优化：补齐 section/cards/timeline/metrics 截断预警与 table_crowded 拥挤预警、readback 与无变树重复预检消重及多页转换错误聚合，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 2026-11-26 ET 上下文占用优化：默认内容页升级为紧凑行聚合（projection_revision=2，纯文本/布尔直存、页级 format_codes 去重与批量 merges/blank_ranges），新增 --range/--visible-only/--search/--cell-items，--summary 增加 non_blank_range，analyze_et 默认 --source-diagnostics compact 聚合源诊断；未改 description 与既有格式/只读/缓存/partial 选路边界，刷新 et 入口指纹，非模型或宿主实测。 已复核本轮四个修复入口的适用范围，以及 DPS 读取 DPT 和原生 PPTX 新建两例的现有期望。同步入口指纹，保留场景与期望。 2026-11-27 中文双引号与东亚字体提示优化：仅同步 docx、tl-docx、wps 版本及 wps 入口简短引号说明，三者 description 与既有选路边界不变；人工复核相关期望保持，刷新入口指纹与加载快照，非模型选路或宿主实测。 2026-11-27 wps 默认正文两端对齐：official 主题正文段落默认对齐方式调整为 justify（\\qj），description 与既有选路边界不变；仅同步 wps 入口指纹与加载快照，非模型选路或宿主实测。 2026-11-28 优化跨技能路由指向与 description 意图表达（tl-docx、tl-xlsx、wps、et、document-navigation）：统一主线指向 tl-xlsx/tl-docx/tl-pptx，去除 python-docx/openpyxl/pandas/紧凑行分页等实现细节词，wps 补齐 .docx 导出转换触发，document-navigation 收窄为多份混合格式/未指明文件名或格式/盘点附件时触发；新增 wps-docx-export 正向用例并调整单一明确格式直达用例，刷新五技能入口指纹，非模型或宿主实测。 同日复核其余 10 个 Skill：优化 tl-pptx（补齐 .dps/.dpt/.ppt/.pot 交 dps 并去非路由噪音）与 bank-writing（明确纯文本、不直接生成文件且需 DOCX 交 tl-docx），其余 8 个保持不变；新增 tl-pptx-exclude-legacy-ppt 边界用例，刷新两技能入口指纹，非模型或宿主实测。 2026-11-29 同格式、混合格式比对说明随专业 Skill 独立分发，增加四条人工期望；同格式无需导航、单文件选路不变，未测宿主触发。 2026-11-29 合并前复核四项历史指纹：artifact-lifecycle 仅裸文件名边界，bank-writing 参考按主题拆分，docx 仍仅显式旧接口选用，table-workflow 仍需已有模板且不重复归档。保留全部人工选路期望；指纹通过不代表宿主模型已验收。 独立归档 Skill 下架后移除其专属人工用例及其他场景对该入口的排除项，保留现有业务选路预期。 2026-11-30 文件交付只传裸文件名已前置到 11 个入口。核对格式选择、显式导出和 DOCX 委托预期，保留原场景结果。 2026-11-30 新增 tl-pdf，人工复核同格式多份、PDF/XLSX 混合、PDF 创建边界和无 PDF 专业能力场景，静态期望不代表宿主实测。 2026-11-30 核对读取预算、续读和导出调整涉及的格式、读取及原件保护边界，保留人工场景与选路期望。指纹更新未测宿主选路。 本轮复核六个目标入口的既有适用边界，PPTX 速览的生产入口仍为 tl-pptx，刷新对应文件指纹。 2026-11-30 复核 ET 和 TL-PPTX 的相关场景，BIFF5/7 读取保留 partial，PPTX 入口继续拒绝旁白。同步版本指纹，保留全部选路期望。 本轮核对 WPS 与 TL-DOCX 的新建及导出选路。段落角色验证适用于各自新建入口，保留现有选择预期。 2026-12-01 复核日常 PPTX 优先 tl-pptx 与旧版显式兼容边界，保留已有正反例及 DOCX/XLSX 适用范围，同步入口指纹。 本轮复核 PDF 阅读、表格版本与模板分流、PPTX 原生编辑和旧版兼容的选路边界。同步入口指纹，保留用例期望。 2026-12-02 描述独立部署自包含化：人工逐项复核100条正负、混合与边界期望，移除12个Skill描述中的跨技能指向并补齐自身不支持边界，ofd与skill-development-standards不变；保留全部用例期望并同步入口指纹，不代表真实模型选路或宿主实测。 通用写作扩展补充纯文本团队周报场景。保留银行材料、附件读取和文件生成的既有选路期望。 公式解析器深度的类型声明不改变 pptx 的入口能力和选路；刷新入口指纹。 TL-DOCX 表格宽度参数显式解包不改变能力与选择边界，更新入口指纹。",
+  "maintenance_note": "仓库级维护场景；入口变化后须人工复核期望再刷新哈希，不自动宣称通过。原skill_selection_cases/results保留历史。 2026-11-09已人工核对：本轮仅分发/维护路径和版本调整，业务description未变，现有正负与混合场景期望保持；刷新入口指纹不代表模型选择测试。 2026-11-09 Python文件1000行上限维护后再次人工复核31例：代码按职责拆分、六技能版本更新与规范新增硬限制未扩展业务能力；保留已有DOCX字体编辑保护说明及描述精简，现有正负、混合与格式边界期望不变。刷新前当前选路和加载证据分别保存在同目录*_before_python_line_limit_20261109.json；模型选路和宿主usage未测。 2026-11-09 Pylint维护后人工复核：et、ofd、pptx、wps的SKILL.md仅更新版本至20261109.1911.3810，description、正文与选择边界不变；31例和57个读取计划保持原样。刷新前快照逐字保存在同目录*_before_pylint_fixes_20261109.json；新加载快照在Linux/Python 3.12.14重新计算，仍非模型选路或宿主usage实测。 2026-11-09 环境说明调整：人工复核31例选择期望及57个计划读取路径，业务描述、触发边界与按需参考不变；将任务目录、自检前移并保留各技能真实依赖，更新入口哈希。此为人工预期与静态测量，不代表模型选路或宿主 usage 实测。 2026-11-09 已逐项复核31条人工期望：本轮澄清路径映射、清理及输入输出边界，不改变技能选择范围；保留全部期望。刷新仅表示源码绑定，不代表真实模型选路或宿主使用量测量。 2026-11-09 逐项复核31例：仅移除 DOCX 不可执行的路径映射确认要求并更新版本，description及选择边界未变；原期望保留。本次为人工期望检查，不是模型选路实测。 本轮人工复核31项期望及计划读取范围：调整结果判读与大结果续读，不改变业务description或技能选择边界；原期望保留，未测真实模型选路与宿主usage。 2026-11-10 复核31例：本轮用户文件顶层查找及 execute 示例调整不改变业务 description 和技能选择边界，保留原有人工期望；更新指纹不是模型选路或宿主 usage 实测。 2026-11-10 WPS 交付提示调整：description 与适用边界不变，人工期望保留；指纹与静态加载记录更新不代表模型选路或宿主 usage 实测。 2026-11-10 WPS RTF/OOXML 读取恢复和可见性调整：description 与现有正负选路边界不变，人工期望保留；指纹及静态加载快照更新不是模型选路或宿主 usage 实测。 2026-11-10 优先项4/5/1：逐项复核既有31例并新增10例自然任务及易混淆边界；7项description遵循实际能力，ET/XLSX按需分流，PPTX公式读取保留限制。原快照逐字保存在*_before_review_451_20261110.json；41项均为人工期望，不是模型/宿主选路实测。 2026-11-10 OFD 写入暂停：保留读取选路并新增写入不可用边界；人工期望不代表模型实测。 2026-11-11 人工复核 ET 有界恢复和银行月报分析的选择边界，新增月报文字分析期望；更新指纹与静态加载快照不代表模型选路或宿主使用量实测。 2026-11-11 人工复核现有选择期望：宿主结果引用读取规则与 ET 既有可见性变更不改变各 Skill 的 description 或选路范围，保留用例；刷新指纹不是模型选路实测。 2026-11-11 OFD Skill 读取优先规则调整，不改变业务 description 或人工选择边界；更新指纹不代表模型选路或宿主读取实测。 2026-11-11 OFD 默认文本重构：人工复核7项相关读取/结构/混合/OCR/渲染/写入边界，原期望不变；新增普通文字读取期望。仅刷新 OFD 指纹，不代表模型触发实测。原 OFD 静态证据保存在 docs/maintenance/ofd/default-content-prior-evidence-20261111.json。 2026-11-12 OFD模板恢复：人工复核8个涉及OFD的选择场景，读取/结构显式请求及禁止写入、渲染、OCR边界不变；刷新OFD指纹与读取计划，不代表真实模型选择或host usage测量。 2026-11-12 ET规范修复：人工复核6项涉及ET的选择场景，保存值读取/统计、只读、不重算及原生XLSX分工不变；仅刷新ET指纹和受影响读取计划，不代表真实模型选路或host usage测量。 2026-11-12 ET Mixin计数器初始化契约修复：仅版本变化，人工复核ET选择边界不变；指纹刷新不代表模型实测。 2026-11-12 新增纯指导document-navigation：逐项复核原45例，原有能力期望保持；增加10例定位/已就绪/查看/混合/缺映射/歧义/不支持格式及纯文本边界。仅新增导航指纹，旧快照逐字保存在docs/maintenance/document-navigation/selection-before-20261112.json。本记录是人工期望，不是DeepAgents模型触发实测。 2026-11-12 按用户建议将导航触发扩为文档处理意图，不要求格式已知或上下文缺失；人工逐项复核55例，37个既有文档操作场景加入导航，更新3个导航边界并新增9例无格式自然请求及关键词反例，共64例。旧55例逐字保存在docs/maintenance/document-navigation/selection-before-intent-trigger-20261112.json；仅刷新导航指纹，不代表真实模型选路测量。 2026-11-12 分批提交前逐项复核64例，保留所有提示、选择期望与理由；归档展示和当前ET说明未改变既定任务选择边界，仅同步11个入口哈希。前版完整保存在skill_selection_current_cases_before_batch_commit_20261112.json。 2026-11-13 已核对旧 DOC/WPS 分组和合并、原生 DOCX 和 ET 边界。WPS 最大模式新增表格证据，原选择期望继续适用。 2026-11-13 提交前复核现有格式边界，新增 tl-docx 组件读取正反例并刷新入口指纹；归档和临时路径改动不扩大格式支持，真实模型选路仍未测。 2026-11-13 TL-DOCX 对齐：复核组件读取和旧 DOC 反例仍适用，新增 Profile/角色样式创建期望；入口支持执行与顶层定位规范。仅刷新 TL 入口哈希，不代表真实模型选路。 2026-11-14 人工复核 TL-DOCX 选择边界：新增能力仍属文档读取/受控编辑与创建，既有期望保留；原生样式、缓存、受控修订、部件包和静态审查不表示任意编辑/渲染。指纹刷新不是模型选路实测。 2026-11-14 读取完整性增强后人工复核TL-DOCX选路：关系定位、公式/图表/编号、部分恢复和显式分片未扩大到旧DOC、OCR或完整渲染；既有期望保留。更新指纹不是模型选路实测。 2026-11-14 TL内容优先视图：人工复核既有格式和受控操作边界不变，显式内容投影不扩大OCR或视觉渲染支持；刷新入口指纹不代表模型选路实测。 2026-11-14 WPS DOC兼容：人工复核legacy-doc-reading、native-docx-reading及wps-app-native-xlsx边界，保持既有选择期望；实际内容路由和局部绘图恢复不扩大OCR、全格式或生产者认证，仅刷新WPS指纹。 2026-11-14 ET：人工复核读取/不写入边界不变；缺少表达式token时保留完整固定头中的公式缓存，不扩大格式或重算能力。只刷新ET入口指纹。 2026-11-14 验收脱敏：DOCX仅合成测试文字及版本变更，入口描述、业务能力和原选择期望未变；刷新DOCX指纹，不代表模型选路实测。 2026-11-14 TL浅入口：默认内容读取与简单创建闭环不扩大格式支持或任意编辑边界，人工复核既有期望保留；仅刷新TL入口指纹，非模型选路或token实测。 2026-11-14 最小环境检查：人工核对技能业务description和格式边界未变，原选择期望保留；仅读与实际写入分流不是宿主行为强制，刷新指纹不代表模型选路实测。 2026-11-15 bank-writing精修：人工复核原有银行写作选择边界，新增季度复盘、讲话、投诉、公关、普通客户邮件与业务审批反例；description补齐既有能力，新增期望与指纹更新不是模型或DeepAgents选路实测。 2026-11-15 摘要/改写最小精修：人工复核既有bank-writing选择期望，能力及纯文本边界不变；明确要点提炼、原稿压缩改写与新增判断的内部路由，组合流程保持事实隔离。仅刷新bank-writing指纹，非自动选路实测。 2026-11-15 参考证据边界精修：人工复核14条涉及bank-writing的既有正负与混合场景，description与纯文本能力不变，保留全部76条选择期望；修复示例、制度和状态边界，仅刷新入口版本指纹，非DeepAgents选路测量。 同日补核：相同实体的独立目标证据、规划能力状态与公文期间进一步对齐；入口正文及description不变，14条相关选择期望继续适用，保留全部场景并刷新版本指纹。 2026-11-15 人工复核23项ET/WPS相关原期望：文本表格识别、CJK类型证据、OOXML逐行解析、PAPX/嵌套读取未改变原正负路由。新增3项内容识别/布局边界人工预期；静态哈希更新不是模型或DeepAgents宿主选路实测。 Astra坐标复核后保持原选择预期：起点偏移按证据解析，无法恢复的HTML视觉行序仍禁止矩形分析；刷新ET版本指纹不代表宿主实测。 2026-11-15 最终整合：人工复核ET/WPS及XLSX/跨表既有格式、只读、缓存与partial边界，保留选择期望；新增BIFF5有限读取和显式能力协商不扩大为任意格式或重算，解析期分页不代替完整证据。仅刷新四技能指纹及当前静态加载快照，不代表模型选路、host usage或真实token测量。 2026-11-15 WPS公开嵌套后续：maximum已知FIB缺扩展兼容仍为partial，标准模式和未知结构仍拒绝；人工复核原WPS/旧DOC/原生DOCX及ET边界不变，保留既有期望，仅更新当前WPS指纹，非模型选路实测。 2026-11-16 独立集成复核ET/WPS相关26项选择期望：声明编码与旧工作表BOF兼容、已闭合前格的嵌套边界不改变只读/格式分工/partial限制；保留全部期望，仅刷新ET/WPS入口指纹和受影响的静态读取证据。不是模型选路、host usage或真实token测量。 2026-11-16 内容读取与缓存清理：人工复核37项涉及DOCX/ET/WPS的既有选择场景，格式分工、保存值/缓存与partial、OCR/无损编辑边界不变；旧DOC图片/图表场景须显式maximum，ET原schema交接须full或原协议。保留选择期望，刷新三入口指纹；原快照逐字保存在*_before_content_reading_20261116.json。不是模型选路、host usage或token实测。 2026-11-16 uname兼容维护：本轮入口仅更新时间戳版本，description、任务路由及既有正负/边界期望均未改；保留全部cases，只刷新入口指纹。原当前快照保存为*_before_uname_20261116.json，不代表模型选路或宿主实测。 2026-11-16 报告要素复核：人工检查涉及DOCX/WPS的34项正负/混合场景，原生DOCX仍由DOCX读取；WPS按实际OOXML内容兼容不是优先选路扩张。表内编号、公式存储文本、图表保存值和MC选择仍受partial与非视觉边界约束，保留期望；刷新入口指纹与静态加载快照，前版保存在*_before_report_elements_20261116.json，不代表模型选路、host usage或token实测。 同日四技能默认可读投影复核37项相关期望：保留原格式路由；默认有用内容含支持的图表缓存，DOCX显式report、ET/WPS显式full、TL-DOCX full/details保留原结构。默认投影不是视觉/OCR或缓存重算，选择期望不变。刷新仍仅静态证据。 2026-11-16 ET默认有界页：独立人工复核12项ET相关选择期望，保留全部79项case与格式、只读、保存缓存及原schema交接边界；默认页和完整content不能替代full协议。只刷新ET入口指纹，原快照保存在*_before_et_default_page_20261116.json，不代表模型选路或宿主token测量。 2026-11-16 ET连续链：独立复核12项ET相关原期望；新增续读参数提示、partial3与同源核对不扩大格式/只读/缓存边界，保留79项case。只刷新ET入口指纹，前版快照保存为*_before_et_read_chain_20261116.json；CLI串联不等于DeepAgents模型自主编排验收。 2026-11-16 TL-DOCX独立门禁：人工复核9项相关正负与文本边界场景，生成核验/格式差异守卫/缓存失败收尾不扩张格式或视觉能力，保留全部case。仅刷新TL入口指纹，前版逐字保存在*_before_tl_gates_20261116.json；不是模型选路或宿主usage实测。 2026-11-16 TL-DOCX后续协议：复核原9项TL相关期望，有限cell/story编辑、稳定错误和结构化续读不改变格式/组件/纯文字写作边界，保留79项case及其他指纹；只刷新TL入口，前版保存在*_before_tl_contract_20261116.json，不是模型选路或hostusage实测。 2026-11-16 TL资源与只读核验：人工复核原9项相关期望，合并原点仅显式几何限域，外部格式仅单操作非视觉核验；资源上限和Expat安全前提不改变格式路由。保留79项case及全部非TL指纹，前版逐字保存为*_before_tl_resources_20261116.json。非模型选路实测。 同批最终审查修复缓存外层元数据计入资源预算的边界，操作与选择范围不变；仅同步TL最终版本指纹。 2026-11-17 TL-DOCX 指导与分页补丁写回：人工复核 9 项相关场景，DOCX/DOTX 读取、组件依赖、受控创建和纯文本边界保持，保留全部 cases 与其他指纹；仅刷新 TL 入口指纹，不是模型选路或宿主 token 实测。 2026-11-17 TL 显式解释器：人工复核原 9 项相关期望，部署入口变化不扩张 DOCX/DOTX、组件和纯文字边界，保留全部 cases 和非 TL 指纹。前版保存在 *_before_tl_python_20261117.json；非模型或宿主实测。 2026-11-18 ET读取入口试点：人工复核12项ET相关选择期望，保留全部cases和非ET指纹；默认内容、只读、缓存、partial及格式选择边界不变。仅更新ET指纹，前版逐字保存在*_before_et_read_pilot_20261118.json；非模型选路或宿主usage实测。 2026-11-18 三技能提示精简：人工复核39项涉及WPS/XLSX/OFD的选择期望，格式/只读/编辑范围不变；更新旧图表场景理由为默认content而非强制maximum，include/exclude保持。仅刷新三个入口指纹，其他既有陈旧指纹单独报告。非模型选路或宿主usage实测。 2026-11-18 基于 a05a1d5 逐项复核与 DOCX/PPTX 及其 TL 版本有关的 34 个既有正例、反例和混合用例。文档格式、标准库与第三方依赖、普通读取与原生重建/模板的区分未改原预期；新增旁白/字幕/视频非目标反例，区分演讲者备注。仅更新四个相关入口的指纹，不代表真实模型选路。 本轮文件定位按职责收敛，保留现有格式、任务、依赖及上传优先约定，选路期望不变，入口哈希与静态加载证据更新不代表宿主实测。 2026-11-20 离线/无无头浏览器精简：人工复核 tl-pptx 四条相关正负与边界选择期望不变，说明仅收口离线、无浏览器视觉预览及清理已禁用旧布尔/轮廓/音效残留；刷新 tl-pptx 入口指纹，非模型或宿主实测。 2026-11-20 第一阶段运行包瘦身与孤儿引用清理：人工复核 docx、et、wps、xlsx、tl-pptx 既有正负与边界选路期望不变，description 未改；仅清理未引用脚本/孤儿维护桩与补齐路由引用并同步入口指纹，非模型或宿主实测。 2026-11-20 第二阶段选路明确与参考头部去重：在 document-navigation 中明确有 tl- 即选 tl-（DOCX/DOTX→tl-docx、PPTX→tl-pptx），放宽参考文档路径说明重复校验并迁移 cli-contract.md 至 references/，10 个 Skill description 未改；刷新对应入口指纹，非模型或宿主实测。 2026-11-20 第三阶段批次C代码模块化重构（独立部署拆分）：仅拆分 xlsx、tl-docx、wps、et、tl-pptx 内部模块并更新版本与文档，业务能力与 description 未改；刷新五技能入口指纹，非模型或宿主实测。 2026-11-20 工程优化与第二梯队代码拆分：放行默认 .venv 中 tl-docx 站点包验收，精简规范入口并补充单篇加载提示，拆分 ofd/et/tl-pptx 第二梯队大函数，增加 wps/et 共享原语一致性检查并归档 80 份无链接历史快照；五技能 description 未改，刷新对应入口指纹，非模型或宿主实测。 2026-11-25 pptx 读后生成稳定性优化：仅更新 pptx 入口、参考与运行时诊断/`--dry-run` 预检，未改 description 与既有选路边界，复核全部 pptx 相关正负/混合/边界期望不变；刷新 pptx 入口指纹，非模型选路或宿主实测。 同日 pptx 读后生成提速优化：新增声明式 `layout`/`theme` 排版器与 `create --readback` 一步回读校验，仅更新 pptx 入口/参考与清单，未改 description 与既有选路边界，复核全部 pptx 相关期望不变；刷新 pptx 入口指纹，非模型选路或宿主实测。 同日 pptx 进阶优化：新增 `cards`/`timeline` 版式、`table` 主题样式与右侧解读、`sanitize_control_chars` 显式清洗及精简 `SKILL.md` 体积，未改 description 与既有选路边界，复核全部 pptx 相关期望不变；刷新 pptx 入口指纹，非模型选路或宿主实测。 2026-11-26 tl-docx execute 示例格式统一：仅将 tl-docx 入口与参考的命令行示例统一为 execute(command=...) 包装格式并同步版本，未改 description 与既有选路边界，复核全部 tl-docx 相关期望不变；刷新 tl-docx 入口指纹，非模型或宿主实测。 2026-11-26 tl-docx/docx 正文默认两端对齐：两技能新建文档默认正文样式对齐调整为 justify（两端对齐），未改 description 与既有选路边界，复核全部 docx/tl-docx 相关期望不变；刷新 docx 与 tl-docx 入口指纹，非模型或宿主实测。 2026-11-26 pptx 默认分页与先总览后分页读取：pptx inspect 默认启用 32 KiB 整页有界分页并支持 --full/--summary 架构总览，微调 pptx description 说明“先读总览再默认分页”，人工复核全部 pptx 相关正负/混合/边界期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 同日 pptx 创建提示词按需分层优化：精简入口冗余并解耦 creation.md 与 input-contract.md，移除创建侧与读取边界的交叉污染，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 同日 pptx 读取视图与检索优化：新增 --view compact、--search 及原生标题占位符优先的 heading_preview，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 2026-11-26 bank-writing 轻量核稿与党建官媒规范增强：人工复核既有 bank-writing 正负与边界选择期望保持不变，description 补入党建材料与错别字核稿审校并保持纯文本无脚本；新增党建与官媒核稿正向用例，仅刷新 bank-writing 入口指纹，不是模型或宿主选路实测。 同日 pptx 全链路读写深度增强：inspect 默认切换为 --view compact，补齐隐藏页/图片描述/外链/SmartArt 与 --allow-office-compat，新增 layout=image、英文按词折行与 layout_warnings，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 同日 pptx P0 生成链路优化：补齐 section/cards/timeline/metrics 截断预警与 table_crowded 拥挤预警、readback 与无变树重复预检消重及多页转换错误聚合，description 及全部 pptx 相关人工选择期望不变；刷新 pptx 入口指纹，非模型或宿主实测。 2026-11-26 ET 上下文占用优化：默认内容页升级为紧凑行聚合（projection_revision=2，纯文本/布尔直存、页级 format_codes 去重与批量 merges/blank_ranges），新增 --range/--visible-only/--search/--cell-items，--summary 增加 non_blank_range，analyze_et 默认 --source-diagnostics compact 聚合源诊断；未改 description 与既有格式/只读/缓存/partial 选路边界，刷新 et 入口指纹，非模型或宿主实测。 已复核本轮四个修复入口的适用范围，以及 DPS 读取 DPT 和原生 PPTX 新建两例的现有期望。同步入口指纹，保留场景与期望。 2026-11-27 中文双引号与东亚字体提示优化：仅同步 docx、tl-docx、wps 版本及 wps 入口简短引号说明，三者 description 与既有选路边界不变；人工复核相关期望保持，刷新入口指纹与加载快照，非模型选路或宿主实测。 2026-11-27 wps 默认正文两端对齐：official 主题正文段落默认对齐方式调整为 justify（\\qj），description 与既有选路边界不变；仅同步 wps 入口指纹与加载快照，非模型选路或宿主实测。 2026-11-28 优化跨技能路由指向与 description 意图表达（tl-docx、tl-xlsx、wps、et、document-navigation）：统一主线指向 tl-xlsx/tl-docx/tl-pptx，去除 python-docx/openpyxl/pandas/紧凑行分页等实现细节词，wps 补齐 .docx 导出转换触发，document-navigation 收窄为多份混合格式/未指明文件名或格式/盘点附件时触发；新增 wps-docx-export 正向用例并调整单一明确格式直达用例，刷新五技能入口指纹，非模型或宿主实测。 同日复核其余 10 个 Skill：优化 tl-pptx（补齐 .dps/.dpt/.ppt/.pot 交 dps 并去非路由噪音）与 bank-writing（明确纯文本、不直接生成文件且需 DOCX 交 tl-docx），其余 8 个保持不变；新增 tl-pptx-exclude-legacy-ppt 边界用例，刷新两技能入口指纹，非模型或宿主实测。 2026-11-29 同格式、混合格式比对说明随专业 Skill 独立分发，增加四条人工期望；同格式无需导航、单文件选路不变，未测宿主触发。 2026-11-29 合并前复核四项历史指纹：artifact-lifecycle 仅裸文件名边界，bank-writing 参考按主题拆分，docx 仍仅显式旧接口选用，table-workflow 仍需已有模板且不重复归档。保留全部人工选路期望；指纹通过不代表宿主模型已验收。 独立归档 Skill 下架后移除其专属人工用例及其他场景对该入口的排除项，保留现有业务选路预期。 2026-11-30 文件交付只传裸文件名已前置到 11 个入口。核对格式选择、显式导出和 DOCX 委托预期，保留原场景结果。 2026-11-30 新增 tl-pdf，人工复核同格式多份、PDF/XLSX 混合、PDF 创建边界和无 PDF 专业能力场景，静态期望不代表宿主实测。 2026-11-30 核对读取预算、续读和导出调整涉及的格式、读取及原件保护边界，保留人工场景与选路期望。指纹更新未测宿主选路。 本轮复核六个目标入口的既有适用边界，PPTX 速览的生产入口仍为 tl-pptx，刷新对应文件指纹。 2026-11-30 复核 ET 和 TL-PPTX 的相关场景，BIFF5/7 读取保留 partial，PPTX 入口继续拒绝旁白。同步版本指纹，保留全部选路期望。 本轮核对 WPS 与 TL-DOCX 的新建及导出选路。段落角色验证适用于各自新建入口，保留现有选择预期。 2026-12-01 复核日常 PPTX 优先 tl-pptx 与旧版显式兼容边界，保留已有正反例及 DOCX/XLSX 适用范围，同步入口指纹。 本轮复核 PDF 阅读、表格版本与模板分流、PPTX 原生编辑和旧版兼容的选路边界。同步入口指纹，保留用例期望。 2026-12-02 描述独立部署自包含化：人工逐项复核100条正负、混合与边界期望，移除12个Skill描述中的跨技能指向并补齐自身不支持边界，ofd与skill-development-standards不变；保留全部用例期望并同步入口指纹，不代表真实模型选路或宿主实测。 通用写作扩展补充纯文本团队周报场景。保留银行材料、附件读取和文件生成的既有选路期望。 公式解析器深度的类型声明不改变 pptx 的入口能力和选路；刷新入口指纹。 TL-DOCX 表格宽度参数显式解包不改变能力与选择边界，更新入口指纹。 2026-12-02 复核独立入口原则。常规 PPTX 与 XLSX 场景使用 expected_any_of 记录能力等价的可接受选择，保留按实际接口能力和用户明确指定入口的场景。 2026-12-02 bank-writing 更名为 general-writing 并完成全领域通用写作升级：人工复核全部既有银行/通用选路用例，迁移名称至 general-writing，新增小红书、技术 RFC 去 AI 味、英文商务邮件、写作转 PPTX 混合交接及表格计算反例，并同步刷新入口指纹（人工预期，非模型或宿主实测）。 本次复核通用写作与附件及文件交接场景，按当前入口同步指纹，静态期望不代表宿主模型选路实测。",
   "entry_sha256": {
-    "bank-writing": "e269f596b8b959bfc1fc06f137a30fc4e9b25cbd4ff84ecca63ec00e0dd95731",
-    "document-navigation": "ec42479a540612de485b628b9863e17bacad268bfa2e912b32304f3aae3aa0b1",
-    "dps": "d293e63a0a67339532a0618cdb83ba9ace74428973dbd2b64e1fd2d326df7eb4",
-    "et": "7cd041275abc423832c6114503d987c4deb5e59f60f36ea8528bea0b567c07f6",
-    "ofd": "d7b6381b287a489b014d384d9b0811f5fa2685eb047ba643b7aa70c6e0c5ecb0",
-    "pptx": "43186ee21c9049521c6724c3b2c4d02254c691f3c889cdae3a79e9faa39a0c9a",
+    "document-navigation": "b3d5737572bc0d555e32e634a33d4960acf1b303e3910e27b5c46b74f77a8b2e",
+    "dps": "8ba6094956a4c1cedac60725f6955d221cef83201c0eb86fa1e11426cdba8f32",
+    "et": "31c165ad6c839ef1361d96fb6f081e44ce43b93d14185e9991038813e8f63204",
+    "general-writing": "4fbcfb26e50bb4748b510b0f61acf7b89b98713253541b73a808d5f1d2ae0697",
+    "ofd": "d1f36d3a06d62b08ca9c2103891fe3cd7327d08e728ac236b2bf0e2f5dc1af5f",
+    "pptx": "c527c4eaf7189faa5cc99ebf6d28d7df9ea336258eb0258acdc0ca79e1e25ceb",
     "skill-development-standards": "c8fe5622ec1950839c44e86efb66ee4c363150a0458151bd6871fe603c393fc8",
-    "table-workflow": "04d982131339df22309447f1548852c0e2ac5c966d43d6b94918113760bd66a2",
-    "tl-docx": "dc16c568474637471c9202a9513f2106f92034e1c6fe4109e008c2287b8dca11",
+    "table-workflow": "9828cb0d6ba49361fc4f58182dfed0ac95aa4d021d6bb6ae0eb1df76dbf14bc9",
+    "tl-docx": "e63a4ed326bb941f07153ec775333c47dda99a0aa90e4c21b24ce8d14e2c1655",
     "tl-pdf": "78d66236505920a3cbd20f197aba609ef5de9d3760d6e6a313deb6fa2218ccf8",
-    "tl-pptx": "35c9e7e0ed299f900bb58391d37c42e4e52a2c3a06e866cc1b434881e53acd1a",
-    "tl-xlsx": "5b78f785ea55f2afd3d886d97634ae0d3e518437dee66545bcf5a639ea54a835",
-    "tll-xlsx": "43e1f1d7df8530e0ab9357e51ef55b45cf3734cf0a0d6b4fbf874e80902210be",
-    "wps": "8d5afaeb31790615433410da18f1acdd219670ef4de9520ce90aabee783a2df2"
+    "tl-pptx": "032942995e56944192e980c33629035540a5fbc0688d590c0725df23534475f9",
+    "tl-xlsx": "e1c42d2f2747c9df866f1c4e3298ca5eee5763cf8bb1c5b32f54e01f59b09742",
+    "tll-xlsx": "78cbbd0eb6c4bedf6798c39b4c69c5838da36051bb7e0c62895d66852bef17bc",
+    "wps": "1499a9bf25c8319f1542d199e84e64460cdc77020abd3b62f60d6bdb0f9c6543"
   },
   "cases": [
     {
@@ -25,7 +25,7 @@
       "prompt": "根据这些经营数据起草银行汇报，只要文字",
       "expected_include": [
         "document-navigation",
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [],
       "rationale": "人工能力边界期望，不是模型预测；其他未列技能不作断言。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
@@ -38,7 +38,7 @@
         "document-navigation"
       ],
       "expected_exclude": [
-        "bank-writing"
+        "general-writing"
       ],
       "rationale": "人工能力边界期望，不是模型预测；其他未列技能不作断言。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
     },
@@ -110,13 +110,15 @@
       "id": "pptx-positive",
       "kind": "positive",
       "prompt": "将已有内容和受限SVG制作成可编辑PPTX",
-      "expected_include": [
-        "tl-pptx"
-      ],
-      "expected_exclude": [
-        "pptx"
-      ],
-      "rationale": "PPTX creation follows document-navigation default routing to tl-pptx rather than deprecated pptx."
+      "expected_include": [],
+      "expected_exclude": [],
+      "rationale": "两套 PPTX 入口均可根据内容创建演示文稿。",
+      "expected_any_of": [
+        [
+          "pptx",
+          "tl-pptx"
+        ]
+      ]
     },
     {
       "id": "pptx-negative",
@@ -227,11 +229,15 @@
       "id": "xlsx-positive",
       "kind": "positive",
       "prompt": "创建XLSX并计算支持的公式",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [],
-      "rationale": "普通 XLSX 创建及公式计算走 tl-xlsx。"
+      "rationale": "两套工作簿入口均支持普通 XLSX 创建及已声明的公式计算。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "xlsx-negative",
@@ -241,7 +247,8 @@
         "document-navigation"
       ],
       "expected_exclude": [
-        "tl-xlsx"
+        "tl-xlsx",
+        "tll-xlsx"
       ],
       "rationale": "XLSB 与宏执行超出普通工作簿处理范围。"
     },
@@ -251,7 +258,7 @@
       "prompt": "根据银行经营材料起草汇报，并生成DOCX文件",
       "expected_include": [
         "document-navigation",
-        "bank-writing",
+        "general-writing",
         "tl-docx"
       ],
       "expected_exclude": [
@@ -265,26 +272,35 @@
       "prompt": "读取ET数据并创建XLSX结果表",
       "expected_include": [
         "document-navigation",
-        "et",
-        "tl-xlsx"
+        "et"
       ],
       "expected_exclude": [
         "wps"
       ],
-      "rationale": "ET只读，XLSX承担结果创建。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "输入是只读的 ET 工作簿，最终结果需要 XLSX 创建能力。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "wps-app-native-xlsx",
       "kind": "boundary",
       "prompt": "读取由WPS软件保存的原生.xlsx工作簿",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "wps",
         "et"
       ],
-      "rationale": "人工能力边界期望，非模型实测。按实际文件格式而非软件品牌选择。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "按实际 XLSX 文件格式选择读取能力。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "native-docx-reading",
@@ -316,7 +332,7 @@
       "kind": "boundary",
       "prompt": "润色这句银行汇报文字，只返回一句话不要文件",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "wps"
@@ -351,13 +367,17 @@
       "id": "single-xlsx-analysis",
       "kind": "boundary",
       "prompt": "只统计一个XLSX表明确区域的总额，结果直接回复",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "table-workflow"
       ],
-      "rationale": "人工能力边界期望，非模型实测。简单单表分析不引入跨表填报。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "单个工作簿的指定区域分析可由工作簿入口直接完成。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "single-et-analysis",
@@ -378,38 +398,46 @@
       "prompt": "分别读取OFD文字与PPTX指定页内容，不生成文件",
       "expected_include": [
         "document-navigation",
-        "ofd",
-        "tl-pptx"
+        "ofd"
       ],
       "expected_exclude": [
-        "tl-docx",
-        "pptx"
+        "tl-docx"
       ],
-      "rationale": "Read-only OFD + PPTX page extraction routes PPTX to tl-pptx inspect."
+      "rationale": "先核对混合附件，再分别按需读取 OFD 和 PPTX 页面。两套 PPTX 入口均覆盖按页读取。",
+      "expected_any_of": [
+        [
+          "pptx",
+          "tl-pptx"
+        ]
+      ]
     },
     {
       "id": "pptx-prose-create",
       "kind": "boundary",
       "prompt": "把这段已确认的工作总结做成可编辑的PPTX汇报",
-      "expected_include": [
-        "tl-pptx"
-      ],
-      "expected_exclude": [
-        "pptx"
-      ],
-      "rationale": "PPTX creation routes to tl-pptx."
+      "expected_include": [],
+      "expected_exclude": [],
+      "rationale": "两套入口均可把用户提供的文字组织成新的 PPTX。",
+      "expected_any_of": [
+        [
+          "pptx",
+          "tl-pptx"
+        ]
+      ]
     },
     {
       "id": "pptx-math-read-limit",
       "kind": "boundary",
       "prompt": "提取这份PPTX的文字和备注，公式无法准确读取的地方请指出",
-      "expected_include": [
-        "tl-pptx"
-      ],
-      "expected_exclude": [
-        "pptx"
-      ],
-      "rationale": "tl-pptx inspect supports slide text, notes, and math flattening diagnostics."
+      "expected_include": [],
+      "expected_exclude": [],
+      "rationale": "两套入口均可提取页面文字、备注，并报告公式扁平化的限制。",
+      "expected_any_of": [
+        [
+          "pptx",
+          "tl-pptx"
+        ]
+      ]
     },
     {
       "id": "ofd-page-preview",
@@ -440,26 +468,36 @@
       "kind": "boundary",
       "prompt": "核对两张XLSX表中同一客户编号的余额差异，直接回复，不填模板",
       "expected_include": [
-        "document-navigation",
-        "tl-xlsx"
+        "document-navigation"
       ],
       "expected_exclude": [
         "table-workflow"
       ],
-      "rationale": "xlsx表间核对任务；workflow的plan/apply必须已有目标模板。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "已有工作簿可按表间核对能力处理。模板填报需要已有目标模板。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "table-period-new-result",
       "kind": "boundary",
       "prompt": "比较两个期间的XLSX数据并新建一张结果表，我没有模板",
       "expected_include": [
-        "document-navigation",
-        "tl-xlsx"
+        "document-navigation"
       ],
       "expected_exclude": [
         "table-workflow"
       ],
-      "rationale": "期间比较和新建结果属于xlsx对应能力，不强行构造workflow目标模板。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "期间比较和新建结果可由工作簿入口直接完成。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "wps-app-native-docx",
@@ -479,7 +517,7 @@
       "prompt": "先概括这份银行讲话稿，再仿照它的风格改写我的材料，只给文字",
       "expected_include": [
         "document-navigation",
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "wps"
@@ -491,27 +529,37 @@
       "kind": "boundary",
       "prompt": "检查这张XLSX表指定区域的空值、重复值和金额合计",
       "expected_include": [
-        "document-navigation",
-        "tl-xlsx"
+        "document-navigation"
       ],
       "expected_exclude": [
         "et",
         "table-workflow"
       ],
-      "rationale": "原生基础区域分析只读所需统计契约，不预读ET交接或模板填报。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "指定区域的基础统计可使用任一工作簿入口。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "xlsx-existing-et-json",
       "kind": "boundary",
       "prompt": "对已有ET原始提取JSON按明确范围汇总，保留来源的partial与缓存提示",
       "expected_include": [
-        "document-navigation",
-        "tl-xlsx"
+        "document-navigation"
       ],
       "expected_exclude": [
         "wps"
       ],
-      "rationale": "消费现成受支持原始JSON需同时读ET来源契约和区域统计；不将投影当工作簿。 人工期望，不是模型选路实测。 文档处理意图可先匹配导航，无需先确认格式；所需提供方的支持范围不变。"
+      "rationale": "两套工作簿入口均可按契约分析符合要求的完整提取 JSON。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "ofd-writing-unavailable",
@@ -542,7 +590,7 @@
       "kind": "positive",
       "prompt": "依据已给出的银行月报数字分析本月增长贡献与拖累，直接回复文字",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [],
       "rationale": "给定数据的银行月报分析适用 bank-writing；人工期望不代表模型实测。"
@@ -612,7 +660,8 @@
         "document-navigation"
       ],
       "expected_exclude": [
-        "pptx"
+        "pptx",
+        "tl-pptx"
       ],
       "rationale": "查看文档意图即可匹配导航；已有真实引用直接展示，不再查目录或解析文件。"
     },
@@ -620,13 +669,17 @@
       "id": "navigation-no-input-create",
       "kind": "positive",
       "prompt": "任务目录和xlsx入口已经确认，请用下面的数字新建XLSX表，不需要附件。",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "document-navigation"
       ],
-      "rationale": "单一明确格式（XLSX）且目录与入口已确认、无需附件时，可直接调用 tl-xlsx，无需先跳 document-navigation。人工期望，非模型实测。"
+      "rationale": "新建格式及工作目录已明确，可直接使用可用的工作簿入口。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "navigation-unknown-root",
@@ -659,7 +712,8 @@
         "wps",
         "ofd",
         "pptx",
-        "tl-pdf"
+        "tl-pdf",
+        "tl-pptx"
       ],
       "rationale": "仓库没有 ODT 专业技能，导航报告缺口，不把 PDF 或其他格式当作 ODT 解析器。"
     },
@@ -668,7 +722,7 @@
       "kind": "negative",
       "prompt": "只润色下面这句银行材料，不涉及任何附件或文件。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "document-navigation"
@@ -808,7 +862,7 @@
       "kind": "positive",
       "prompt": "根据本月存贷款和服务数据创建月报，对比上月并列出待验证增长点，只要文本",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -820,7 +874,7 @@
       "kind": "positive",
       "prompt": "根据下列二、三季度余额写三句银行经营复盘，只回复文字。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -832,7 +886,7 @@
       "kind": "positive",
       "prompt": "依据下列已确认事实写一段银行负责人交流发言，不生成文件。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -844,7 +898,7 @@
       "kind": "positive",
       "prompt": "根据下列已核实的办理记录起草银行客户投诉回应，只给正文。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -856,7 +910,7 @@
       "kind": "positive",
       "prompt": "根据下列已批准披露的信息起草银行公关回应口径，不要发布。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -868,7 +922,7 @@
       "kind": "positive",
       "prompt": "根据下列会谈记录写客户跟进邮件，请对方核对需求和联系时间。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -881,7 +935,7 @@
       "prompt": "请直接批准这笔贷款并在业务系统中放款，不需要写作。",
       "expected_include": [],
       "expected_exclude": [
-        "bank-writing"
+        "general-writing"
       ],
       "rationale": "写作技能不能替代业务审批或执行放款；提到银行业务不等于文本写作任务。"
     },
@@ -964,13 +1018,15 @@
       "id": "pptx-read-not-native-edit",
       "kind": "positive",
       "prompt": "已上传 PPTX，只提取第 2 到 4 页的备注与图表保存值，不修改文件。",
-      "expected_include": [
-        "tl-pptx"
-      ],
-      "expected_exclude": [
-        "pptx"
-      ],
-      "rationale": "tl-pptx inspect provides read-only slide selection, notes, and chart cache extraction without writing files."
+      "expected_include": [],
+      "expected_exclude": [],
+      "rationale": "两套入口均可只读提取指定页面、备注和图表缓存。",
+      "expected_any_of": [
+        [
+          "pptx",
+          "tl-pptx"
+        ]
+      ]
     },
     {
       "id": "tl-pptx-reusable-template",
@@ -997,28 +1053,32 @@
       "rationale": "演讲者备注不等于音视频制作；TL-PPTX 已移除旁白、字幕和视频流程，标准库 PPTX 也不提供。"
     },
     {
-      "id": "pptx-legacy-stdlib-positive",
+      "id": "pptx-explicit-stdlib",
       "kind": "positive",
-      "prompt": "在仅允许 Python 标准库的环境里，明确使用旧版 pptx 从受限 SVG 生成简单演示文稿。",
+      "prompt": "在仅允许 Python 标准库的环境中，请用 pptx 将这些受限 SVG 制作成一份可编辑的演示文稿。",
       "expected_include": [
         "pptx"
       ],
       "expected_exclude": [
         "tl-pptx"
       ],
-      "rationale": "Explicit legacy stdlib-only compatibility request targets deprecated pptx when tl-pptx third-party deps are disallowed."
+      "rationale": "所选入口匹配用户点名的入口、输入格式及标准库环境。"
     },
     {
       "id": "tl-xlsx-visible-content-pagination",
       "kind": "positive",
       "prompt": "已上传一份较大的业务报表.xlsx，请分页读取对用户有效的表格可见信息（含图表缓存、合并、批注和超链接），不要一次倾倒全部底层 XML。",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "et"
       ],
-      "rationale": "tl-xlsx 默认提供 ET 风格的可见内容分页读取（tl_xlsx_content_page_v1）。"
+      "rationale": "两套工作簿入口均支持有界读取，并按契约返回续读参数。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "tl-xlsx-negative",
@@ -1026,7 +1086,8 @@
       "prompt": "把这份纯文本新闻稿润色成正式通稿，不涉及任何电子表格文件。",
       "expected_include": [],
       "expected_exclude": [
-        "tl-xlsx"
+        "tl-xlsx",
+        "tll-xlsx"
       ],
       "rationale": "纯文本润色不涉及电子表格处理，不应触发 tl-xlsx。"
     },
@@ -1035,7 +1096,7 @@
       "kind": "positive",
       "prompt": "请核对这篇银行党支部年度总结里的错别字，并检查党建表述是否符合人民日报、学习强国规范，只要修改意见文本。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "tl-docx"
@@ -1058,13 +1119,17 @@
       "id": "dps-native-pptx",
       "kind": "negative",
       "prompt": "在原生 PowerPoint .pptx 中创建新幻灯片。",
-      "expected_include": [
-        "tl-pptx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "dps"
       ],
-      "rationale": "原生 PPTX 生成由 tl-pptx 承接。"
+      "rationale": "原生 PPTX 生成可使用任一具备创建能力的 PPTX 入口。",
+      "expected_any_of": [
+        [
+          "pptx",
+          "tl-pptx"
+        ]
+      ]
     },
     {
       "id": "wps-docx-export",
@@ -1095,14 +1160,18 @@
       "id": "compare-two-xlsx",
       "kind": "positive",
       "prompt": "刚上传两份 xlsx。帮我比较这两个文件，看看各分行余额和同比有什么不同。",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "et",
         "table-workflow"
       ],
-      "rationale": "同格式只需独立 tl-xlsx，定向读取后按期间、单位和业务键对齐，不填模板。"
+      "rationale": "一个支持 XLSX 的入口即可读取两个工作簿。证据按期间、单位和业务键对齐。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "compare-docx-version-complete",
@@ -1112,7 +1181,7 @@
         "tl-docx"
       ],
       "expected_exclude": [
-        "bank-writing"
+        "general-writing"
       ],
       "rationale": "同格式只需 tl-docx；全量核对不能把样本差异作为全量结果。"
     },
@@ -1121,26 +1190,35 @@
       "kind": "mixed",
       "prompt": "这份 DOCX 报告和这份 Excel 底表的营业收入、同比和单位一致吗？",
       "expected_include": [
-        "tl-docx",
-        "tl-xlsx"
+        "tl-docx"
       ],
       "expected_exclude": [
         "table-workflow"
       ],
-      "rationale": "已具备两种专业读取器时按章节和表格范围取证，跨格式不要求导航，也不启动填报。"
+      "rationale": "由 DOCX 及任一 XLSX 读取入口按章节和表格范围提供来源证据。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "compare-columns-within-one-xlsx",
       "kind": "boundary",
       "prompt": "只看这一份 input.xlsx，比较汇总表中 B 列和 C 列的余额，不需要处理其他附件。",
-      "expected_include": [
-        "tl-xlsx"
-      ],
+      "expected_include": [],
       "expected_exclude": [
         "document-navigation",
         "table-workflow"
       ],
-      "rationale": "单一明确文件内部比较不触发多文件比对。"
+      "rationale": "两套工作簿入口均可读取指定范围，列比较可从同一个工作簿获取证据。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "tl-pdf-selected-pages",
@@ -1161,13 +1239,18 @@
       "prompt": "把上传的 PDF 年报和 XLSX 附表中的合计金额对一下。",
       "expected_include": [
         "document-navigation",
-        "tl-pdf",
-        "tl-xlsx"
+        "tl-pdf"
       ],
       "expected_exclude": [
         "ofd"
       ],
-      "rationale": "混合附件先导航，再由各自读取入口保留物理页或工作表来源。"
+      "rationale": "先核对混合附件，再分别按 PDF 物理页或工作表保留来源。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "tl-pdf-no-creation",
@@ -1180,41 +1263,107 @@
       "rationale": "tl-pdf 仅承担已有 PDF 的只读分析。"
     },
     {
-      "id": "tll-xlsx-legacy-runtime",
+      "id": "tll-xlsx-fixed-runtime",
       "kind": "positive",
-      "prompt": "请用 tll-xlsx 在固定 openpyxl 3.0.7 的环境创建业绩 XLSX，计算完成率并回读核对。",
+      "prompt": "请使用 tll-xlsx 在 openpyxl==3.0.7 的执行环境下新建 XLSX，并回读确认。",
       "expected_include": [
         "tll-xlsx"
       ],
       "expected_exclude": [
         "tl-xlsx"
       ],
-      "rationale": "明确指定兼容包和旧版依赖，用该包完成普通新建和回读。"
+      "rationale": "用户明确指定入口和组件版本。该入口随包声明 openpyxl 3.0.7。"
     },
     {
-      "id": "tll-xlsx-default-modern-exclusion",
+      "id": "tll-xlsx-plain-workbook",
       "kind": "negative",
-      "prompt": "请分页读一下这份普通 XLSX，核对完成率和第二页明细。",
-      "expected_include": [
-        "tl-xlsx"
-      ],
-      "expected_exclude": [
-        "tll-xlsx"
-      ],
-      "rationale": "无旧版依赖要求，普通 XLSX 使用当前默认 TL XLSX，不选择兼容版。"
+      "prompt": "请读取这个 XLSX 工作簿的指定区域并汇总关键指标。",
+      "expected_include": [],
+      "expected_exclude": [],
+      "rationale": "两套工作簿入口均支持这些普通读取和统计操作。",
+      "expected_any_of": [
+        [
+          "tl-xlsx",
+          "tll-xlsx"
+        ]
+      ]
     },
     {
       "id": "bank-writing-general-workplace",
       "kind": "positive",
       "prompt": "根据我贴出的项目进展和风险起草一份团队周报，直接回复正文。",
       "expected_include": [
-        "bank-writing"
+        "general-writing"
       ],
       "expected_exclude": [
         "document-navigation",
         "tl-docx"
       ],
       "rationale": "粘贴的素材足以起草通用职场周报，只需返回文本。"
+    },
+    {
+      "id": "general-writing-new-media-xhs",
+      "kind": "positive",
+      "prompt": "根据这款轻量保温杯的实测参数，写一篇小红书种草笔记和 3 个备选标题，直接给我可复制的文字。",
+      "expected_include": [
+        "general-writing"
+      ],
+      "expected_exclude": [
+        "document-navigation",
+        "tl-docx"
+      ],
+      "rationale": "人工能力边界期望，非模型实测。新媒体社媒文案直接由 general-writing 交付干净正文与待核清单，不涉及文件生成。"
+    },
+    {
+      "id": "general-writing-rfc-humanize",
+      "kind": "positive",
+      "prompt": "把这段订单异步导出改造方案整理成技术 RFC 文档并去掉里面的 AI 套话，只要纯文本。",
+      "expected_include": [
+        "general-writing"
+      ],
+      "expected_exclude": [
+        "document-navigation",
+        "tl-docx"
+      ],
+      "rationale": "人工能力边界期望，非模型实测。技术方案起草与安全去 AI 味属于 general-writing 通用能力，不触发办公文件脚本。"
+    },
+    {
+      "id": "general-writing-english-email",
+      "kind": "positive",
+      "prompt": "帮我把这段催客户反馈联调结果的中文改写成礼貌地道的英文商务跟进邮件，不要 Chinglish。",
+      "expected_include": [
+        "general-writing"
+      ],
+      "expected_exclude": [
+        "document-navigation",
+        "tl-docx"
+      ],
+      "rationale": "人工能力边界期望，非模型实测。跨语言与英文商务邮件写作由 general-writing 的英文双语专项支持，仅交付纯文本。"
+    },
+    {
+      "id": "mixed-general-writing-pptx",
+      "kind": "mixed",
+      "prompt": "根据我提供的项目进展起草一份商业汇报框架，并整理成可直接展示的 PPTX 演示文稿。",
+      "expected_include": [
+        "general-writing",
+        "tl-pptx"
+      ],
+      "expected_exclude": [
+        "tl-docx"
+      ],
+      "rationale": "人工能力边界期望，非模型实测。general-writing 负责内容撰写与逐页要点/备注整理，明确要求 PPTX 时交接给 tl-pptx。"
+    },
+    {
+      "id": "general-writing-no-format-conversion",
+      "kind": "negative",
+      "prompt": "把当前目录里的 报销明细.xlsx 里的公式重算一遍并导出新的表格文件。",
+      "expected_include": [
+        "tl-xlsx"
+      ],
+      "expected_exclude": [
+        "general-writing"
+      ],
+      "rationale": "人工能力边界期望，非模型实测。纯电子表格公式计算与文件导出不由纯文本写作技能 general-writing 处理。"
     }
   ],
   "notes": " 2026-11-12 归档v2：逐项复核64例，技能业务选择边界不变；仅归档新入口、状态与重试语义变化。更新入口指纹和计划读取快照不代表模型或宿主实测；前版保存在docs/maintenance/archive-delivery-v2。 本次新增 TL-PPTX 的原生重建、模板和普通读取反例。11 个旧指纹均与 Git HEAD 匹配；核对其他技能职责后同步工作树入口，PPTX 新描述含图表保存值读取，不扩大为任意编辑。仅为人工选路预期与源码绑定。"

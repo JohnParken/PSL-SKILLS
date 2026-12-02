@@ -4,6 +4,7 @@ import copy
 from decimal import Decimal
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -145,19 +146,24 @@ class ReviewTests(unittest.TestCase):
 
     def test_delivery_exception_preserves_batch_and_other_file_receipt(self):
         calls = []
+        archive = self.api.finish_delivery
+
         def finish(result, path, protected):
             calls.append(path)
             if path.endswith('.xlsx'):
                 raise OSError('synthetic transport error')
-            result['delivery'] = {'archive_status': 'success', 'files': [
-                {'archive_status': 'copied', 'archive_verified': True}]}
-        with patch.object(self.api, 'finish_delivery', side_effect=finish):
+            archive(result, path, protected)
+
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'archive-transport-error'}]})
+        with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}),
+              patch.object(self.api, 'finish_delivery', side_effect=finish)):
             result = workflow.Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
         self.assertEqual(calls, ['filled.xlsx', 'audit.json'])
         self.assertEqual(result['delivery_batch_status'], 'incomplete')
         self.assertTrue(result['delivery_incomplete'])
         self.assertEqual(result['delivery']['filled.xlsx']['reason_code'], 'delivery_call_failed')
         self.assertEqual(result['delivery']['audit.json']['archive_status'], 'success')
+        self.assertEqual(result['archive_status'], 'partial')
         self.assertEqual(result['cleanup'], 'archive_cleanup_unknown')
         self.assertIsNone(result['cleanup_complete'])
         self.assertIs(result['delivery']['filled.xlsx']['archive_verified'], False)

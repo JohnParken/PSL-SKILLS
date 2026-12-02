@@ -25,4 +25,4 @@
 | 严格 Skill 检查与静态检查 | `check_skill.py skills/tl-docx --strict` 和 `git diff --check` 均退出 0。Pylint 4.1.3 全量退出 28，含复杂度和受保护接口等提示，E/F 专项退出 0，无 C0301/C0321。 |
 | 仓库导读检查 | `python -I -S -B tools/check_project_docs.py` 退出 1，诊断来自 ET、OFD、table-workflow 和 XLSX 的版本漂移。 |
 
-未验证云端 Linux、Windows、Word/WPS 视觉呈现、宿主回传与云空间同步。真实文档用于读取、导出和替换回归。新增排版写入用合成文档验证生成标记、关系和读回。剩余差距见 [能力对照](../../skills/tl-docx.md#剩余读写差距)。
+未验证云端 Linux、Windows、Word/WPS 视觉呈现、宿主回传与云空间同步。真实文档用于读取、导出和替换回归。新增排版写入用合成文档验证生成标记、关系和读回。当前支持范围见 [读取、排版与交付边界](../../skills/tl-docx.md#读取排版与交付边界)。

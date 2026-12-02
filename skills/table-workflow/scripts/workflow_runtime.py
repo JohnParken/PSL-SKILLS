@@ -310,6 +310,8 @@ class Dependencies(LegacyDependencies):
                     and advertised.get('skill') == actual_skill, 'Incompatible dependency capability interface')
             if name == 'xlsx':
                 require(advertised.get('delivery_filename_only') is True, 'Dependency lacks filename-only delivery capability')
+                require(advertised.get('delivery_expected_sha256') is True,
+                        'Dependency lacks original publication SHA-256 delivery capability')
             needed = ({'open', 'create', 'extract', 'region', 'target_headers', 'resolve_column', 'address', 'column_name',
                        'address_many', 'typed_value', 'typed_values', 'open_metadata', 'release', 'validate_query', 'matches', 'index_rows', 'summarize', 'lookup', 'evaluate',
                        'patch', 'calculate', 'verify', 'publish', 'delivery', 'evaluate_many', 'select_rows'} if name == 'xlsx' else {'read', 'metadata'})
@@ -440,10 +442,8 @@ class Dependencies(LegacyDependencies):
         # current task environment without mutating an existing worker session.
         client = Client(self.roots['xlsx'], python_cmd=self.client.python_cmd)
         try:
-            parameters = {'output': path, 'protected_inputs': protected}
-            if result.get('sha256') and self.checks['xlsx']['interface'].get('delivery_expected_sha256') is True:
-                parameters['expected_sha256'] = result['sha256']
-            result.update(client.call('delivery', **parameters))
+            result.update(client.call('delivery', output=path, protected_inputs=protected,
+                                      expected_sha256=result['sha256']))
         finally:
             client.close()
 

@@ -17,7 +17,8 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import Workbook, CT
 from run_xlsx_task import run_task
-from xlsx_delivery import finish_delivery
+from xlsx_delivery import compact_write_receipt, finish_delivery
+from xlsx_tabular import export_table, import_table
 from _artifact_runtime.controlled_cleanup import cleanup_task
 from test_xlsx_management import fictional_facts, spec_for, config_example
 from xlsx_management import build
@@ -48,6 +49,13 @@ class DeliveryTests(unittest.TestCase):
         return run_task({'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', filename], 'output': filename, 'configs': {'spec': SPEC if spec is None else spec}})
 
     def assert_archived(self, result, filename):
+        digest = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
+        self.assertTrue(result['archive_attempted'])
+        self.assertEqual(result['final_deliverables'], [filename])
+        self.assertIs(result['archive_verified'], True)
+        self.assertEqual(result['sha256'], digest)
+        self.assertTrue(result['archive_message'])
+        self.assertTrue(result['cleanup_complete'])
         if 'delivery' in result:
             self.assertEqual(result['delivery']['archive_status'], 'success')
             self.assertEqual(result['delivery']['archive_message'], '归档完成')
@@ -68,6 +76,35 @@ class DeliveryTests(unittest.TestCase):
         self.assertTrue(result['cleanup']['manifest_removed'])
         self.assertFalse(list(Path('.').glob('xlsx-task-*')))
         self.assertEqual(Workbook.load('report.xlsx').cells['Data']['A1']['value'], '中文')
+
+    def test_archive_residual_keeps_archive_success_and_still_cleans_owned_config(self):
+        from run_xlsx_task import _run_child
+
+        owned_configs = []
+
+        def report_archive_residual(script, arguments):
+            code, result = _run_child(script, arguments)
+            self.assertEqual(code, 0)
+            self.assertTrue(result['archive_verified'])
+            config = Path(arguments[1])
+            self.assertTrue(config.is_file())
+            owned_configs.append(config)
+            self.assertEqual(Path('output/test/report.xlsx').read_bytes(), Path('report.xlsx').read_bytes())
+            Path('archive-owned.tmp').write_bytes(b'archive residual')
+            result['delivery'].update(temporary_residuals=['archive-owned.tmp'], cleanup_complete=False)
+            return code, result
+
+        with patch('run_xlsx_task._run_child', side_effect=report_archive_residual):
+            code, result = self.task()
+        self.assertEqual(code, 3)
+        self.assertEqual(result['archive_status'], 'success')
+        self.assertTrue(result['archive_verified'])
+        self.assertFalse(result['cleanup_complete'])
+        self.assertTrue(result['cleanup']['manifest_removed'])
+        self.assertIsNone(result['manifest'])
+        self.assertEqual(len(owned_configs), 1)
+        self.assertFalse(owned_configs[0].exists())
+        self.assertEqual(Path('archive-owned.tmp').read_bytes(), b'archive residual')
 
     def test_runner_accepts_dot_prefixed_inputs_with_owned_config(self):
         Path('inputs').mkdir()
@@ -209,7 +246,8 @@ class DeliveryTests(unittest.TestCase):
         self.assertTrue(result['cleanup']['manifest_removed'])
         self.assertEqual(target.read_bytes(), b'previous archive')
         Path('report.xlsx').write_bytes(b'authorized update')
-        code, conflict = self.cli('archive_delivery.py', 'report.xlsx')
+        digest = hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest()
+        code, conflict = self.cli('archive_delivery.py', 'report.xlsx', '--sha256', digest)
         self.assertEqual(code, 1)
         self.assertEqual(conflict['files'][0]['error_code'], 'archive_conflict')
         rejected = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'archive_delivery.py'),
@@ -258,6 +296,20 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(Path('source.xlsx').read_bytes(), source_bytes)
         self.assertFalse(list(Path('.').glob('*.cleanup.json')))
 
+    def test_no_config_archive_failure_keeps_business_success_and_receipt(self):
+        Path('spec.json').write_text(json.dumps(SPEC), encoding='utf-8')
+        Path('output').write_text('blocked archive destination', encoding='utf-8')
+        code, result = run_task({'script': 'stdlib_xlsx.py',
+            'arguments': ['create', 'spec.json', 'report.xlsx'],
+            'output': 'report.xlsx', 'configs': {}})
+        self.assertEqual(code, 0)
+        self.assertTrue(result['output_written'])
+        self.assertTrue(Path('report.xlsx').is_file())
+        self.assertTrue(result['archive_attempted'])
+        self.assertEqual(result['archive_status'], 'failed')
+        self.assertFalse(result['archive_verified'])
+        self.assertTrue(result['cleanup_complete'])
+
     def test_versioned_generation_failure_cleans_helpers_and_keeps_history(self):
         Path('report.xlsx').write_bytes(b'previous main')
         target = Path('output/test/report_第2版.xlsx')
@@ -297,6 +349,51 @@ class DeliveryTests(unittest.TestCase):
         self.assert_archived(result, 'table.tsv')
         self.assertEqual(Path('input.csv').read_bytes(), original)
 
+    def test_csv_publication_digest_rejects_valid_replacement_before_archive(self):
+        Workbook.create(SPEC).save('source.xlsx')
+        exported = export_table('source.xlsx', 'report.csv', 'Data')
+        publication_sha = hashlib.sha256(Path('report.csv').read_bytes()).hexdigest()
+        self.assertEqual(exported['sha256'], publication_sha)
+
+        Path('replacement.csv').write_text('Name,Value\nreplacement,99\n', encoding='utf-8')
+        imported = import_table('replacement.csv', 'replacement.xlsx')
+        self.assertEqual(imported['sha256'], hashlib.sha256(Path('replacement.xlsx').read_bytes()).hexdigest())
+        Path('report.csv').write_bytes(Path('replacement.xlsx').read_bytes())
+
+        result = finish_delivery({'status': 'exported', 'output_written': True,
+                                  'sha256': exported['sha256']}, 'report.csv', ['source.xlsx'],
+                                 expected_sha256=exported['sha256'])
+        self.assertEqual(result['archive_status'], 'failed')
+        self.assertFalse(result['archive_verified'])
+        self.assertEqual(result['delivery']['files'][0]['reason_code'], 'archive_digest_mismatch')
+        self.assertFalse(Path('output/test/report.csv').exists())
+
+    def test_compact_receipt_preserves_archive_failure_and_residual_cleanup(self):
+        result = compact_write_receipt({
+            'status': 'incomplete', 'output': 'report.xlsx', 'output_written': True,
+            'sha256': 'a' * 64, 'archive_attempted': True,
+            'final_deliverables': ['report.xlsx'], 'task_status': 'completed',
+            'issues': [{'code': 'unsupported', 'sheet': 'Data'}],
+            'cleanup': {'cleanup_complete': True},
+            'delivery': {
+                'archive_contract': 'archive-delivery-v2', 'archive_status': 'failed',
+                'requested_count': 1, 'completed_count': 0, 'failed_count': 1,
+                'reason_code': 'archive_publication_digest_required',
+                'archive_message': '归档未完成', 'archive_user_notice': 'archive failed',
+                'temporary_residuals': ['.archive-owned.tmp'],
+                'files': [{'output': 'report.xlsx', 'archive_status': 'failed',
+                           'reason_code': 'archive_publication_digest_required'}],
+            },
+        })
+        self.assertEqual(result['archive_status'], 'failed')
+        self.assertFalse(result['archive_verified'])
+        self.assertEqual(result['reason_code'], 'archive_publication_digest_required')
+        self.assertEqual(result['archive_temp_residual_count'], 1)
+        self.assertNotIn('temporary_residuals', result)
+        self.assertFalse(result['cleanup_complete'])
+        self.assertEqual(result['sha256'], 'a' * 64)
+        self.assertEqual(result['final_deliverables'], ['report.xlsx'])
+
     def test_wide_dashboard_and_generic_result_exports(self):
         Workbook.create(spec_for(fictional_facts())).save('facts.xlsx')
         Path('query.json').write_text(json.dumps(config_example()), encoding='utf-8')
@@ -318,7 +415,8 @@ class DeliveryTests(unittest.TestCase):
         Path('output/test').mkdir(parents=True)
         os.link('source.json', 'output/test/report.xlsx')
         Workbook.create(SPEC).save('report.xlsx')
-        result = finish_delivery({'status': 'ok'}, 'report.xlsx', ['source.json'])
+        digest = hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest()
+        result = finish_delivery({'status': 'ok'}, 'report.xlsx', ['source.json'], expected_sha256=digest)
         self.assertEqual(result['delivery']['archive_status'], 'failed')
         self.assertEqual(Path('source.json').read_text(encoding='utf-8'), 'input')
 

@@ -6,7 +6,7 @@
 
 未知位置用 `inspect --summary --max-output-bytes 8192`；已知位置用 `--slides`，正文预算从 8192–16384 字节起，不需要备注时显式 `--notes omit`。按标题与主题匹配重排页，记录每份页号与原文；没有实机渲染证据不比较视觉一致性。
 
-混合格式只用当前任务已提供的专业读取入口分别取证，再按同一指标/条款、单位、期间和口径对齐。不要求导航 Skill；缺少读取器时保留已核实证据，注明哪份未读和哪些结论无法判断，不猜内容、不改后缀、不擅自转换。输出“比对项、各文件证据与出处、差异/不可比原因”。“找出所有改动”“逐行核对”须完整覆盖请求范围，能结构化核对时只分批回传差异；局部未核对不等于相同。
+混合格式比对时，本入口只读取自身支持的格式。按同一指标或条款、单位、期间和口径对齐已取得的证据。若有文件未读，注明未覆盖范围及受影响的结论。输出“比对项、各文件证据与出处、差异/不可比原因”。“找出所有改动”“逐行核对”须完整覆盖请求范围，能结构化核对时只分批回传差异；局部未核对不等于相同。
 
 ## 目录
 
@@ -213,11 +213,13 @@ create/register 的输入是已明确编写、符合工作区契约的 ZIP，不
 - SVG 基础预算见入口。convert 总 SVG/解码资源各 32 MiB；build manifest 2 MiB、深度 40/20,000 节点，快照总量 128 MiB，单资源按类别限制，解码 SVG 资源累计 32 MiB。notes 每页最多 100,000 字符。
 - PPTX/工作区压缩包最多 128 MiB、单成员 32 MiB、累计解压 256 MiB/10,000 成员，XML 累计 300,000 节点/深度 100；嵌套包共享预算。拒绝重复/歧义路径、符号链接、加密及逃逸；超限明确失败，不截断。
 - 受控执行返回单 JSON，宿主须回传 stdout/stderr/真实退出码和截断状态。0 为业务与收尾完成或自检通过；1 为失败；2 为参数错；3 为主业务完成但归档/清理未完整完成。主文件已发布而归档失败不得重新生成。
-- 成功核对 `status=verified`、`publication.published`、`validation`、SHA-256、实际主文件、归档与清理状态。精简回执保留顶层 `archive_status`、`archive_verified`、`archive_user_notice` 与 `cleanup_complete`。失败或 `--verbose` 保留原对象。以机器字段和原发布摘要核验归档，提示用于展示；没有视觉回执时按未运行报告。
+- 自动最终文件在紧凑、`--verbose` 及异常回执中均保留顶层 `final_deliverables`、`archive_attempted`、`archive_status`、`archive_verified`、`archive_message`、`archive_user_notice`、原始 `sha256` 与 `cleanup_complete`。详细和异常回执继续保留原有 `archive`、`cleanup` 对象及逐项诊断。核对 `status=verified`、`publication.published`、`validation`、SHA-256、实际主文件、归档与清理状态；归档契约、数量、名称、摘要和每项状态均匹配才是完整成功。没有视觉回执时按未运行报告。
 - 自动归档以本次已验证发布文件的原始 SHA-256 为期望摘要；独占发布链接前核对源文件与完整写入的候选，摘要不符以 `archive_digest_mismatch` 拒绝，发布后仍复核归档对象。
+- 最终文件先归档，再清理 runner 私有工作区。归档已验证时保留 `archive_status=success`、`archive_verified=true` 和成功提示；清理失败另报 `cleanup_complete=false`，业务命令退出 3。生成或发布失败时直接清理本轮可安全删除的私有工作区。
 - 仅使用本轮宿主最新 questionId，缺失导致归档失败但保留主文件。仅完整非空清单全 copied/already_archived 才提示去云空间。隐藏归档/快照路径及任务 ID，不声称云上传已经验证。
+- 面向用户的文件交付或归档回复仅将回执中的实际最终文件裸文件名作为纯文本列出，不展示生成路径、归档路径，也不将文件路径用作链接目标。按实际状态报告归档。只有 `archive_verified=true` 才使用已批准的 `archive_user_notice`，部分、失败或未确认时按已知原因用自然语言说明，清理未完成时另行报告。完整或紧凑机器回执及其中路径、日志、摘要和标识仅供模型核验与恢复。
 
-已验收主文件仅重试归档，使用实际主文件裸文件名和原始发布回执的 `sha256`。独立单文件命令的 `--sha256` 为可选参数，省略仍兼容原有调用：
+已验收主文件仅重试归档，使用实际主文件裸文件名和原始发布回执的 `sha256`，不能在重试时重新计算并替代原始发布摘要。归档 CLI 对每个最终文件都要求提供对应的 `--sha256`；多文件按输出顺序重复该参数：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" \"汇报.pptx\" --sha256 \"<原始发布回执中的 SHA-256>\"")

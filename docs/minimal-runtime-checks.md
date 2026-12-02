@@ -4,7 +4,7 @@
 
 | 类型 | 适用范围 | 处理 |
 | --- | --- | --- |
-| 纯指导 | bank-writing、document-navigation | 素材与入口可读即推进，不执行探针或环境命令；按需交接 |
+| 纯指导 | general-writing、document-navigation | 素材与入口可读即推进，不执行探针或环境命令；按需交接 |
 | PDF 仅读 | tl-pdf | 自检解释器与依赖，核对顶层普通文件后直接读取，JSON 仅写 stdout |
 | 读取/可选写出 | docx、tl-docx、xlsx、et、ofd、pptx、wps、table-workflow | 指定最小读取自检，附件仅定位任务顶层；生成、编辑、导出、缓存或实际临时写入才核对写入能力 |
 | 有副作用生命周期 | 各 Skill 的随包入口 | 归档、登记及清理按各入口执行写入自检；纯读取不调用 |

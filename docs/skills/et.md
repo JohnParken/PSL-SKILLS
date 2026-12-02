@@ -1,10 +1,12 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.1313.1661`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.2022.4980`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
 本 Skill 默认只向 stdout 输出结果；完整读取可用 `--output <裸文件名>` 在任务根目录独占创建 JSON 文件并只在 stdout 返回 `et_output_manifest_v1` 清单。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
+
+用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 
 Python 模块拆分及文件行数规则见 [行数规范与重构记录](../python-file-limit.md)；该记录保留其验收时的历史基线，不等同于当前版本重测。运行能力和安全边界不因拆分扩大。
 
@@ -15,7 +17,7 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 ET Skill 离线读取 `.et/.ett` 中的工作表、单元格保存值和公式缓存，并对明确指定的矩形区域进行预览、筛选、排序、去重、列统计和分组汇总。它按内容识别格式，不根据扩展名推断 WPS 版本或内部结构。
 
 - 二进制分支：读取 CFB 容器内的 `Workbook` / `Book` 流（多个候选时选首条通过 BIFF8 globals BOF 校验者并记 issue），在统一容错策略下解析受支持的 BIFF8 记录子集。
-- ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。原生 XLSX 业务任务仍按入口约定交给 tl-xlsx Skill。
+- ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。输入范围为 `.et/.ett` 工作簿。
 - 输出分支：run 默认 `et_content_page_v1` 有界内容页（100条记录，字符/UTF-8字节均32768），`--content-page --cursor` 续读，宽行和超大记录可无损分片；`--all-content` 返回完整 `et_content_v1`，`--profile full` 返回原完整提取。模型侧读取 stdout 整包最多 32 KiB，完整结果较大时可用 `--output` 导出；旧视图/预览/分析使用各自入口。
 - 分析分支：使用已读取的类型化保存值生成派生 JSON，不修改原表或输入提取对象。
 - 跨表计算后填入另一份 XLSX 模板由 `table-workflow` 编排；ET 只提供原始完整提取结果及诊断；名称发现可使用仅元数据接口。
@@ -146,7 +148,7 @@ BIFF8 和 OOXML 完整读取的 `sheets[].views` 按保存窗口报告冻结行�
 
 CLI 的读取和分析结果默认写入 stdout；参数错误及诊断仍按各入口契约使用 stderr。它不写回 ET。run 完整文件导出默认 JSON 上限 64 MiB，可用 `--max-json-bytes`（1–256 MiB）调整、`--compact` 精简；需要完整逐格 JSON 时用 `--output <裸文件名>`，脚本在任务根目录独占创建新文件并在 stdout 只返回 `et_output_manifest_v1` 清单。有界视图与 `--output` 不能同时使用；纯 stdout 任务不建立无用归档清单。
 
-用户要求最终 JSON 时同时传 `--delivery`。按导出清单的 `final_deliverables`、`archive_attempted` 及 `delivery` 核对归档，业务 partial 仍按原退出码和缺口交付。 [ET 最终交付](../../skills/et/references/result-delivery.md)
+用户要求最终 JSON 时同时传 `--delivery`。按导出回执的 `final_deliverables`、`archive_attempted`、原始 `sha256` 和 `archive_verified` 核对归档。补归档要求实际文件名和原始摘要，业务 partial 仍按原退出码和缺口交付。 [ET 最终交付](../../skills/et/references/result-delivery.md)
 
 ### 不同结果不能互换
 
@@ -300,7 +302,7 @@ BIFF8 单元格值文字与展示文字改为独立预算：值上限 8Mi UTF-16
 
 新增 BIFF8 `RString (0x00D6)` 纯文字与有界 run 读取：run 尾部异常保留文字并作为 metadata-only 诊断；文字本体损坏才设置值遗漏。新增 11 项回归，ET 全量 643 项通过。详见 [维护记录](../maintenance/et/display-budget-rstring-20261112.md)。
 
-本轮统一归档回复边界：完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
+2026-11-12 的历史归档回复约定记载了完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
 
 ### 最终交付入口边界
 

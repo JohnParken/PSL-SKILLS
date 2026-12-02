@@ -399,7 +399,8 @@ def main():
             from xlsx_result_export import export_result
             result['export']=export_result(result,args.xlsx)
         if args.xlsx:
-            finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')])
+            finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')],
+                            expected_sha256=result['export'].get('sha256'))
         print(json.dumps(result,ensure_ascii=False,default=str))
         return 0
     except (ValueError,OSError,LookupError,DecimalException,ET.ParseError,zipfile.BadZipFile) as exc:

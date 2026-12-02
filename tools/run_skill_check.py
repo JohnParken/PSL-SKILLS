@@ -17,7 +17,7 @@ import secrets
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_LIMIT = 65536
-SKILLS = ('bank-writing', 'document-navigation', 'dps', 'et', 'ofd', 'pptx',
+SKILLS = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
           'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf',
           'tl-pptx', 'tl-xlsx', 'wps')
 CHECKS = {
@@ -99,7 +99,7 @@ def run_check(check_id, *, task_dir='.', skill=None, timeout=30):
             relative, args, marker = CHECKS[check_id]
             script = ROOT / 'skills' / relative
         else:
-            raise ValueError('Unknown check; bank-writing has manual prerequisites, not a script')
+            raise ValueError('Unknown check; general-writing has manual prerequisites, not a script')
         report['argv'] = [sys.executable, '-I', '-S', '-B', str(script), *args]
         report['task_dir'] = str(directory)
         if not script.is_file():

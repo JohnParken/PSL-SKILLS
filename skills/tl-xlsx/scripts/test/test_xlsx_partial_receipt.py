@@ -32,18 +32,27 @@ class PartialReceiptTests(unittest.TestCase):
                 for index in range(120)
             ],
             'delivery': {
+                'archive_contract': 'archive-delivery-v2',
                 'archive_status': 'success',
                 'archive_user_notice': 'Archived',
                 'archive_message': 'Archive verified',
+                'archive_attempted': True,
+                'archive_verified': True,
                 'requested_count': 1,
+                'completed_count': 1,
+                'failed_count': 0,
+                'final_deliverables': [output],
                 'files': [{
                     'output': output,
                     'archive_status': 'copied',
                     'archive_verified': True,
+                    'sha256': hashlib.sha256(Path(output).read_bytes()).hexdigest(),
+                    'published_sha256': hashlib.sha256(Path(output).read_bytes()).hexdigest(),
                 }],
                 'temporary_residuals': list(residuals or []),
             },
             'task_status': task_status,
+            'cleanup_complete': cleanup_complete and not bool(residuals),
             'cleanup': {
                 'cleanup_complete': cleanup_complete,
                 'status': 'success' if cleanup_complete else 'failed',
@@ -111,7 +120,7 @@ class PartialReceiptTests(unittest.TestCase):
                 self.assertEqual(code, 3)
                 self.assertEqual(report['status'], 'partial')
                 self.assertEqual(report['sha256'], '0' * 64)
-                self.assertNotIn('cleanup_complete', report)
+                self.assertTrue(report['cleanup_complete'])
                 self.assertIn('issues', report)
             finally:
                 os.chdir(previous)
@@ -133,7 +142,7 @@ class PartialReceiptTests(unittest.TestCase):
                         self.assertEqual(code, 3)
                         self.assertEqual(report['task_status'], 'cleanup_incomplete')
                         self.assertFalse(report['cleanup']['cleanup_complete'])
-                        self.assertNotIn('cleanup_complete', report)
+                        self.assertFalse(report['cleanup_complete'])
                         self.assertIn('issues', report)
             finally:
                 os.chdir(previous)
@@ -156,7 +165,7 @@ class PartialReceiptTests(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertEqual(report['status'], 'partial')
                 self.assertIn('issues', report)
-                self.assertNotIn('cleanup_complete', report)
+                self.assertTrue(report['cleanup_complete'])
             finally:
                 os.chdir(previous)
 

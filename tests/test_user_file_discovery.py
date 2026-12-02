@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("bank-writing", "dps", "et", "ofd", "pptx", "table-workflow", "tl-docx", "tl-pptx", "wps")
+SKILLS = ("dps", "et", "general-writing", "ofd", "pptx", "table-workflow", "tl-docx", "tl-pptx", "wps")
 
 
 class UserFileDiscoveryTests(unittest.TestCase):

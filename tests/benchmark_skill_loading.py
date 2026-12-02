@@ -61,6 +61,7 @@ for _name, _paths in {
     PROFILES[_name] = (_paths, _paths)
 
 for _name, _after in {
+    'bank-writing': ['general-writing/SKILL.md'],
     'docx-archive-failure': ['tl-docx/SKILL.md', 'tl-docx/references/delivery.md'],
     'docx-cleanup-recovery': ['tl-docx/SKILL.md', 'tl-docx/references/delivery.md'],
     'xlsx-wps-analysis': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/et-and-tabular.md',

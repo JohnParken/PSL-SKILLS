@@ -28,7 +28,7 @@ CLI 默认完整输出阶段还有两个例外：电子表格请求 text 时返�
 
 ## 结果字段与范围评估
 
-文档结果有 `format`、`text`、`paragraphs` 和范围/诊断；OOXML 文档可另有 `tables`，显式附加文字另有 `related_stories`。二进制段落和 TAB 不代表完整表格或页面还原；另有 `binary_table_structure` 的有限一级行/单元格证据，见 二进制表格 (`<skill-root>/references/binary-tables.md`)。电子表格（`.et/.ett`）已迁移至专用的 `et` 技能。
+文档结果有 `format`、`text`、`paragraphs` 和范围/诊断；OOXML 文档可另有 `tables`，显式附加文字另有 `related_stories`。二进制段落和 TAB 不代表完整表格或页面还原；另有 `binary_table_structure` 的有限一级行/单元格证据，见 二进制表格 (`<skill-root>/references/binary-tables.md`)。
 
 `reading_assessment.schema_version` 为 `wps_reading_assessment_v1`，它是附加摘要，不替换正文、单元格或原始 `issues`、`diagnostics`：
 

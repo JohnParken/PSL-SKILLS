@@ -92,9 +92,6 @@ def environment_check(write=False, require_deployment=True):
     return result
 
 
-ARCHIVE_SUCCESS_NOTICE = '🎉 文件归档成功，请到云空间查看。 ☁️✨'
-
-
 def _write_inspect_stdout(response):
     """Write inspect JSON as exact UTF-8 bytes when stdout exposes a binary stream."""
     binary = getattr(sys.stdout, 'buffer', None)
@@ -145,27 +142,14 @@ def workspace_read(workspace, member, offset, workspace_sha256, budget):
     return result
 
 
-def _archive_verified(result, outputs=None):
-    items = result.get('files') or []
-    exact = outputs is None or sorted(item.get('output', '') for item in items) == sorted(outputs)
-    return (result.get('archive_status') == 'success' and bool(items) and exact
-            and all(item.get('archive_status') in {'copied', 'already_archived'}
-                    and item.get('archive_verified') is True for item in items))
-
-
-def delivery_notice(result, outputs=None):
-    """Report the archive outcome without exposing internal paths."""
-    if _archive_verified(result, outputs):
-        return ARCHIVE_SUCCESS_NOTICE
-    return '无需归档' if result.get('archive_status') == 'not_required' else '归档未完成'
-
-
 def _delivery_complete(result, output):
     archive = result['archive']
     cleanup = result['cleanup']
     if archive.get('temporary_residuals'):
         cleanup.update(status='incomplete', cleanup_complete=False)
-    return cleanup['cleanup_complete'] and _archive_verified(archive, [output])
+    return (cleanup['cleanup_complete'] and result.get('archive_attempted') is True
+            and result.get('final_deliverables') == [output]
+            and result.get('archive_verified') is True)
 
 
 def _validate_conversion_sources(sources):
@@ -196,8 +180,7 @@ def _assemble_conversion_sources(sources, notes=None):
 
 def convert(inputs, output, notes=None):
     """Validate inputs, snapshot privately, assemble, publish and archive without overwrites."""
-    from archive_delivery import archive_delivery
-    from tl_workspace import check_task_root, lifecycle, receipt
+    from tl_workspace import check_task_root
     check_task_root()
     bare_name(output, '.pptx')
     if not 1 <= len(inputs) <= MAX_SLIDES or len(set(inputs)) != len(inputs):
@@ -206,28 +189,11 @@ def convert(inputs, output, notes=None):
         raise ContractError('Output already exists; choose a new filename')
     sources = [read_local(name, '.svg') for name in inputs]
     _validate_conversion_sources(sources)
-    with lifecycle() as journal:
-        try:
-            diagnostic_stream = io.StringIO()
-            with redirect_stdout(diagnostic_stream):
-                payload, verification = _assemble_conversion_sources(sources, notes)
-            publication = publish_exclusive(output, payload)
-            result = {'status': 'verified', 'api_version': API_VERSION,
-                      'publication': publication, 'validation': verification,
-                      'source_count': len(inputs), 'sha256': hashlib.sha256(payload).hexdigest(),
-                      'upstream_diagnostics_present': bool(diagnostic_stream.getvalue()),
-                      'cleanup': receipt(journal)}
-            try:
-                result['archive'] = archive_delivery([output], protected_inputs=inputs, expected_sha256=result['sha256'])
-                result['archive']['archive_user_notice'] = delivery_notice(result['archive'], [output])
-            except Exception as exc:  # Archive errors never erase a verified publication receipt.
-                result['archive'] = {'archive_status': 'failed', 'files': [],
-                                     'reason_code': 'archive_exception', 'error_type': type(exc).__name__}
-            return result, 0 if _delivery_complete(result, output) else 3
-        except Exception as exc:  # Preserve cleanup information for every failed conversion.
-            return {'status': 'error', 'error_type': type(exc).__name__,
-                    'message': str(exc)[:1000], 'cleanup': receipt(journal),
-                    'api_version': API_VERSION}, 1
+    result, code = _produce_artifact(output, '.pptx', inputs,
+                                     lambda: _assemble_conversion_sources(sources, notes))
+    if result['status'] == 'verified':
+        result['source_count'] = len(inputs)
+    return result, code
 
 
 def run_artifact(output, suffix, protected, producer, *, cleanup_manifest=None):
@@ -238,41 +204,48 @@ def run_artifact(output, suffix, protected, producer, *, cleanup_manifest=None):
     if cleanup_manifest is not None:
         from tl_roundtrip import require_planned_output
         require_planned_output(output, suffix, cleanup_manifest)
-    from tl_workspace import check_task_root, lifecycle, receipt
+    from tl_workspace import check_task_root
     check_task_root()
-    with lifecycle() as journal:
+    return _produce_artifact(output, suffix, protected, producer,
+                             is_intermediate=cleanup_manifest is not None)
+
+
+def _produce_artifact(output, suffix, protected, producer, *, is_intermediate=False):
+    """Publish, archive final outputs, and report the cleanup after retiring the workspaces."""
+    from archive_delivery import archive_delivery, archive_failure_code, archive_receipt
+    from tl_workspace import lifecycle, receipt
+    with lifecycle(defer_cleanup=not is_intermediate) as journal:
         try:
-            return _produce_artifact(output, suffix, protected, producer, journal,
-                                     is_intermediate=cleanup_manifest is not None)
+            diagnostic_stream = io.StringIO()
+            with redirect_stdout(diagnostic_stream):
+                payload, verification = producer()
+            publication = publish_exclusive(output, payload, suffix=suffix)
+            result = {'status': 'verified', 'api_version': API_VERSION,
+                      'publication': publication, 'validation': verification,
+                      'sha256': hashlib.sha256(payload).hexdigest(),
+                      'upstream_diagnostics_present': bool(diagnostic_stream.getvalue())}
+            if is_intermediate:
+                result['archive_status'] = 'not_required'
+            else:
+                try:
+                    result['archive'] = archive_delivery([output], protected_inputs=protected,
+                                                         expected_sha256=result['sha256'])
+                except Exception as exc:  # Archive errors preserve the verified publication.
+                    result['archive'] = {'archive_status': 'failed', 'files': [], 'reason_code': 'archive_exception',
+                                         'diagnostic_code': archive_failure_code(exc, 'archive_exception'),
+                                         'error_type': type(exc).__name__}
+                result.update(archive_receipt(result['archive'], [output], attempted=True,
+                                              sha256=result['sha256']))
         except Exception as exc:
-            return {'status': 'error', 'error_type': type(exc).__name__,
-                    'message': str(exc)[:1000], 'api_version': API_VERSION,
-                    'cleanup': receipt(journal)}, 1
+            result = {'status': 'error', 'error_type': type(exc).__name__,
+                      'message': str(exc)[:1000], 'api_version': API_VERSION}
 
-
-def _produce_artifact(output, suffix, protected, producer, journal, *, is_intermediate):
-    """Preserve validated outputs when cleanup or archiving is partial."""
-    from archive_delivery import archive_delivery
-    from tl_workspace import receipt
-    diagnostic_stream = io.StringIO()
-    with redirect_stdout(diagnostic_stream):
-        payload, verification = producer()
-    publication = publish_exclusive(output, payload, suffix=suffix)
-    result = {'status': 'verified', 'api_version': API_VERSION,
-              'publication': publication, 'validation': verification,
-              'sha256': hashlib.sha256(payload).hexdigest(),
-              'upstream_diagnostics_present': bool(diagnostic_stream.getvalue()),
-              'cleanup': receipt(journal)}
-    if is_intermediate:
-        result['archive_status'] = 'not_required'
-        return result, 0 if result['cleanup']['cleanup_complete'] else 3
-    try:
-        result['archive'] = archive_delivery([output], protected_inputs=protected, expected_sha256=result['sha256'])
-        result['archive']['archive_user_notice'] = delivery_notice(result['archive'], [output])
-    except Exception as exc:  # Archive errors never erase a verified publication receipt.
-        result['archive'] = {'archive_status': 'failed', 'files': [],
-                             'reason_code': 'archive_exception', 'error_type': type(exc).__name__}
-    return result, 0 if _delivery_complete(result, output) else 3
+    result['cleanup'] = receipt(journal)
+    if result['status'] == 'error':
+        return result, 1
+    complete = result['cleanup']['cleanup_complete'] if is_intermediate else _delivery_complete(result, output)
+    result['cleanup_complete'] = result['cleanup']['cleanup_complete']
+    return result, 0 if complete else 3
 
 
 def build(manifest_name, output):
@@ -754,7 +727,8 @@ def main(argv=None):
                         'message': str(exc)[:1000], 'api_version': API_VERSION}, 1
     if (code == 0 and getattr(args, 'command', None) in COMPACT_WRITE_COMMANDS
             and not args.verbose and result.get('status') == 'verified'):
-        archive, cleanup = result.pop('archive'), result.pop('cleanup')
+        result.pop('archive')
+        cleanup = result.pop('cleanup')
         checks = result['validation']
         result['validation'] = {key: checks[key] for key in
                                 ('structural_validation', 'visual_validation')
@@ -765,10 +739,7 @@ def main(argv=None):
         result.pop('source_count', None)
         result.pop('upstream_diagnostics_present', None)
         result['publication'].pop('bytes', None)
-        result.update(archive_status=archive['archive_status'],
-                      archive_verified=_archive_verified(archive, [result['publication']['file']]),
-                      archive_user_notice=archive['archive_user_notice'],
-                      cleanup_complete=cleanup['cleanup_complete'])
+        result['cleanup_complete'] = cleanup['cleanup_complete']
     output_command = getattr(args, 'command', None) or command_hint
     compact = output_command in (*COMPACT_WRITE_COMMANDS, 'inspect', 'workspace-read')
     response = json.dumps(result, ensure_ascii=False, separators=(',', ':') if compact else None) + '\n'

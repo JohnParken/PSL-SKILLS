@@ -107,7 +107,8 @@ def _write_receipt(value: dict) -> dict:
         return value
     fields = (
         "output", "slide_count", "sha256", "structural_validation", "visual_validation",
-        "archive_status", "archive_verified", "cleanup_complete", "archive_user_notice", "reason_code", "readback",
+        "archive_status", "archive_attempted", "final_deliverables", "archive_verified",
+        "archive_message", "cleanup_complete", "archive_user_notice", "archive_diagnostics", "reason_code", "readback",
         "layout_warnings", "sanitized_control_chars", "diagnostics",
     )
     if missing_host:

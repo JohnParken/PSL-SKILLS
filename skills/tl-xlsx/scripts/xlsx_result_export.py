@@ -345,9 +345,9 @@ def export_result(result,output,readable=True):
             if 'institution' in row_dimensions:
                 preset['sheets']['Wide']['category_columns']=[column_name(row_dimensions.index('institution')+1)]
     book=Workbook.create({'sheets':sheets},appearance=preset)
-    book.save(output)
+    sha256=book.save(output)
     return {'status':'exported','source_status':result['status'],'output_written':True,'output':str(output),
-            'data_rows':len(data)-1,'warning_count':len(report.warnings),'total_cells':report.count,
+            'sha256':sha256,'data_rows':len(data)-1,'warning_count':len(report.warnings),'total_cells':report.count,
             'appearance':book.appearance_report,'formulas_created':0}
 
 
@@ -361,7 +361,7 @@ def main():
     try:
         validate_cli_paths(args)
         result = export_result(read_spec(args.input,max_bytes=MAX_INPUT_BYTES),args.output,not args.plain)
-        finish_delivery(result, args.output, [args.input])
+        finish_delivery(result, args.output, [args.input], expected_sha256=result.get('sha256'))
         print(json.dumps(result,ensure_ascii=False))
         return 0
     except (ValueError,OSError,LookupError,DecimalException,ET.ParseError,zipfile.BadZipFile) as exc:

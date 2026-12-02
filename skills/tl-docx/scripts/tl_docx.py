@@ -422,32 +422,10 @@ def _compact_validation_result(validation):
 
 def compact_write_receipt(receipt):
     """Return a concise write receipt on clean completion."""
-    out = {
-        'status': receipt.get('status'),
-        'output': receipt.get('output'),
-        'archive_status': receipt.get('archive_status', 'unknown'),
-        'archive_user_notice': receipt.get('archive_user_notice', ''),
-    }
-    if 'sha256' in receipt:
-        out['sha256'] = receipt['sha256']
-    if 'archive_attempted' in receipt:
-        out['archive_attempted'] = receipt['archive_attempted']
-    if 'final_deliverables' in receipt:
-        out['final_deliverables'] = receipt['final_deliverables']
-    if 'archive_message' in receipt:
-        out['archive_message'] = receipt['archive_message']
-    elif receipt.get('archive_attempted'):
-        from archive_delivery import archive_user_message  # pylint: disable=import-outside-toplevel
-        out['archive_message'] = archive_user_message(receipt)
-    out['archive_verified'] = bool(
-        receipt.get('archive_status') == 'success'
-        and isinstance(receipt.get('files'), list)
-        and receipt['files']
-        and len(receipt['files']) == receipt.get('requested_count')
-        and all(isinstance(item, dict)
-                and item.get('archive_status') in ('copied', 'already_archived')
-                and item.get('archive_verified') is True for item in receipt['files'])
-    )
+    from archive_delivery import archive_receipt  # pylint: disable=import-outside-toplevel
+    out = {'status': receipt.get('status'), 'output': receipt.get('output')}
+    out.update(archive_receipt(receipt, receipt.get('final_deliverables', []),
+                               attempted=receipt.get('archive_attempted'), sha256=receipt.get('sha256')))
     for field in ('reason_code', 'fallback_reason'):
         if receipt.get(field):
             out[field] = receipt[field]
@@ -481,7 +459,8 @@ def compact_write_receipt(receipt):
 
 def finish(root, data, summary, *, name, protected, status, exact_name, task_id=None, archive_requested=True):
     """Publish a verified file and archive it with a separate result state."""
-    from archive_delivery import choose_delivery_output, finalize_delivery, validate_delivery_output  # pylint: disable=import-outside-toplevel
+    from archive_delivery import (archive_receipt, choose_delivery_output, finalize_delivery,  # pylint: disable=import-outside-toplevel
+                                  validate_delivery_output)
     from tl_recovery import publish, task_lock  # pylint: disable=import-outside-toplevel
 
     warnings = summary.get('layout', {}).get('pagination_warnings', [])
@@ -518,25 +497,26 @@ def finish(root, data, summary, *, name, protected, status, exact_name, task_id=
     final_deliverables = ([candidate] if archive_requested and receipt.get('published')
                           and receipt.get('deliverable_unchanged') else [])
     if not receipt['published']:
-        return {'status': 'error', **task_state, 'archive_status': 'not_required',
-                'task_status': 'failed_cleaned' if receipt['cleanup_complete'] else 'cleanup_incomplete',
-                'archive_attempted': archive_attempted, 'final_deliverables': final_deliverables}, 1
+        archive = archive_receipt({'archive_status': 'not_required'}, final_deliverables, attempted=archive_attempted)
+        return {'status': 'error', **task_state, **archive,
+                'task_status': 'failed_cleaned' if receipt['cleanup_complete'] else 'cleanup_incomplete'}, 1
     if not receipt['deliverable_unchanged']:
         archive_failure = {}
         if result is not None and result['archive_status'] == 'failed':
             archive_failure = {key: value for key, value in result.items() if key in (
                 'archive_contract', 'archive_status', 'archive_message', 'archive_user_notice', 'reason_code',
-                'fallback_reason', 'files', 'requested_count', 'completed_count', 'failed_count', 'temporary_residuals')}
-        return {'status': 'error', **task_state, 'archive_status': 'unknown', **archive_failure, 'task_status': 'recovery_pending',
-                'archive_attempted': archive_attempted, 'final_deliverables': final_deliverables}, 1
+                'diagnostic_code', 'diagnostic_output', 'fallback_reason', 'files', 'requested_count',
+                'completed_count', 'failed_count', 'temporary_residuals')}
+        state = {'archive_status': 'unknown', **archive_failure}
+        archive = archive_receipt(state, final_deliverables, attempted=archive_attempted, sha256=digest)
+        return {'status': 'error', **task_state, **state, **archive, 'task_status': 'recovery_pending'}, 1
     if result is None:
         result = {'status': status, 'output': candidate, 'archive_status': 'unknown', 'warnings': layout_warnings, 'result': summary}
     if result.get('temporary_residuals'):
         cleanup['cleanup_complete'] = False
         cleanup['archive_cleanup_unresolved'] = True
-    result.update(task_state, sha256=digest,
-                  task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete',
-                  archive_attempted=archive_attempted, final_deliverables=final_deliverables)
+    result.update(task_state, **archive_receipt(result, final_deliverables, attempted=archive_attempted, sha256=digest),
+                  task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete')
     return result, 0 if cleanup['cleanup_complete'] else 3
 
 
@@ -597,8 +577,8 @@ def execute(args, cache_delivery=None):
             except (OSError, ValueError, RuntimeError) as exc:
                 return {'status': 'error', 'task_status': 'recovery_pending', 'task_manifest': args.manifest,
                         'cleanup': {'cleanup_complete': False, 'manifest_removed': False}, 'error': str(exc)}, 1
-        if args.action == 'archive' and Path(args.source).suffix.lower() in ('.json', '.txt', '.xml'):
-            return archive_report(root, args)
+        if args.action == 'archive':
+            return archive_file(root, args, Package)
         package = None
         if args.action not in ('create', 'verify-format'):
             package = Package(read_task(root, args.source))
@@ -651,23 +631,38 @@ def execute(args, cache_delivery=None):
                 receipt, status = export_report(root, args, result)
                 return receipt, 1 if strict_status == 1 else status or strict_status
             return result, strict_status
-        if args.action == 'archive':
-            from archive_delivery import archive_delivery, archive_exit_code  # pylint: disable=import-outside-toplevel
-            output_name(args.source, extension=package.extension)
-            if package.sha256 != args.sha256 or validate(package)['status'] != 'verified':
-                raise ValueError('Archive retry requires the exact verified published file')
-            result = archive_delivery([args.source], expected_sha256=args.sha256)
-            return result, archive_exit_code(result)
         return write_document(root, args, package)
 
 
-def archive_report(root, args):
-    """Retry a report archive using the exact digest from its export receipt."""
-    from archive_delivery import archive_delivery, archive_exit_code  # pylint: disable=import-outside-toplevel
+def archive_file(root, args, package_reader):
+    """Retry with the original digest and report failures before the archive call."""
+    from archive_delivery import (ARCHIVE_CONTRACT, ArchiveDigestMismatch, ArchiveEvidenceError, archive_delivery, archive_exit_code,  # pylint: disable=import-outside-toplevel
+                                  archive_failure_code, archive_receipt, valid_publication_sha256)
     from tl_io import output_name, read_task  # pylint: disable=import-outside-toplevel
-    name = output_name(args.source, Path(args.source).suffix.lower())
-    if sha256(read_task(root, name)).hexdigest() != args.sha256:
-        raise ValueError('Archive retry requires the exact exported report')
+
+    names = []
+    fallback = 'archive_invalid_filename'
+    try:
+        name = output_name(args.source, extension=None)
+        names.append(name)
+        suffix = Path(name).suffix.lower()
+        if suffix in ('.docx', '.dotx') and valid_publication_sha256(args.sha256):
+            fallback = 'archive_source_read_failed'
+            data = read_task(root, name)
+            if sha256(data).hexdigest() != args.sha256:
+                raise ArchiveDigestMismatch('Final file differs from verified publication')
+            fallback = 'archive_document_verification_failed'
+            package = package_reader(data)
+            if suffix != package.extension:
+                raise ArchiveEvidenceError('Document extension does not match its package content type', 'archive_document_extension_mismatch')
+            if validate(package)['status'] != 'verified':
+                raise ValueError('Archive retry requires the exact verified published file')
+    except (OSError, ValueError, BadZipFile) as exc:
+        code = 'archive_source_missing' if isinstance(exc, FileNotFoundError) else archive_failure_code(exc, fallback)
+        files = [{'output': entry, 'archive_status': 'failed', 'archive_verified': False, 'reason_code': code} for entry in names]
+        state = {'archive_contract': ARCHIVE_CONTRACT, 'archive_status': 'failed', 'reason_code': code,
+                 'requested_count': len(names), 'completed_count': 0, 'failed_count': len(files), 'files': files}
+        return {**failure(exc, 'archive'), **state, **archive_receipt(state, names, attempted=False, sha256=args.sha256)}, 1
     result = archive_delivery([name], expected_sha256=args.sha256)
     return result, archive_exit_code(result)
 
@@ -960,6 +955,8 @@ def main(argv=None):
             defaults = failure(RuntimeError(), args.action)
             for key in ('error_code', 'retryable', 'next_action'):
                 payload.setdefault(key, defaults[key])
+        if isinstance(payload, dict) and 'final_deliverables' in payload and isinstance(payload.get('cleanup'), dict):
+            payload['cleanup_complete'] = payload['cleanup']['cleanup_complete']
         if args.action == 'read' and args.format == 'text' and not args.output and status == 0:
             if payload['issues']:
                 print('Partial read: ' + ', '.join(sorted({issue['code'] for issue in payload['issues']})), file=sys.stderr)

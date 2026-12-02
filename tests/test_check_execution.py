@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_SKILLS = {
-    'bank-writing', 'document-navigation', 'dps', 'et', 'ofd', 'pptx',
+    'document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
     'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf',
     'tl-pptx', 'tl-xlsx', 'wps',
 }

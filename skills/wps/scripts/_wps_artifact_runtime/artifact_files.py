@@ -12,11 +12,20 @@ class ArchiveConflictError(FileExistsError):
     error_code = "archive_conflict"
 
 class ArchiveCleanupError(RuntimeError):
-    """The archive failed and its exact task-owned temporary path remains unresolved."""
+    """The exact task-owned archive temporary path remains unresolved."""
     def __init__(self, message, path, *, error_code=None):
         super().__init__(message)
         self.temporary_residuals = [path]
         self.error_code = error_code
+
+
+class ArchiveEvidenceError(ValueError):
+    """A failure with a fixed, path-safe diagnostic code."""
+
+    def __init__(self, message, diagnostic_code):
+        super().__init__(message)
+        self.diagnostic_code = diagnostic_code
+
 
 def _check_delivery_path(task_dir: Path, relative_path: Path, *, directory: bool = False) -> None:
     """Check existing components without following delivery-path symlinks."""
@@ -24,18 +33,18 @@ def _check_delivery_path(task_dir: Path, relative_path: Path, *, directory: bool
     if (relative_path.is_absolute() or ".." in relative_path.parts
             or PureWindowsPath(raw).drive or "\\" in raw
             or any(ord(char) < 32 or ord(char) == 127 for char in raw)):
-        raise ValueError("delivery paths must stay within the task directory")
+        raise ArchiveEvidenceError("delivery paths must stay within the task directory", "archive_path_outside_task")
     current = task_dir
     for index, part in enumerate(relative_path.parts):
         current = current / part
         if current.is_symlink():
-            raise ValueError("symbolic links are unsupported in delivery paths")
+            raise ArchiveEvidenceError("symbolic links are unsupported in delivery paths", "archive_path_symlink")
         if current.exists():
             is_directory = directory or index < len(relative_path.parts) - 1
             if is_directory and not current.is_dir():
-                raise ValueError("delivery output directory is blocked by a non-directory")
+                raise ArchiveEvidenceError("delivery output directory is blocked by a non-directory", "archive_directory_blocked")
             if not is_directory and not current.is_file():
-                raise ValueError("delivery output must be a regular file")
+                raise ArchiveEvidenceError("delivery output must be a regular file", "archive_not_regular_file")
 
 def _prepare_delivery_directory(task_dir: Path, output_dir: Path) -> None:
     _check_delivery_path(task_dir, output_dir, directory=True)
@@ -70,7 +79,7 @@ def _archive_output_path(task_dir: Path, location: OutputLocation, file_name: st
 
 def _copy_main_to_archive(task_dir: Path, main_output: Path, location: OutputLocation,
                           file_name: str, input_path: Path, image_paths: list[Path],
-                          *, verify_candidate=None,
+                          *, verify_candidate=None, defer_cleanup=None,
                           ) -> Path:
     """Publish a complete copy exclusively; never overwrite an existing archive."""
     archive_output = _archive_output_path(task_dir, location, file_name, input_path, image_paths)
@@ -90,9 +99,26 @@ def _copy_main_to_archive(task_dir: Path, main_output: Path, location: OutputLoc
             raise OSError("temporary file identity changed; retained")
         os.unlink(temporary_name)
 
+    def cleanup():
+        errors = []
+        try:
+            remove_owned_temporary()
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            errors.append(f"temporary cleanup failed: {exc}")
+        finally:
+            try:
+                os.close(descriptor)
+            except OSError as exc:
+                errors.append(f"descriptor close failed: {exc}")
+        if errors:
+            temporary_path = Path(temporary_name).relative_to(task_dir).as_posix()
+            raise ArchiveCleanupError("; ".join(errors), temporary_path)
+
+    primary = None
     try:
-        with os.fdopen(descriptor, "wb") as archive_file:
-            descriptor = -1
+        with os.fdopen(descriptor, "wb", closefd=False) as archive_file:
             with main_path.open("rb") as main_file:
                 shutil.copyfileobj(main_file, archive_file)
             archive_file.flush()
@@ -114,28 +140,18 @@ def _copy_main_to_archive(task_dir: Path, main_output: Path, location: OutputLoc
         except FileExistsError as exc:
             raise ArchiveConflictError("Archive target already exists; existing archive preserved") from exc
     except BaseException as exc:
-        cleanup_errors = []
-        if descriptor >= 0:
-            try:
-                os.close(descriptor)
-            except OSError as close_error:
-                cleanup_errors.append(f"descriptor close failed: {close_error}")
-        try:
-            remove_owned_temporary()
-        except FileNotFoundError:
-            pass
-        except OSError as cleanup_error:
-            cleanup_errors.append(f"temporary cleanup failed: {cleanup_error}")
-        if cleanup_errors:
-            temporary_path = Path(temporary_name).relative_to(task_dir).as_posix()
-            raise ArchiveCleanupError(f"{exc}; archive cleanup at {temporary_path}: "
-                                      + "; ".join(cleanup_errors), temporary_path,
-                                      error_code=getattr(exc, 'error_code', None)) from exc
+        primary = exc
         raise
-    try:
-        remove_owned_temporary()
-    except OSError as exc:
-        temporary_path = Path(temporary_name).relative_to(task_dir).as_posix()
-        raise ArchiveCleanupError("Archive published but temporary cleanup failed: " + str(exc),
-                                  temporary_path) from exc
+    finally:
+        if defer_cleanup is not None:
+            # Keep the temporary inode pinned until the batch finishes verifying its archives.
+            defer_cleanup(cleanup)
+        else:
+            try:
+                cleanup()
+            except ArchiveCleanupError as exc:
+                if primary is None:
+                    raise
+                raise ArchiveCleanupError(f"{primary}; {exc}", exc.temporary_residuals[0],
+                                          error_code=getattr(primary, 'error_code', None)) from primary
     return archive_output

@@ -32,7 +32,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 从已读文档生成（大表管道直通与映射核对）
 
-读取 DOCX/WPS/XLSX/ET/OFD/PPTX 后再建稿时，优先用内置 `layout` 声明式 JSON（若源文含残留 XML 1.0 控制符，顶层可加 `"sanitize_control_chars": true` 自动替换为空格并在回执报告数量）。面对 `et`/`wps` 大表格或批量数值时，勿手工抄数，直接用标准库 Python 管道读取已确认的抽取 JSON 喂给 `create - "<新裸文件名.pptx>" --readback`：
+根据已核验的文档内容建稿时，优先用内置 `layout` 声明式 JSON。若源文含残留 XML 1.0 控制符，可用顶层 `"sanitize_control_chars": true` 将其替换为空格并在回执报告数量。处理大表格或批量数值时，将已核验的抽取 JSON 通过标准库 Python 管道传给 `create - "<新裸文件名.pptx>" --readback`。以下示例适用于顶层 `rows` 为二维数组且首行为表头的输入：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - \"deck.pptx\" --readback\nimport json\nwith open('source.json', encoding='utf-8') as f:\n    rows = json.load(f)['rows'][:12]\ndeck = {'schema': 'psl.pptx.v1', 'title': '数据汇报', 'theme': 'business_blue', 'sanitize_control_chars': True, 'slides': [{'layout': 'table', 'title': '明细汇总', 'columns': rows[0], 'rows': rows[1:], 'bullets': ['直接映射源数据，避免手工抄录误差']}]}\nprint(json.dumps(deck, ensure_ascii=False))\nPY")
@@ -45,11 +45,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 - **公式与图片**：`inspect` 读出的 OMML 文本已扁平有损，不得作精确 LaTeX 回填；`inspect` 不导出原 PPTX 媒体字节，配图只用任务 `./` 内真实存在的 PNG/JPEG。
 - **命名、定位与清理**：输出必须是尚不存在的 `.pptx` 裸文件名（不与源文档重名、不带 `./`）。多页校验失败会聚合报告 `Slide N:`（最多 10 条及码点/XML 行列定位）。若编排过程确需额外中间脚本或临时 JSON，创建前须登记任务根目录裸文件名、保护用户输入与主文件，进程退出后按原清单清理（归档目录及子目录禁建临时文件；无法控制外部工具临时文件时不宣称已清理）。
 
-默认 `create` 短回执保留主文件名、幻灯片数、SHA-256、结构/视觉验证状态、`archive_status`、`archive_verified`、`cleanup_complete` 和用户提示，以及实际请求的回读或布局诊断。缺少有效当前 questionId 时，短回执报告 `archive_status=failed`、`archive_verified=false` 和 `reason_code=current_question_id_unavailable`。归档临时文件有残留时返回详细回执，`cleanup_complete=false`。`--verbose` 保留详细回执，`--dry-run` 只走内存检查。
+自动最终文件回执在短格式和 `--verbose` 详细格式中都包含统一顶层 `final_deliverables`、`archive_attempted`、`archive_status`、`archive_verified`、`archive_message`、`archive_user_notice`、原始 `sha256` 与 `cleanup_complete`；详细格式同时保留逐文件 `files`、警告和清理残留。只有完整非空清单、数量与文件名匹配，且每项归档状态、摘要均已核验，才报告 `archive_verified=true`。缺少有效当前 questionId 时，短回执报告 `archive_status=failed`、`archive_verified=false` 和 `reason_code=current_question_id_unavailable`。归档临时文件有残留时返回详细回执，`cleanup_complete=false`。`--dry-run` 只走内存检查。
 
-`--readback` 会追加散列核对和逐页结构摘要，体积随幻灯片页数增长。需要交付前验收时使用该选项。调用方已有独立回读、此次只消费发布与归档回执时可省略该选项。
+失败、部分成功或归档结果未确认时，默认回执中的 `archive_diagnostics` 给出已知原因。按原因条目的文件名和中文 `message` 说明实际发生了什么，不能确认具体原因时明确说明。批次原因可覆盖整份清单。隐藏归档路径、任务标识值和原始异常日志。
+
+`--readback` 会在归档前从磁盘复读已发布 `.pptx`，追加散列核对和逐页结构摘要，体积随幻灯片页数增长。需要交付前验收时使用该选项；回读失败时保留已发布主文件并停止归档。调用方已有独立回读、此次只消费发布与归档回执时可省略该选项。
 
 ## 自动归档与安全重试
+
+归档副本核验完成后清理本轮归档暂存。暂存清理失败时保留 `archive_status=success` 和 `archive_verified=true`，并单独报告 `cleanup_complete=false`。
 
 自动归档以本次已验证发布文件的原始 `sha256` 为期望摘要。归档入口在独占发布链接前复核源文件和完整写入的归档候选；任一摘要不符都以 `archive_digest_mismatch` 拒绝发布。链接发布后仍复核归档对象。归档失败保留主文件，不重建产物。
 
@@ -59,4 +63,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - <<'PY' | \
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/archive_delivery.py\" \"演示.pptx\" --sha256 \"<原始发布回执中的 SHA-256>\"")
 ```
 
-独立单文件归档命令的 `--sha256` 为可选参数，省略它仍兼容原有调用；仅在安全重试时传入原始发布摘要。命令和用户回复只使用实际主文件，不暴露归档路径或任务 ID。
+归档 CLI 对每个最终文件都要求提供对应的 `--sha256` 原始发布摘要；多文件按输出顺序重复该参数。重试时使用实际主文件的裸文件名及原始发布回执中的 `sha256`，不能在重试时重新计算并替代原始发布身份。用户回复将实际最终文件裸文件名作为纯文本列出，不展示生成路径、归档路径，也不将文件路径用作链接目标。按实际状态报告归档，仅在 `archive_verified=true` 时使用已批准成功提示，已知失败原因用自然语言说明，清理未完成时另行报告。机器回执及其中路径、日志、摘要和任务标识仅供模型核验与恢复。

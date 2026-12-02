@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261202.1313.1661`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261202.2022.4980`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -30,7 +30,7 @@ WPS Skill 面向公文、报告、段落和基础表格，提供四条任务路�
 | 输入读取 | 按内容签名判断；历史 `.doc` 文件实际包含 RTF 或 OOXML 时可按受支持内容读取。未知原生 WPS/Works/ET 私有格式不支持。 |
 | 创建与重排 | 只输出 RTF，后缀限 `.wps/.rtf`。不能将 RTF 写成 `.doc`。 |
 | 兼容导出 | RTF 可写 `.wps/.rtf`；受支持的 MS-DOC/CFB 可写 `.doc/.wps`；OOXML 不能改名冒充导出成功。 |
-| 电子表格 | 按实际格式和任务交接：原生 XLSX/XLSM 交给 tl-xlsx，ET/ETT 交给 et；识别到电子表格容器时不继续按文字处理，也不自动转换。 |
+| 电子表格 | 识别到电子表格容器时停止文字解析，不自动转换。 |
 
 本轮合成与独立包验收见 [关联内容恢复记录](../maintenance/wps/related-recovery-20261114.md)。
 
@@ -209,7 +209,9 @@ CLI 输入文件和配置使用任务目录内相对路径，拒绝父目录、�
 - `output_written=null` / `publication_uncertain`：先检查目标与进程状态，不盲目重跑。
 - 精简回执的 `cleanup_complete=true` 表示业务临时文件及归档临时文件均已清理。详细回执分别核对业务的 `cleanup_complete` 和 `delivery.temporary_residuals`。`run_wps_job` 的配置清理由 `job_cleanup` 表示。
 
-创建、编辑和导出 CLI 在发布核验及内部清理通过后自动调用 `wps_delivery`。归档使用原始已验证发布 SHA-256 绑定主文件与完整候选。归档入口检测到摘要变化时返回 `archive_digest_mismatch`，并在副本发布前停止。发布后仍复核。对已验证主文件新增硬链接时，WPS 继续核对原路径、文件身份和内容。业务输入仍执行既有链接校验。裸读取、`inspect/check` 和底层 API 不自动归档。`delivery.archive_status` 独立于业务退出码，缺少有效宿主配置时返回 `failed`。
+创建、编辑和导出 CLI 在主文件发布核验后自动调用 `wps_delivery`，归档尝试结束后清理本轮候选和临时工作区。已核验归档与清理分别报告。归档失败时从默认回执的 `archive_diagnostics` 判断具体原因。归档使用原始已验证发布 SHA-256 绑定主文件与完整候选。归档入口检测到摘要变化时返回 `archive_digest_mismatch`，并在副本发布前停止。发布后仍复核。对已验证主文件新增硬链接时，WPS 继续核对原路径、文件身份和内容。业务输入仍执行既有链接校验。裸读取、`inspect/check` 和底层 API 不自动归档。`delivery.archive_status` 独立于业务退出码，缺少有效宿主配置时返回 `failed`。
+
+用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 
 正常业务成功且内部清理通过时，精简回执保留原始发布 `sha256`、`archive_verified`、`cleanup_complete`，存在时的 `reason_code`/`fallback_reason`，逐文件 `archive_failures`（仅 `output`、`reason_code`），以及可选 `archive_temp_residual_count`。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。失败、partial 和收尾异常保留原完整诊断边界；`--verbose` 获取详细校验信息。
 
@@ -255,7 +257,7 @@ CLI 输入文件和配置使用任务目录内相对路径，拒绝父目录、�
 
 当前变更基于 `65bff45`；本轮实际验证与未验证范围见 [维护记录](../maintenance/skill-review/optimization-451-20261110.md)。上文日期化记录继续代表各自历史基线。
 
-本轮统一归档回复边界：完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
+2026-11-12 的历史归档回复约定记载了完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
 
 本轮归档收尾补充：已声明最终交付但发布校验、业务结果或内部候选清理未就绪时，返回 failed 和具体 blocking_reasons，保留主文件，不误报 not_required；清理恢复并重新核验后仅重试归档，采用重试时最新宿主 questionId。CLI 业务退出码与归档结果仍须分别检查。
 

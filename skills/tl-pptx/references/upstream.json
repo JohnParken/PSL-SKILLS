@@ -3117,8 +3117,8 @@
     },
     {
       "target": "scripts/archive_delivery.py",
-      "sha256": "d87835d7f7c2c4e804db84c033d24941bc9976839db7416a88e879242523e302",
-      "bytes": 19606,
+      "sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
+      "bytes": 34765,
       "stage1_record": {
         "target": "scripts/archive_delivery.py",
         "sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
@@ -3130,19 +3130,17 @@
         }
       },
       "origin": {
-        "path": "skills/artifact-lifecycle/scripts/archive_delivery.py",
-        "skill_version": "20261116.1353.3706",
-        "sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
-        "change": "Local SHA-256 checks before archive publication",
-        "maintenance_path": "tools/artifact_lifecycle/scripts/archive_delivery.py"
+        "path": "tools/artifact_lifecycle/scripts/archive_delivery.py",
+        "skill_version": "20261202.1959.2647",
+        "sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
+        "change": "Exact repository-maintained lifecycle copy"
       },
-      "classification": "shared_lifecycle_adapted",
-      "local_diff_sha256": "2a8f8c8d16125981e585687a33bddc303cce076d67e1e33164f77884fdbd8fab"
+      "classification": "shared_lifecycle_unchanged"
     },
     {
       "target": "scripts/artifact_files.py",
-      "sha256": "af38025929ca0f091beb6e952458f7a11252a577dab91d025d1e45d64c978e99",
-      "bytes": 7223,
+      "sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
+      "bytes": 7633,
       "stage1_record": {
         "target": "scripts/artifact_files.py",
         "sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098",
@@ -3154,14 +3152,12 @@
         }
       },
       "origin": {
-        "path": "skills/artifact-lifecycle/scripts/artifact_files.py",
-        "skill_version": "20261116.1353.3706",
-        "sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098",
-        "change": "Local SHA-256 checks before archive publication",
-        "maintenance_path": "tools/artifact_lifecycle/scripts/artifact_files.py"
+        "path": "tools/artifact_lifecycle/scripts/artifact_files.py",
+        "skill_version": "20261202.1959.2647",
+        "sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
+        "change": "Exact repository-maintained lifecycle copy"
       },
-      "classification": "shared_lifecycle_adapted",
-      "local_diff_sha256": "9c19e34fc7714c3b87fd717f7162d4aa56a0427a5c482e488f9a1943b154c0fa"
+      "classification": "shared_lifecycle_unchanged"
     },
     {
       "target": "scripts/attribution_guard.py",
@@ -20513,8 +20509,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "36c5575b8c13daaefe08a20eb2200e6a656801665bfc7afb8a60985bcc5788ee",
-      "bytes": 40494,
+      "sha256": "7195b30a6b24bd81340f7ab4542d809083f9dd6380294e9989ff20432a7b778c",
+      "bytes": 38709,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
@@ -20535,7 +20531,9 @@
         "Reviewed three-way merge: retain concurrent Mac/Linux fixes with seven-dependency scope; 2026-11-18.",
         "Pass the verified artifact SHA-256 to automatic archive publication.",
         "Bound CLI inspect stdout at 32 KiB and resume oversized slides with automatic fragments.",
-        "Share native conversion with quick authoring and report archive residuals in cleanup."
+        "Share native conversion with quick authoring and report archive residuals in cleanup.",
+        "Use the verified publication digest and the shared delivery receipt for final outputs.",
+        "Defer final producer workspace cleanup until after archive verification, with independent receipts."
       ]
     },
     {
@@ -20824,12 +20822,12 @@
       "upstream_byte_identical": 190,
       "new_local_asset_index": 3,
       "upstream_adapted_or_split": 302,
-      "shared_lifecycle_unchanged": 4,
+      "shared_lifecycle_unchanged": 7,
       "adapted": 1,
       "new_local_adapter_or_guard": 19
     }
   },
-  "skill_version": "20261201.0903.3006",
+  "skill_version": "20261202.1936.4910",
   "removed_from_runtime": [
     {
       "target": "scripts/narration_sync.py",

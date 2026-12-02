@@ -42,7 +42,7 @@ class LoadingBenchmarkTests(unittest.TestCase):
             self.assertIn('wps/references/generation.md', paths)
 
     def test_changed_read_sets_follow_documented_routes(self):
-        allowed = {'xlsx-static-create', 'repeated-create-cold',
+        allowed = {'bank-writing', 'xlsx-static-create', 'repeated-create-cold',
                    'repeated-create-retained', 'repeated-create-compacted', 'pptx-notes-pagination',
                    'et-overview', 'et-header-preview', 'et-direct-statistics', 'mixed-pptx-et-read', 'xlsx-summary', 'mixed-format-read',
                    'xlsx-et-analysis', 'xlsx-wps-analysis', 'ofd-basic-create',

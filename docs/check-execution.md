@@ -14,7 +14,7 @@
 | table-workflow | `scripts/table_workflow.py check --xlsx-root "<已确认根目录>"` | 退出 0，`status=environment-ok`；ET 来源追加 `--et-root` |
 | skill-development-standards | `scripts/check_skill.py 目标 --strict` | 退出 0，报告目标结构通过 |
 
-TL-DOCX、TL-XLSX 和 TLL-XLSX 由宿主使用各自的预置解释器直接运行，保留 `-I -B`。DPS、ET、TL-PDF、TL-PPTX 及其他按需自检见各主入口。bank-writing 与 document-navigation 使用宿主检查，无进程输出。
+TL-DOCX、TL-XLSX 和 TLL-XLSX 由宿主使用各自的预置解释器直接运行，保留 `-I -B`。DPS、ET、TL-PDF、TL-PPTX 及其他按需自检见各主入口。general-writing 与 document-navigation 使用宿主检查，无进程输出。
 
 环境自检的范围是依赖、运行条件及必要的能力探针。业务产物、视觉效果和归档需按实际任务分别验收。导入、语法或参数错误可能只返回 stderr 与非零退出码，仍须保留实际状态和输出。
 

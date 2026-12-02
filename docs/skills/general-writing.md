@@ -1,6 +1,6 @@
-# bank-writing：通用写作、银行经营解读与文本交接
+# general-writing：通用写作、银行经营解读与多格式文本交接
 
-> 文档核对日期为 2026-12-02（客户端时区）。当前 Skill 源码基线为工作区本次扩展调整，Skill 版本为 `20261202.1407.5768`。历史验收记录对应各自基线。[运行规则](../../skills/bank-writing/SKILL.md)
+> 文档核对日期为 2026-12-02（客户端时区）。当前 Skill 源码基线为工作区本次更名（原 `bank-writing` → `general-writing`）与通用写作体系升级，Skill 版本为 `20261202.2020.4857`。历史验收记录对应各自基线。[运行规则](../../skills/general-writing/SKILL.md)
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 
@@ -43,42 +43,43 @@ flowchart TD
 
 | 入口或资料 | 何时使用 | 核心约束 |
 | --- | --- | --- |
-| [SKILL.md](../../skills/bank-writing/SKILL.md) | 所有任务；简单短文本可仅依赖入口完成 | 素材可访问、事实不虚构、范围明确、默认文本交付 |
-| [editing-and-integration.md](../../skills/bank-writing/references/editing-and-integration.md) | 重组、压缩并改写原稿、扩写、多轮编辑、多源整合 | 已确认段落锁定、删除项不回流、来源冲突不擅自裁定 |
-| [summary-reading.md](../../skills/bank-writing/references/summary-reading.md) | 提炼原文要点、会议要点和决议；不新增经营判断 | 保留限定、责任和时限；需要新经营判断时按月报/非月报进入相应分析参考 |
-| [style-imitation.md](../../skills/bank-writing/references/style-imitation.md) | 范文仿写 | 只迁移结构、语气和节奏，不迁移范文事实 |
-| [summary-and-imitation.md](../../skills/bank-writing/references/summary-and-imitation.md) | 明确的先摘要再仿写、长素材确需组合 | 按阶段交接目标事实与限定；范文摘要不成为目标事实，来源可追溯不等于真实性已核验 |
-| [writing-review.md](../../skills/bank-writing/references/writing-review.md) | 综合审稿、专业措辞风险、重要复杂稿的读者检查 | 核文风、事实、口径、逻辑与风险；不以措辞掩盖事实，按需追加专项 |
-| [typo-review.md](../../skills/bank-writing/references/typo-review.md) | 只查错别字、标点或基础文字，可直接使用 | 逐段校对，区分易混词、不改锁定原文，列明范围、依据和最小修改 |
-| [party-building-review.md](../../skills/bank-writing/references/party-building-review.md) | 党建材料、党内公文，或综合稿中需要核对的一句政治表述 | 按所涉年份的正式文本和权威通稿核对动词搭配、会议主体、活动全称及引语归属。意见列出处和最小修改，证据不足的指明待核材料 |
-| [source-access.md](../../skills/bank-writing/references/source-access.md) | 附件不可访问、工具参数异常、结果截断或转存 | 报告真实读取范围，不猜挂载或绕过宿主读取边界 |
-| [docx-handoff.md](../../skills/bank-writing/references/docx-handoff.md) | 已授权 DOCX、交接内容有歧义、导出受阻 | 把终稿、标题层级和待核信息交给 tl-docx，核对文件与归档回执 |
+| [SKILL.md](../../skills/general-writing/SKILL.md) | 所有任务；简单短文本可仅依赖入口完成 | 素材可访问、事实不虚构、3000+ 字长文先大纲共创、分级占位交付、默认文本交付 |
+| [editing-and-integration.md](../../skills/general-writing/references/editing-and-integration.md) | 重组、压缩并改写原稿、扩写、精确字数硬控、多轮编辑、多源整合 | 按目标文体对齐语感；已确认段落锁定、删除项不回流、来源冲突不擅自裁定；含文本长度核验 |
+| [humanize-and-style.md](../../skills/general-writing/references/humanize-and-style.md) | 去 AI 味、自然语感润色、PREP/SCQA 等结构化构思、双语表达 | 拦截五类机械套话，按文体把握自然度边界，不篡改术语、口径、引文与风险限定 |
+| [summary-reading.md](../../skills/general-writing/references/summary-reading.md) | 提炼原文要点、会议要点和决议；不新增经营判断 | 兼顾通用长文/论文与金融报告；保留限定、责任和时限；需要新经营判断时进入相应分析参考 |
+| [style-imitation.md](../../skills/general-writing/references/style-imitation.md) | 范文仿写、多轮个人风格锚定（Voice 画像）及先摘要再仿写 | 只迁移结构、语气和节奏，不迁移范文事实；已合并先摘要再仿写流程 |
+| [writing-review.md](../../skills/general-writing/references/writing-review.md) | 综合审稿、专业措辞风险、重要复杂稿的读者检查 | 全领域通用核验 + 金融合规叠加；不以措辞掩盖事实，按需追加专项 |
+| [typo-review.md](../../skills/general-writing/references/typo-review.md) | 只查错别字、标点或基础文字，可直接使用 | 逐段校对，区分易混词、不改锁定原文，列明范围、依据和最小修改 |
+| [party-building-review.md](../../skills/general-writing/references/party-building-review.md) | 党建材料、党内公文，或综合稿中需要核对的一句政治表述 | 按所涉年份的正式文本和权威通稿核对动词搭配、会议主体、活动全称及引语归属。意见列出处和最小修改，证据不足的指明待核材料 |
+| [source-access.md](../../skills/general-writing/references/source-access.md) | 附件不可访问、工具参数异常、结果截断或转存 | 报告真实读取范围，不猜挂载或绕过宿主读取边界 |
+| [docx-handoff.md](../../skills/general-writing/references/docx-handoff.md) | 已授权导出 DOCX 或 PPTX、交接内容有歧义、导出受阻 | 把终稿、标题层级（或分页大纲与讲者备注）和待核信息交给 `tl-docx` / `tl-pptx`，核对文件与归档回执 |
 
 ### 文种与业务路径
 
 | 任务 | 直接参考 |
 | --- | --- |
-| 周报/复盘、通用会议纪要、立项结项、晋升述职、简历与职场礼仪 | [workplace-general.md](../../skills/bank-writing/references/workplace-general.md) |
-| 公众号长文、小红书/社媒笔记、短视频口播脚本、科普与推广推文 | [new-media-content.md](../../skills/bank-writing/references/new-media-content.md) |
-| 商业计划书（BP）、合作/招投标方案、产品卖点文案、通用市场竞品分析 | [business-proposals.md](../../skills/bank-writing/references/business-proposals.md) |
-| 技术方案/架构设计（RFC/ADR）、用户手册、白皮书、学术摘要综述与润色 | [technical-and-longform.md](../../skills/bank-writing/references/technical-and-longform.md) |
-| 根据已确认结论写工作总结、述职、综合汇报 | [comprehensive-writing.md](../../skills/bank-writing/references/comprehensive-writing.md)；需先分析数据时组合经营分析 |
-| 通知、请示、报告、函等正式行文 | [official-documents.md](../../skills/bank-writing/references/official-documents.md) |
-| 领导讲话、交流发言、专题汇报 | [speech-and-report.md](../../skills/bank-writing/references/speech-and-report.md) |
-| 月报分析、跨期/同业比较、创建/续写、结论与增长点 | [monthly-report.md](../../skills/bank-writing/references/monthly-report.md)；月报独立路线，普通任务无需再加载经营分析 |
-| 非月报经营复盘 | [经营复盘](../../skills/bank-writing/references/business-review.md) |
-| 指标贡献、增长质量与归因 | [指标归因](../../skills/bank-writing/references/metric-attribution.md) |
-| 业务专题 | [专题调研](../../skills/bank-writing/references/business-topic.md) |
-| 客户沟通 | [customer-communication.md](../../skills/bank-writing/references/customer-communication.md)；普通客户邮件先用邮件通用页，确需服务解释、异议/投诉专业内容才叠加 |
-| 跨文种组合 | [combined-writing.md](../../skills/bank-writing/references/combined-writing.md)；只按明确多稿任务使用 |
-| 商务邮件、跨部门或涉外联络 | [email-communication.md](../../skills/bank-writing/references/email-communication.md)；常见场景用该页短表，确需详细示例时追加 [email-scenarios.md](../../skills/bank-writing/references/email-scenarios.md) |
-| 尽职调查、授信审查、贷后、不良处置 | [credit-investigation.md](../../skills/bank-writing/references/credit-investigation.md) |
-| 产业信贷调研、竞品对标、网点效能 | [industry-research.md](../../skills/bank-writing/references/industry-research.md) |
-| 内部审计、案防、反洗钱分析 | [audit-and-compliance.md](../../skills/bank-writing/references/audit-and-compliance.md) |
-| 金融科技 BRD/PRD、创新立项 | [digital-product-requirements.md](../../skills/bank-writing/references/digital-product-requirements.md) |
-| 品牌通稿、IR 问答、危机公关 | [pr-and-crisis-management.md](../../skills/bank-writing/references/pr-and-crisis-management.md) |
-| 规章制度、实施细则、网点 SOP | [banking-regulations-sop.md](../../skills/bank-writing/references/banking-regulations-sop.md) |
-| 活动策划、会议和营销方案 | [activity-planning.md](../../skills/bank-writing/references/activity-planning.md) |
+| 周报/复盘、通用会议纪要、立项结项、晋升述职、简历、公告申诉与轻协议草案 | [workplace-general.md](../../skills/general-writing/references/workplace-general.md) |
+| 公众号长文、小红书/社媒笔记、短视频口播脚本、科普与推广推文 | [new-media-content.md](../../skills/general-writing/references/new-media-content.md) |
+| 商业计划书（BP）、合作/招投标方案与偏离表、产品卖点文案、通用市场竞品分析 | [business-proposals.md](../../skills/general-writing/references/business-proposals.md) |
+| 技术方案/架构设计（RFC/ADR）、用户手册、白皮书、学术摘要综述与润色 | [technical-and-longform.md](../../skills/general-writing/references/technical-and-longform.md) |
+| 英文商务邮件、英文简历/SOP、中译英去 Chinglish 与英文学术写作润色 | [english-and-bilingual.md](../../skills/general-writing/references/english-and-bilingual.md) |
+| 公开演讲、年会/庆典/毕业/婚礼致辞、主持串场词、人物专访故事与课程讲义 | [creative-and-public-speaking.md](../../skills/general-writing/references/creative-and-public-speaking.md) |
+| 根据已确认结论写工作总结、述职、综合汇报 | [comprehensive-writing.md](../../skills/general-writing/references/comprehensive-writing.md)；需先分析数据时组合经营分析 |
+| 通知、请示、报告、函等正式行文 | [official-documents.md](../../skills/general-writing/references/official-documents.md) |
+| 领导讲话、交流发言、专题汇报 | [speech-and-report.md](../../skills/general-writing/references/speech-and-report.md) |
+| 月报分析、跨期/同业比较、创建/续写、结论与增长点（通用运营与银行双模） | [monthly-report.md](../../skills/general-writing/references/monthly-report.md)；月报独立路线，普通任务无需再加载经营分析 |
+| 非月报经营/运营复盘与银行业务条线专题 | [经营复盘](../../skills/general-writing/references/business-review.md)（已合并原业务专题要点） |
+| 指标贡献、增长质量与归因 | [指标归因](../../skills/general-writing/references/metric-attribution.md) |
+| 客户沟通 | [customer-communication.md](../../skills/general-writing/references/customer-communication.md)；普通客户邮件先用邮件通用页，确需服务解释、异议/投诉专业内容才叠加 |
+| 跨文种组合与一稿多平台分发 | [combined-writing.md](../../skills/general-writing/references/combined-writing.md)；只按明确多稿任务使用 |
+| 商务邮件、跨部门或涉外联络 | [email-communication.md](../../skills/general-writing/references/email-communication.md)；常见场景用该页短表，确需详细示例时追加 [email-scenarios.md](../../skills/general-writing/references/email-scenarios.md) |
+| 尽职调查、授信审查、贷后、不良处置 | [credit-investigation.md](../../skills/general-writing/references/credit-investigation.md) |
+| 产业信贷调研、竞品对标、网点效能 | [industry-research.md](../../skills/general-writing/references/industry-research.md) |
+| 内部审计、案防、反洗钱分析 | [audit-and-compliance.md](../../skills/general-writing/references/audit-and-compliance.md) |
+| 金融科技 BRD/PRD、创新立项 | [digital-product-requirements.md](../../skills/general-writing/references/digital-product-requirements.md) |
+| 品牌通稿、IR 问答、危机公关 | [pr-and-crisis-management.md](../../skills/general-writing/references/pr-and-crisis-management.md) |
+| 规章制度、实施细则、网点 SOP | [banking-regulations-sop.md](../../skills/general-writing/references/banking-regulations-sop.md) |
+| 活动策划、会议和营销方案 | [activity-planning.md](../../skills/general-writing/references/activity-planning.md) |
 
 非月报经营分析使用本期与跨期口径：环比按数据频率选择前一可比期间，季度比上季度；月报规则仍明确上月。零/负基数、比率与互斥可加贡献规则保留在通用分析页，不反向依赖月报。
 
@@ -146,7 +147,7 @@ XLSX/ET 是批量数据任务的可选提供方，由宿主定位和检查实际
 
 读取本地材料时，以宿主确认的任务工作目录和附件映射为准；内部资料由实际读取 `SKILL.md` 的真实路径定位。按工具真实 schema 核对可见状态、素材覆盖与截断提示，不假定固定字段。工具层 `status=success` 不证明已读全文或素材真实；接收其他技能回执时，stdout/stderr 可能合并并附宿主说明，仍需核对实际退出状态及完整业务 JSON，不能把存在 artifact 当成文件成功。无需执行的读取工具不虚构退出码。
 
-大结果由宿主转存到 `/large_tool_results/` 等引用时，按 [source-access.md](../../skills/bank-writing/references/source-access.md) 仅用宿主 `read_file` 和实际 schema 补读，核对顺序、覆盖、重叠/遗漏与结束标记；预览或最后一段不是全文。不能把引用当作 Shell/Python 可见路径或复制到其他目录绕过。缺工具、仍截断或完整性未知时报告缺口，只继续不依赖缺口的部分。补读不消除原工具的摘要/partial，不为取回日志重复有副作用操作，也不能证明真实宿主回传已验证。
+大结果由宿主转存到 `/large_tool_results/` 等引用时，按 [source-access.md](../../skills/general-writing/references/source-access.md) 仅用宿主 `read_file` 和实际 schema 补读，核对顺序、覆盖、重叠/遗漏与结束标记；预览或最后一段不是全文。不能把引用当作 Shell/Python 可见路径或复制到其他目录绕过。缺工具、仍截断或完整性未知时报告缺口，只继续不依赖缺口的部分。补读不消除原工具的摘要/partial，不为取回日志重复有副作用操作，也不能证明真实宿主回传已验证。
 
 DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必须定位其真实入口；不假定安装在 bank-writing 旁边，也不因写作任务提前运行 tl-docx 自检。交接时保留主标题、副标题、章节层级及正文顺序。已确认的无章节稿按原结构导出。导出阶段的复杂 JSON 序列化、段落样式、生成验收和文件生命周期均由 tl-docx 的当前契约处理。
 
@@ -161,15 +162,16 @@ DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必
 ## 可追溯源码
 
 - [历史快照中的 bank-writing 目录](https://github.com/JohnParken/PSL-SKILLS/tree/6e4cca7a78a57acebe38448962c99cbc4814b409/skills/bank-writing)
-- [主入口与默认文本边界](../../skills/bank-writing/SKILL.md)
-- [多轮编辑与来源冲突规则](../../skills/bank-writing/references/editing-and-integration.md)
-- [素材读取边界](../../skills/bank-writing/references/source-access.md)
-- [文本到 DOCX 的授权交接](../../skills/bank-writing/references/docx-handoff.md)
+- [主入口与默认文本边界](../../skills/general-writing/SKILL.md)
+- [多轮编辑与来源冲突规则](../../skills/general-writing/references/editing-and-integration.md)
+- [素材读取边界](../../skills/general-writing/references/source-access.md)
+- [文本到 DOCX / PPTX 的授权交接](../../skills/general-writing/references/docx-handoff.md)
 - [相关 tl-docx 入口](../../skills/tl-docx/SKILL.md)
+- [相关 tl-pptx 入口](../../skills/tl-pptx/SKILL.md)
 
 ## 归档结果与用户提示
 
-纯文本或仅 stdout 不归档。DOCX 归档以紧凑回执的核验标记或详细回执的完整逐文件结果判定。全部归档成功后，原样展示已提供的 `archive_user_notice`。归档失败时保留已验收的主文件，并告知实际状态。[归档核对规则](../../skills/bank-writing/references/docx-handoff.md#文件交接的归档与执行边界)
+纯文本或仅 stdout 不归档。DOCX / PPTX 归档以紧凑回执的核验标记或详细回执的完整逐文件结果判定。全部归档成功后，用纯文本列出实际裸文件名，并展示已提供的 `archive_user_notice`。生成路径、归档路径与原始回执留给模型核验。归档失败时保留已验收的主文件，并告知实际状态。[归档核对规则](../../skills/general-writing/references/docx-handoff.md#文件交接的归档与执行边界)
 
 
 ## 2026-11-10 描述与读取路径优化
@@ -178,7 +180,7 @@ DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必
 
 当前变更基于 `65bff45`；本轮实际验证与未验证范围见 [维护记录](../maintenance/skill-review/optimization-451-20261110.md)。上文日期化记录继续代表各自历史基线。
 
-本轮统一归档回复边界：完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
+2026-11-12 的历史归档回复约定记载了完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
 
 ## 2026-11-14 月报独立路线
 
@@ -190,7 +192,7 @@ DOCX 是显式、可选的能力交接，不是默认运行时依赖。宿主必
 
 ## 2026-11-14 纯写作入口精简
 
-入口仅保留素材读取、事实边界、任务路由和文本验收；不要求写作执行脚本或执行环境自检。文件归档、执行及生成细节仅在明确DOCX交接时读取。长度限制独立使用 [length-check.md](../../skills/bank-writing/references/length-check.md)，默认码点数排除Unicode空白，不等同Word字数或token；无可靠计数能力不声称精确达标。邮件场景仍由邮件基础参考二级按需发现。
+入口仅保留素材读取、事实边界、任务路由和文本验收；不要求写作执行脚本或执行环境自检。文件归档、执行及生成细节仅在明确 DOCX/PPTX 交接时读取。长度限制规则现已合并至 [editing-and-integration.md#文本长度核验](../../skills/general-writing/references/editing-and-integration.md#文本长度核验)，默认码点数排除Unicode空白，不等同Word字数或token；无可靠计数能力不声称精确达标。邮件场景仍由邮件基础参考二级按需发现。
 
 ## 无脚本参考组织与专业短例
 
@@ -277,6 +279,12 @@ macOS：默认 Python 3.9.6 实际通过18项参考契约、11项通用打包测
 
 macOS 通过19项参考契约、11项通用打包测试、银行写作严格检查、项目文档检查和差异检查。联合安装执行24项，22项通过（含银行写作引用闭包），`tl-docx` 和 `tl-xlsx` 各有一项因独立验收文件访问限制失败。现有 OrbStack openEuler 25.09（aarch64、Python 3.11.13、非 root）通过19项参考契约；在临时目录实际构建的只读单包有27个与源码逐字节一致的成员，包含两份专项，独立严格检查通过。未发布 ZIP。
 
-### 2026-12-02 通用写作能力扩展（版本 `20261202.1407.5768`）
+### 2026-12-02 更名为 `general-writing` 与全领域写作架构升级（版本 `20261202.2020.4857`）
 
-在保留全部既有银行专业写作与核稿参考的基础上，原地扩展 `skills/bank-writing` 为通用与银行专业写作技能，新增 4 份按需参考：`workplace-general.md`（职场通用与项目管理）、`new-media-content.md`（新媒体与内容传播）、`business-proposals.md`（商业方案、产品文案与通用分析）、`technical-and-longform.md`（技术文档、专业长文与学术写作），并引入分级事实与表达边界（严谨业务/技术/银行类保持严格证据口径；新媒体与创意表达类允许角度构思、多版标题与修辞润色，但仍严禁编造数据、案例、引文或越权承诺）。打包清单 `packaging/runtime-manifests/bank-writing.json`、`README.md`、`docs/README.md` 及契约回归测试同步更新；本轮未执行真实 DeepAgents 自动选路及 openEuler 环境实测，也未发布新的分发 ZIP。
+将原 `bank-writing` 正式更名为 `general-writing`（完整保留所有银行专业与党建核稿能力），完成六项体系化增强：
+1. **目录更名与三层路由解耦**：数据月报与经营复盘（`monthly-report.md`、`business-review.md`、`metric-attribution.md`）解耦为“通用运营/电商/SaaS 复盘底座 + 商业银行专属口径附表”，避免通用复盘误套银行口径；全仓工具、打包清单与测试同步迁移至 `general-writing`。
+2. **参考粒度收敛与英文双语补齐**：合并 `length-check.md`（入 `editing-and-integration.md`）、`summary-and-imitation.md`（入 `style-imitation.md`）与 `business-topic.md`（入 `business-review.md`）；新增 `english-and-bilingual.md`（英文商务邮件、英文简历/SOP、去 Chinglish、学术英文与双语对齐），总参考文件收敛为 32 份。
+3. **补齐四大通用高频能力**：新增 3000+ 字长文分阶段共创门控、个人风格锚定（Voice 画像）、日常实用公告/申诉/轻协议草案（附非执业法律意见红线）及招投标点对点偏离表。
+4. **双轨待核占位交付**：严谨业务/公文/技术/学术/金融类维持正文行内 `〔待核实：…〕`；新媒体/邮件/致辞/口播等即发类默认交付干净正文并将缺口收拢至文末【待核与补充建议】。
+5. **扩展 `tl-pptx` 授权交接**：`docx-handoff.md` 升级为 `tl-docx` 与 `tl-pptx` 双通道交付规范，支持将写作成果整理为逐页要点与讲者备注交给 `tl-pptx`。
+6. **选路与契约基准同步**：刷新 `tests/skill_selection_current_cases.json` 入口指纹并新增小红书、技术 RFC 去 AI 味、英文商务邮件、写作转 PPTX 混合交接及表格计算反例；本轮未执行真实 DeepAgents 自动选路及 openEuler 环境实测，也未发布新的分发 ZIP。

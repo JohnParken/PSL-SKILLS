@@ -482,7 +482,8 @@ def _run_cli(core, args, parser, cache):
                 result['omitted_count'] = omitted
         if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
             finish_delivery(result, args.output, [getattr(args, field, None) for field in
-                                                  ('input', 'spec', 'appearance', 'column_widths')])
+                                                  ('input', 'spec', 'appearance', 'column_widths')],
+                            expected_sha256=result.get('sha256'))
         if args.command == 'read':
             result = _emit_read_result(result, cache=cache)
         elif args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas', 'check-layout'):

@@ -188,8 +188,6 @@ def _run_task(specification):
                 )
                 if publication_matches:
                     primary_complete = True
-                    if delivery.get('temporary_residuals'):
-                        raise ValueError('Archive temporary cleanup is incomplete; inspect exact residual paths')
                     seal_cleanup(manifest, outcome='success', verified=True, archive_status=delivery['archive_status'])
                     cleanup = cleanup_task(manifest)
                     if task.inspect(output.as_posix(), contents=True) != expected:
@@ -208,7 +206,7 @@ def _run_task(specification):
                         cleanup.update(manifest_retained=None, manifest_removed=True)
                         cleanup['deleted'].append({'path':manifest,'reason':'removed'})
                         result['manifest'] = None
-                    return (code if cleanup['cleanup_complete'] else 3), result
+                    return (code if cleanup['cleanup_complete'] and not delivery.get('temporary_residuals') else 3), result
         seal_cleanup(manifest, outcome='retry')
         result.update(task_status='retained_for_review', manifest=manifest,
                       next_action='inspect_original_task',
@@ -228,23 +226,28 @@ def run_task(spec):
     code, result = _run_task(spec)
     manifest = result.get('manifest')
     delivery = result.get('delivery')
-    if isinstance(delivery, dict) and delivery.get('temporary_residuals'):
-        # A failed archive unlink is still unfinished even for partial results
-        # or direct commands without runner-owned JSON configuration files.
-        result.update(task_status='cleanup_incomplete', cleanup={
-            'cleanup_complete': False, 'status': 'failed',
-            'message': 'Archive temporary cleanup is incomplete',
-            'temporary_residuals': delivery['temporary_residuals']})
-        return code or 3, result
-    if code and manifest and result.get('task_status') != 'cleanup_incomplete':
+    residuals = delivery.get('temporary_residuals') if isinstance(delivery, dict) else None
+    if code and manifest and not residuals and result.get('task_status') != 'cleanup_incomplete':
         try:
             report = finalize_failed_cleanup(manifest)
             result.update(cleanup=report, manifest=None if report.get('manifest_removed') else manifest,
                           task_status='failed_cleaned' if report['cleanup_complete'] else 'cleanup_incomplete',
                           next_action='correct_request_and_start_new_task')
+            result['cleanup_complete'] = report['cleanup_complete']
         except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
             result.update(task_status='cleanup_incomplete', cleanup={
-                'cleanup_complete': False, 'status': 'failed', 'message': str(exc)})
+                'cleanup_complete': False, 'status': 'failed', 'message': str(exc)}, cleanup_complete=False)
+    if residuals:
+        cleanup = result.setdefault('cleanup', {})
+        cleanup.update(cleanup_complete=False, status='failed', temporary_residuals=residuals)
+        cleanup.setdefault('message', 'Archive temporary cleanup is incomplete')
+        result.update(task_status='cleanup_incomplete', cleanup_complete=False)
+        return code or 3, result
+    cleanup = result.get('cleanup')
+    if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
+        result['cleanup_complete'] = cleanup['cleanup_complete']
+    elif result.get('task_status') == 'no_intermediates':
+        result.setdefault('cleanup_complete', True)
     return code, result
 
 

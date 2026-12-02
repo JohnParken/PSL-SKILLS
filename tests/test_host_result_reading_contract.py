@@ -81,7 +81,7 @@ class HostResultReadingContractTests(unittest.TestCase):
             with self.subTest(skill=entry.parent.name):
                 self.assertEqual(contract_issues(entry.read_text(encoding='utf-8'),
                                                  navigation=entry.parent.name == 'document-navigation',
-                                                 writing=entry.parent.name == 'bank-writing',
+                                                 writing=entry.parent.name == 'general-writing',
                                                  workbook=entry.parent.name in ('tl-xlsx', 'tll-xlsx')), [])
 
     def test_split_guidance_routes_to_a_bundled_recovery_section(self):
@@ -111,7 +111,7 @@ class HostResultReadingContractTests(unittest.TestCase):
                 self.assertTrue(contract_issues(navigation.replace(fragment, ''), navigation=True))
 
     def test_writing_reference_contract_detects_missing_boundaries(self):
-        source = (ROOT / 'skills/bank-writing/SKILL.md').read_text(encoding='utf-8')
+        source = (ROOT / 'skills/general-writing/SKILL.md').read_text(encoding='utf-8')
         self.assertEqual(contract_issues(source, writing=True), [])
         for fragment in ('仅用宿主 `read_file`', '准确引用', '续读覆盖', '截断',
                          '不猜映射或改用其他方式', '缺少 `read_file`', '停止依赖', '顶层附件规则'):

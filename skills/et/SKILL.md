@@ -1,7 +1,7 @@
 ---
 name: et
-version: "20261202.1313.1661"
-description: 只读提取金山 WPS 表格（.et/.ett）的文字、保存值、公式缓存及可提取图表，支持查看表头、筛选排序、去重、分组与指定区域统计，保留文本前导零并报告读取缺口与数据质量问题。不重算公式、不新建或修改工作簿，也不处理加密文件或原生 .xlsx/.xlsm/.xls。
+version: "20261202.2022.4980"
+description: 只读提取金山 WPS 表格（.et/.ett）的文字、保存值、公式缓存及可读图表，支持预览、筛选、排序、去重、分组与指定区域统计，并报告覆盖范围、partial 与读取缺口。不重算公式、不创建或修改工作簿，也不读取加密文件或原生 .xlsx/.xlsm/.xls。
 ---
 
 # WPS 表格（ET/ETT）只读提取与统计
@@ -67,15 +67,19 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 | 解释 partial 原因、判断覆盖 | `<skill-root>/references/reading-assessment.md` |
 | 特殊格式、CFB/BIFF 恢复、编码、图表与元数据 | `<skill-root>/references/advanced-spreadsheet-routing.md` |
 | 用户明确要求交付文件，或归档/清理遇错 | `<skill-root>/references/result-delivery.md` |
-| 跨 Skill 的参数、版本与兼容契约 | `<skill-root>/references/cli-contract.md` |
+| 公开 CLI 参数、接口版本与兼容契约 | `<skill-root>/references/cli-contract.md` |
 
-预览/分析先自检对应入口，再对同一原件和指定矩形操作；不要先遍历读取页。混合任务只取必要分支的并集；多源计算后填写 XLSX 模板交由宿主定位独立 table-workflow，ET 不写回原件。
+预览/分析先完成本入口自检，再对同一原件和指定矩形操作；不要先遍历读取页。混合任务只处理本入口支持的 ET/ETT 内容；多源计算后填报 XLSX 模板不属于本入口能力，ET 不写回原件。
 
 仅拒读或询问兼容性时报告实际容器、阶段与支持边界。
 
-纯读取 stdout、模型中间 JSON 不归档。`--output` 不自动表示最终交付；只有明确需要文件时才测试写入并选交付分支。业务输出只传新裸文件名；拒绝子目录、绝对/父目录或覆盖。核对业务、归档与清理分别是否完成；不展示内部归档路径、任务 ID 或回执，不把 archive_output 用作交付链接。
+纯读取 stdout、模型中间 JSON 不归档。`--output` 不自动表示最终交付；只有明确需要文件时才测试写入并选交付分支。业务输出只传新裸文件名；拒绝子目录、绝对/父目录或覆盖。分别核对业务、归档与清理是否完成。
 
-用户明确要求最终读取结果文件时，使用 `--output <实际裸文件名> --delivery`；结果写入任务目录顶层，拒绝子目录、绝对/父目录或覆盖。按同次回执核对 `final_deliverables` 与目标一致、`archive_attempted=true`，并核验嵌套 `delivery` 的有效成功：`archive_status=success`、`completed_count=requested_count>0`、非空 `files` 全部为 `copied`/`already_archived` 且 `archive_verified=true`（`archive_message=归档完成`）。读取 `partial` 和退出 3 仍照常保留，归档状态不改写业务状态或退出码。若 `archive_attempted=false`，说明预归档验收失败，保留文件及原有元数据/错误并停止归档；若已尝试但归档未成功，保留文件，只用显式归档入口重试。
+用户明确要求最终读取结果文件时，使用 `--output <实际裸文件名> --delivery`；结果写入任务目录顶层，拒绝子目录、绝对/父目录或覆盖。按同次回执核对 `final_deliverables` 与目标一致、`archive_attempted=true`，并核验嵌套 `delivery` 的有效成功：`archive_status=success`、`completed_count=requested_count>0`、非空 `files` 全部为 `copied`/`already_archived` 且 `archive_verified=true`（`archive_message=归档完成`）。读取 `partial` 和退出 3 仍照常保留，归档状态不改写业务状态或退出码。若 `archive_attempted=false`，说明预归档验收失败，保留文件及原有元数据/错误并停止归档；若已尝试但归档未成功，保留文件，只用实际文件名和原始发布回执中的 SHA-256 重试归档。
+
+**交付回复**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
+
+归档失败、部分成功或结果未确认时，读取回执中的 `archive_diagnostics`，按受影响文件用自然语言说明工具确认的具体原因。原因无法确认时直接说明，勿推测。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run 'input.et' --output '读取结果.json' --delivery")

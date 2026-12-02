@@ -1,4 +1,4 @@
-# CSV/TSV 受控互转、分析结果导出与消费 ET 提取 JSON
+# CSV/TSV 受控互转、分析结果导出与消费 ET/ETT 提取 JSON
 
 写文件导出脚本优先经 `run_xlsx_task.py` 执行以自动完成重名递增、归档与临时配置清理；纯分析消费不修改输入。
 
@@ -20,8 +20,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - 支持导出 `xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py`、`xlsx_maturity.py` 等已知结果 schema；超过 Excel 15 位有效数字精度的数值自动存为精确文本并附带告警（可用 `--plain` 取消默认可读样式）。
 
-## 消费 ET 完整提取 JSON
+## 消费 ET/ETT 完整提取 JSON
 
-当上游 `et` 技能已将 `.et/.ett` 导出为完整类型化提取 JSON（`et_oo_xml_v1`、`et_biff8_v1` 或只读 `biff5_readonly_v1`，上限 16 MiB）时，`xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py` 及银行业务分析脚本均可直接将该 JSON 作为输入路径消费（由 `xlsx_wps_result.py` 校验完整性与覆盖标记）：
+对 `.et/.ett` 提取产生的完整类型化 JSON（schema 为 `et_oo_xml_v1`、`et_biff8_v1` 或只读 `biff5_readonly_v1`，上限 16 MiB），`xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py` 及银行业务分析脚本可将 JSON 作为输入路径读取；`xlsx_wps_result.py` 校验完整性与覆盖标记：
 - 不接受分页片段（`et_content_page_v1` / `tl_xlsx_content_page_v1`）或摘要视图充当完整工作簿输入；
 - ET 提取结果不支持 `--formulas calculate` 本地重算；源 JSON 为 `status="partial"` 时，除非白名单元数据缺口被显式允许，否则默认拒绝统计以防遗漏。

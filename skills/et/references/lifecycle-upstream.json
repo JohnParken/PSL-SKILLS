@@ -1,16 +1,16 @@
 {
-  "source": "artifact-lifecycle 20261116.1353.3706",
-  "transform": "Exact standalone copies; no neighboring skill imports.",
+  "source": "artifact-lifecycle repository baseline 20261202.1959.2647",
+  "transform": "Exact standalone copies; no neighboring Skill imports.",
   "files": [
     {
       "file": "archive_delivery.py",
-      "source_sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
-      "installed_sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c"
+      "source_sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
+      "installed_sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051"
     },
     {
       "file": "artifact_files.py",
-      "source_sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098",
-      "installed_sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098"
+      "source_sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
+      "installed_sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81"
     },
     {
       "file": "output_location.py",

@@ -1,6 +1,6 @@
 {
-  "source": "artifact-lifecycle 20261116.1353.3706",
-  "transform": "Prepend future annotations and use package-relative sibling imports. TL-XLSX locally adds an optional expected publication SHA-256 to archive_delivery.py and verifies copied bytes before linking the independent archive via artifact_files.py. local_diff_sha256 records each exact local delta against the transformed source. No runtime cross-skill dependency.",
+  "source": "artifact-lifecycle repository baseline 20261202.1959.2647",
+  "transform": "Prepend future annotations and use package-relative sibling imports. No runtime cross-skill dependency.",
   "files": [
     {
       "file": "router_config.py",
@@ -14,9 +14,8 @@
     },
     {
       "file": "artifact_files.py",
-      "source_sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098",
-      "installed_sha256": "aab7eba958f20b8cf469565d7e27fe67566bd0dc6a32230526177fc79fb79525",
-      "local_diff_sha256": "69a7b420e214a6e2f36fce8e2434d7d2e981d2ebec93f1f08b70efb37cce5609"
+      "source_sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
+      "installed_sha256": "b3357c0ed5bce174d041ef923c6b141bf1fc0d55287e136028fe16768aa9f6cb"
     },
     {
       "file": "controlled_cleanup.py",
@@ -30,9 +29,8 @@
     },
     {
       "file": "archive_delivery.py",
-      "source_sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
-      "installed_sha256": "1adcb9fe4702b7b19bdc2b7ab8deba730258091e2dde60e19ce3493324e9da68",
-      "local_diff_sha256": "5bff826ca409ed03b4b0b0553e5383036c2fc1b28e53ffb18658bd4462f74de2"
+      "source_sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
+      "installed_sha256": "676b3b0f2aeec2369ce200a15f0da2d6d6d3a91060f0fd907b4f352ad9f3cb57"
     }
   ]
 }

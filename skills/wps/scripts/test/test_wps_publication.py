@@ -8,6 +8,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -68,23 +69,36 @@ class PublicationTests(unittest.TestCase):
 
     def test_cleanup_failure_cli_preserves_published_outcome(self):
         real_unlink = os.unlink
+        observed = []
         with tempfile.TemporaryDirectory() as directory, scoped(directory):
             def denied(path, *args, **kwargs):
                 if str(path).startswith('.tmp_wps_'):
+                    published = Path('new.wps').read_bytes()
+                    archived = Path('output/cleanup-test/new.wps').read_bytes()
+                    self.assertEqual(hashlib.sha256(archived).hexdigest(), hashlib.sha256(published).hexdigest())
+                    observed.append((path, hashlib.sha256(archived).hexdigest()))
                     raise PermissionError('injected cleanup failure')
                 return real_unlink(path, *args, **kwargs)
             stdout, stderr = io.StringIO(), io.StringIO()
-            with (patch.object(os, 'unlink', denied), patch.object(os, 'supports_dir_fd', os.supports_dir_fd | {denied}),
+            with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES':
+                                          json.dumps({'commonParam': [{'name': 'questionId', 'value': 'cleanup-test'}]})}),
+                  patch.object(os, 'unlink', denied), patch.object(os, 'supports_dir_fd', os.supports_dir_fd | {denied}),
                   contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
                 code = main(['create', 'new.wps', '--spec', json.dumps({'blocks': [{'type': 'paragraph', 'text': 'Delivered'}]})])
             self.assertEqual(code, 1)
-            self.assertEqual(stdout.getvalue(), '')
-            report = json.loads(stderr.getvalue())
+            self.assertEqual(stderr.getvalue(), '')
+            report = json.loads(stdout.getvalue())
             self.assertTrue(report['output_written'])
             self.assertEqual(report['publication_outcome'], 'published_verified')
             self.assertFalse(report['cleanup_complete'])
+            self.assertFalse(report['business_cleanup_complete'])
+            self.assertEqual(report['delivery']['archive_status'], 'success')
+            self.assertTrue(report['delivery']['archive_verified'])
+            self.assertEqual(report['delivery']['files'][0]['sha256'], report['published_sha256'])
             self.assertEqual(read_bytes(Path('new.wps').read_bytes(), reading_mode='standard')['text'], 'Delivered')
             self.assertTrue(report['cleanup_issues'])
+            self.assertEqual(len(observed), 1)
+            self.assertTrue(Path(observed[0][0]).exists())
 
     def test_success_adds_independent_publication_and_cleanup_states(self):
         with tempfile.TemporaryDirectory() as directory:

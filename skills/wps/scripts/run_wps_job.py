@@ -43,6 +43,21 @@ def check_environment():
     return {'status': 'environment-ok', 'task_writable': True, 'check_kind': 'environment', 'artifact_validation': 'not_run'}
 
 
+def _business_cleanup_complete(result):
+    reported = result.get('business_cleanup_complete')
+    if isinstance(reported, bool):
+        return reported
+    reported = result.get('cleanup_complete')
+    if isinstance(reported, bool):
+        return reported
+    if result.get('status') in ('success', 'partial'):
+        return False
+    if result.get('output_written') is True or result.get('publication_outcome') in (
+            'published_unverified', 'published_verification_failed', 'publication_uncertain'):
+        return False
+    return result.get('status') == 'failed'
+
+
 def _command(spec):
     if (not isinstance(spec, dict) or set(spec) - {'script', 'arguments', 'output', 'inputs', 'configs'}
             or not {'script', 'arguments', 'output'} <= set(spec)):
@@ -142,7 +157,9 @@ def run_job(spec):
             if not isinstance(result, dict):
                 raise ValueError('Child result must be an object')
         except (ValueError, json.JSONDecodeError):
-            result = {'status': 'failed', 'error': 'Child returned no complete JSON result; inspect before retry'}
+            result = {'status': 'failed', 'error': 'Child returned no complete JSON result; inspect before retry',
+                      'cleanup_complete': False, 'business_cleanup_complete': False,
+                      'cleanup_issues': [{'reason': 'child_result_unconfirmed'}]}
             code = 1
         result['child_execution'] = {'exit_code': child.returncode, 'state': 'exited' if child.returncode >= 0 else 'signaled',
                                      'stdout_characters': len(child.stdout), 'stderr_characters': len(child.stderr),
@@ -162,9 +179,14 @@ def run_job(spec):
                   'child_execution': {'state': 'not_started' if stage == 'child' else 'not_attempted', 'exit_code': None}}
         code = 1
     if not planned:
-        result.update(job_status='finished', job_cleanup={'cleanup_complete': True, 'cleanup_scope': 'no_job_intermediates'})
-        if result.get('delivery', {}).get('temporary_residuals'):
-            result['job_status'] = 'cleanup_incomplete'
+        job_cleanup = {'cleanup_complete': True, 'cleanup_scope': 'no_job_intermediates'}
+        delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
+        overall_complete = (_business_cleanup_complete(result) and job_cleanup['cleanup_complete']
+                            and not delivery.get('temporary_residuals')
+                            and delivery.get('cleanup_complete') is not False)
+        result.update(job_status='finished' if overall_complete else 'cleanup_incomplete',
+                      job_cleanup=job_cleanup, cleanup_complete=overall_complete)
+        if not overall_complete:
             code = 1
         return code, result
     try:
@@ -180,18 +202,21 @@ def run_job(spec):
         if retain:
             seal_cleanup(manifest, outcome='failed', retain=retain)
             cleanup = finalize_cleanup(manifest)
-        elif (code in (0, 3) and result.get('status') in ('success', 'partial')
+        elif (result.get('status') in ('success', 'partial')
                 and result.get('publication_verification') == 'identity_and_bytes_verified'
-                and delivery.get('archive_status') in ('success', 'partial', 'failed', 'not_required') and not delivery.get('temporary_residuals')):
+                and delivery.get('archive_status') in ('success', 'partial', 'failed', 'not_required')
+                ):
             seal_cleanup(manifest, outcome='success', verified=True, archive_status=delivery['archive_status'])
             cleanup = finalize_cleanup(manifest)
         else:
             cleanup = finalize_failed_cleanup(manifest)
         result.update(job_cleanup=cleanup, task_manifest=None if cleanup.get('manifest_removed') else manifest,
                       job_status='finished' if cleanup['cleanup_complete'] else 'cleanup_incomplete')
-        if not cleanup['cleanup_complete']:
-            code = 1
-        if delivery.get('temporary_residuals'):
+        overall_complete = (_business_cleanup_complete(result) and cleanup['cleanup_complete']
+                            and not delivery.get('temporary_residuals')
+                            and delivery.get('cleanup_complete') is not False)
+        result['cleanup_complete'] = overall_complete
+        if not overall_complete:
             result['job_status'] = 'cleanup_incomplete'
             code = 1
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:

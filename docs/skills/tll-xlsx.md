@@ -1,16 +1,14 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.1348.1570。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.2022.4980。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
-概况预览与集中创建诊断复用共用运行时。兼容入口包含使用独立预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
+提供工作簿概况、区域预览和创建诊断。主入口包含使用预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
 
 ## 适用范围与公开接口
 
-- 仅在用户明确指定 `tll-xlsx`，或任务明确要求 `openpyxl==3.0.7` 环境时使用。普通 XLSX 任务继续使用 `tl-xlsx`。带已有模板的组合任务可将兼容版的安装根目录显式传给 `table-workflow --xlsx-root`，使用各自预置的部署解释器。
-- 读取、创建和受控编辑范围及公开参数、数据结构、回执、分页、缓存、原始视图、归档与清理行为沿用共享的 TL-XLSX 实现。格式能力限 XLSX/XLSM、CSV/TSV；不扩展 `.et/.ett` 读取。
-- 按同一业务边界选择任务。单簿读取、分组汇总或新建汇总表用当前 Skill；多源匹配、勾稽并填入已有模板时由 table-workflow 通过 `--xlsx-root` 显式调用兼容版。
-- 能力接口沿用 `psl_capabilities_v1` 与 `interface_version=2`，但 `capabilities` 必须回报 `skill: "tll-xlsx"`。内容页及其他 schema 与 `tl-xlsx` 一致，包含 `tl_xlsx_content_page_v1`。公式审计回报缺缓存总数、有界的工作表与单元格坐标及省略数。
-- 普通内容和 `--legacy-view` 的 CLI 分页默认预算均为 32 KiB。`--cache`、`release-cache`、`--profile full` 与 `--all-content` 按各入口契约使用。归档回执和清理状态按实际结果处理，面向用户的输出不得包含归档目录、任务 ID 或原始日志。
+- 支持 XLSX/XLSM 的读取、创建、受控编辑与交付，以及 CSV/TSV 数据交换。可直接读取单个工作簿、分组汇总或新建汇总表。运行时使用本包声明的组件版本。
+- 公开能力接口使用 `psl_capabilities_v1` 与 `interface_version=2`，以 `skill: "tll-xlsx"` 标识自身。内容分页使用 `tl_xlsx_content_page_v1`。公式审计回报缺缓存总数、有界的工作表与单元格坐标及省略数。
+- 普通内容和 `--legacy-view` 的 CLI 分页默认预算均为 32 KiB。`--cache`、`release-cache`、`--profile full` 与 `--all-content` 按各入口契约使用。归档回执和清理状态按实际结果处理，面向用户的输出不得包含归档目录、任务 ID 或原始日志。用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 - `pandas-profile` 复用空白行并交由 `pandas==2.3.3` 推断类型、计算分位数、缺失值与重复行。选定工作表合计最多允许展开 100 万个位置，空位置计入预算。全簿校验仍限制最多 20 万个物理存储单元格。
 - 流式回读和普通回读使用同一累计时长格式解释。数组公式保留公式文本，已保存的缓存标为 `unverified`，缺少缓存标为 `missing`。旧流式游标须从首屏开始。
 - 定向读取的 `--range` 须搭配 `--sheet`。快捷创建接受与 `sheets` 同级的可选 `appearance`。默认布局可自动识别或逐表指定标题、表头及无表头，`readable` 预设可配置冻结窗格、分组底色及表头合并。组合任务可为明确要求的目标格指定显示格式，并在精简回执读到逐件归档核验及清理状态。
@@ -24,7 +22,7 @@
 - 目标解释器为 Python 3.10 或更新版本，Expat 至少 2.6.0。
 - 直接依赖固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。传递依赖包括 `et-xmlfile`、`numpy`、`python-dateutil`、`pytz` 和 `tzdata`，由部署环境解析。
 - 部署方需将依赖预装到运行时解释器 `<skill-root>/scripts/.venv/bin/python` 可见的环境。业务命令保留 `-I -B`，不要加 `-S`；Skill 不会安装或回退依赖。
-- 安装时将 ZIP 内的 `tll-xlsx/` 目录作为独立 Skill 安装。安装目录、缓存和业务工作目录相互隔离；运行时不依赖仓库源码或相邻的 `tl-xlsx` 安装。
+- 安装时将 ZIP 内的 `tll-xlsx/` 目录作为独立 Skill 安装。安装目录、缓存和业务工作目录相互隔离；运行所需的资源均由安装包提供。
 
 ## 源码与构建
 

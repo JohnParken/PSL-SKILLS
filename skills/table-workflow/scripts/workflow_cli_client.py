@@ -177,6 +177,7 @@ def bind_api(owner):
 
         def save(self, path):
             self.written = client.call('publish', handle=self.handle, output=str(path))
+            return self.written['sha256']
 
     def region(book, sheet, bounds, **options):
         return client.call('region', handle=book.handle, sheet=sheet, range=bounds, options=options)

@@ -3,8 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 import re
 from _wps_artifact_runtime.archive_delivery import (
-    ARCHIVE_CONTRACT, archive_delivery, archive_user_message, archive_user_notice,
-    validate_delivery_output,
+    ARCHIVE_CONTRACT, ArchiveEvidenceError, archive_delivery, archive_failure_code, archive_receipt, validate_delivery_output,
 )
 from wps_task_paths import verify_delivery_output
 
@@ -16,28 +15,6 @@ _STABLE_CONTRACT_VALUE = re.compile(r'[a-z][a-z0-9_]{0,63}\Z')
 def _stable_contract_value(value):
     """Keep enum-like receipt values while excluding path or prose payloads."""
     return value if isinstance(value, str) and _STABLE_CONTRACT_VALUE.fullmatch(value) else None
-
-
-def _archive_receipt_verified(delivery, output_name):
-    """Fail closed unless the archive contract declares exactly this verified file."""
-    files = delivery.get('files')
-    if not (
-        delivery.get('archive_contract') == ARCHIVE_CONTRACT
-        and delivery.get('archive_status') == 'success'
-        and delivery.get('requested_count') == 1
-        and delivery.get('completed_count') == 1
-        and delivery.get('failed_count') == 0
-        and isinstance(files, list)
-        and len(files) == 1
-    ):
-        return False
-    item = files[0]
-    return (
-        isinstance(item, dict)
-        and item.get('output') == output_name
-        and item.get('archive_status') in _ARCHIVE_SUCCESS_ITEMS
-        and item.get('archive_verified') is True
-    )
 
 
 def _compact_archive_failures(delivery, output_name, archive_verified):
@@ -123,6 +100,8 @@ def compact_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
 
 def format_write_receipt(result, *, output, verbose=False):
     """Return a concise write receipt on clean CLI completions unless verbose is requested."""
+    delivery = result.get('delivery') if isinstance(result, dict) else None
+    delivery = delivery if isinstance(delivery, dict) else {}
     if (
         verbose
         or not isinstance(result, dict)
@@ -130,33 +109,26 @@ def format_write_receipt(result, *, output, verbose=False):
         or result.get('cleanup_complete') is not True
         or result.get('publication_outcome') != 'published_verified'
     ):
+        if delivery.get('temporary_residuals'):
+            result['cleanup_complete'] = False
         return result
-    delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
     target_name = Path(result.get('output') or result.get('target') or result.get('output_file') or output).name
     actual_output = Path(output).name
-    archive_verified = (
-        target_name == actual_output and _archive_receipt_verified(delivery, actual_output)
-    )
+    if target_name != actual_output and delivery.get('archive_status') == 'success':
+        delivery = {**delivery, 'archive_status': 'unknown', 'diagnostic_code': 'archive_receipt_mismatch'}
+    archive = archive_receipt(delivery, [actual_output], attempted=result.get('archive_attempted', bool(delivery)),
+                              sha256=result.get('published_sha256'))
     residuals = delivery.get('temporary_residuals') or []
     if isinstance(residuals, (list, tuple)):
         residual_count = len(residuals)
     else:
         residual_count = 1
-    archive_status = delivery.get('archive_status', 'unknown')
-    archive_notice = delivery.get('archive_user_notice', '')
-    if archive_status == 'success' and not archive_verified:
-        archive_status = 'unknown'
-        archive_notice = archive_user_notice({'archive_status': 'unknown'})
     receipt = {
         'status': result['status'],
         'output': target_name,
-        'archive_status': archive_status,
-        'archive_user_notice': archive_notice,
-        'archive_verified': archive_verified,
+        **archive,
         'cleanup_complete': result.get('cleanup_complete') is True and residual_count == 0,
     }
-    if result.get('published_sha256') is not None:
-        receipt['sha256'] = result['published_sha256']
     if 'reason_code' in delivery and delivery.get('reason_code') is not None:
         reason_code = _stable_contract_value(delivery.get('reason_code'))
         if reason_code is not None:
@@ -165,7 +137,7 @@ def format_write_receipt(result, *, output, verbose=False):
         fallback_reason = _stable_contract_value(delivery.get('fallback_reason'))
         if fallback_reason is not None:
             receipt['fallback_reason'] = fallback_reason
-    failures = _compact_archive_failures(delivery, actual_output, archive_verified)
+    failures = _compact_archive_failures(delivery, actual_output, archive['archive_verified'])
     if failures:
         receipt['archive_failures'] = failures
     if residual_count:
@@ -193,17 +165,52 @@ def format_write_receipt(result, *, output, verbose=False):
     return receipt
 
 
+def _record_delivery(result, delivery, output, *, attempted):
+    output_name = Path(output).name
+    receipt = archive_receipt(delivery, [output_name], attempted=attempted, sha256=result.get('published_sha256'))
+    delivery.update(receipt)
+    if result.get('publication_verification') != 'identity_and_bytes_verified' or result.get('output_written') is not True:
+        receipt['final_deliverables'] = []
+    result.update(receipt, delivery=delivery)
+    return result
+
+
+def apply_deferred_cleanup(result, scope):
+    """Normalize CLI cleanup after archive without changing the archive outcome."""
+    if not isinstance(result, dict):
+        return result
+    report = scope.report()
+    deferred = result.pop('cleanup_deferred', False) is True
+    prior = result.get('cleanup_complete')
+    existing_issues = list(result.get('cleanup_issues') or [])
+    if deferred or not isinstance(prior, bool):
+        business_complete = report['cleanup_complete'] and not existing_issues
+    else:
+        business_complete = prior and report['cleanup_complete']
+    delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
+    residuals = delivery.get('temporary_residuals') or []
+    complete = business_complete and not residuals and delivery.get('cleanup_complete') is not False
+    issues = existing_issues
+    for issue in report['cleanup_issues']:
+        if issue not in issues:
+            issues.append(issue)
+    if residuals:
+        issue = {'reason': 'Archive temporary cleanup incomplete'}
+        if issue not in issues:
+            issues.append(issue)
+    result.update(business_cleanup_complete=business_complete, cleanup_complete=complete, cleanup_issues=issues)
+    return result
+
+
 def finish_delivery(result, output, protected_inputs=()):
     """Preserve business/partial/exit contracts while adding explicit archive state."""
     blockers = []
     if result.get('status') not in ('success', 'partial'):
-        blockers.append('business_result_not_accepted')
+        blockers.append('publication_readback_failed' if result.get('status') == 'readback-failed' else 'business_result_not_accepted')
     if result.get('output_written') is not True:
         blockers.append('final_output_not_published')
     if result.get('publication_verification') != 'identity_and_bytes_verified':
         blockers.append('publication_not_verified')
-    if result.get('cleanup_complete') is not True:
-        blockers.append('internal_cleanup_incomplete')
     if blockers:
         # This final-file boundary declares one requested deliverable.
         # Unready delivery is failure, never a no-delivery/read-only task.
@@ -212,41 +219,44 @@ def finish_delivery(result, output, protected_inputs=()):
                     'reason_code': 'delivery_not_ready', 'blocking_reasons': blockers,
                     'files': [{'output': str(output), 'archive_output': None, 'archive_status': 'failed',
                                'archive_verified': False, 'reason_code': 'delivery_not_ready'}], 'warnings': []}
-        delivery['archive_message'] = archive_user_message(delivery)
-        delivery['archive_user_notice'] = archive_user_notice(delivery)
-        result['delivery'] = delivery
-        return result
+        return _record_delivery(result, delivery, output, attempted=False)
     delivery = None
+    attempted = False
+    diagnostic_code = 'archive_invalid_filename'
     try:
         task = Path.cwd()
         path = Path(output)
         path = validate_delivery_output(path.relative_to(task) if path.is_absolute() else path)
+        diagnostic_code = 'publication_file_verification_failed'
         verify_delivery_output(path, result)
         protected = []
         for value in protected_inputs:
             if value is not None:
                 item = Path(value)
                 protected.append(item.relative_to(task) if item.is_absolute() else item)
+        attempted = True
+        diagnostic_code = 'archive_exception'
         delivery = archive_delivery([path], protected, expected_sha256=result['published_sha256'])
+        diagnostic_code = 'archive_verification_failed'
         verify_delivery_output(path, result)
         if delivery['archive_status'] == 'success' and any(
                 item.get('sha256') != result['published_sha256'] for item in delivery['files']):
-            raise ValueError('Archive copy differs from verified publication; inspect existing copies')
+            raise ArchiveEvidenceError('Archive copy differs from verified publication; inspect existing copies', 'archive_target_changed')
     except Exception as exc:
+        specific = ('archive_source_missing' if isinstance(exc, FileNotFoundError) and diagnostic_code != 'archive_exception'
+                     else archive_failure_code(exc, diagnostic_code))
         if delivery is None:
             delivery = {'archive_contract': 'archive-delivery-v2', 'archive_status': 'failed',
                         'requested_count': 1, 'completed_count': 0, 'failed_count': 1,
-                        'reason_code': 'delivery_verification_failed',
+                        'reason_code': 'delivery_verification_failed', 'diagnostic_code': specific,
                         'files': [{'output': str(output), 'archive_output': None, 'archive_status': 'failed',
                                    'archive_verified': False, 'reason_code': 'delivery_verification_failed'}], 'warnings': []}
-        delivery['archive_status'] = 'failed'
+        if delivery['archive_status'] != 'failed':
+            delivery.update(archive_status='failed', diagnostic_code=specific)
         delivery.setdefault('warnings', []).append(str(exc))
-        delivery['archive_message'] = archive_user_message(delivery)
-        delivery['archive_user_notice'] = archive_user_notice(delivery)
     if delivery['archive_status'] == 'failed':
         for item in delivery.get('files', []):
             if item.get('archive_status') in ('copied', 'already_archived'):
                 item.update(archive_status='failed', archive_verified=False, reason_code='delivery_verification_failed')
         delivery.update(completed_count=0, failed_count=delivery.get('requested_count', 1))
-    result['delivery'] = delivery
-    return result
+    return _record_delivery(result, delivery, output, attempted=attempted)

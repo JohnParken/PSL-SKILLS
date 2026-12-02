@@ -2,8 +2,8 @@
 from collections import defaultdict
 from pathlib import Path
 from _artifact_runtime.archive_delivery import (
-    _archive_digest, archive_delivery, archive_user_message, archive_user_notice,
-    validate_input_path, validate_output_path, validate_delivery_output,
+    archive_delivery, archive_failure_code, archive_receipt, archive_user_message, archive_user_notice,
+    valid_publication_sha256, validate_input_path, validate_output_path, validate_delivery_output,
 )
 
 MAX_DIAGNOSTIC_SAMPLES = 12
@@ -61,29 +61,34 @@ def compact_write_receipt(result):
     """Return a concise receipt for clean writes and safely completed partial writes."""
     delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
     files = delivery.get('files') or []
-    receipt = {
-        'status': result.get('status'),
-        'output': result.get('output'),
-        'archive_status': delivery.get('archive_status', 'unknown'),
-        'archive_verified': (
-            delivery.get('archive_status') == 'success' and bool(files)
-            and len(files) == delivery.get('requested_count')
-            and all(item.get('archive_verified') is True
-                    and item.get('archive_status') in ('copied', 'already_archived') for item in files)
-        ),
-        'archive_user_notice': delivery.get('archive_user_notice', ''),
-    }
-    for key in ('sha256', 'archive_attempted', 'final_deliverables'):
-        if key in result:
-            receipt[key] = result[key]
+    outputs = result.get('final_deliverables')
+    if not isinstance(outputs, list):
+        outputs = [result['output']] if isinstance(result.get('output'), str) else []
+    attempted = result.get('archive_attempted')
+    if not isinstance(attempted, bool):
+        attempted = delivery.get('archive_status') in ('success', 'partial', 'failed')
+    published_sha256 = result.get('sha256')
+    if not valid_publication_sha256(published_sha256):
+        published_sha256 = None
+    receipt = {'status': result.get('status'), 'output': result.get('output')}
+    receipt.update(archive_receipt(
+        delivery, outputs, attempted=attempted, sha256=published_sha256))
     cleanup = result.get('cleanup')
     if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
         receipt['cleanup_complete'] = cleanup['cleanup_complete']
-    elif result.get('task_status') == 'no_intermediates' and not delivery.get('temporary_residuals'):
-        receipt['cleanup_complete'] = True
+    elif isinstance(result.get('cleanup_complete'), bool):
+        receipt['cleanup_complete'] = result['cleanup_complete']
+    elif isinstance(delivery.get('cleanup_complete'), bool):
+        receipt['cleanup_complete'] = delivery['cleanup_complete']
+    else:
+        receipt['cleanup_complete'] = None
+    residuals = delivery.get('temporary_residuals')
+    if residuals:
+        receipt['archive_temp_residual_count'] = len(residuals)
+        receipt['cleanup_complete'] = False
     if result.get('input_warnings'):
         receipt['input_warnings'] = result['input_warnings']
-    for key in ('archive_message', 'reason_code', 'fallback_reason'):
+    for key in ('reason_code', 'fallback_reason'):
         if delivery.get(key):
             receipt[key] = delivery[key]
     failures = [{'output': item.get('output') or result.get('output'),
@@ -166,22 +171,26 @@ def validate_cli_paths(arguments):
 
 
 def finish_delivery(result, output, protected_inputs=(), *, expected_sha256=None):
-    """Archive only the just-written final file; existing inputs are never owned temps."""
-    result.update(archive_attempted=False, final_deliverables=[str(output)])
+    """Archive the exact published bytes; never reconstruct publication identity from disk."""
     try:
         protected = [Path(p) for p in protected_inputs if p is not None]
         if expected_sha256 is None:
             expected_sha256 = result.get('sha256')
-        if expected_sha256 is None:
-            path = validate_delivery_output(output, protected_inputs=protected)
-            expected_sha256 = _archive_digest(path)
-        result.update(sha256=expected_sha256, archive_attempted=True)
         delivery = archive_delivery([output], protected, expected_sha256=expected_sha256)
     except Exception as exc:
         delivery = {'archive_contract': 'archive-delivery-v2', 'archive_status': 'failed',
                     'requested_count': 1, 'completed_count': 0, 'failed_count': 1,
-                    'reason_code': 'archive_exception', 'files': [], 'warnings': [str(exc)]}
+                    'reason_code': 'archive_exception', 'diagnostic_code': archive_failure_code(exc, 'archive_exception'),
+                    'files': [], 'warnings': [str(exc)]}
         delivery['archive_message'] = archive_user_message(delivery)
         delivery['archive_user_notice'] = archive_user_notice(delivery)
     result['delivery'] = delivery
+    if not valid_publication_sha256(expected_sha256):
+        result.pop('sha256', None)
+    result.update(archive_receipt(
+        delivery, [str(output)], attempted=True,
+        sha256=expected_sha256 if valid_publication_sha256(expected_sha256) else None))
+    result['cleanup_complete'] = delivery.get('cleanup_complete')
+    if delivery.get('temporary_residuals'):
+        result['cleanup_complete'] = False
     return result

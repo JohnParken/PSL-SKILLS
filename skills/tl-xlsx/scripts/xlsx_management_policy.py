@@ -295,8 +295,9 @@ def export_policy(result,output):
     appearance={'preset':'readable','sheets':{sheet['name']:{'header_rows':'1','column_widths':{'A':24}} for sheet in sheets}}
     appearance['sheets']['Progress']['category_columns']=['L']
     book=Workbook.create({'sheets':sheets},appearance=appearance)
-    book.save(output)
-    return {'status':'exported','output_written':True,'output':str(output),'formulas_created':0,'total_cells':report.count}
+    sha256=book.save(output)
+    return {'status':'exported','output_written':True,'output':str(output),'sha256':sha256,
+            'formulas_created':0,'total_cells':report.count}
 
 
 def main():
@@ -312,7 +313,8 @@ def main():
         if args.xlsx:
             result['export']=export_policy(result,args.xlsx)
         if args.xlsx:
-            finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')])
+            finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')],
+                            expected_sha256=result['export'].get('sha256'))
         print(json.dumps(result,ensure_ascii=False,default=str))
         return 0
     except (ValueError,OSError,LookupError,DecimalException) as exc:

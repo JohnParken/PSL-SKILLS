@@ -33,7 +33,7 @@
 | MS-DOC直接PAPX行/单元格 | 一级行、文字、CP 来源与初始列定义，maximum 增加行内合并和直接段落操作证据 | 合成回归，完整归组、嵌套和有效样式仍未知 |
 | 其他FIB、私有WPS/Works | unsupported | 不猜测、不自动转换或软件回退 |
 
-后缀不是格式证据。主入口按签名、容器、内部负载分流；同时存在WordDocument和Workbook/Book则拒绝歧义。电子表格（.et/.ett）使用专门的 `et` 技能。
+后缀不是格式证据。主入口按签名、容器、内部负载分流；同时存在WordDocument和Workbook/Book则拒绝歧义。输入限文字文档。
 
 ## FIB与正文规则
 

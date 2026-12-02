@@ -3,10 +3,12 @@
 """Export DOCX documents to WPS-compatible formats (RTF stream or CFB binary) and validate output."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -223,11 +225,11 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
         return {'status': 'missing-dependency', 'error': 'LibreOffice executable (soffice) not found'}
     try:
         source, target, source_bytes, source_payload = _prepare_conversion(docx_path, output_path, 'ms_doc_subset')
-        from wps_task_paths import ACTIVE
+        from wps_task_paths import ACTIVE, TaskTemporaryDirectory
         if ACTIVE.get() is None:
             target.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='.tmp_wps_export_', dir='.' if ACTIVE.get() is not None else target.parent) as directory:
-            private = Path(directory).absolute()
+        with TaskTemporaryDirectory(prefix='.tmp_wps_export_', directory='.' if ACTIVE.get() is not None else target.parent) as workspace:
+            private = workspace.path
             candidate = private / (source.stem + '.doc')
             private_source = private / (source.stem + '.docx')
             private_source.write_bytes(source_bytes)
@@ -240,6 +242,7 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
                 return {'status': 'conversion-failed', 'error': 'LibreOffice conversion failed', **execution}
             result = _publish_conversion(candidate, target, source, source_bytes, source_payload, 'ms_doc_subset', 'libreoffice')
             result.update(execution)
+            workspace.retain_for_archive(result)
             return result
     except subprocess.TimeoutExpired:
         return {'status': 'timeout', 'error': f'Conversion timed out after {timeout} seconds', 'returncode': None}
@@ -311,8 +314,8 @@ def convert_docx_to_wps(docx_path, output_path=None, backend="auto", custom_soff
     return result
 
 
-def verify_readback(wps_path, read_wps_script=None):
-    """Run the same real reader for RTF, MS-DOC and OOXML; preserve partial/exit 3."""
+def verify_readback(wps_path, read_wps_script=None, *, publication=None):
+    """Run the real reader, using a verified single-link copy when publication pins have a second name."""
     from wps_output_contract import readback_summary
     path = Path(wps_path).resolve()
     if not path.is_file():
@@ -320,26 +323,101 @@ def verify_readback(wps_path, read_wps_script=None):
     script = Path(read_wps_script) if read_wps_script else Path(__file__).with_name('read_wps.py')
     if not script.is_file():
         return {'status': 'error', 'error': 'Requested read_wps.py script is unavailable'}
-    from wps_task_paths import ACTIVE
+    from wps_task_paths import ACTIVE, TaskTemporaryDirectory, verify_delivery_output
     access = ACTIVE.get()
     directory = access.root if access is not None else path.parent
-    argument = str(path.relative_to(directory)) if access is not None else path.name
-    command = [sys.executable, '-I', '-S', '-B', str(script.resolve()), argument, '--reading-mode', 'standard']
+
+    def run_reader(source):
+        argument = str(source.relative_to(directory)) if access is not None else source.name
+        command = [sys.executable, '-I', '-S', '-B', str(script.resolve()), argument, '--reading-mode', 'standard']
+        try:
+            process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                     timeout=30, check=False, cwd=directory)
+        except subprocess.TimeoutExpired:
+            return {'status': 'readback-error', 'error': 'Reader timed out', 'returncode': None}
+        except OSError as exc:
+            return {'status': 'readback-error', 'error': str(exc), 'returncode': None}
+        try:
+            payload = json.loads(process.stdout)
+        except (json.JSONDecodeError, ValueError):
+            return {'status': 'readback-nonjson', 'returncode': process.returncode, 'stderr': process.stderr,
+                    'stdout_tail': process.stdout[-500:], 'stdout_characters': len(process.stdout),
+                    'stdout_truncated': len(process.stdout) > 500}
+        result = readback_summary(payload, process.returncode)
+        result['stderr'] = process.stderr
+        return result
+
+    if access is None:
+        return run_reader(path)
     try:
-        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30, check=False, cwd=directory)
-    except subprocess.TimeoutExpired:
-        return {'status': 'readback-error', 'error': 'Reader timed out', 'returncode': None}
+        with access.parent(path) as (parent, name):
+            original = os.stat(name, dir_fd=parent, follow_symlinks=False)
     except OSError as exc:
-        return {'status': 'readback-error', 'error': str(exc), 'returncode': None}
+        return {'status': 'readback-error', 'error': str(exc)}
+    if original.st_nlink == 1:
+        return run_reader(path)
+    if not isinstance(publication, dict):
+        return {'status': 'readback-error', 'error': 'Verified publication evidence is required for linked output'}
     try:
-        payload = json.loads(process.stdout)
-    except (json.JSONDecodeError, ValueError):
-        return {'status': 'readback-nonjson', 'returncode': process.returncode, 'stderr': process.stderr,
-                'stdout_tail': process.stdout[-500:], 'stdout_characters': len(process.stdout),
-                'stdout_truncated': len(process.stdout) > 500}
-    result = readback_summary(payload, process.returncode)
-    result['stderr'] = process.stderr
-    return result
+        verify_delivery_output(path, publication)
+        expected_digest = publication.get('published_sha256')
+        expected_size = publication.get('file_size')
+        if not isinstance(expected_digest, str) or type(expected_size) is not int:
+            raise ValueError('Verified publication digest is unavailable')
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)
+        with access.parent(path) as (parent, name):
+            source_fd = os.open(name, flags, dir_fd=parent)
+        with os.fdopen(source_fd, 'rb') as stream:
+            before = os.fstat(stream.fileno())
+            if (before.st_dev, before.st_ino) != tuple(publication.get('published_identity') or ()):
+                raise ValueError('Published output identity changed before readback copy')
+            data = stream.read(expected_size + 1)
+            after = os.fstat(stream.fileno())
+            if ((before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                    != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+                    or len(data) != expected_size or hashlib.sha256(data).hexdigest() != expected_digest):
+                raise ValueError('Readback copy differs from verified publication digest')
+        verify_delivery_output(path, publication)
+        with TaskTemporaryDirectory(prefix='.tmp_wps_readback_', directory='.') as workspace:
+            target = workspace.path / path.name
+            relative = target.relative_to(directory)
+            with access.parent(relative) as (target_parent, target_name):
+                descriptor = os.open(target_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                     0o600, dir_fd=target_parent)
+                try:
+                    with os.fdopen(descriptor, 'wb', closefd=False) as output:
+                        output.write(data)
+                        output.flush()
+                        os.fsync(output.fileno())
+                    written = os.fstat(descriptor)
+                    named = os.stat(target_name, dir_fd=target_parent, follow_symlinks=False)
+                    if (not stat.S_ISREG(written.st_mode) or written.st_nlink != 1
+                            or (written.st_dev, written.st_ino) != (named.st_dev, named.st_ino)
+                            or written.st_size != expected_size):
+                        raise ValueError('Readback copy identity or link count changed')
+                    copy_identity = (written.st_dev, written.st_ino)
+                finally:
+                    try:
+                        os.close(descriptor)
+                    except OSError:
+                        pass
+            copied = access.read(relative, expected_size)
+            if hashlib.sha256(copied).hexdigest() != expected_digest:
+                raise ValueError('Readback copy differs from verified publication digest')
+            result = run_reader(target)
+            verify_delivery_output(path, publication)
+            with access.parent(relative) as (target_parent, target_name):
+                current = os.stat(target_name, dir_fd=target_parent, follow_symlinks=False)
+            copied_after = access.read(relative, expected_size)
+            if ((current.st_dev, current.st_ino) != copy_identity
+                    or current.st_nlink != 1 or hashlib.sha256(copied_after).hexdigest() != expected_digest):
+                raise ValueError('Readback copy changed while the reader was running')
+            if result.get('status') in ('readback-ok', 'readback-partial'):
+                workspace.retain_for_archive({'status': 'success', 'output_written': True,
+                                              'publication_verification': 'identity_and_bytes_verified'})
+            return result
+    except (OSError, ValueError, TypeError) as exc:
+        return {'status': 'readback-error', 'error': str(exc)}
 
 
 from wps_task_paths import cli_boundary, validate_argument
@@ -442,37 +520,41 @@ def main():
         sys.exit((3 if res.get("partial") else 0) if res.get("valid") else 1)
 
     if args.command == "convert":
-        from wps_delivery import finish_delivery, format_write_receipt
+        from wps_delivery import apply_deferred_cleanup, finish_delivery, format_write_receipt
+        from wps_task_paths import deferred_cleanup_scope
         validate_argument(args.input)
         validate_argument(args.output or Path(args.input).with_suffix(".wps").name, output=True)
-        res = convert_docx_to_wps(
-            args.input,
-            args.output,
-            backend=args.backend,
-            custom_soffice=args.soffice,
-            timeout=args.timeout,
-        )
-        if not args.verbose and res.get("conversion_issues"):
-            sampled, summary, omitted = _compact_conversion_issues(res["conversion_issues"])
-            res["conversion_issues_summary"] = summary
-            if omitted > 0:
-                res["conversion_issues"] = sampled
-                res["omitted_count"] = omitted
-        if args.verify_read and res.get("status") in ("success", "partial"):
-            res["readback"] = verify_readback(res["output_file"], args.read_wps_script)
-            read_status = res["readback"]["status"]
-            if read_status == "readback-partial":
-                res.update(status="partial", partial=True)
-            elif read_status != "readback-ok":
-                res.update(status="readback-failed", error="Output exists, but requested readback did not succeed")
-        target_out = res.get('output_file') or args.output or Path(args.input).with_suffix('.wps').name
-        finish_delivery(res, target_out, [args.input])
+        with deferred_cleanup_scope() as cleanup:
+            res = convert_docx_to_wps(
+                args.input,
+                args.output,
+                backend=args.backend,
+                custom_soffice=args.soffice,
+                timeout=args.timeout,
+            )
+            if not args.verbose and res.get("conversion_issues"):
+                sampled, summary, omitted = _compact_conversion_issues(res["conversion_issues"])
+                res["conversion_issues_summary"] = summary
+                if omitted > 0:
+                    res["conversion_issues"] = sampled
+                    res["omitted_count"] = omitted
+            if args.verify_read and res.get("status") in ("success", "partial"):
+                res["readback"] = verify_readback(res["output_file"], args.read_wps_script, publication=res)
+                read_status = res["readback"]["status"]
+                if read_status == "readback-partial":
+                    res.update(status="partial", partial=True)
+                elif read_status != "readback-ok":
+                    res.update(status="readback-failed", error="Output exists, but requested readback did not succeed")
+            target_out = res.get('output_file') or args.output or Path(args.input).with_suffix('.wps').name
+            finish_delivery(res, target_out, [args.input])
+        apply_deferred_cleanup(res, cleanup)
         out_payload = format_write_receipt(res, output=target_out, verbose=args.verbose)
         if out_payload is res:
             print(json.dumps(out_payload, ensure_ascii=False, indent=2), flush=True)
         else:
             print(json.dumps(out_payload, ensure_ascii=False, separators=(",", ":")), flush=True)
-        sys.exit(0 if res.get("status") == "success" else 3 if res.get("status") == "partial" else 1)
+        sys.exit(1 if res.get('business_cleanup_complete') is False else
+                 0 if res.get("status") == "success" else 3 if res.get("status") == "partial" else 1)
 
 
 if __name__ == "__main__":

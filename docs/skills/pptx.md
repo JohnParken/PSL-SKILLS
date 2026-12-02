@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.1435.0770`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.2022.4980`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 显式只读兼容模式可通过演示文稿唯一的内部关系定位缺少清单的备注母版，结果保留 partial 和诊断。 [兼容读取条件](../../skills/pptx/references/bounded-reading.md)
 
@@ -16,7 +16,7 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 
 ## 功能与适用范围
 
-此页说明显式选用旧 `pptx` Skill 的兼容入口。常规 PPTX 读写使用 [tl-pptx](tl-pptx.md)。
+本 Skill 使用 Python 标准库读取现有 PPTX，并用内置版式或受限 SVG 创建可编辑的 PPTX。
 
 显式只读兼容可省略本地附件的超链接目标并返回正文，结果以 `local_hyperlink_target_omitted` 汇总次数并标为 partial。创建时，内置表格布局按连续文本长度分配列宽，右侧要点卡按所需文字高度排版。 [读取契约](../../skills/pptx/references/bounded-reading.md)
 
@@ -195,7 +195,7 @@ flowchart TD
 
 ## 归档结果与用户提示
 
-短回执核对 `archive_status=success` 且 `archive_verified=true` 后采用 `archive_user_notice`。完整回执可另核对实际 `files` 列表。单独检查 `cleanup_complete`，存在暂存残留时该字段为 false。缺少有效当前 questionId 时，短回执显式返回 `archive_status=failed`、`archive_verified=false` 和 `reason_code=current_question_id_unavailable`，主文件保留。归档排障从原始回执取证，发布时可用 `--verbose` 获取完整结构。归档成功提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。按实际回执说明清理和归档状态，隐藏归档路径、目录、ID 及原始日志，使用真实主文件链接。
+归档未确认或失败时以 `archive_diagnostics` 说明已知具体原因。短回执核对 `archive_status=success` 且 `archive_verified=true` 后采用 `archive_user_notice`。完整回执可另核对实际 `files` 列表。单独检查 `cleanup_complete`，存在暂存残留时该字段为 false。缺少有效当前 questionId 时，短回执显式返回 `archive_status=failed`、`archive_verified=false` 和 `reason_code=current_question_id_unavailable`，主文件保留。归档排障从原始回执取证，发布时可用 `--verbose` 获取完整结构。归档成功时用纯文本列出已核验的实际裸文件名，并提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。生成路径、归档路径和原始回执留给模型核验。
 
 执行调用维护：业务脚本示例使用宿主的 `execute(command=...)`，执行前核对完整命令、stdin、路径及结果；这不改变 CLI 或协议，不代表真实宿主链路已经验收。
 
@@ -206,7 +206,7 @@ flowchart TD
 
 当前变更基于 `65bff45`；本轮实际验证与未验证范围见 [维护记录](../maintenance/skill-review/optimization-451-20261110.md)。上文日期化记录继续代表各自历史基线。
 
-本轮统一归档回复边界：完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
+2026-11-12 的历史归档回复约定记载了完整/精简回执只供内部核验，正文及链接目标均不得暴露归档路径或任务 ID；保留主文件真实引用与失败/部分结果说明。能力范围、CLI 与内部机器字段未改；本轮核验见 [归档展示复核](../maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
 
 ## 2026-11-17 任务直达与默认内容
 

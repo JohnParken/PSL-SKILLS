@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261202.1348.1570`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261202.2022.4980`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 主入口提供有界概况和两张工作表的创建示例。概况预览行数随 `read --summary` 传入。新建校验报告错误工作表的索引、字段和允许字段。 [常用入口](../../skills/tl-xlsx/SKILL.md)
 
@@ -10,7 +10,7 @@
 
 创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，自动折行的行高增加 2 磅，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
-单个工作簿的读取、分组汇总或新建汇总表走 TL-XLSX。需要多源匹配、勾稽并填入已有模板时使用 table-workflow。 明确要求 openpyxl 3.0.7 时使用 [tll-xlsx](tll-xlsx.md) 的独立安装和解释器。
+可直接读取工作簿、分组汇总或新建汇总表。需要程序调用时使用 [公开 CLI](../../skills/tl-xlsx/references/cli-contract.md)。
 
 ## 依赖与运行环境
 
@@ -21,6 +21,8 @@
 ## 架构与核心能力
 
 普通新建文件用 `run_xlsx_task.py --create 输出.xlsx`，直接从 stdin 提交工作簿规格。写入、归档和清理沿用同一受控运行器。单格编辑也可直接按主入口的 `@patch` 例子提交。受控任务封装中的 `stdlib_xlsx.py` 可省略，输出名可从 `arguments` 取得。旧封装及显式底层选项继续适用。JSON 语法有误时返回一基行、列和 `reason_code=invalid_json`。定向回读用 `--sheet` 和 `--range`，整簿结构诊断 `--profile full` 单独调用。
+
+用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 
 快捷创建的 `appearance` 可与 `sheets` 同级提交。`default` 预设支持 `header_rows` 和可选的 `title_row`，指定行角色的工作表按提交的行号排版并跳过自动合并。`readable` 预设提供冻结窗格、分组底色及表头合并。所有定向 `read --range` 都须搭配 `--sheet`。 [有界回读](../../skills/tl-xlsx/references/bounded-reading.md)
 

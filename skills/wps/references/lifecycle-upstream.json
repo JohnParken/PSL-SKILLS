@@ -1,6 +1,6 @@
 {
-  "source": "artifact-lifecycle 20261116.1353.3706",
-  "transform": "Prepend future annotations and use package-relative sibling imports. Two tracked files also add SHA-256 checks before archive publication.",
+  "source": "artifact-lifecycle repository baseline 20261202.1959.2647",
+  "transform": "Prepend future annotations and use package-relative sibling imports. No runtime cross-skill dependency.",
   "files": [
     {
       "file": "router_config.py",
@@ -14,9 +14,8 @@
     },
     {
       "file": "artifact_files.py",
-      "source_sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098",
-      "installed_sha256": "9ebd2dd45be5a14275181ed6800f738185b96946b794820fe8b945a844ab0260",
-      "local_diff_sha256": "5af6294f7da3ac7195ba2d46ed7a1ba911652c395d5021c1d741193c0a925406"
+      "source_sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
+      "installed_sha256": "b3357c0ed5bce174d041ef923c6b141bf1fc0d55287e136028fe16768aa9f6cb"
     },
     {
       "file": "controlled_cleanup.py",
@@ -30,9 +29,8 @@
     },
     {
       "file": "archive_delivery.py",
-      "source_sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
-      "installed_sha256": "3b238ce47840222098619d4dcf0e6a91d04ab1a5485d8006acb75dbaa6203cf2",
-      "local_diff_sha256": "d5b95b27bca0b14e80ea269811df5d8af3491729dcd001f6ed35cfe9f3878fdc"
+      "source_sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
+      "installed_sha256": "676b3b0f2aeec2369ce200a15f0da2d6d6d3a91060f0fd907b4f352ad9f3cb57"
     }
   ]
 }

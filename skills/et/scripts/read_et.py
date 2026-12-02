@@ -246,27 +246,29 @@ def _full_output(result, args):
 
 def _verify_exported_json(name, facts):
     """Check the written manifest without imposing the input document byte limit."""
+    from archive_delivery import ArchiveDigestMismatch, ArchiveEvidenceError
+
     if not hasattr(os, 'O_NOFOLLOW'):
-        raise ValueError('Safe final JSON verification requires O_NOFOLLOW')
+        raise ArchiveEvidenceError('Safe final JSON verification requires O_NOFOLLOW', 'archive_safe_io_unavailable')
     descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0))
     with os.fdopen(descriptor, 'rb') as stream:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_size != facts['bytes']:
-            raise ValueError('Published JSON size or file type changed')
+            raise ArchiveEvidenceError('Published JSON size or file type changed', 'publication_type_or_size_changed')
         digest = hashlib.sha256()
         remaining = facts['bytes']
         while remaining:
             chunk = stream.read(min(1024 * 1024, remaining))
             if not chunk:
-                raise ValueError('Published JSON ended before declared size')
+                raise ArchiveEvidenceError('Published JSON ended before declared size', 'archive_source_changed')
             remaining -= len(chunk)
             digest.update(chunk)
         after = os.fstat(stream.fileno())
     identity = lambda info: (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
     if identity(before) != identity(after) or identity(after) != identity(os.stat(name, follow_symlinks=False)):
-        raise ValueError('Published JSON changed during verification')
+        raise ArchiveEvidenceError('Published JSON changed during verification', 'archive_source_changed')
     if digest.hexdigest() != facts['sha256']:
-        raise ValueError('Published JSON changed before final delivery')
+        raise ArchiveDigestMismatch('Published JSON changed before final delivery')
 
 
 def _continuation_arguments(args):
@@ -512,7 +514,8 @@ def main():
         _emit_read_json(encoded)
         return 1
     if args.delivery:
-        from archive_delivery import finalize_delivery, archive_user_message, archive_user_notice
+        from archive_delivery import (ArchiveEvidenceError, archive_failure_code, archive_receipt,
+                                      finalize_delivery, archive_user_message, archive_user_notice)
         payload = json.loads(encoded)
         facts = payload['output']
         delivery = None
@@ -520,23 +523,33 @@ def main():
         try:
             _verify_exported_json(args.output, facts)
             archive_attempted = True
-            delivery = finalize_delivery(args.output, [args.input], status='read_exported')
+            delivery = finalize_delivery(args.output, [args.input], status='read_exported',
+                                         expected_sha256=facts['sha256'])
             for item in delivery.get('files', []):
                 if item.get('archive_verified') and (item.get('bytes') != facts['bytes'] or item.get('sha256') != facts['sha256']):
-                    raise ValueError('Final archive does not match the published JSON manifest')
+                    raise ArchiveEvidenceError('Final archive does not match the published JSON manifest', 'archive_target_changed')
         except (OSError, ValueError, ParseError) as exc:
             if delivery is None:
                 delivery = {'archive_contract': 'archive-delivery-v2', 'files': [
                     {'output': args.output, 'archive_status': 'failed', 'archive_verified': False}], 'warnings': []}
-            delivery.update(archive_status='failed', requested_count=1, completed_count=0,
-                            failed_count=1, reason_code='delivery_verification_failed')
+            fallback = 'archive_exception' if archive_attempted else 'publication_file_verification_failed'
+            diagnostic_code = ('archive_source_missing' if isinstance(exc, FileNotFoundError) and not archive_attempted
+                               else archive_failure_code(exc, fallback))
+            delivery.update(archive_status='failed', requested_count=1, completed_count=0, failed_count=1,
+                            reason_code='delivery_verification_failed', diagnostic_code=diagnostic_code)
             for item in delivery['files']:
                 item.update(archive_status='failed', archive_verified=False, reason_code='delivery_verification_failed')
             delivery.setdefault('warnings', []).append(str(exc))
             delivery['archive_message'] = archive_user_message(delivery)
             delivery['archive_user_notice'] = archive_user_notice(delivery)
-        payload.update(delivery=delivery, final_deliverables=[args.output], output_written=True,
-                       archive_attempted=archive_attempted)
+        receipt = archive_receipt(delivery, [args.output], attempted=archive_attempted,
+                                  sha256=facts['sha256'])
+        delivery.update(receipt)
+        cleanup_complete = delivery.get('cleanup_complete')
+        if not archive_attempted and 'cleanup_complete' not in delivery:
+            cleanup_complete = True
+        payload.update(delivery=delivery, output_written=True, **receipt,
+                       cleanup_complete=cleanup_complete)
         encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
     fits = _emit_read_json(encoded)
     if not fits:
