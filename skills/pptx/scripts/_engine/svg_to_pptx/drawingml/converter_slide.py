@@ -690,11 +690,11 @@ def convert_svg_to_slide_shapes(
     # the count is reasonable. Presenter-click animation should reveal
     # semantic blocks, not atomized drawing primitives, so fallback is
     # intentionally capped at a low count.
-    _ANIM_FALLBACK_CAP = 8
+    anim_fallback_cap = 8
     if (
         not has_top_level_group
         and not ctx.anim_targets
-        and 0 < len(fallback_targets) <= _ANIM_FALLBACK_CAP
+        and 0 < len(fallback_targets) <= anim_fallback_cap
     ):
         ctx.anim_targets = fallback_targets
 
