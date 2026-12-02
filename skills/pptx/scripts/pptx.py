@@ -204,7 +204,13 @@ def main(argv: list[str] | None = None) -> int:
             bounded_error = isinstance(budget, int) and MIN_MAX_OUTPUT_BYTES <= budget <= MAX_MAX_OUTPUT_BYTES
             if not bounded_error:
                 message = message[:4000]
-        failure = {"schema": RESULT_SCHEMA, "ok": False, "command": command, "error": {"code": code, "message": message}}
+        error_payload: dict[str, object] = {"code": code, "message": message}
+        if command == "inspect":
+            if "--allow-office-compat" in message:
+                error_payload["retry_with"] = "--allow-office-compat"
+            elif "--allow-png-zero-padding" in message:
+                error_payload["retry_with"] = "--allow-png-zero-padding"
+        failure = {"schema": RESULT_SCHEMA, "ok": False, "command": command, "error": error_payload}
         response = json.dumps(failure, ensure_ascii=False) + "\n"
         if bounded_error:
             while len(response.encode("utf-8")) > budget:

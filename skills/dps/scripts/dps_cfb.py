@@ -40,9 +40,13 @@ class CompoundFile:
             if not (presentation and self.major == 3 and self.header_clsid == LEGACY_PPT_CLSID):
                 raise ValueError('Nonzero CFB header CLSID')
         if data[34:40]!=bytes(6):
-            raise ValueError('Nonzero reserved CFB header bytes')
+            if not presentation:
+                raise ValueError('Nonzero reserved CFB header bytes')
+            self.quirks.append('cfb_nonzero_reserved_header_bytes')
         if len(data)%self.sector_size:
-            raise ValueError('CFB physical length is not sector aligned')
+            if not presentation:
+                raise ValueError('CFB physical length is not sector aligned')
+            self.quirks.append('cfb_trailing_unaligned_bytes')
         if self.sector_count<2:
             raise ValueError('CFB file lacks required header, FAT and directory sectors')
         if any(data[512:self.sector_size]):

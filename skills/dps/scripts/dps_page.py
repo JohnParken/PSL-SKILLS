@@ -120,22 +120,30 @@ def content_page(doc, source_hash, *, slides=None, notes="include", query=None, 
     binding = hashlib.sha256(line(["dps_content_page_v1", source_hash, numbers, notes, view, query])).digest()
     gaps = len(doc["issues"]) + sum(len(slide.get("issues", [])) for slide in selected)
     visual_code = "visual_content_unavailable"
-    visual_count = 0
-    visual_samples = []
+    code_counts = {}
+    for slide in selected:
+        for issue in slide.get("issues", ()):
+            code = issue["code"]
+            code_counts[code] = code_counts.get(code, 0) + 1
+    summarized_codes = {code for code, count in code_counts.items()
+                        if code == visual_code or count > 10}
+    summary_buckets = {code: {"count": 0, "samples": []} for code in sorted(summarized_codes)}
     projected = []
     for slide in selected:
-        if not any(issue["code"] == visual_code for issue in slide.get("issues", ())):
+        if not any(issue["code"] in summarized_codes for issue in slide.get("issues", ())):
             projected.append(slide)
             continue
         copy = dict(slide)
         rest = []
         for issue in slide["issues"]:
-            if issue["code"] != visual_code:
+            code = issue["code"]
+            if code not in summarized_codes:
                 rest.append(issue)
                 continue
-            visual_count += 1
-            if len(visual_samples) < 3:
-                visual_samples.append(dict(issue, slide_number=slide["slide_number"]))
+            bucket = summary_buckets[code]
+            bucket["count"] += 1
+            if len(bucket["samples"]) < 3:
+                bucket["samples"].append(dict(issue, slide_number=slide["slide_number"]))
         if rest:
             copy["issues"] = rest
         else:
@@ -153,11 +161,15 @@ def content_page(doc, source_hash, *, slides=None, notes="include", query=None, 
     base = {"schema_version": "dps_content_page_v1", "format": doc["format"],
             "status": "partial" if gaps else "ok", "slide_count": len(doc["slides"]),
             "selected_slide_count": len(selected), "view": view, "notes": notes, "issue_count": gaps}
-    if visual_count:
-        base["issues_summary"] = {visual_code: {
-            "count": visual_count, "samples": visual_samples,
-            "omitted_count": visual_count - len(visual_samples),
-        }}
+    if summary_buckets:
+        base["issues_summary"] = {
+            code: {
+                "count": bucket["count"],
+                "samples": bucket["samples"],
+                "omitted_count": bucket["count"] - len(bucket["samples"]),
+            }
+            for code, bucket in summary_buckets.items()
+        }
     if doc["issues"]:
         base["issues"] = doc["issues"]
 

@@ -1,0 +1,178 @@
+"""Resilience tests: single-object/slide failures degrade to partial without aborting valid slides."""
+from io import BytesIO
+from pathlib import Path
+import struct
+import sys
+import unittest
+import zipfile
+import zlib
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+from dps_fixtures import compound, container, presentation_streams, rec
+from dps_page import content_page
+from dps_records import ReadError
+from read_dps import read_bytes
+
+
+def _binary_deck_with_chart_blob(blob, *, instance=1):
+    def persist(pid, page_id):
+        return rec(1011, struct.pack("<5I", pid, 0, 0, page_id, 0))
+
+    def drawing(*shapes):
+        root_shape = container(0xF004, rec(0xF009, bytes(16), version=1),
+                               rec(0xF00A, struct.pack("<II", 1024, 5), version=2))
+        return container(1036, container(0xF002, rec(0xF008, struct.pack("<II", len(shapes) + 1, 1026), instance=1),
+                                         container(0xF003, root_shape, *shapes)))
+
+    def text_shape(sid, text):
+        shape = rec(0xF00A, struct.pack("<II", sid, 0xA00), version=2, instance=75)
+        return container(0xF004, shape, rec(0xF00D, rec(3999, struct.pack("<I", 1))
+                                            + rec(4000, text.encode("utf-16le"))))
+
+    storage = rec(4113, blob, instance=instance)
+    descriptor = rec(4035, struct.pack("<6I", 1, 0, 11, 14, 4, 0), version=1)
+    document = container(1000, rec(1001, bytes(40)),
+                         container(4080, persist(2, 256), persist(3, 257)),
+                         container(1033, container(4044, descriptor)))
+    chart_sp = rec(0xF00A, struct.pack("<II", 1026, 0xA10), version=2, instance=75)
+    chart = container(0xF004, chart_sp, rec(0xF011, rec(3009, struct.pack("<I", 11))))
+    slide1 = container(1006, rec(1007, bytes(24), version=2), drawing(text_shape(1027, "第一页正文"), chart))
+    slide2 = container(1006, rec(1007, bytes(24), version=2), drawing(text_shape(1028, "第二页保留")))
+    chunks = [document, slide1, slide2, storage]
+    offsets = [sum(map(len, chunks[:i])) for i in range(4)]
+    directory_pos = sum(map(len, chunks))
+    directory = rec(6002, struct.pack("<5I", (4 << 20) | 1, *offsets))
+    edit_pos = directory_pos + len(directory)
+    edit = rec(4085, struct.pack("<6IHH", 256, 0x03000000, 0, directory_pos, 1, 5, 1, 0))
+    current = rec(4086, struct.pack("<IIIHHBBHI", 20, 0xE391C05F, edit_pos, 0, 0x03F4, 3, 0, 0, 8))
+    return compound({"Current User": current, "PowerPoint Document": b"".join([*chunks, directory, edit])})
+
+
+def _zip_ooxml(members):
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def _base_ooxml(*, slide1_xml=None, notes1_xml=None):
+    p_ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    r_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+    ct_ns = "http://schemas.openxmlformats.org/package/2006/content-types"
+
+    def make_slide(text):
+        return (
+            f'<p:sld xmlns:p="{p_ns}" xmlns:a="{a_ns}"><p:cSld><p:spTree>'
+            f'<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+            f'<p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+            f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>'
+            f'</p:spTree></p:cSld></p:sld>'
+        ).encode("utf-8")
+
+    members = {
+        "[Content_Types].xml": (
+            f'<Types xmlns="{ct_ns}">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+            '<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
+            '<Override PartName="/ppt/slides/slide2.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
+            + ('<Override PartName="/ppt/notesSlides/notesSlide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>' if notes1_xml is not None else '')
+            + '</Types>'
+        ).encode("utf-8"),
+        "_rels/.rels": (
+            f'<Relationships xmlns="{pkg_ns}">'
+            f'<Relationship Id="rId1" Type="{r_ns}/officeDocument" Target="ppt/presentation.xml"/>'
+            '</Relationships>'
+        ).encode("utf-8"),
+        "ppt/presentation.xml": (
+            f'<p:presentation xmlns:p="{p_ns}" xmlns:r="{r_ns}"><p:sldIdLst>'
+            '<p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/>'
+            '</p:sldIdLst></p:presentation>'
+        ).encode("utf-8"),
+        "ppt/_rels/presentation.xml.rels": (
+            f'<Relationships xmlns="{pkg_ns}">'
+            f'<Relationship Id="rId1" Type="{r_ns}/slide" Target="slides/slide1.xml"/>'
+            f'<Relationship Id="rId2" Type="{r_ns}/slide" Target="slides/slide2.xml"/>'
+            '</Relationships>'
+        ).encode("utf-8"),
+        "ppt/slides/slide1.xml": slide1_xml if slide1_xml is not None else make_slide("首页正常正文"),
+        "ppt/slides/slide2.xml": make_slide("第二页完整保留"),
+    }
+    if notes1_xml is not None:
+        members["ppt/slides/_rels/slide1.xml.rels"] = (
+            f'<Relationships xmlns="{pkg_ns}">'
+            f'<Relationship Id="rNote1" Type="{r_ns}/notesSlide" Target="../notesSlides/notesSlide1.xml"/>'
+            '</Relationships>'
+        ).encode("utf-8")
+        members["ppt/notesSlides/notesSlide1.xml"] = notes1_xml
+    return _zip_ooxml(members)
+
+
+class DpsResilienceTests(unittest.TestCase):
+    def test_corrupt_embedded_chart_degrades_to_partial_without_blocking_slides(self):
+        bad_blob = struct.pack("<I", 8) + b"not-valid-zlib"
+        doc = read_bytes(_binary_deck_with_chart_blob(bad_blob, instance=1))
+        self.assertEqual(doc["status"], "partial")
+        self.assertEqual(len(doc["slides"]), 2)
+        s1_texts = [b["text"] for b in doc["slides"][0].get("blocks", []) if b["kind"] == "paragraph"]
+        self.assertIn("第一页正文", s1_texts)
+        self.assertTrue(any(i["code"] == "chart_parse_failed" for i in doc["slides"][0].get("issues", [])))
+        s2_texts = [b["text"] for b in doc["slides"][1].get("blocks", []) if b["kind"] == "paragraph"]
+        self.assertEqual(s2_texts, ["第二页保留"])
+
+    def test_encrypted_embedded_chart_still_fails_closed(self):
+        enc_book = compound({"EncryptedPackage": b"protected"})
+        with self.assertRaises(ReadError) as exc:
+            read_bytes(_binary_deck_with_chart_blob(enc_book, instance=0))
+        self.assertEqual(exc.exception.code, "encrypted_unsupported")
+
+    def test_cfb_nonfatal_header_quirks_read_as_partial(self):
+        raw = bytearray(compound(presentation_streams()))
+        raw[34:40] = b"\x02" * 6       # Nonzero reserved header bytes
+        raw.extend(b"\x00" * 17)       # Trailing unaligned padding bytes
+        doc = read_bytes(bytes(raw))
+        self.assertEqual(doc["status"], "partial")
+        codes = {i["code"] for i in doc["issues"]}
+        self.assertEqual(codes, {
+            "cfb_nonzero_reserved_header_bytes",
+            "cfb_trailing_unaligned_bytes",
+        })
+        self.assertEqual(len(doc["slides"]), 2)
+
+    def test_ooxml_single_bad_slide_does_not_abort_remaining_slides(self):
+        doc = read_bytes(_base_ooxml(slide1_xml=b"<broken_xml"))
+        self.assertEqual(doc["status"], "partial")
+        self.assertEqual(len(doc["slides"]), 2)
+        self.assertEqual(doc["slides"][0]["issues"], [{"code": "slide_parse_failed"}])
+        self.assertEqual(doc["slides"][1]["blocks"][0]["text"], "第二页完整保留")
+
+    def test_ooxml_single_bad_notes_preserves_slide_body(self):
+        doc = read_bytes(_base_ooxml(notes1_xml=b"<bad_notes"))
+        self.assertEqual(doc["status"], "partial")
+        self.assertEqual(doc["slides"][0]["blocks"][0]["text"], "首页正常正文")
+        self.assertEqual(doc["slides"][0]["issues"], [{"code": "notes_unavailable"}])
+
+    def test_high_frequency_slide_issues_are_aggregated_into_issues_summary(self):
+        slides = [
+            {"slide_number": i, "blocks": [{"kind": "paragraph", "text": f"页{i}"}],
+             "issues": [{"code": "chart_parse_failed", "object": "chart"}]}
+            for i in range(1, 16)
+        ]
+        doc = {"schema_version": "dps_document_v1", "format": "ms_ppt", "slides": slides,
+               "issues": [], "status": "partial"}
+        page = content_page(doc, "a" * 64)
+        self.assertEqual(page["status"], "partial")
+        self.assertEqual(page["issue_count"], 15)
+        summary = page["issues_summary"]["chart_parse_failed"]
+        self.assertEqual(summary["count"], 15)
+        self.assertEqual(len(summary["samples"]), 3)
+        self.assertEqual(summary["omitted_count"], 12)
+        self.assertTrue(all("issues" not in s for s in page["slides"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

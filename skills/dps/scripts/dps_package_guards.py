@@ -204,6 +204,10 @@ class XmlBudgetExceeded(ValueError):
     """A shared XML parsing limit has been reached."""
 
 
+class MalformedXmlError(ValueError):
+    """XML syntax error distinct from security or budget violations."""
+
+
 class XmlBudget:
     """Cumulative allocation counters for one package/read/validation operation.
 
@@ -339,7 +343,7 @@ def _checked(data, *, budget=None):
         names_parser.StartElementHandler = expanded_start
         names_parser.Parse(data, True)
     except expat.ExpatError as exc:
-        raise ValueError(f"Invalid XML: {exc}") from exc
+        raise MalformedXmlError(f"Invalid XML: {exc}") from exc
     return data
 
 

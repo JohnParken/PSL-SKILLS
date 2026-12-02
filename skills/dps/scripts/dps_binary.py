@@ -1,5 +1,6 @@
 """Read the current slide list and match speaker notes by slide identifiers."""
 import struct
+import zlib
 
 from dps_binary_content import binary_content
 from dps_cfb import CompoundFile, LEGACY_PPT_CLSID
@@ -68,10 +69,19 @@ def read_binary(data, notes, make_slide):
         global_issues.append({"code": "cfb_nonstandard_presentation_clsid"})
     if any(component.casefold() in {"vba", "_vba_project", "macros"} for path in book.paths for component in path):
         global_issues.append({"code": "macro_omitted"})
+    def safe_resolve(oid):
+        try:
+            return objects.resolve(oid)
+        except ReadError:
+            raise
+        except (ValueError, struct.error, zlib.error):
+            objects.issues.append({"code": "chart_parse_failed", "object": "chart"})
+            return {"kind": "chart", "source": "missing_cache"}
+
     for number, (pid, page_id, outline) in enumerate(lists.get(0, []), 1):
         slide = view.get(pid, 1006)
         fields = page_atom(slide, 1007, 24)
-        blocks, issues = binary_content(slide, outline, objects.resolve)
+        blocks, issues = binary_content(slide, outline, safe_resolve)
         issues.extend(objects.take_issues())
         note_blocks = []
         note_id = struct.unpack_from("<I", fields, 16)[0]
@@ -83,7 +93,7 @@ def read_binary(data, notes, make_slide):
                 note = view.get(note_pid, 1008)
                 if struct.unpack_from("<I", page_atom(note, 1009, 8))[0] != page_id:
                     raise ValueError("Notes point to a different presentation slide")
-                note_blocks, gaps = binary_content(note, note_outline, objects.resolve, notes=True)
+                note_blocks, gaps = binary_content(note, note_outline, safe_resolve, notes=True)
                 issues.extend({**gap, "scope": "notes"} for gap in gaps + objects.take_issues())
         slides.append(make_slide(number, blocks, note_blocks, issues))
     return slides, global_issues

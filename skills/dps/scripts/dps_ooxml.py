@@ -3,7 +3,7 @@ from io import BytesIO
 from posixpath import split
 import zipfile
 
-from dps_package_guards import (XmlBudget, check_archive, parse_xml, preflight_archive,
+from dps_package_guards import (MalformedXmlError, XmlBudget, check_archive, parse_xml, preflight_archive,
                                 read_part, resolve_internal_target)
 from dps_records import ReadError
 from dps_xml_content import xml_content
@@ -134,7 +134,11 @@ def read_ooxml(data, notes, make_slide):
                     or len(sid) > 10 or not 256 <= int(sid) <= 2147483647 or int(sid) in slide_ids or not rid):
                 raise ValueError("Invalid or duplicate presentation slide identifier")
             slide_ids.add(int(sid))
-            result = package.resolve(part, rid, "slide")
+            try:
+                result = package.resolve(part, rid, "slide")
+            except MalformedXmlError:
+                slides.append(make_slide(number, [], [], [{"code": "slide_parse_failed"}]))
+                continue
             if not result:
                 slides.append(make_slide(number, [], [], [{"code": "slide_unavailable"}]))
                 continue
@@ -142,14 +146,21 @@ def read_ooxml(data, notes, make_slide):
             if slide_part in targets:
                 raise ValueError("Multiple slide entries resolve to the same part")
             targets.add(slide_part)
-            blocks, issues = xml_content(slide_root, slide_part, package.resolve)
+            try:
+                blocks, issues = xml_content(slide_root, slide_part, package.resolve)
+            except MalformedXmlError:
+                slides.append(make_slide(number, [], [], [{"code": "slide_parse_failed"}]))
+                continue
             note_blocks = []
             if notes:
                 refs = package.of_kind(slide_part, "notesSlide")
                 if len(refs) > 1:
                     raise ValueError("Ambiguous notes relationship")
                 if refs:
-                    note = package.resolve(slide_part, refs[0], "notesSlide")
+                    try:
+                        note = package.resolve(slide_part, refs[0], "notesSlide")
+                    except MalformedXmlError:
+                        note = None
                     if note:
                         if note[0] in note_owners:
                             raise ValueError("Multiple presentation slides reference the same notes part")
@@ -157,8 +168,11 @@ def read_ooxml(data, notes, make_slide):
                         back_refs = package.of_kind(note[0], "slide")
                         if back_refs and (len(back_refs) != 1 or package.rels(note[0])[back_refs[0]][1] != slide_part):
                             raise ValueError("Notes point to a different slide")
-                        note_blocks, gaps = xml_content(note[1], note[0], package.resolve, notes=True)
-                        issues.extend({**gap, "scope": "notes"} for gap in gaps)
+                        try:
+                            note_blocks, gaps = xml_content(note[1], note[0], package.resolve, notes=True)
+                            issues.extend({**gap, "scope": "notes"} for gap in gaps)
+                        except MalformedXmlError:
+                            issues.append({"code": "notes_unavailable"})
                     else:
                         issues.append({"code": "notes_unavailable"})
             slides.append(make_slide(number, blocks, note_blocks, issues))

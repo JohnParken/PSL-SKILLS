@@ -178,18 +178,28 @@ def _alternate_content_branch(root: ET.Element, understood_choices: set[ET.Eleme
     return selected if selected is not None else fallback
 
 
-def _semantic_elements(root: ET.Element, understood_choices: set[ET.Element]) -> Iterator[ET.Element]:
+def _semantic_elements(root: ET.Element, understood_choices: set[ET.Element], *,
+                       allow_office_compat: bool = False, diagnostics: list | None = None) -> Iterator[ET.Element]:
     """Traverse one MCE branch for text/counts; safety checks still inspect all."""
     if root.tag == "{" + MC_NS + "}AlternateContent":
         branch = _alternate_content_branch(root, understood_choices, "PPTX")
         if branch is None:
-            raise ValidationError("PPTX: AlternateContent has no supported Choice or Fallback for inspection")
+            if allow_office_compat:
+                if diagnostics is not None and not any(d.get("code") == "unsupported_alternate_content_skipped" for d in diagnostics):
+                    diagnostics.append({"code": "unsupported_alternate_content_skipped"})
+                return
+            raise ValidationError(
+                "PPTX: AlternateContent has no supported Choice or Fallback for inspection "
+                "(inspect may opt in with --allow-office-compat)"
+            )
         for child in branch:
-            yield from _semantic_elements(child, understood_choices)
+            yield from _semantic_elements(child, understood_choices,
+                                          allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         return
     yield root
     for child in root:
-        yield from _semantic_elements(child, understood_choices)
+        yield from _semantic_elements(child, understood_choices,
+                                      allow_office_compat=allow_office_compat, diagnostics=diagnostics)
 
 
 @dataclass
@@ -485,7 +495,15 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
                     "inspect may opt in with --allow-office-compat)"
                 )
         elif content_type.startswith("image/"):
-            raise ValidationError(f"{label}: only PNG and JPEG media are supported ({name}: {content_type})")
+            if allow_office_compat and not workbook:
+                package.skipped_media.add(name)
+                if diagnostics is not None:
+                    diagnostics.append({"code": "unsupported_media_skipped", "part": name, "content_type": content_type})
+            else:
+                raise ValidationError(
+                    f"{label}: only PNG and JPEG media are supported ({name}: {content_type}; "
+                    "inspect may opt in with --allow-office-compat)"
+                )
         elif content_type in OFFICE_EMBEDDED_FONT_TYPES and name.startswith("ppt/fonts/"):
             if allow_office_compat and not workbook:
                 if diagnostics is not None:
@@ -599,16 +617,19 @@ def _typed_root(package: _Package, name: str, tag: str, type_suffix: str) -> ET.
     return root
 
 
-def _paragraph_text(root: ET.Element, understood_choices: set[ET.Element], *, keep_empty: bool) -> tuple[list[str], int]:
+def _paragraph_text(root: ET.Element, understood_choices: set[ET.Element], *, keep_empty: bool,
+                    allow_office_compat: bool = False, diagnostics: list | None = None) -> tuple[list[str], int]:
     """Return stored text and the number of paragraphs losing math structure."""
     paragraphs = []
     math_paragraphs = 0
-    for paragraph in _semantic_elements(root, understood_choices):
+    for paragraph in _semantic_elements(root, understood_choices,
+                                        allow_office_compat=allow_office_compat, diagnostics=diagnostics):
         if paragraph.tag != "{" + A_NS + "}p":
             continue
         pieces = []
         contains_math = False
-        for item in _semantic_elements(paragraph, understood_choices):
+        for item in _semantic_elements(paragraph, understood_choices,
+                                       allow_office_compat=allow_office_compat, diagnostics=diagnostics):
             contains_math |= item.tag.startswith("{" + MATH_NS + "}")
             if item.tag in ("{" + A_NS + "}t", "{" + MATH_NS + "}t"):
                 pieces.append(item.text or "")
@@ -621,7 +642,8 @@ def _paragraph_text(root: ET.Element, understood_choices: set[ET.Element], *, ke
     return paragraphs, math_paragraphs
 
 
-def _non_table_paragraph_text(root: ET.Element, understood_choices: set[ET.Element]) -> list[str]:
+def _non_table_paragraph_text(root: ET.Element, understood_choices: set[ET.Element], *,
+                              allow_office_compat: bool = False, diagnostics: list | None = None) -> list[str]:
     """Extract non-empty paragraph text from slide shapes while skipping native tables."""
     def walk(node: ET.Element) -> Iterator[ET.Element]:
         if node.tag == "{" + A_NS + "}tbl":
@@ -629,6 +651,8 @@ def _non_table_paragraph_text(root: ET.Element, understood_choices: set[ET.Eleme
         if node.tag == "{" + MC_NS + "}AlternateContent":
             branch = _alternate_content_branch(node, understood_choices, "PPTX")
             if branch is None:
+                if allow_office_compat:
+                    return
                 raise ValidationError("PPTX: AlternateContent has no supported Choice or Fallback for inspection")
             for child in branch:
                 yield from walk(child)
@@ -642,7 +666,8 @@ def _non_table_paragraph_text(root: ET.Element, understood_choices: set[ET.Eleme
         if element.tag != "{" + A_NS + "}p":
             continue
         pieces = []
-        for item in _semantic_elements(element, understood_choices):
+        for item in _semantic_elements(element, understood_choices,
+                                       allow_office_compat=allow_office_compat, diagnostics=diagnostics):
             if item.tag in ("{" + A_NS + "}t", "{" + MATH_NS + "}t"):
                 pieces.append(item.text or "")
             elif item.tag == "{" + A_NS + "}br":
@@ -653,30 +678,35 @@ def _non_table_paragraph_text(root: ET.Element, understood_choices: set[ET.Eleme
     return paragraphs
 
 
-def _slide_title(root: ET.Element, understood_choices: set[ET.Element]) -> str | None:
+def _slide_title(root: ET.Element, understood_choices: set[ET.Element], *,
+                 allow_office_compat: bool = False, diagnostics: list | None = None) -> str | None:
     """Return normalized text of the first non-empty title/ctrTitle placeholder, if any."""
-    for shape in _semantic_elements(root, understood_choices):
+    for shape in _semantic_elements(root, understood_choices,
+                                    allow_office_compat=allow_office_compat, diagnostics=diagnostics):
         if shape.tag != "{" + P_NS + "}sp":
             continue
-        nonvisual = _semantic_child(shape, "{" + P_NS + "}nvSpPr", understood_choices)
-        properties = _semantic_child(nonvisual, "{" + P_NS + "}nvPr", understood_choices) if nonvisual is not None else None
-        placeholder = _semantic_child(properties, "{" + P_NS + "}ph", understood_choices) if properties is not None else None
+        nonvisual = _semantic_child(shape, "{" + P_NS + "}nvSpPr", understood_choices, allow_office_compat=allow_office_compat)
+        properties = _semantic_child(nonvisual, "{" + P_NS + "}nvPr", understood_choices, allow_office_compat=allow_office_compat) if nonvisual is not None else None
+        placeholder = _semantic_child(properties, "{" + P_NS + "}ph", understood_choices, allow_office_compat=allow_office_compat) if properties is not None else None
         if placeholder is None or placeholder.get("type") not in ("title", "ctrTitle"):
             continue
-        paragraphs, _ = _paragraph_text(shape, understood_choices, keep_empty=False)
+        paragraphs, _ = _paragraph_text(shape, understood_choices, keep_empty=False,
+                                        allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         title = re.sub(r"\s+", " ", " ".join(paragraphs)).strip()
         if title:
             return title
     return None
 
 
-def _image_descriptions(root: ET.Element, understood_choices: set[ET.Element]) -> list[dict]:
+def _image_descriptions(root: ET.Element, understood_choices: set[ET.Element], *,
+                        allow_office_compat: bool = False, diagnostics: list | None = None) -> list[dict]:
     items = []
-    for element in _semantic_elements(root, understood_choices):
+    for element in _semantic_elements(root, understood_choices,
+                                      allow_office_compat=allow_office_compat, diagnostics=diagnostics):
         if element.tag != "{" + P_NS + "}pic":
             continue
-        nv = _semantic_child(element, "{" + P_NS + "}nvPicPr", understood_choices)
-        cnv = _semantic_child(nv, "{" + P_NS + "}cNvPr", understood_choices) if nv is not None else None
+        nv = _semantic_child(element, "{" + P_NS + "}nvPicPr", understood_choices, allow_office_compat=allow_office_compat)
+        cnv = _semantic_child(nv, "{" + P_NS + "}cNvPr", understood_choices, allow_office_compat=allow_office_compat) if nv is not None else None
         if cnv is None:
             continue
         entry = {}
@@ -691,10 +721,12 @@ def _image_descriptions(root: ET.Element, understood_choices: set[ET.Element]) -
     return items
 
 
-def _slide_links(root: ET.Element, understood_choices: set[ET.Element], rels: dict[str, _Relationship]) -> list[dict]:
+def _slide_links(root: ET.Element, understood_choices: set[ET.Element], rels: dict[str, _Relationship], *,
+                 allow_office_compat: bool = False, diagnostics: list | None = None) -> list[dict]:
     items = []
     seen = set()
-    for element in _semantic_elements(root, understood_choices):
+    for element in _semantic_elements(root, understood_choices,
+                                      allow_office_compat=allow_office_compat, diagnostics=diagnostics):
         if element.tag not in ("{" + A_NS + "}hlinkClick", "{" + A_NS + "}hlinkHover"):
             continue
         rel = rels.get(element.get("{" + R_NS + "}id", ""))
@@ -716,38 +748,56 @@ def _slide_links(root: ET.Element, understood_choices: set[ET.Element], rels: di
     return items
 
 
-def _smartart_rel_ids(root: ET.Element, understood_choices: set[ET.Element]) -> Iterator[ET.Element]:
+def _smartart_rel_ids(root: ET.Element, understood_choices: set[ET.Element], *,
+                      allow_office_compat: bool = False) -> Iterator[ET.Element]:
     for child in root:
         if child.tag == "{" + DGM_NS + "}relIds":
             yield child
         elif child.tag == "{" + MC_NS + "}AlternateContent":
             branch = _alternate_content_branch(child, understood_choices, "PPTX")
             if branch is None:
+                if allow_office_compat:
+                    continue
                 raise ValidationError("PPTX: AlternateContent has no supported Choice or Fallback for inspection")
-            yield from _smartart_rel_ids(branch, understood_choices)
+            yield from _smartart_rel_ids(branch, understood_choices, allow_office_compat=allow_office_compat)
 
 
 def _smartart_extract(package: _Package, slide_root: ET.Element, owner: str,
-                      understood_choices: set[ET.Element]) -> tuple[list[dict], list[dict]]:
+                      understood_choices: set[ET.Element], *,
+                      allow_office_compat: bool = False, diagnostics: list | None = None) -> tuple[list[dict], list[dict]]:
     relationships = package.relationships.get(owner, {})
     items, diags, total_chars = [], [], 0
-    for graphic_data in _semantic_elements(slide_root, understood_choices):
+    for graphic_data in _semantic_elements(slide_root, understood_choices,
+                                           allow_office_compat=allow_office_compat, diagnostics=diagnostics):
         if graphic_data.tag != "{" + A_NS + "}graphicData" or graphic_data.get("uri") != DGM_NS:
             continue
-        for rel_ids in _smartart_rel_ids(graphic_data, understood_choices):
+        for rel_ids in _smartart_rel_ids(graphic_data, understood_choices, allow_office_compat=allow_office_compat):
             identifier = rel_ids.get("{" + R_NS + "}dm", "")
             relation = relationships.get(identifier)
             if (not identifier or relation is None or relation.external
                     or relation.kind != REL_BASE + "diagramData"):
-                raise ValidationError("PPTX: SmartArt has a missing or invalid diagram data relationship")
+                if allow_office_compat:
+                    diags.append({"code": "smartart_unavailable", "scope": "slide"})
+                    continue
+                raise ValidationError(
+                    "PPTX: SmartArt has a missing or invalid diagram data relationship "
+                    "(inspect may opt in with --allow-office-compat)"
+                )
             target = relation.target
             dgm_root = package.xml.get(target)
             if (dgm_root is None or package.types.get(target) != DIAGRAM_DATA_TYPE
                     or dgm_root.tag != "{" + DGM_NS + "}dataModel"):
-                raise ValidationError("PPTX: SmartArt diagram data target has an invalid type")
+                if allow_office_compat:
+                    diags.append({"code": "smartart_unavailable", "scope": "slide", "part": target})
+                    continue
+                raise ValidationError(
+                    "PPTX: SmartArt diagram data target has an invalid type "
+                    "(inspect may opt in with --allow-office-compat)"
+                )
             texts: list[str] = []
             for point in dgm_root.iter("{" + DGM_NS + "}pt"):
-                extracted, _ = _paragraph_text(point, understood_choices, keep_empty=False)
+                extracted, _ = _paragraph_text(point, understood_choices, keep_empty=False,
+                                               allow_office_compat=allow_office_compat, diagnostics=diagnostics)
                 if not extracted:
                     direct = [(t.text or "").strip() for t in point.iter("{" + DGM_NS + "}t") if (t.text or "").strip()]
                     extracted = direct
@@ -761,7 +811,8 @@ def _smartart_extract(package: _Package, slide_root: ET.Element, owner: str,
     return items, diags
 
 
-def _semantic_child(root: ET.Element, tag: str, understood_choices: set[ET.Element]) -> ET.Element | None:
+def _semantic_child(root: ET.Element, tag: str, understood_choices: set[ET.Element], *,
+                    allow_office_compat: bool = False) -> ET.Element | None:
     """Find a direct semantic child, transparently traversing MCE wrappers."""
     for child in root:
         if child.tag == tag:
@@ -769,30 +820,37 @@ def _semantic_child(root: ET.Element, tag: str, understood_choices: set[ET.Eleme
         if child.tag == "{" + MC_NS + "}AlternateContent":
             branch = _alternate_content_branch(child, understood_choices, "PPTX")
             if branch is None:
+                if allow_office_compat:
+                    continue
                 raise ValidationError("PPTX: AlternateContent has no supported Choice or Fallback for inspection")
-            found = _semantic_child(branch, tag, understood_choices)
+            found = _semantic_child(branch, tag, understood_choices, allow_office_compat=allow_office_compat)
             if found is not None:
                 return found
     return None
 
 
-def _notes_text(root: ET.Element, understood_choices: set[ET.Element]) -> tuple[list[str], int]:
+def _notes_text(root: ET.Element, understood_choices: set[ET.Element], *,
+                allow_office_compat: bool = False, diagnostics: list | None = None) -> tuple[list[str], int]:
     paragraphs = []
     math_paragraphs = 0
-    for shape in _semantic_elements(root, understood_choices):
+    for shape in _semantic_elements(root, understood_choices,
+                                    allow_office_compat=allow_office_compat, diagnostics=diagnostics):
         if shape.tag == "{" + P_NS + "}sp":
-            nonvisual = _semantic_child(shape, "{" + P_NS + "}nvSpPr", understood_choices)
-            properties = _semantic_child(nonvisual, "{" + P_NS + "}nvPr", understood_choices) if nonvisual is not None else None
-            placeholder = _semantic_child(properties, "{" + P_NS + "}ph", understood_choices) if properties is not None else None
+            nonvisual = _semantic_child(shape, "{" + P_NS + "}nvSpPr", understood_choices, allow_office_compat=allow_office_compat)
+            properties = _semantic_child(nonvisual, "{" + P_NS + "}nvPr", understood_choices, allow_office_compat=allow_office_compat) if nonvisual is not None else None
+            placeholder = _semantic_child(properties, "{" + P_NS + "}ph", understood_choices, allow_office_compat=allow_office_compat) if properties is not None else None
             if placeholder is not None and placeholder.get("type") in ("sldImg", "sldNum", "dt", "ftr", "hdr"):
                 continue
-            text, count = _paragraph_text(shape, understood_choices, keep_empty=True)
+            text, count = _paragraph_text(shape, understood_choices, keep_empty=True,
+                                          allow_office_compat=allow_office_compat, diagnostics=diagnostics)
             paragraphs.extend(text)
             math_paragraphs += count
         elif shape.tag == "{" + P_NS + "}graphicFrame":
-            for element in _semantic_elements(shape, understood_choices):
+            for element in _semantic_elements(shape, understood_choices,
+                                              allow_office_compat=allow_office_compat, diagnostics=diagnostics):
                 if element.tag == "{" + A_NS + "}tbl":
-                    text, count = _paragraph_text(element, understood_choices, keep_empty=True)
+                    text, count = _paragraph_text(element, understood_choices, keep_empty=True,
+                                                  allow_office_compat=allow_office_compat, diagnostics=diagnostics)
                     paragraphs.extend(text)
                     math_paragraphs += count
     return paragraphs, math_paragraphs
@@ -831,7 +889,9 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
     slide_targets: set[str] = set()
     relationships = package.relationships.get(main_name, {})
     inspected_slides = []
-    content_reader = ContentReader(package, _semantic_elements, _alternate_content_branch) if include_content else None
+    def _semantic_walk(node: ET.Element, choices: set[ET.Element]) -> Iterator[ET.Element]:
+        return _semantic_elements(node, choices, allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+    content_reader = ContentReader(package, _semantic_walk, _alternate_content_branch) if include_content else None
     for number, entry in enumerate(rosters[0], 1):
         if entry.tag != "{" + P_NS + "}sldId":
             raise ValidationError("PPTX: unsupported slide roster entry")
@@ -865,9 +925,10 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
             if note_master.target not in note_master_targets:
                 raise ValidationError("PPTX: notes use an unlisted notes master")
             _typed_root(package, note_master.target, "notesMaster", "presentationml.notesMaster+xml")
-            notes, notes_math = _notes_text(note_root, package.understood_choices)
+            notes, notes_math = _notes_text(note_root, package.understood_choices,
+                                            allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         counts = {"shapes": 0, "images": 0, "tables": 0, "charts": 0}
-        for element in _semantic_elements(root, package.understood_choices):
+        for element in _semantic_walk(root, package.understood_choices):
             if element.tag in ("{" + P_NS + "}sp", "{" + P_NS + "}cxnSp"):
                 counts["shapes"] += 1
             elif element.tag == "{" + P_NS + "}pic":
@@ -876,7 +937,8 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
                 counts["tables"] += 1
             elif element.tag in ("{" + CHART_NS + "}chart", "{" + CHARTEX_NS + "}chart"):
                 counts["charts"] += 1
-        text, text_math = _paragraph_text(root, package.understood_choices, keep_empty=False)
+        text, text_math = _paragraph_text(root, package.understood_choices, keep_empty=False,
+                                          allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         slide = {
             "number": number,
             "text": text,
@@ -886,13 +948,16 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
         if root.get("show") in ("0", "false"):
             slide["hidden"] = True
         if content_reader is not None:
-            img_desc = _image_descriptions(root, package.understood_choices)
+            img_desc = _image_descriptions(root, package.understood_choices,
+                                           allow_office_compat=allow_office_compat, diagnostics=diagnostics)
             if img_desc:
                 slide["image_descriptions"] = img_desc
-            links = _slide_links(root, package.understood_choices, package.relationships.get(relation.target, {}))
+            links = _slide_links(root, package.understood_choices, package.relationships.get(relation.target, {}),
+                                 allow_office_compat=allow_office_compat, diagnostics=diagnostics)
             if links:
                 slide["links"] = links
-            smartart, smartart_diags = _smartart_extract(package, root, relation.target, package.understood_choices)
+            smartart, smartart_diags = _smartart_extract(package, root, relation.target, package.understood_choices,
+                                                         allow_office_compat=allow_office_compat, diagnostics=diagnostics)
             if smartart:
                 slide["smartart"] = smartart
             content, content_diagnostics = content_reader.extract(root, relation.target, 'slide')
@@ -922,8 +987,10 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
         inspected_slides.append(slide)
         if hints_out is not None:
             hints_out.append({
-                "title": _slide_title(root, package.understood_choices),
-                "non_table_text": _non_table_paragraph_text(root, package.understood_choices),
+                "title": _slide_title(root, package.understood_choices,
+                                      allow_office_compat=allow_office_compat, diagnostics=diagnostics),
+                "non_table_text": _non_table_paragraph_text(root, package.understood_choices,
+                                                            allow_office_compat=allow_office_compat, diagnostics=diagnostics),
             })
     title = ""
     core = _find_relationship(package, "", CORE_REL, required=False)
