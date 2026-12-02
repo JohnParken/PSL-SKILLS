@@ -1,0 +1,287 @@
+"""Focused tests for bounded PDF bookmark, TOC, and keyword location helpers."""
+
+from __future__ import annotations
+
+from io import BytesIO
+import json
+from pathlib import Path
+import sys
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+from pdf_locator import (
+    MAX_MATCH_BLOCK_BYTES,
+    MAX_SEARCH_TERMS,
+    parse_printed_toc,
+    read_bookmarks,
+    read_search_page,
+)
+
+import pdfplumber
+
+
+def _pdf_fixture(
+    pages: tuple[tuple[tuple[int, int, str], ...], ...] = ((),),
+    *,
+    crops: tuple[tuple[int, int, int, int] | None, ...] | None = None,
+    outlines: tuple[dict[str, object], ...] = (),
+) -> bytes:
+    """Create a small valid PDF with one-byte ToUnicode text and optional outlines."""
+    glyph_codes: dict[str, int] = {}
+    for page in pages:
+        for _, _, text in page:
+            for character in text:
+                if character not in glyph_codes:
+                    next_code = len(glyph_codes) + 1
+                    if next_code > 255:
+                        raise ValueError("fixture uses more than 255 distinct glyphs")
+                    glyph_codes[character] = next_code
+
+    streams = []
+    for page in pages:
+        commands = []
+        for x, y, text in page:
+            encoded = "".join(f"{glyph_codes[character]:02X}" for character in text)
+            commands.append(f"BT /F1 12 Tf 1 0 0 1 {x} {y} Tm <{encoded}> Tj ET\n")
+        streams.append("".join(commands).encode("ascii"))
+
+    page_start = 4
+    page_objects = [page_start + 2 * index for index in range(len(pages))]
+    next_object = page_start + 2 * len(pages)
+    cmap_object = next_object if glyph_codes else None
+    if cmap_object is not None:
+        next_object += 1
+    outline_root = next_object if outlines else None
+    if outline_root is not None:
+        next_object += 1 + len(outlines)
+    objects: list[bytes | None] = [None] * (next_object - 1)
+
+    catalog = b"<< /Type /Catalog /Pages 2 0 R"
+    if outline_root is not None:
+        catalog += f" /Outlines {outline_root} 0 R /PageMode /UseOutlines".encode("ascii")
+    objects[0] = catalog + b" >>"
+    kids = " ".join(f"{number} 0 R" for number in page_objects)
+    objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode("ascii")
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica"
+    if cmap_object is not None:
+        font += f" /ToUnicode {cmap_object} 0 R".encode("ascii")
+    objects[2] = font + b" >>"
+
+    for index, (page_lines, stream) in enumerate(zip(pages, streams)):
+        page_object = page_objects[index]
+        stream_object = page_object + 1
+        crop = None if crops is None else crops[index]
+        crop_entry = "" if crop is None else f" /CropBox [{crop[0]} {crop[1]} {crop[2]} {crop[3]}]"
+        page_body = (
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400]{crop_entry} "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {stream_object} 0 R >>"
+        ).encode("ascii")
+        objects[page_object - 1] = page_body
+        objects[stream_object - 1] = (
+            f"<< /Length {len(stream)} >>\nstream\n".encode("ascii") + stream + b"endstream"
+        )
+
+    if cmap_object is not None:
+        entries = "\n".join(
+            f"<{code:02X}> <{ord(character):04X}>" for character, code in glyph_codes.items()
+        )
+        cmap = (
+            "begincmap\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n"
+            f"{len(glyph_codes)} beginbfchar\n{entries}\nendbfchar\nendcmap\n"
+        ).encode("ascii")
+        objects[cmap_object - 1] = (
+            f"<< /Length {len(cmap)} >>\nstream\n".encode("ascii") + cmap + b"endstream"
+        )
+
+    if outline_root is not None:
+        node_ids = {index: outline_root + 1 + index for index in range(len(outlines))}
+        groups: dict[int | None, list[int]] = {}
+        for index, outline in enumerate(outlines):
+            parent = outline.get("parent")
+            groups.setdefault(parent if isinstance(parent, int) else None, []).append(index)
+        root_group = groups.get(None, [])
+        root_first = node_ids[root_group[0]]
+        root_last = node_ids[root_group[-1]]
+        objects[outline_root - 1] = (
+            f"<< /Type /Outlines /First {root_first} 0 R /Last {root_last} 0 R "
+            f"/Count {len(outlines)} >>"
+        ).encode("ascii")
+        for parent_index, members in groups.items():
+            parent_id = outline_root if parent_index is None else node_ids[parent_index]
+            for offset, index in enumerate(members):
+                outline = outlines[index]
+                title = str(outline["title"]).encode("utf-16-be").hex().upper()
+                body = f"<< /Title <FEFF{title}> /Parent {parent_id} 0 R".encode("ascii")
+                if offset:
+                    body += f" /Prev {node_ids[members[offset - 1]]} 0 R".encode("ascii")
+                if offset + 1 < len(members):
+                    body += f" /Next {node_ids[members[offset + 1]]} 0 R".encode("ascii")
+                if outline.get("external"):
+                    body += b" /A << /S /URI /URI (https://example.invalid) >>"
+                else:
+                    page_index = int(outline.get("page", 0))
+                    body += f" /Dest [{page_objects[page_index]} 0 R /Fit]".encode("ascii")
+                children = groups.get(index, [])
+                if children:
+                    body += (
+                        f" /First {node_ids[children[0]]} 0 R /Last {node_ids[children[-1]]} 0 R "
+                        f"/Count {len(children)}"
+                    ).encode("ascii")
+                body += b" >>"
+                objects[node_ids[index] - 1] = body
+
+    if any(body is None for body in objects):
+        raise AssertionError("fixture PDF object table has an unassigned object")
+    output = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for number, body in enumerate(objects, start=1):
+        assert body is not None
+        offsets.append(len(output))
+        output.extend(f"{number} 0 obj\n".encode("ascii"))
+        output.extend(body)
+        output.extend(b"\nendobj\n")
+    xref = len(output)
+    output.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    output.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    output.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(output)
+
+
+class PDFLocatorTests(unittest.TestCase):
+    def _search(self, data: bytes, page_number: int, terms: tuple[str, ...]):
+        with pdfplumber.open(BytesIO(data)) as pdf:
+            return read_search_page(pdf.pages[page_number - 1], terms)
+
+    def _toc(self, data: bytes, page_number: int = 1):
+        with pdfplumber.open(BytesIO(data)) as pdf:
+            return parse_printed_toc(pdf.pages[page_number - 1])
+
+    def test_bookmarks_read_internal_destinations_and_ignore_external_actions(self):
+        data = _pdf_fixture(
+            pages=((), ()),
+            outlines=(
+                {"title": "财务报告", "page": 1},
+                {"title": "外部链接", "external": True},
+            ),
+        )
+        blocks, issues = read_bookmarks(data, 2)
+        self.assertEqual(issues, [])
+        self.assertEqual(
+            blocks,
+            [
+                {"heading": {"title": "财务报告", "source": "bookmark", "level": 0, "target_page": 2}},
+                {"heading": {"title": "外部链接", "source": "bookmark", "level": 0}},
+            ],
+        )
+
+    def test_bookmarks_are_empty_normally_and_malformed_inputs_are_reported(self):
+        self.assertEqual(read_bookmarks(_pdf_fixture(), 1), ([], []))
+        self.assertEqual(read_bookmarks(b"not a pdf", 1), ([], ["bookmark_unreadable"]))
+
+    def test_search_matches_cjk_spacing_casefold_nfkc_and_multiple_terms(self):
+        data = _pdf_fixture(
+            pages=((
+                (35, 350, "参见 第八节 财务报告"),
+                (35, 320, "公 司 财 务 报 表 主 要 项 目 注 释"),
+                (35, 290, "ＮＦＫＣ ＡＢＣ"),
+            ),)
+        )
+        blocks, issues = self._search(
+            data,
+            1,
+            ("第八节财务报告", "公司财务报表主要项目注释", "nfkc abc"),
+        )
+        self.assertEqual(issues, [])
+        matched = [term for block in blocks for term in block["match"]["terms"]]
+        self.assertEqual(set(matched), {"第八节财务报告", "公司财务报表主要项目注释", "nfkc abc"})
+        self.assertTrue(any("第八节 财务报告" in block["match"]["text"] for block in blocks))
+        incomplete, incomplete_issues = self._search(
+            data, 1, ("公司财务报表主要项目注释", "营业收入和营业成本")
+        )
+        self.assertEqual((incomplete, incomplete_issues), ([], []))
+
+    def test_search_joins_nearby_wrapped_lines_but_not_separate_columns(self):
+        data = _pdf_fixture(
+            pages=((
+                (50, 350, "营业收入和"),
+                (280, 350, "营业成本"),
+                (50, 335, "营业成本情况"),
+            ),)
+        )
+        blocks, issues = self._search(data, 1, ("营业收入和营业成本",))
+        self.assertEqual(issues, [])
+        self.assertTrue(any("营业收入和\n营业成本情况" in block["match"]["text"] for block in blocks))
+
+        distant_columns = _pdf_fixture(
+            pages=(((50, 350, "营业收入和"), (280, 350, "营业成本")),)
+        )
+        self.assertEqual(self._search(distant_columns, 1, ("营业收入和营业成本",)), ([], []))
+
+    def test_search_respects_cropbox_and_trusts_a_blank_page(self):
+        data = _pdf_fixture(
+            pages=((
+                (35, 350, "VISIBLE TARGET"),
+                (35, 50, "CROPPED TARGET"),
+            ),),
+            crops=((0, 100, 400, 400),),
+        )
+        blocks, issues = self._search(data, 1, ("TARGET",))
+        self.assertEqual(issues, [])
+        self.assertEqual(len(blocks), 1)
+        self.assertIn("VISIBLE TARGET", blocks[0]["match"]["text"])
+        self.assertNotIn("CROPPED", blocks[0]["match"]["text"])
+
+        blank, blank_issues = self._search(_pdf_fixture(), 1, ("missing",))
+        self.assertEqual((blank, blank_issues), ([], []))
+
+    def test_search_limits_terms_and_serialized_record_bytes(self):
+        text = "前文 " + ("公司财务报表主要项目注释" * 500) + " 结束"
+        data = _pdf_fixture(pages=(((25, 350, text),),))
+        blocks, issues = self._search(data, 1, ("公司财务报表主要项目注释",))
+        self.assertIn("search_match_limit", issues)
+        self.assertTrue(blocks)
+        for block in blocks:
+            self.assertLessEqual(len(json.dumps(block, ensure_ascii=False, separators=(",", ":")).encode("utf-8")), MAX_MATCH_BLOCK_BYTES)
+        too_many, too_many_issues = self._search(data, 1, tuple(f"T{i}" for i in range(MAX_SEARCH_TERMS + 1)))
+        self.assertEqual(too_many, [])
+        self.assertEqual(too_many_issues, ["search_term_limit"])
+        truncated, truncated_issues = self._search(data, 1, ("x" * 65,))
+        self.assertEqual(truncated, [])
+        self.assertEqual(truncated_issues, ["search_term_limit"])
+
+    def test_printed_toc_uses_heading_and_geometrically_adjacent_label(self):
+        data = _pdf_fixture(
+            pages=((
+                (150, 360, "目 录"),
+                (60, 320, "第一节 释义"),
+                (340, 330, "8"),
+                (60, 290, "第八节 财务报告"),
+            ),)
+        )
+        blocks, issues = self._toc(data)
+        self.assertEqual(issues, [])
+        self.assertEqual(
+            blocks,
+            [
+                {"heading": {"title": "第一节 释义", "source": "printed_toc", "printed_page": "8"}},
+                {"heading": {"title": "第八节 财务报告", "source": "printed_toc"}},
+            ],
+        )
+
+    def test_non_toc_page_does_not_infer_headings(self):
+        data = _pdf_fixture(pages=(((30, 350, "第八节 财务报告"), (340, 350, "363")),))
+        self.assertEqual(self._toc(data), ([], []))
+
+    def test_empty_and_invalid_page_searches_return_fixed_diagnostics(self):
+        self.assertEqual(read_search_page(None, ("x",)), ([], ["search_text_unavailable"]))
+        self.assertEqual(read_search_page(None, ("x" * 65,)), ([], ["search_term_limit"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

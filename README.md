@@ -17,7 +17,7 @@
 - [tl-docx](docs/skills/tl-docx.md) 提供独立的 `python-docx` 路线，普通 `read` 默认以内容优先视图 聚焦复杂报告的正文、表格与图表保存值；原完整字段通过 `--full` 分页获取，也支持创建和受控编辑及文字修订副本。
 - [pptx](docs/skills/pptx.md) 使用 Python 标准库创建可编辑的 PPTX，支持内置版式与受限 SVG。有界读取可提取页内正文、表格、备注与图表保存值。
 - [tl-pptx](docs/skills/tl-pptx.md) 创建可编辑的 PPTX，支持有界读取、模板、备注和受控动画，可将受支持的已有文稿导入工作区并重建。
-- [tl-pdf](docs/skills/tl-pdf.md) 按物理页提取一份或多份 PDF 的文字与可识别表格，默认每次 32 KiB，支持页内续读、读取缺口回传与紧凑表格视图。
+- [tl-pdf](docs/skills/tl-pdf.md) 支持 PDF 目录和关键词定位、正文与表格读取、表单详情、单页视觉复核及有界 OCR 补读。
 - [tl-xlsx](docs/skills/tl-xlsx.md) 基于 `openpyxl` 与 `pandas` 默认提供 ET 风格可见内容分页读取（`tl_xlsx_content_page_v1`，含保存值、图表缓存、合并、批注、超链接与隐藏标记）及 `pandas-profile`，支持处理 XLSX/XLSM 与 CSV/TSV。
 - [tll-xlsx](docs/skills/tll-xlsx.md) 使用固定的 `openpyxl 3.0.7` 和 `pandas 2.3.3`，支持工作簿读取、新建、受控编辑、图表和公式计算。
 - [文档任务导航](docs/skills/document-navigation.md)：上传文档优先列出本轮附件，再交给格式专用技能；导航不直接读取文档内容。
@@ -40,7 +40,7 @@
 | [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261202.2022.4980 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选LibreOffice |
 | [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261202.2022.4980 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261202.2022.4980 | CLI 按页提取正文和页码，通过 stdout 返回结果。支持分层筛选、长文本续读及显式结构读取，默认正文可附精简缺口分类。 |
-| [tl-pdf](skills/tl-pdf/SKILL.md) | 独立只读实现，使用 pdfplumber | 20261202.1313.1661 | 批量、指定页和概况读取，返回文字、去重后的可识别表格和读取缺口；UTF-8 字节预算和页内游标，首个内容项和页码越界项返回文件总页数。 |
+| [tl-pdf](skills/tl-pdf/SKILL.md) | 独立只读实现，使用 pdfplumber 和 PDFium | 20261203.0429.1018 | 支持目录、关键词、表格及表单详情。分页读取可保留超时前的内容，支持单页 PNG 和预装 Tesseract OCR。 |
 | [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261202.2022.4980 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |
 | [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261202.2022.4980 | 受限 SVG 创建原生 PPTX；读取先 `--summary`（标题占位符优先 `heading_preview`）总览与 `--search` 全稿检索，再默认 32 KiB + `--view compact` 分页读取（`--view standard` 保留完整底层字段，`--full` 仅在结果可放入 32 KiB 时返回，超长单页自动分片、`--allow-office-compat` 支持省略本地附件链接及有限 Office 媒体与元数据兼容），提取文字/备注、隐藏页、图注、外链、SmartArt、表格、图表缓存及诊断；内置 10 种 `layout`（含 `image`）/主题表图与 `layout_warnings` 溢出预警，支持 `--readback`/`--dry-run`，无任意编辑或视觉验收 |
 | [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261202.2022.4980 | 通过 `quick` JSON 创建封面和原生表格、离线 SVG/PPTX 创建、只读有界 `inspect` 提取（可显式省略本地附件链接）、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
@@ -404,7 +404,7 @@ PPTX 的历史 Linux 基线验证记录见 [标准库 PPTX 验证记录](tests/p
 
 | 后缀/输入 | 读取 | 生成或编辑 | 验证与边界 |
 |---|---|---|---|
-| .pdf | tl-pdf 按物理页返回正文和可识别表格，可指定范围和多文件 | 只读 | 默认 32 KiB JSON，游标可续读；已知图像和图形缺口保留页码 |
+| .pdf | tl-pdf 按目录和关键词定位，读取正文、表格、表单及批注 | 只读 | 默认 32 KiB JSON，支持单页 PNG 和预装 Tesseract OCR |
 | .dps/.dpt/.ppt/.pot | dps 按实际 CFB/MS-PPT 或 Transitional PresentationML 结构读取当前页及备注 | 只读 | 32 KiB JSON 分页，返回缓存来源与具体内容缺口 |
 | .pptx | Transitional 子集文本、备注、结构化表格、图表保存值与内容缺口 | 从受限 SVG 新建原生 PPTX；不编辑现有文件 | 标准库结构验证及内容回读；PNG/JPEG、有限图表/表格/公式；无桌面视觉验收 |
 | .docx | 正文、显式结构和复杂报告元素 | 生成及受控编辑；标准入口定点防同名递增版本命名，失败立即清理中间文件 | 原生行为回归；图表为保存值，实际排版由客户端决定 |

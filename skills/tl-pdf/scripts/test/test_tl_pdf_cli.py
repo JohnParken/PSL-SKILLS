@@ -9,10 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ENTRY = Path(__file__).resolve().parents[1] / 'tl_pdf.py'
 sys.path.insert(0, str(ENTRY.parent))
-from pdf_paging import Position, add_fragment
+from pdf_input import Snapshot
+from pdf_paging import Position, RequestError, add_fragment, encode
+from tl_pdf import options, read_content
 
 
 def restore_sparse_rows(rows):
@@ -64,9 +67,15 @@ class PDFCommandTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
 
-    def run_cli(self, *args):
-        return subprocess.run([sys.executable, '-I', '-B', str(ENTRY), *args], cwd=self.work,
+    def run_cli(self, *args, entry=ENTRY):
+        return subprocess.run([sys.executable, '-I', '-B', str(entry), *args], cwd=self.work,
                               env={**os.environ, 'PATH': ''}, capture_output=True, timeout=36, check=False)
+
+    def run_instrumented_cli(self, setup, *args):
+        entry = self.work / 'instrumented.py'
+        entry.write_text(f'import sys\nsys.path.insert(0, {str(ENTRY.parent)!r})\nimport tl_pdf\n'
+                         f'tl_pdf.__file__ = __file__\n{setup}\nraise SystemExit(tl_pdf.main())\n', encoding='utf-8')
+        return self.run_cli(*args, entry=entry)
 
     def read(self, *args, status=0):
         result = self.run_cli(*args)
@@ -82,10 +91,12 @@ class PDFCommandTests(unittest.TestCase):
         self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b'environment-ok\n', b''))
         capabilities = self.read('--capabilities')
         self.assertEqual(capabilities['limits']['default_output_bytes'], 32768)
-        self.assertEqual(capabilities['projection_revision'], 3)
+        self.assertEqual(capabilities['projection_revision'], 6)
         self.assertEqual(capabilities['views'], ['standard', 'compact'])
         self.assertIn('compact_table_rows', capabilities['features'])
         self.assertIn('compact_footer_numbers', capabilities['features'])
+        self.assertIn('single_page_local_ocr', capabilities['features'])
+        self.assertIn('timeout_resume', capabilities['features'])
         for args in (('--pages', '1-0', 'a.pdf'), ('../a.pdf',), ('a.pdf', 'a.pdf'),
                      ('--max-output-bytes', '4000', 'a.pdf')):
             with self.subTest(args=args):
@@ -98,6 +109,160 @@ class PDFCommandTests(unittest.TestCase):
                 failed = self.run_cli(*args)
                 self.assertEqual((failed.returncode, failed.stdout, failed.stderr),
                                  (2, b'', b'invalid_arguments\n'))
+
+    def test_operation_checks_isolate_pdfium_and_ocr_failures(self):
+        self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
+        disabled_pdfium = '''
+installed_version = tl_pdf.version
+def version_without_pdfium(package):
+    if package == 'pypdfium2':
+        raise tl_pdf.PackageNotFoundError(package)
+    return installed_version(package)
+tl_pdf.version = version_without_pdfium
+'''
+        plain = self.run_instrumented_cli(disabled_pdfium, 'sheet.pdf')
+        self.assertEqual((plain.returncode, plain.stderr), (0, b''))
+        self.assertEqual(json.loads(plain.stdout)['items'][0]['content'], ['Confirmed text'])
+        outline = self.run_instrumented_cli(disabled_pdfium, '--outline', 'sheet.pdf')
+        self.assertEqual((outline.returncode, outline.stderr), (3, b''))
+        self.assertEqual(json.loads(outline.stdout)['items'][0]['issues'], ['pypdfium2_missing'])
+        blocked = self.run_instrumented_cli(disabled_pdfium, '--check-render')
+        self.assertEqual((blocked.returncode, blocked.stdout, blocked.stderr), (2, b'', b'pypdfium2_missing\n'))
+        ready = self.run_cli('--check-render')
+        self.assertEqual((ready.returncode, ready.stdout, ready.stderr), (0, b'environment-ok\n', b''))
+        missing = self.run_cli('--check-ocr', 'eng')
+        self.assertEqual((missing.returncode, missing.stdout, missing.stderr), (2, b'', b'ocr_unavailable\n'))
+
+    def test_aligned_financial_rows_and_header_are_emitted_once_in_both_views(self):
+        content = stream_text(b'Before the table', 744)
+        content += stream_text(b'Item', 280) + stream_text(b'Balance', 280, x=240)
+        for row, name, number in ((0, b'Fees', b'1,234'), (1, b'Refunds', b'-45'), (2, b'Net', b'1,189')):
+            y = 266 - row * 16
+            content += stream_text(name, y) + stream_text(number, y, x=240)
+        content += stream_text(b'After the table', 180)
+        self.write('aligned.pdf', content)
+        for view in ('standard', 'compact'):
+            with self.subTest(view=view):
+                page, = self.read('--view', view, 'aligned.pdf')['items']
+                before, table, after = page['content']
+                self.assertEqual((before, after), ('Before the table', 'After the table'))
+                self.assertEqual((table['table'], table['row'], table['source']), (1, 1, 'aligned_text'))
+                self.assertEqual(table['rows'], [['Item', 'Balance'], ['Fees', '1,234'], ['Refunds', '-45'], ['Net', '1,189']])
+
+    def test_prose_columns_and_short_pairs_remain_text(self):
+        content = b''.join(stream_text(left, y) + stream_text(right, y, x=300) for y, left, right in (
+            (720, b'Left text one', b'Right text one'), (700, b'Left text two', b'Right text two'),
+            (680, b'Left text three', b'Right text three'), (650, b'One numeric line', b'123'),
+            (630, b'Second numeric line', b'456'),
+        ))
+        self.write('prose.pdf', content)
+        page, = self.read('prose.pdf')['items']
+        self.assertTrue(all(isinstance(block, str) for block in page['content']))
+        self.assertIn('Right text three', '\n'.join(page['content']))
+
+    def test_separate_ruled_strips_keep_the_same_row_label(self):
+        content = b''.join(b'%d %d 74 18 re S\n' % (x, y) for x in (35, 115, 195) for y in (630, 648, 666))
+        for row, items in enumerate(((b'Sales', b'12,346', b'9,876'), (b'Fees', b'1,020', b'908'),
+                                     (b'Total', b'13,366', b'10,784'))):
+            content += b''.join(stream_text(value, 672 - 18 * row, x=x) for x, value in zip((38, 119, 199), items))
+        self.write('strips.pdf', content)
+        page, = self.read('strips.pdf')['items']
+        table, = page['content']
+        self.assertEqual(table['source'], 'aligned_text')
+        self.assertEqual(table['rows'], [['Sales', '12,346', '9,876'], ['Fees', '1,020', '908'],
+                                         ['Total', '13,366', '10,784']])
+
+    def test_ocr_is_opt_in_and_validates_page_and_language_scope(self):
+        self.write('page.pdf', stream_text(b'Native text', 720))
+        for extra, error in ((('--ocr', 'eng'), b'ocr_requires_pages\n'),
+                             (('--ocr', '../lang', '--pages', '1'), b'invalid_ocr_language\n')):
+            result = self.run_cli('page.pdf', *extra)
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (2, b'', error))
+        failure = self.read('page.pdf', '--ocr', 'chi_sim+eng', '--pages', '2', status=1)
+        self.assertEqual(failure['items'][0]['issue'], 'page_range_outside_document')
+        result = self.read('page.pdf', '--ocr', 'eng', '--pages', '1', status=3)
+        self.assertEqual(result['items'][0]['issues'], ['ocr_unavailable'])
+        self.assertEqual(result['items'][0]['content'], [])
+        self.assertEqual(self.read('page.pdf')['items'][0]['content'], ['Native text'])
+
+    def test_ocr_batch_is_resumable_and_keeps_independent_page_issues(self):
+        snapshots = [Snapshot('pages.pdf', pdf_fixture([b'', b'', b'']))]
+        args = options(['pages.pdf', '--ocr', 'eng', '--pages', '1-3'])
+        with patch('tl_pdf.read_ocr', side_effect=[('first', None), ('', 'ocr_timeout'), ('third', None)]):
+            first = read_content(snapshots, args)
+            self.assertEqual(first['status'], 'partial')
+            self.assertEqual([item['page'] for item in first['items']], [1, 2])
+            self.assertEqual(first['items'][1]['issues'], ['ocr_timeout'])
+            args.cursor = first['next_cursor']
+            self.assertTrue(args.cursor)
+            rest = read_content(snapshots, args)
+        self.assertEqual(rest['items'][0]['content'], [{'ocr': 'third'}])
+        self.assertEqual(rest['items'][0]['page'], 3)
+        self.assertIsNone(rest['next_cursor'])
+
+    def test_find_uses_all_terms_and_returns_bounded_page_hits(self):
+        self.write('find.pdf', stream_text(b'Annual Report', 720), stream_text(b'Parent Revenue', 730)
+                   + stream_text(b'Operating Income', 715), stream_text(b'Consolidated Operating Income', 740))
+        result = self.read('--find', 'parent revenue', '--find', 'operating income',
+                           '--max-output-bytes', '4096', 'find.pdf')
+        item, = result['items']
+        self.assertEqual((item['page'], item['total_pages']), (2, 3))
+        self.assertIn('Operating Income', str(item['content']))
+        self.assertIsNone(result['next_cursor'])
+
+    def test_find_cursor_moves_across_empty_batches_and_binds_terms(self):
+        self.write('find.pdf', *([stream_text(b'Irrelevant', 720)] * 32), stream_text(b'Far Away', 720))
+        first = self.read('--find', 'Far Away', 'find.pdf')
+        self.assertEqual(first['items'], [])
+        self.assertTrue(first['next_cursor'])
+        token = first['next_cursor']
+        second = self.read('--find', 'Far Away', '--cursor', token, 'find.pdf')
+        self.assertEqual(second['items'][0]['page'], 33)
+        self.assertIsNone(second['next_cursor'])
+        changed = self.run_cli('--find', 'Elsewhere', '--cursor', token, 'find.pdf')
+        self.assertEqual((changed.returncode, changed.stdout, changed.stderr), (2, b'', b'cursor_scope_changed\n'))
+
+    def test_render_outputs_local_binary_png_and_refuses_multiple_pages(self):
+        self.write('picture.pdf', b'1 0 0 rg 0 0 612 792 re f\n')
+        result = self.run_cli('--render', '--pages', '1', '--crop', '0.25,0.25,0.75,0.75', 'picture.pdf')
+        self.assertEqual((result.returncode, result.stderr), (0, b''))
+        self.assertTrue(result.stdout.startswith(b'\x89PNG\r\n\x1a\n'))
+        from PIL import Image
+
+        with Image.open(BytesIO(result.stdout)) as thumbnail:
+            self.assertEqual(thumbnail.size, (612, 792))
+            self.assertEqual(thumbnail.convert('RGB').getpixel((100, 100)), (255, 0, 0))
+        invalid = self.run_cli('--render', '--pages', '1-2', 'picture.pdf')
+        self.assertEqual((invalid.returncode, invalid.stdout, invalid.stderr), (2, b'', b'render_requires_one_page\n'))
+
+    def test_ocr_fragments_keep_provenance_and_invalidate_if_recognition_changes(self):
+        snapshots = [Snapshot('page.pdf', pdf_fixture([b'']))]
+        args = options(['page.pdf', '--ocr', 'chi_sim+eng', '--pages', '1', '--max-output-bytes', '4096'])
+        body = '中文扫描\n金额 12,345\n' * 300
+        with patch('tl_pdf.read_ocr', return_value=(body, None)) as recognizer:
+            first = read_content(snapshots, args)
+            token = first['next_cursor']
+            self.assertTrue(token)
+            rebuilt = []
+            result = first
+            while True:
+                self.assertLessEqual(len(encode(result)), 4096)
+                page, = result['items']
+                if rebuilt:
+                    self.assertTrue(page['text_continued'])
+                    self.assertNotIn('total_pages', page)
+                fragment, = page['content']
+                rebuilt.append(fragment['ocr'])
+                args.cursor = result['next_cursor']
+                if not args.cursor:
+                    break
+                result = read_content(snapshots, args)
+            self.assertEqual(''.join(rebuilt), body)
+            recognizer.assert_called_with(snapshots[0].data, 1, 'chi_sim+eng')
+            args.cursor = token
+            recognizer.return_value = (body + 'changed', None)
+            with self.assertRaisesRegex(RequestError, 'cursor_scope_changed'):
+                read_content(snapshots, args)
 
     def test_batch_summary_ranges_source_order_and_no_metadata(self):
         self.write('甲 报告.pdf', stream_text(b'FIRST', 720), stream_text(b'SECOND', 720))
@@ -125,6 +290,69 @@ class PDFCommandTests(unittest.TestCase):
         self.assertEqual(single, {'status': 'error', 'items': [
             {'file': 'short.pdf', 'issue': 'page_range_outside_document', 'total_pages': 1},
         ], 'next_cursor': None})
+
+    def test_mixed_page_ranges_keep_requested_pages_and_report_missing_intervals(self):
+        self.write('short.pdf', stream_text(b'SHORT ONE', 720), stream_text(b'SHORT TWO', 720))
+        self.write('long.pdf', *(stream_text(f'LONG {page}'.encode(), 720) for page in range(1, 7)))
+        base = ['--pages', '1-3,5-6', 'short.pdf', 'long.pdf']
+        strict = self.read(*base, status=3)
+        self.assertEqual(strict['items'][0]['issue'], 'page_range_outside_document')
+        partial = self.read('--allow-partial-pages', *base, status=3)
+        first, second, *later = partial['items']
+        self.assertEqual((first['page'], first['content'], first['missing_pages']), (1, ['SHORT ONE'], [[3, 3], [5, 6]]))
+        self.assertEqual(first['issues'], ['page_range_outside_document'])
+        self.assertEqual((second['page'], second['content']), (2, ['SHORT TWO']))
+        self.assertNotIn('missing_pages', second)
+        self.assertEqual([item['page'] for item in later], [1, 2, 3, 5, 6])
+        all_missing = self.read('--allow-partial-pages', '--pages', '4-5', 'short.pdf', status=1)
+        self.assertEqual(all_missing['items'][0]['missing_pages'], [[4, 5]])
+        no_hit = self.read('--allow-partial-pages', '--find', 'ABSENT', '--pages', '1-3', 'short.pdf', status=3)
+        item, = no_hit['items']
+        self.assertEqual((item['page'], item['content'], item['missing_pages']), (1, [], [[3, 3]]))
+
+    def test_timeout_preserves_prior_page_and_resumes_after_the_omission(self):
+        self.write('three.pdf', *(stream_text(text, 720) for text in (b'FIRST', b'SLOW', b'THIRD')))
+        stall_page_two = '''
+from time import sleep
+tl_pdf.TIMEOUT_SECONDS = 7
+project = tl_pdf.project_selection
+def slow_projection(doc, selection, position, *args):
+    if selection[position.page] == 2:
+        sleep(12)
+    return project(doc, selection, position, *args)
+tl_pdf.project_selection = slow_projection
+'''
+        args = ['--max-output-bytes', '4096', 'three.pdf']
+        result = self.run_instrumented_cli(stall_page_two, *args)
+        self.assertEqual((result.returncode, result.stderr), (3, b''))
+        self.assertLessEqual(len(result.stdout), 4096)
+        reply = json.loads(result.stdout)
+        self.assertEqual(reply['status'], 'partial')
+        self.assertEqual([(item['page'], item['content']) for item in reply['items']], [(1, ['FIRST']), (2, [])])
+        self.assertEqual(reply['items'][1]['issues'], ['page_timeout'])
+        follow = self.read('--cursor', reply['next_cursor'], *args)
+        self.assertEqual([(item['page'], item['content']) for item in follow['items']], [(3, ['THIRD'])])
+        self.assertIsNone(follow['next_cursor'])
+
+    def test_input_budget_returns_earlier_and_later_pdf_content(self):
+        self.write('first.pdf', stream_text(b'FIRST PDF', 720))
+        self.write('omitted.pdf', stream_text(b'EXTRA PDF', 720) + b'%' + b' ' * 1500 + b'\n')
+        self.write('last.pdf', stream_text(b'LAST PDF', 720))
+        limit = (self.work / 'first.pdf').stat().st_size + (self.work / 'last.pdf').stat().st_size
+        result = self.run_instrumented_cli(f'import pdf_input\npdf_input.MAX_BATCH_BYTES = {limit}',
+                                           'first.pdf', 'omitted.pdf', 'last.pdf')
+        self.assertEqual((result.returncode, result.stderr), (3, b''))
+        first, omitted, last = json.loads(result.stdout)['items']
+        self.assertEqual(first['content'], ['FIRST PDF'])
+        self.assertEqual(omitted, {'file': 'omitted.pdf', 'issue': 'batch_size_limit'})
+        self.assertEqual(last['content'], ['LAST PDF'])
+
+    def test_excess_inline_images_keep_the_visible_text_layer(self):
+        image = b'q 10 0 0 10 100 300 cm BI /W 1 /H 1 /BPC 8 /CS /RGB ID \x00\x00\x00 EI Q\n'
+        self.write('images.pdf', stream_text(b'VERIFIABLE TITLE', 720) + image * 1001)
+        item, = self.read('images.pdf', status=3)['items']
+        self.assertEqual(item['content'], ['VERIFIABLE TITLE'])
+        self.assertEqual(item['issues'], ['image_limit', 'images_unread'])
 
     def test_hidden_render_modes_and_scan_gap(self):
         content = (stream_text(b'secret-invisible', 730, mode=3)

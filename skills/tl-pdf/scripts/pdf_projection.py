@@ -13,6 +13,9 @@ from typing import Any, Iterable
 from pdfplumber.table import merge_edges
 from pdfplumber.utils import extract_text, extract_words
 
+from pdf_paging import AlignedRows, ProjectedRows
+from pdf_table_details import add_table_details
+
 
 MAX_PAGE_DIMENSION = 20_000
 MAX_PAGE_CHARACTERS = 100_000
@@ -27,6 +30,10 @@ MAX_TABLE_COLUMNS = 50
 MAX_TABLE_CELLS = 800
 MAX_TABLE_ROW_UTF8_BYTES = 1_800
 MAX_OUTPUT_CHARACTERS = 100_000
+MAX_ALIGNED_LINES = 2_000
+
+_ALIGNED_NUMBER = re.compile(r"[−+\-(（]?[¥￥$€£]?[0-9０-９]+(?:[,，.．][0-9０-９]+)*[%％]?[)）]?")
+_TOTAL_LABEL = re.compile(r"合计|总计|小计|總計|總數|小計|total|subtotal", re.IGNORECASE)
 
 _TABLE_SETTINGS = {
     "vertical_strategy": "lines",
@@ -54,7 +61,7 @@ def project_page(page: Any) -> tuple[list[Any], list[str]]:
 
 
 def project_page_with_metadata(
-    page: Any, *, separate_footer: bool = False
+    page: Any, *, separate_footer: bool = False, details: bool = False
 ) -> tuple[list[Any], list[str], str | None]:
     """Project the page, optionally separating a clear centered numeric footer."""
     issues: set[str] = set()
@@ -83,13 +90,13 @@ def project_page_with_metadata(
     images = visible_page.images
     if images:
         issues.add("images_unread")
-    if len(images) > MAX_PAGE_IMAGES:
-        issues.add("page_limit")
-        return [], sorted(issues), None
-    for image in images:
-        if not _safe_object_bbox(image, visible_bbox):
-            issues.add("page_limit")
-            return [], sorted(issues), None
+        if len(images) > MAX_PAGE_IMAGES:
+            issues.add("image_limit")
+        else:
+            for image in images:
+                if not _safe_object_bbox(image, visible_bbox):
+                    issues.add("image_limit")
+                    break
 
     lines = visible_page.lines
     rects = visible_page.rects
@@ -160,70 +167,200 @@ def project_page_with_metadata(
         normalized_words.append({"text": text, "bbox": bbox})
 
     text_lines = _group_words_into_lines(normalized_words)
+    ruled_boxes = [bbox for bbox, _ in accepted_tables]
+    if table_scan_safe:
+        inferred, used_lines = _project_aligned_tables(text_lines, ruled_boxes, issues)
+        accepted_tables.extend(inferred)
+        text_lines = [line for index, line in enumerate(text_lines) if index not in used_lines]
     table_boxes = [bbox for bbox, _ in accepted_tables]
     footer = None
     if separate_footer and table_boxes and text_lines:
         footer = _centered_numeric_footer(text_lines, table_boxes, visible_bbox)
         if footer is not None:
             text_lines.pop()
-    has_tables = bool(accepted_tables)
-    column_split = None if has_tables else _safe_column_split(text_lines, width)
-    text_items: list[tuple[float, float, Any]] = []
-    column_blocks: list[str] = []
-    if column_split is None:
-        for line in text_lines:
-            text = _line_text(line["words"])
-            if text:
-                text_items.append((line["top"], line["x0"], text))
-    else:
-        left_lines: list[tuple[float, float, Any]] = []
-        right_lines: list[tuple[float, float, Any]] = []
-        for line in text_lines:
-            left = [word for word in line["words"] if _word_center_x(word) < column_split]
-            right = [word for word in line["words"] if _word_center_x(word) >= column_split]
-            if left:
-                value = _line_text(left)
-                if value:
-                    left_lines.append((line["top"], line["x0"], value))
-            if right:
-                value = _line_text(right)
-                if value:
-                    right_lines.append((line["top"], line["x0"], value))
-        if left_lines:
-            column_blocks.append("\n".join(item[2] for item in sorted(left_lines)))
-        if right_lines:
-            column_blocks.append("\n".join(item[2] for item in sorted(right_lines)))
+    if details:
+        add_table_details(accepted_tables, text_lines, visible_bbox, _line_text, _aligned_cells, issues)
 
-    residual_drawings = _residual_drawing_count(lines, rects, curves, table_boxes)
+    residual_drawings = _residual_drawing_count(lines, rects, curves, ruled_boxes)
     has_text = bool(normalized_words)
     has_vector_graphic = _has_recognizable_vector_graphic(
-        lines, rects, curves, table_boxes, residual_drawings, has_text
+        lines, rects, curves, ruled_boxes, residual_drawings, has_text
     )
     if has_vector_graphic:
         issues.add("graphics_unread")
 
-    if column_split is not None:
-        blocks: list[Any] = list(column_blocks)
-    else:
-        items = list(text_items)
-        items.extend((bbox[1], bbox[0], rows) for bbox, rows in accepted_tables)
-        items.sort(key=lambda item: (item[0], item[1], 0 if isinstance(item[2], list) else 1))
-        blocks = []
-        prose_lines: list[str] = []
-        for _, _, item in items:
-            if isinstance(item, list):
-                if prose_lines:
-                    blocks.append("\n".join(prose_lines))
-                    prose_lines.clear()
-                blocks.append(item)
-            else:
-                prose_lines.append(item)
-        if prose_lines:
-            blocks.append("\n".join(prose_lines))
+    blocks = _order_page_regions(text_lines, accepted_tables, width)
     if len(json.dumps(blocks, ensure_ascii=False, separators=(",", ":"))) > MAX_OUTPUT_CHARACTERS:
         issues.add("page_limit")
         return [], sorted(issues), None
     return blocks, sorted(issues), footer
+
+
+def _order_page_regions(lines, tables, width):
+    """Read columns in prose regions to either side vertically of table bands."""
+    bands = []
+    for bbox, rows in sorted(tables, key=lambda item: (item[0][1], item[0][0])):
+        if bands and bbox[1] < bands[-1][1]:
+            top, end, members = bands[-1]
+            bands[-1] = (top, max(end, bbox[3]), [*members, (bbox, rows)])
+        else:
+            bands.append((bbox[1], bbox[3], [(bbox, rows)]))
+    regions = []
+    tops = [line['top'] for line in lines]
+    cursor = 0
+    for top, bottom, members in bands:
+        start = bisect_left(tops, top, lo=cursor)
+        stop = bisect_left(tops, bottom, lo=start)
+        prose = _prose_region(lines[cursor:start], width)
+        regions.append((prose, len(prose) < 2))
+        inner = [(line['top'], line['x0'], _line_text(line['words'])) for line in lines[start:stop]]
+        inner.extend((bbox[1], bbox[0], rows) for bbox, rows in members)
+        regions.append((list(_interleaved_region(inner)), True))
+        cursor = stop
+    prose = _prose_region(lines[cursor:], width)
+    regions.append((prose, len(prose) < 2))
+    blocks = []
+    previous_joinable = False
+    for region, joinable in regions:
+        if not region:
+            continue
+        if joinable and previous_joinable and blocks and isinstance(blocks[-1], str) and isinstance(region[0], str):
+            blocks[-1] += '\n' + region[0]
+            region = region[1:]
+        blocks.extend(region)
+        previous_joinable = joinable
+    return blocks
+
+
+def _prose_region(lines, width):
+    split = _safe_column_split(lines, width)
+    if split is None:
+        text = '\n'.join(filter(None, (_line_text(line['words']) for line in lines)))
+        return [text] if text else []
+    sides = [[], []]
+    for line in lines:
+        words = [[], []]
+        for word in line['words']:
+            words[int(_word_center_x(word) >= split)].append(word)
+        for side, group in zip(sides, words):
+            text = _line_text(group)
+            if text:
+                side.append(text)
+    return ['\n'.join(side) for side in sides if side]
+
+
+def _interleaved_region(items):
+    prose = []
+    for _, _, item in sorted(items, key=lambda value: (value[0], value[1], isinstance(value[2], str))):
+        if isinstance(item, str):
+            if item:
+                prose.append(item)
+        else:
+            if prose:
+                yield '\n'.join(prose)
+                prose.clear()
+            yield item
+    if prose:
+        yield '\n'.join(prose)
+
+
+def _aligned_cells(line: dict[str, Any]) -> list[tuple[float, float, str]]:
+    min_gap = max(10.0, line['height'] * 1.05)
+    segments: list[list[dict[str, Any]]] = [[]]
+    for word in line['words']:
+        if segments[-1] and word['bbox'][0] - segments[-1][-1]['bbox'][2] >= min_gap:
+            segments.append([])
+        segments[-1].append(word)
+    if not 2 <= len(segments) <= 8:
+        return []
+    return [(segment[0]['bbox'][0], max(word['bbox'][2] for word in segment), _line_text(segment))
+            for segment in segments]
+
+
+def _numeric_columns(cells: list[tuple[float, float, str]]) -> set[int]:
+    return {index for index, (_, _, text) in enumerate(cells) if index and _ALIGNED_NUMBER.fullmatch(text)}
+
+
+def _neighboring_rows(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    return second['top'] - first['bottom'] <= max(10.0, 1.45 * min(first['height'], second['height']))
+
+
+def _column_edges(anchor: list[tuple[float, float, str]], cells: list[tuple[float, float, str]]) -> list[int]:
+    # Keep columns that consistently align by their left or right edge.
+    return [(1 if abs(left - other_left) <= 3 else 0) | (2 if abs(right - other_right) <= 3 else 0)
+            for (left, right, _), (other_left, other_right, _) in zip(anchor, cells)]
+
+
+def _project_aligned_tables(text_lines, ruled_boxes, issues):
+    """Recognize adjacent, aligned numeric rows without claiming ambiguous prose."""
+    if len(text_lines) > MAX_ALIGNED_LINES:
+        issues.add('table_limit')
+        return [], set()
+
+    cells = [_aligned_cells(line) for line in text_lines]
+    tables = []
+    claimed = set()
+    start = 0
+    while start < len(cells) - 2:
+        anchor = cells[start]
+        common_numeric = _numeric_columns(anchor)
+        if not common_numeric:
+            start += 1
+            continue
+        alignment = [1, *([3] * (len(anchor) - 1))]
+        end = start + 1
+        while end < len(cells) and len(cells[end]) == len(anchor):
+            new_numeric = common_numeric & _numeric_columns(cells[end])
+            edges = _column_edges(anchor, cells[end])
+            # Indented line items may share the same column, provided that at
+            # least two independent numeric columns anchor the rows.
+            if len(new_numeric) >= 2 and abs(anchor[0][0] - cells[end][0][0]) <= 24:
+                edges[0] |= 1
+            new_alignment = [old & new for old, new in zip(alignment, edges)]
+            if not new_numeric or not all(new_alignment):
+                break
+            previous, current = text_lines[end - 1], text_lines[end]
+            if not _neighboring_rows(previous, current):
+                if (end - start >= 2 and _TOTAL_LABEL.fullmatch(cells[end][0][2])
+                        and current['top'] - previous['bottom'] <= 2.5 * min(previous['height'], current['height'])):
+                    end += 1
+                break
+            common_numeric, alignment = new_numeric, new_alignment
+            end += 1
+        if end - start < 3:
+            start += 1
+            continue
+
+        header = start - 1
+        if (header >= 0 and header not in claimed and len(cells[header]) == len(anchor)
+                and not _numeric_columns(cells[header]) and _neighboring_rows(text_lines[header], text_lines[start])
+                and all(_column_edges(anchor, cells[header]))):
+            start = header
+        region = text_lines[start:end]
+        bbox = (min(line['x0'] for line in region), region[0]['top'],
+                max(line['x1'] for line in region), max(line['bottom'] for line in region))
+        count = end - start
+        if len(tables) >= MAX_TABLES - len(ruled_boxes) or count > MAX_TABLE_ROWS or count * len(anchor) > MAX_TABLE_CELLS:
+            issues.add('table_limit')
+        elif not any(_intersection(bbox, ruled) for ruled in ruled_boxes):
+            rows = AlignedRows([[text for _, _, text in row] for row in cells[start:end]])
+            if any(len(json.dumps(row, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+                   > MAX_TABLE_ROW_UTF8_BYTES for row in rows):
+                issues.add('table_limit')
+            else:
+                rows.column_spans = _aligned_column_spans(cells[start:end])
+                tables.append((bbox, rows))
+                claimed.update(range(start, end))
+        start = end
+    return tables, claimed
+
+
+def _aligned_column_spans(cells):
+    spans = [(min(item[0] for item in column), max(item[1] for item in column)) for column in zip(*cells)]
+    if any(first[1] >= last[0] for first, last in zip(spans, spans[1:])):
+        return ()
+    borders = [spans[0][0] - 6, *((left[1] + right[0]) / 2 for left, right in zip(spans, spans[1:])), spans[-1][1] + 6]
+    return tuple(zip(borders, borders[1:]))
 
 
 def _centered_numeric_footer(
@@ -399,19 +536,21 @@ def _project_tables(
         ((char["top"] + char["bottom"]) / 2, index, (char["x0"] + char["x1"]) / 2)
         for index, char in enumerate(chars)
     )
-    tables: list[tuple[BBox, TableRows]] = []
+    tables = []
     owners: dict[int, int] = {}
     conflicts: set[int] = set()
     for bbox, table in candidates:
         if bbox in ambiguous:
             continue
-        result = _extract_table(table.rows, bbox, chars, centers, issues)
+        table_rows = table.rows
+        result = _extract_table(table_rows, bbox, chars, centers, issues)
         if result is None:
             issues.add("table_limit")
             continue
         rows, claimed = result
+        rows.column_spans = _ruled_column_spans(table_rows)
         table_index = len(tables)
-        tables.append((bbox, rows))
+        tables.append((bbox, rows, _strip_spans(table_rows)))
         for glyph in claimed:
             owner = owners.setdefault(glyph, table_index)
             if owner != table_index:
@@ -419,9 +558,65 @@ def _project_tables(
     if conflicts:
         issues.add("table_limit")
     return (
-        [table for index, table in enumerate(tables) if index not in conflicts],
+        _join_ruled_strips([table for index, table in enumerate(tables) if index not in conflicts]),
         {glyph for glyph, owner in owners.items() if owner not in conflicts},
     )
+
+
+def _strip_spans(table_rows):
+    if any(len(row.cells) != 1 or row.cells[0] is None for row in table_rows):
+        return ()
+    return tuple((row.cells[0][1], row.cells[0][3]) for row in table_rows)
+
+
+def _ruled_column_spans(table_rows):
+    widest = max(len(row.cells) for row in table_rows)
+    for row in table_rows:
+        if len(row.cells) == widest and all(cell is not None for cell in row.cells):
+            spans = tuple((cell[0], cell[2]) for cell in row.cells)
+            if all(left[1] <= right[0] for left, right in zip(spans, spans[1:])):
+                return spans
+    return ()
+
+
+def _join_ruled_strips(tables):
+    """Join adjoining one-column strips only when their individual rows match."""
+    ordered = sorted(tables, key=lambda item: item[0][0])
+    consumed = set()
+    result = []
+    for index, (bbox, rows, spans) in enumerate(ordered):
+        if index in consumed:
+            continue
+        group = [index]
+        right = bbox[2]
+        if spans and any(row[0] and not _ALIGNED_NUMBER.fullmatch(row[0]) for row in rows):
+            for other_index in range(index + 1, len(ordered)):
+                other_bbox, other_rows, other_spans = ordered[other_index]
+                if (other_index not in consumed and 0 <= other_bbox[0] - right <= 24
+                        and _matching_strips(rows, spans, other_rows, other_spans)):
+                    group.append(other_index)
+                    right = other_bbox[2]
+        if 3 <= len(group) <= 8 and len(rows) * len(group) <= MAX_TABLE_CELLS:
+            merged = AlignedRows([[ordered[column][1][row][0] for column in group] for row in range(len(rows))])
+            if all(len(json.dumps(row, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+                   <= MAX_TABLE_ROW_UTF8_BYTES for row in merged):
+                merged.column_spans = tuple((ordered[column][0][0], ordered[column][0][2]) for column in group)
+                result.append(((bbox[0], bbox[1], right, bbox[3]), merged))
+                consumed.update(group[1:])
+                continue
+        result.append((bbox, rows))
+    return result
+
+
+def _matching_strips(label_rows, label_spans, value_rows, value_spans):
+    if len(label_spans) != len(value_spans):
+        return False
+    if any(max(abs(top - other_top), abs(bottom - other_bottom)) > 2
+           for (top, bottom), (other_top, other_bottom) in zip(label_spans, value_spans)):
+        return False
+    if any(bool(label[0]) != bool(value[0]) for label, value in zip(label_rows, value_rows)):
+        return False
+    return sum(bool(value[0] and _ALIGNED_NUMBER.fullmatch(value[0])) for value in value_rows) >= 2
 
 
 def _table_shape_within_limits(table_rows: Any) -> bool:
@@ -474,7 +669,7 @@ def _extract_table(
         if len(encoded) > MAX_TABLE_ROW_UTF8_BYTES:
             return None
         rows.append(row)
-    return rows, claimed
+    return ProjectedRows(rows), claimed
 
 
 def _overlapping_table_boxes(

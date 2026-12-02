@@ -63,7 +63,10 @@ def read_snapshot(directory, name, remaining):
             if not source.read(8).startswith(b'%PDF-'):
                 return Snapshot(name, issue='invalid_pdf_signature')
             if before.st_size > remaining:
-                raise InputError('batch_size_limit')
+                after_header = os.fstat(source.fileno())
+                if file_identity(before) != file_identity(after_header):
+                    return Snapshot(name, issue='input_changed')
+                return Snapshot(name, issue='batch_size_limit')
             source.seek(0)
             data = source.read(before.st_size + 1)
             after = os.fstat(source.fileno())

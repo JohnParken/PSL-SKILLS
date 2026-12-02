@@ -6,17 +6,34 @@ import hashlib
 import json
 import re
 
-REVISION = 3
+REVISION = 6
 MIN_BUDGET = 4096
 MAX_BUDGET = 32768
 DEFAULT_BUDGET = MAX_BUDGET
 MAX_PAGES = 2000
 PAGE_WORK = 8
-CURSOR_LIMIT = 160
+CURSOR_LIMIT = 184
 
 
 class RequestError(Exception):
     """An invalid selection, budget, or cursor."""
+
+
+class ProjectedRows(list):
+    """Table rows with independently bounded evidence for their layout."""
+
+    def __init__(self, rows):
+        super().__init__(rows)
+        self.details = {}
+        self.column_spans = ()
+
+
+class AlignedRows(ProjectedRows):
+    """Table rows inferred from text alignment."""
+
+
+class OCRText(str):
+    """Text recognized from the rasterized page."""
 
 
 @dataclass(frozen=True)
@@ -25,6 +42,7 @@ class Position:
     page: int = 0
     block: int = 0
     offset: int = 0
+    result_digest: str = ''
 
     def next_page(self):
         return Position(self.document, self.page + 1)
@@ -56,11 +74,13 @@ def parse_ranges(value):
 
 def cursor_for(fingerprint, position):
     data = [fingerprint, position.document, position.page, position.block, position.offset]
+    if position.result_digest:
+        data.append(position.result_digest)
     return base64.urlsafe_b64encode(encode(data)).decode('ascii').rstrip('=')
 
 
 def view_fingerprint(fingerprint, view):
-    """Keep the revision-3 standard scope stable and isolate other projections."""
+    """Keep the standard scope stable and isolate other projections."""
     if view == 'standard':
         return fingerprint
     return hashlib.sha256(encode([fingerprint, view])).hexdigest()
@@ -75,8 +95,9 @@ def read_cursor(cursor, fingerprint, documents):
         value = json.loads(base64.b64decode(cursor + '=' * (-len(cursor) % 4), altchars=b'-_', validate=True))
     except (ValueError, binascii.Error) as exc:
         raise RequestError('invalid_cursor') from exc
-    if (not isinstance(value, list) or len(value) != 5 or not isinstance(value[0], str)
-            or not all(type(number) is int and 0 <= number <= 100000 for number in value[1:])
+    if (not isinstance(value, list) or len(value) not in (5, 6) or not isinstance(value[0], str)
+            or not all(type(number) is int and 0 <= number <= 100000 for number in value[1:5])
+            or (len(value) == 6 and (not isinstance(value[5], str) or not re.fullmatch(r'[a-f0-9]{24}', value[5])))
             or value[1] >= documents):
         raise RequestError('invalid_cursor')
     if value[0] != fingerprint:
@@ -106,7 +127,7 @@ def add_fragment(items, page, blocks, position, budget, view='standard'):
     """Return a fitted page fragment and the exact next position."""
     start, offset = position.block, position.offset
     if (start > len(blocks) or (start == len(blocks) and (offset or start))
-            or (start < len(blocks) and offset >= len(blocks[start]))):
+            or (start < len(blocks) and offset >= block_length(blocks[start]))):
         raise RequestError('invalid_cursor')
     part = dict(page)
     part['content'] = []
@@ -123,7 +144,7 @@ def add_fragment(items, page, blocks, position, budget, view='standard'):
         if isinstance(block, list):
             table += 1
         taken = fit_block(items, part, block, table, offset, budget, view)
-        if taken < len(block) - offset:
+        if taken < block_length(block) - offset:
             if not part['content']:
                 return None, position
             return part, Position(position.document, position.page, block_index, offset + taken)
@@ -131,11 +152,23 @@ def add_fragment(items, page, blocks, position, budget, view='standard'):
     return part, position.next_page()
 
 
+def block_length(block):
+    return 1 if isinstance(block, dict) else len(block)
+
+
 def fit_block(items, part, block, table, offset, budget, view='standard'):
+    if isinstance(block, dict):
+        part['content'].append(block)
+        if fits([*items, part], budget):
+            return 1
+        part['content'].pop()
+        return 0
     sparse_block = sparse_rows_for(block) if view == 'compact' and isinstance(block, list) else None
 
     def fragment(size):
         value = block[offset:offset + size]
+        if isinstance(block, OCRText):
+            return {'ocr': value}
         if isinstance(value, str):
             return value
         table_fragment = {'table': table, 'row': offset + 1, 'rows': value}
@@ -143,6 +176,10 @@ def fit_block(items, part, block, table, offset, budget, view='standard'):
             sparse = sparse_block[offset:offset + size]
             if len(encode(sparse)) + len('sparse_rows') < len(encode(value)) + len('rows'):
                 table_fragment = {'table': table, 'row': offset + 1, 'sparse_rows': sparse}
+        if isinstance(block, AlignedRows):
+            table_fragment['source'] = 'aligned_text'
+        if offset == 0 and isinstance(block, ProjectedRows) and block.details:
+            table_fragment.update(block.details)
         return table_fragment
 
     content = part['content']

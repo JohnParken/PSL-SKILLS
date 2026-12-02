@@ -6,9 +6,12 @@ import io
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pdf_projection import MAX_PAGE_CHARACTERS, project_page, project_page_with_metadata
+from pdf_paging import ProjectedRows
+from pdf_table_details import link_previous_table, unit_at
 
 import pdfplumber
 
@@ -145,6 +148,36 @@ class PageProjectionTests(unittest.TestCase):
         self.assertEqual(blocks, ["Echo\nLeft one\nLeft two", "Right one\nRight two"])
         self.assertEqual(issues, [])
 
+    def test_two_column_prose_keeps_reading_order_next_to_a_table(self):
+        content = (_pdf_text(25, 355, 'Left first') + _pdf_text(235, 355, 'Right first')
+                   + _pdf_text(25, 333, 'Left second') + _pdf_text(235, 333, 'Right second'))
+        for x in (40, 180, 360):
+            content += _pdf_line(x, 155, x, 265)
+        for y in (155, 205, 265):
+            content += _pdf_line(40, y, 360, y)
+        content += _pdf_text(55, 245, 'Account') + _pdf_text(200, 245, 'Value')
+        content += _pdf_text(55, 179, 'Fees') + _pdf_text(200, 179, '42')
+        blocks, issues = self._project_pdf(content)
+        self.assertEqual(issues, [])
+        self.assertEqual(blocks, ['Left first\nLeft second', 'Right first\nRight second', [['Account', 'Value'], ['Fees', '42']]])
+
+    def test_repeated_headers_supply_a_candidate_only_between_page_edges(self):
+        earlier = ProjectedRows([['Name', 'Value'], ['A', '12']])
+        current = ProjectedRows([['Name', 'Value'], ['B', '15']])
+        earlier.details = {'header_rows': 1, 'bbox': [0.10, 0.45, 0.90, 0.80], 'unit': 'USD'}
+        current.details = {'header_rows': 1, 'bbox': [0.10, 0.12, 0.90, 0.40], 'unit': 'EUR'}
+        link_previous_table([current], 2, lambda: [earlier])
+        self.assertNotIn('continues_from', current.details)
+        current.details['unit'] = 'USD'
+        link_previous_table([current], 2, lambda: [earlier])
+        self.assertEqual(current.details['continues_from'], {'page': 1, 'table': 1, 'evidence': 'repeated_headers'})
+
+    def test_table_unit_does_not_leak_from_a_distant_local_caption(self):
+        page = (0, 0, 600, 800)
+        self.assertEqual(unit_at([(80, '人民币千元')], 490, page), '人民币千元')
+        self.assertEqual(unit_at([(350, '万元')], 390, page), '万元')
+        self.assertIsNone(unit_at([(350, '万元')], 650, page))
+
     def test_ruled_table_is_extracted_without_repeating_cell_prose(self):
         content = _pdf_text(40, 350, "Before table")
         for x in (40, 180, 360):
@@ -279,6 +312,39 @@ class PageProjectionTests(unittest.TestCase):
         blocks, issues = project_page(page)
         self.assertEqual(blocks, [])
         self.assertEqual(issues, ["graphics_unread", "images_unread"])
+
+    def test_image_count_limit_keeps_text_and_tables_without_inspecting_bboxes(self):
+        class _UninspectedImage(dict):
+            def get(self, key, default=None):
+                raise AssertionError("image bbox should not be inspected over the count limit")
+
+        table_bbox = (10, 100, 200, 180)
+        page = _FakePage(
+            chars=[
+                _glyph("Readable", 10, 10, 80, 25),
+                _glyph("cell", 20, 120, 60, 135),
+            ],
+            images=[_UninspectedImage(), _UninspectedImage()],
+            tables=[_FakeTable(table_bbox, [[table_bbox]])],
+        )
+        with patch("pdf_projection.MAX_PAGE_IMAGES", 1):
+            blocks, issues = project_page(page)
+        self.assertEqual(blocks, ["Readable", [["cell"]]])
+        self.assertEqual(issues, ["image_limit", "images_unread"])
+
+    def test_malformed_image_bbox_keeps_readable_text_and_tables(self):
+        table_bbox = (10, 100, 200, 180)
+        page = _FakePage(
+            chars=[
+                _glyph("Readable", 10, 10, 80, 25),
+                _glyph("cell", 20, 120, 60, 135),
+            ],
+            images=[{"x0": float("nan"), "top": 10, "x1": 80, "bottom": 80}],
+            tables=[_FakeTable(table_bbox, [[table_bbox]])],
+        )
+        blocks, issues = project_page(page)
+        self.assertEqual(blocks, ["Readable", [["cell"]]])
+        self.assertEqual(issues, ["image_limit", "images_unread"])
 
     def test_residual_curve_threshold_keeps_text_and_reports_graphic_gap(self):
         curve = {
