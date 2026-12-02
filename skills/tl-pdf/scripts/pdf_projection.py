@@ -641,11 +641,10 @@ def _has_recognizable_vector_graphic(
         obj for obj in curves
         if not any(_center_inside(_object_bbox(obj), table_bbox) for table_bbox in table_boxes)
     ]
-    if any(
-        (obj["x1"] - obj["x0"]) >= 30 and (obj["bottom"] - obj["top"]) >= 30
-        for obj in map(_object_bbox, residual_curves)
-    ):
-        return True
+    for bbox in map(_object_bbox, residual_curves):
+        x0, top, x1, bottom = bbox
+        if (x1 - x0) >= 30 and (bottom - top) >= 30:
+            return True
     residual_rects = [
         obj for obj in rects
         if not any(_center_inside(_object_bbox(obj), table_bbox) for table_bbox in table_boxes)

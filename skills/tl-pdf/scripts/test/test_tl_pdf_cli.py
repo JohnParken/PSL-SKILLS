@@ -82,7 +82,7 @@ class PDFCommandTests(unittest.TestCase):
         self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b'environment-ok\n', b''))
         capabilities = self.read('--capabilities')
         self.assertEqual(capabilities['limits']['default_output_bytes'], 16384)
-        self.assertEqual(capabilities['projection_revision'], 2)
+        self.assertEqual(capabilities['projection_revision'], 3)
         self.assertEqual(capabilities['views'], ['standard', 'compact'])
         self.assertIn('compact_table_rows', capabilities['features'])
         self.assertIn('compact_footer_numbers', capabilities['features'])
@@ -196,7 +196,7 @@ class PDFCommandTests(unittest.TestCase):
         self.assertIsNone(final['next_cursor'])
 
         digest = hashlib.sha256((self.work / 'long.pdf').read_bytes()).hexdigest()
-        old_scope = json.dumps([1, [], [['long.pdf', digest]]], separators=(',', ':')).encode()
+        old_scope = json.dumps([2, [], [['long.pdf', digest]]], separators=(',', ':')).encode()
         old_fingerprint = hashlib.sha256(old_scope).hexdigest()
         old_token = base64.urlsafe_b64encode(f'["{old_fingerprint}",0,8,0,0]\n'.encode()).decode().rstrip('=')
         stale = self.run_cli('long.pdf', '--cursor', old_token)

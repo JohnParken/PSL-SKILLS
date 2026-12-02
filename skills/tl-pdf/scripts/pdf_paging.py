@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 
-REVISION = 2
+REVISION = 3
 MIN_BUDGET = 4096
 DEFAULT_BUDGET = 16384
 MAX_BUDGET = 32768
@@ -60,7 +60,7 @@ def cursor_for(fingerprint, position):
 
 
 def view_fingerprint(fingerprint, view):
-    """Keep the revision-2 standard scope stable and isolate other projections."""
+    """Keep the revision-3 standard scope stable and isolate other projections."""
     if view == 'standard':
         return fingerprint
     return hashlib.sha256(encode([fingerprint, view])).hexdigest()

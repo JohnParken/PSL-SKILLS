@@ -280,6 +280,34 @@ class PageProjectionTests(unittest.TestCase):
         self.assertEqual(blocks, [])
         self.assertEqual(issues, ["graphics_unread", "images_unread"])
 
+    def test_residual_curve_threshold_keeps_text_and_reports_graphic_gap(self):
+        curve = {
+            "x0": 370.0,
+            "top": 370.0,
+            "x1": 400.0,
+            "bottom": 400.0,
+            "pts": [(370.0, 370.0), (400.0, 400.0)],
+            "object_type": "curve",
+        }
+        page = _FakePage(words=[_word("Readable", 10, 10, 80, 25)], curves=[curve])
+        blocks, issues = project_page(page)
+        self.assertEqual(blocks, ["Readable"])
+        self.assertEqual(issues, ["graphics_unread"])
+
+    def test_subthreshold_residual_curve_does_not_create_graphic_gap(self):
+        curve = {
+            "x0": 370.0,
+            "top": 370.0,
+            "x1": 399.9,
+            "bottom": 400.0,
+            "pts": [(370.0, 370.0), (399.9, 400.0)],
+            "object_type": "curve",
+        }
+        page = _FakePage(words=[_word("Readable", 10, 10, 80, 25)], curves=[curve])
+        blocks, issues = project_page(page)
+        self.assertEqual(blocks, ["Readable"])
+        self.assertEqual(issues, [])
+
     def test_controls_are_normalized_and_encoding_gaps_are_reported(self):
         page = _FakePage(words=[_word("A\x00B\ufffd (cid:12)", 10, 10, 100, 25)])
         blocks, issues = project_page(page)
