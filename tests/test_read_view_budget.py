@@ -19,7 +19,6 @@ if IS_COPY_WORKER:
     sys.path.insert(0, str(ROOT / 'skills' / COPY / 'scripts'))
     import wps_read_view
     import wps_access
-    from wps_access import ParseError
     assert Path(wps_read_view.__file__).resolve() == ROOT / "skills" / COPY / "scripts/wps_read_view.py"
     assert Path(wps_access.__file__).resolve() == ROOT / "skills" / COPY / "scripts/wps_access.py"
 
@@ -73,7 +72,7 @@ class BudgetOracleTests(unittest.TestCase):
                     expected = value
             with self.subTest(budget=budget):
                 if expected is None:
-                    with self.assertRaises((ValueError, ParseError)):
+                    with self.assertRaises((ValueError, wps_access.ParseError)):
                         invoke(budget)
                 else:
                     actual = invoke(budget)
@@ -102,7 +101,7 @@ class BudgetOracleTests(unittest.TestCase):
             else:
                 altered['revision'] = True
             cursor = base64.urlsafe_b64encode(canonical(altered).encode()).decode()
-            with self.subTest(change=change), self.assertRaises((ValueError, ParseError)):
+            with self.subTest(change=change), self.assertRaises((ValueError, wps_access.ParseError)):
                 invoke(cursor)
         self.assertEqual(invoke(first['next_cursor'])['start'], 1)
 
