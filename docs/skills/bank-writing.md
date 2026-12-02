@@ -1,6 +1,6 @@
-# bank-writing：银行经营解读、专业写作与文本交接
+# bank-writing：通用写作、银行经营解读与文本交接
 
-> 文档核对日期为 2026-11-30（客户端时区）。当前 Skill 源码基线为 `5789a2b` 加工作区 DOCX 交接调整，Skill 版本为 `20261202.1104.3738`。历史验收记录对应各自基线。[运行规则](../../skills/bank-writing/SKILL.md)
+> 文档核对日期为 2026-12-02（客户端时区）。当前 Skill 源码基线为工作区本次扩展调整，Skill 版本为 `20261202.1407.5768`。历史验收记录对应各自基线。[运行规则](../../skills/bank-writing/SKILL.md)
 
 本 Skill 本身无业务文件输出。授权交接或另存结果时只指定裸文件名，交付文件固定在任务根目录 `./`；输入与仓库维护目标路径保持原规则。
 
@@ -8,9 +8,9 @@
 
 ## 功能与职责
 
-`bank-writing` 是一套面向银行经营解读与材料写作的规则和按需参考资料，不是文档生成程序。它覆盖基于素材的月报分析、需求澄清、素材梳理、结构设计、起草、润色、压缩、扩写、改写、多源整合、摘要、仿写及审校，默认直接交付可复制的中文文本。
+`bank-writing` 是一套面向通用写作与银行经营解读及材料写作的规则和按需参考资料，不是文档生成程序。它覆盖基于素材的职场通用文书、新媒体内容传播、商业方案与通用分析、技术方案与学术长文，以及银行月报分析、需求澄清、素材梳理、结构设计、起草、润色、压缩、扩写、改写、多源整合、摘要、仿写及审校，默认直接交付可复制的中文文本。
 
-典型文种包括总结述职、正式公文、领导讲话、经营分析、工作邮件、信贷尽调、审计及 AML 分析、产业调研、制度与 SOP、数字化需求、活动方案和对外沟通口径。这些是基于素材的分析与写作支持范围，不表示可以代替业务审批、专业调查、政策有效性核验或外部发布。
+典型文种除银行总结述职、正式公文、领导讲话、经营分析、工作邮件、信贷尽调、审计及 AML 分析、产业调研、制度与 SOP、数字化需求、活动方案和对外沟通口径外，还包括周报/复盘、通用会议纪要、求职简历、公众号/小红书/短视频脚本、BP/招投标/卖点文案、RFC/ADR、用户手册与学术摘要综述。这些是基于素材的分析与写作支持范围，不表示可以代替业务审批、专业调查、政策有效性核验或外部发布。
 
 该 Skill 没有 `scripts/`、`requirements.txt` 或自检程序，不生成 DOCX/PDF，不写中间稿、导出 JSON 或清理清单，不发送邮件。明确要求 DOCX 时才将文本交给独立的 `tl-docx` Skill；文件生成、验收、归档和清理由后者负责。
 
@@ -58,6 +58,10 @@ flowchart TD
 
 | 任务 | 直接参考 |
 | --- | --- |
+| 周报/复盘、通用会议纪要、立项结项、晋升述职、简历与职场礼仪 | [workplace-general.md](../../skills/bank-writing/references/workplace-general.md) |
+| 公众号长文、小红书/社媒笔记、短视频口播脚本、科普与推广推文 | [new-media-content.md](../../skills/bank-writing/references/new-media-content.md) |
+| 商业计划书（BP）、合作/招投标方案、产品卖点文案、通用市场竞品分析 | [business-proposals.md](../../skills/bank-writing/references/business-proposals.md) |
+| 技术方案/架构设计（RFC/ADR）、用户手册、白皮书、学术摘要综述与润色 | [technical-and-longform.md](../../skills/bank-writing/references/technical-and-longform.md) |
 | 根据已确认结论写工作总结、述职、综合汇报 | [comprehensive-writing.md](../../skills/bank-writing/references/comprehensive-writing.md)；需先分析数据时组合经营分析 |
 | 通知、请示、报告、函等正式行文 | [official-documents.md](../../skills/bank-writing/references/official-documents.md) |
 | 领导讲话、交流发言、专题汇报 | [speech-and-report.md](../../skills/bank-writing/references/speech-and-report.md) |
@@ -272,3 +276,7 @@ macOS：默认 Python 3.9.6 实际通过18项参考契约、11项通用打包测
 合成走查与入口静态回归：单独校对“已布署；报名截止日期不变”，只改“布署”；单独核党建搭配，仅使用党建专项并按原文核对；混合稿分别处理错字及政治表述，不改锁定引文；普通经营总结沿综合写作路线，不预载核稿页。此为手动走查与入口契约验证，未测试真实 DeepAgents 自动选路。
 
 macOS 通过19项参考契约、11项通用打包测试、银行写作严格检查、项目文档检查和差异检查。联合安装执行24项，22项通过（含银行写作引用闭包），`tl-docx` 和 `tl-xlsx` 各有一项因独立验收文件访问限制失败。现有 OrbStack openEuler 25.09（aarch64、Python 3.11.13、非 root）通过19项参考契约；在临时目录实际构建的只读单包有27个与源码逐字节一致的成员，包含两份专项，独立严格检查通过。未发布 ZIP。
+
+### 2026-12-02 通用写作能力扩展（版本 `20261202.1407.5768`）
+
+在保留全部既有银行专业写作与核稿参考的基础上，原地扩展 `skills/bank-writing` 为通用与银行专业写作技能，新增 4 份按需参考：`workplace-general.md`（职场通用与项目管理）、`new-media-content.md`（新媒体与内容传播）、`business-proposals.md`（商业方案、产品文案与通用分析）、`technical-and-longform.md`（技术文档、专业长文与学术写作），并引入分级事实与表达边界（严谨业务/技术/银行类保持严格证据口径；新媒体与创意表达类允许角度构思、多版标题与修辞润色，但仍严禁编造数据、案例、引文或越权承诺）。打包清单 `packaging/runtime-manifests/bank-writing.json`、`README.md`、`docs/README.md` 及契约回归测试同步更新；本轮未执行真实 DeepAgents 自动选路及 openEuler 环境实测，也未发布新的分发 ZIP。

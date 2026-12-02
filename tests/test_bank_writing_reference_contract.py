@@ -286,6 +286,33 @@ class BankWritingReferenceContractTests(unittest.TestCase):
                 self.assertEqual(re.findall(r'<skill-root>/references/([a-z-]+\.md)', row), expected)
         self.assertIn('普通起草无需预载审稿参考', entry)
 
+    def test_universal_writing_expansion_contracts(self):
+        """Universal writing references keep scriptless, directory-indexed, and source-honest contracts."""
+        import json
+
+        entry = (ROOT / 'SKILL.md').read_text(encoding='utf-8')
+        self.assertFalse((ROOT / 'scripts').exists())
+        self.assertIn('分级事实与表达边界', entry)
+
+        new_refs = (
+            'workplace-general.md',
+            'new-media-content.md',
+            'business-proposals.md',
+            'technical-and-longform.md',
+        )
+        for name in new_refs:
+            with self.subTest(reference=name):
+                self.assertIn(f'<skill-root>/references/{name}', entry)
+                body = reference(name)
+                self.assertIn('## 目录', body)
+                self.assertIn('**合成素材：**', body)
+                self.assertNotIn('〔待核实〕', body)
+                self.assertRegex(body, r'〔待(?:核实|补充|确认)：[^〕]+〕')
+
+        manifest_path = Path(__file__).resolve().parents[1] / 'packaging' / 'runtime-manifests' / 'bank-writing.json'
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        for name in new_refs:
+            self.assertIn(f'references/{name}', manifest['files'])
 
 
 if __name__ == '__main__':

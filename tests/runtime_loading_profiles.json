@@ -1333,21 +1333,21 @@
         "files": [
           {
             "path": "bank-writing/SKILL.md",
-            "chars": 4649,
-            "bytes": 9917,
-            "sha256": "869b433f2b4a4a6c000f1673656b737be5a633b2b659fb6b97914b493ddfe1c4",
+            "chars": 5202,
+            "bytes": 11028,
+            "sha256": "e269f596b8b959bfc1fc06f137a30fc4e9b25cbd4ff84ecca63ec00e0dd95731",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 4649,
-        "bytes": 9917,
+        "chars": 5202,
+        "bytes": 11028,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -942,
-        "bytes": -3174,
+        "chars": -389,
+        "bytes": -2063,
         "tokens": null,
         "read_events": 0
       }

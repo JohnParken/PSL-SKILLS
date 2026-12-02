@@ -31,7 +31,7 @@
 | Skill | 来源 | 版本 | 主要能力 |
 | --- | --- | --- | --- |
 | [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261202.1104.3738 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
-| [银行专业写作（bank-writing）](skills/bank-writing/SKILL.md) | 用户附件 `bank-material-writing-enhanced(2).zip` | 20261202.1104.3738 | 银行材料起草、改写、摘要、仿写和审校，按原文核党建提法与引语。独立月报分析、比较、创建/续写与增长机会验证，区分事实与假设。默认交付文本，表格计算按需交接，明确需要 DOCX 时由 tl-docx 制作 |
+| [通用与银行专业写作（bank-writing）](skills/bank-writing/SKILL.md) | 用户附件 `bank-material-writing-enhanced(2).zip` | 20261202.1407.5768 | 覆盖通用职场、新媒体、商业方案、技术长文与银行专业材料的起草、改写、摘要、仿写和审校，按原文核党建提法与引语。独立月报分析、比较、创建/续写与增长机会验证，区分事实与假设。默认交付文本，表格计算按需交接，明确需要 DOCX 时由 tl-docx 制作 |
 | [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261202.1313.1661 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 |
 | [tl-xlsx](skills/tl-xlsx/SKILL.md) | `skills/tl-xlsx`（`openpyxl` 与 `pandas`） | 20261202.1348.1570 | 基于 `openpyxl` 与 `pandas` 支持 XLSX/XLSM 创建、受控编辑、公式子集、CSV/TSV、ET JSON、专项分析及自动归档；新建默认采用白底正文、黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头；默认紧凑行分页读取、二维 `preview`、`pandas-profile`、按需 `check-layout` 与静态 `audit-formulas`，支持原生图表、`number_format` 与 `--allow-shared-formulas`、`--preserve-caches` |
 | [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（旧版 openpyxl 兼容包） | 20261202.1348.1570 | 使用 `openpyxl 3.0.7` 和 `pandas 2.3.3`，提供 XLSX/XLSM 读取、创建、保留缓存的受控编辑、公式计算、图表、表格分析和自动归档。需要旧版依赖时选用。 |
@@ -128,7 +128,9 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 
 模型给生成、导出、显式归档及归档重试传参时只填写裸文件名。脚本固定在宿主确认的任务根目录 `./` 写入；入口拒绝 `./文件名`、子目录、绝对、父目录及 Windows 路径，不自动截取 basename。输入路径保持原契约，内部归档 `output/{questionId}` 和受控临时工作区不变；不把内部目录或临时文件作为交付物。业务输入、输出和临时文件不写入 skill 安装目录。脚本和资源以实际读取的 `SKILL.md` 所在目录定位；任务数据使用任务目录内的相对路径。下文的 `<skill-root>` 是占位符，须从对应 Skill 主入口 `SKILL.md` 的真实 `file_path`（相对读取路径先按宿主确认的读取基准解析）去掉文件名确定并整体替换，不能取参考文档目录；无法定位时停止，完整路径须正确引用。`python3` 必须指向满足版本要求的解释器。
 
-### 银行专业写作
+### 通用与银行专业写作
+
+新增通用写作按需参考（`workplace-general.md`、`new-media-content.md`、`business-proposals.md`、`technical-and-longform.md`），在保留全部银行专业能力的同时覆盖职场周报/复盘/简历、新媒体图文与口播脚本、商业计划书/招投标/卖点文案以及技术方案/白皮书/学术润色；执行分级事实与表达边界，新媒体与创意表达类允许角度构思、多版标题与修辞润色，但仍严禁编造数据、案例、引文或越权承诺。
 
 读取 [bank-writing](skills/bank-writing/SKILL.md) 完成经营解读、构思、起草、改写、整合或审校。月报任务先判断是否需要新经营判断：根据数据总结表现、找亮点/拖累或增长机会，即使只要三句话，也读取 [独立月报参考](skills/bank-writing/references/monthly-report.md)；仅提炼原文结论要点走摘要，压缩并改写原稿走编辑，按已确认结论写工作总结才走综合写作。月报分析与成稿由独立参考完成；只在复杂分解需要时追加经营分析，不把纯摘要或润色升级为分析。
 
