@@ -37,8 +37,8 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 
 | Skill | 基线版本 | 文档内容与核心边界 |
 | --- | --- | --- |
-| [document-navigation](skills/document-navigation.md) | 20261202.0711.4196 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
-| [bank-writing](skills/bank-writing.md) | 20261201.1355.0384 | 银行材料写作与错别字核稿，党建表述按原文、主体和时点审校。覆盖月报与跨期经营分析、讲话、客户投诉、公关及邮件。默认交付文本，表格计算按需交接，DOCX 终稿及标题层级交接至 `tl-docx`。 |
+| [document-navigation](skills/document-navigation.md) | 20261202.1104.3738 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
+| [bank-writing](skills/bank-writing.md) | 20261202.1104.3738 | 银行材料写作与错别字核稿，党建表述按原文、主体和时点审校。覆盖月报与跨期经营分析、讲话、客户投诉、公关及邮件。默认交付文本，表格计算按需交接，DOCX 终稿及标题层级交接至 `tl-docx`。 |
 | [tl-docx](skills/tl-docx.md) | 20261202.0422.0610 | 基于 python-docx 的独立 Word 入口。普通读取默认有用内容与图表，整次 stdout 最多 32 KiB，编辑 run 用 `--details` 定位，超长记录自动续读；支持继承标题、表格/图表缓存、报告导出、Profile、分节尺寸、模板替换与受控编辑。 |
 | [tl-xlsx](skills/tl-xlsx.md) | 20261202.0711.4196 | 基于 `openpyxl` + `pandas` 默认紧凑行分页读取、`preview`、`pandas-profile`、按需 `check-layout` 与 `audit-formulas`；无 `--appearance` 新建自动识别几何清晰的多级文字表头、短标题与表后说明，并保留淡蓝表头、白底正文、全网格和 A4 横向打印默认值；支持原生图表、`number_format` 与保留缓存的受控编辑，不直接读取 ET/ETT。 |
 | [tll-xlsx](skills/tll-xlsx.md) | 20261202.0711.4196 | 固定 `openpyxl 3.0.7`，从与 tl-xlsx 共用的运行源码构建独立包，提供 XLSX/XLSM 读写、保留缓存的受控编辑、公式和表格分析。 |
@@ -46,10 +46,10 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [et](skills/et.md) | 20261201.0903.3006 | ET/ETT 的 BIFF5/7核心、BIFF8/OOXML 保存值（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（含首屏 `value_read_summary` 与按需提示降噪，支持 `--range`/`--visible-only`/`--search` 与 `--summary` `non_blank_range`），原 schema 用 `--profile full`；表头预览与统计默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回办公文件。 |
 | [ofd](skills/ofd.md) | 20261201.0723.0970 | 只读 CLI 按页提取正文和页码，通过 stdout 返回内容、续读游标及有界缺口分类。 |
 | [tl-pdf](skills/tl-pdf.md) | 20261202.0711.4196 | 只读批量 PDF，按物理页返回正文和可识别表格，支持概况、范围、预算续读和紧凑表格视图，首个内容项和页码越界项报告总页数。 |
-| [dps](skills/dps.md) | 20261130.2146.2134 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
-| [pptx](skills/pptx.md) | 20261202.0711.4196 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 仅在结果可放入 32 KiB 时返回，`--allow-office-compat` 可省略本地附件链接，并兼容有限 Office 媒体和元数据），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
-| [tl-pptx](skills/tl-pptx.md) | 20261202.0711.4196 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`（可显式省略本地附件链接）、批量文本测量/SVG 预检、`quick` JSON 速览、SVG 新建/完整 builder/导入、工作区 SVG 读取与副本、重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
-| [table-workflow](skills/table-workflow.md) | 20261202.0711.4196 | 跨来源去重后按模板键汇总、多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报，支持显式目标数字格式和精简归档核验；显式依赖 `tl-xlsx`（可显式选 `tll-xlsx`），ET 来源另依赖 `et`。 |
+| [dps](skills/dps.md) | 20261202.1104.3738 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
+| [pptx](skills/pptx.md) | 20261202.1104.3738 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 仅在结果可放入 32 KiB 时返回，`--allow-office-compat` 可省略本地附件链接，并兼容有限 Office 媒体和元数据），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
+| [tl-pptx](skills/tl-pptx.md) | 20261202.1104.3738 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`（可显式省略本地附件链接）、批量文本测量/SVG 预检、`quick` JSON 速览、SVG 新建/完整 builder/导入、工作区 SVG 读取与副本、重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
+| [table-workflow](skills/table-workflow.md) | 20261202.1104.3738 | 跨来源去重后按模板键汇总、多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报，支持显式目标数字格式和精简归档核验；显式依赖 `tl-xlsx`（可显式选 `tll-xlsx`），ET 来源另依赖 `et`。 |
 | [skill-development-standards](skills/skill-development-standards.md) | 20261130.1600.4911 | Skill 维护规范与静态检查器；结构检查不能替代真实业务、视觉或宿主验收。 |
 
 分层回归：兼容 Python 运行 `tools/run_all_tests.py`；完整验收用 `--include-tl --include-runtime --tl-python` 指向已装锁定依赖的维护解释器，并按 TL-PPTX 独立验收预置 `TL_PPTX_TEST_VENV`。标准库套件仍使用 `-I -S -B`，TL 源码与依赖型验收驱动使用 `-I -B`；独立包测试仍按各自生产条件启动子进程。未经选择或缺依赖的套件须核对 `not_run`。

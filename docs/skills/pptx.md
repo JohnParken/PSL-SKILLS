@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.0711.4196`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.1104.3738`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 显式只读兼容模式可通过演示文稿唯一的内部关系定位缺少清单的备注母版，结果保留 partial 和诊断。 [兼容读取条件](../../skills/pptx/references/bounded-reading.md)
 
@@ -108,7 +108,7 @@ flowchart TD
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" create presentation.json report.pptx
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --summary
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --slides 1-3,5 --notes omit --max-output-bytes 12000
+"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --slides 1-3,5 --notes omit
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect report.pptx --full
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" validate report.pptx
 ```
@@ -172,7 +172,7 @@ flowchart TD
 - 默认模式碰到超长单页时沿同一命令和游标读取片段，拼齐后解析一次，并继续下一页。预算装不下必要元数据或片段时返回 `output_budget_too_small`、退出 2。可在上限内提高预算重新开始，或缩小范围、省略备注。
 - 合法或默认预算也限制错误 JSON：过长消息用 `message_truncated` 标记，完整诊断留在 stderr。显式传入非法预算或参数尚未解析完成不承诺预算。游标不是访问授权；宿主自身截断不等于合法分页。
 
-显式 `--within-slide`（默认 32 KiB 或 `--max-output-bytes 12000`）保留顶层结果 schema，另附 `fragment_schema=psl.pptx.fragments.v1`，不返回 slides 数组。每次 fragments 仅一个片段，path=["slides",所选页零起算索引]、source_slide 为原 1 起算页号，text 为整页 JSON 的 Unicode 码点半开区间 start/end/total。片段可能切开转义，不能独立解析；按相同 path、哈希及连续偏移拼齐后 JSON 解码一次恢复单页。
+显式 `--within-slide`（默认 32 KiB，可用 `--max-output-bytes` 收紧）保留顶层结果 schema，另附 `fragment_schema=psl.pptx.fragments.v1`，不返回 slides 数组。每次 fragments 仅一个片段，path=["slides",所选页零起算索引]、source_slide 为原 1 起算页号，text 为整页 JSON 的 Unicode 码点半开区间 start/end/total。片段可能切开转义，不能独立解析；按相同 path、哈希及连续偏移拼齐后 JSON 解码一次恢复单页。
 
 页内 pagination 含 mode、selected_index、total_slides、slide_complete、complete、next_cursor，不能套用默认 start/end 字段。每次重复完整包元数据/诊断和当前 slide_assessments，coverage 标明 json_text_fragments；不足以容纳必要诊断与最小推进片段仍失败。独立 v2 游标绑定源、路径、选项、预算和位置，不与整页游标混用；其校验不是访问授权。分页未完成不是结构 partial，也不能凭最后一片宣称全文已读。
 

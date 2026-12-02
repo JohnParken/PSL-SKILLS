@@ -1,7 +1,7 @@
 ---
 name: dps
-version: "20261130.2146.2134"
-description: 只读查看金山 WPS 演示文稿和模板（.dps、.dpt）及旧版 PowerPoint（.ppt、.pot），按当前页序提取标题、正文、文本框、备注、可辨识的表格和图表保存值，支持按页查阅和全文检索，并指出读取缺口。原生 PPTX 交给 tl-pptx。
+version: "20261202.1104.3738"
+description: 只读读取金山 WPS 演示文稿和模板（.dps、.dpt）及旧版 PowerPoint（.ppt、.pot），按当前保存页序提取标题、正文、文本框、备注、可识别表格与图表保存值，支持按页查阅、全文检索与缺口提示。不支持创建、编辑、OCR、渲染，也不处理原生 .pptx。
 ---
 
 # 读取 WPS 演示与旧版 PowerPoint

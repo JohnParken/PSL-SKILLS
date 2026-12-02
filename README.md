@@ -30,8 +30,8 @@
 
 | Skill | 来源 | 版本 | 主要能力 |
 | --- | --- | --- | --- |
-| [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261202.0711.4196 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
-| [银行专业写作（bank-writing）](skills/bank-writing/SKILL.md) | 用户附件 `bank-material-writing-enhanced(2).zip` | 20261201.1355.0384 | 银行材料起草、改写、摘要、仿写和审校，按原文核党建提法与引语。独立月报分析、比较、创建/续写与增长机会验证，区分事实与假设。默认交付文本，表格计算按需交接，明确需要 DOCX 时由 tl-docx 制作 |
+| [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261202.1104.3738 | 多份混合格式、未指明文件名/格式或需先盘点本轮附件时优先导航：在 `./` 用 `ls -la` 查看候选，再按格式转交专业技能（有 `tl-` 版本即选用 `tl-`）；单一明确格式可直接调用对应技能。 |
+| [银行专业写作（bank-writing）](skills/bank-writing/SKILL.md) | 用户附件 `bank-material-writing-enhanced(2).zip` | 20261202.1104.3738 | 银行材料起草、改写、摘要、仿写和审校，按原文核党建提法与引语。独立月报分析、比较、创建/续写与增长机会验证，区分事实与假设。默认交付文本，表格计算按需交接，明确需要 DOCX 时由 tl-docx 制作 |
 | [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261202.0422.0610 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，概况 stdout 每页最多 32 KiB，支持报告和无损分片；新建配置直接走 stdin，发布前核对段落角色和大纲级别，支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 |
 | [tl-xlsx](skills/tl-xlsx/SKILL.md) | `skills/tl-xlsx`（`openpyxl` 与 `pandas`） | 20261202.0711.4196 | 基于 `openpyxl` 与 `pandas` 支持 XLSX/XLSM 创建、受控编辑、公式子集、CSV/TSV、ET JSON、专项分析及自动归档；无 `--appearance` 新建默认采用淡蓝表头、白底正文、全网格和 A4 横向一页宽打印，并安全识别清晰的多级文字表头、短标题与表后说明；默认紧凑行分页读取、二维 `preview`、`pandas-profile`、按需 `check-layout` 与静态 `audit-formulas`，支持原生图表、`number_format` 与 `--allow-shared-formulas`、`--preserve-caches` |
 | [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（旧版 openpyxl 兼容包） | 20261202.0711.4196 | 使用 `openpyxl 3.0.7` 和 `pandas 2.3.3`，提供 XLSX/XLSM 读取、创建、保留缓存的受控编辑、公式计算、图表、表格分析和自动归档。需要旧版依赖时选用。 |
@@ -39,10 +39,10 @@
 | [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261201.0903.3006 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261201.0723.0970 | CLI 按页提取正文和页码，通过 stdout 返回结果。支持分层筛选、长文本续读及显式结构读取，默认正文可附精简缺口分类。 |
 | [tl-pdf](skills/tl-pdf/SKILL.md) | 独立只读实现，使用 pdfplumber | 20261202.0711.4196 | 批量、指定页和概况读取，返回文字、去重后的可识别表格和读取缺口；UTF-8 字节预算和页内游标，首个内容项和页码越界项返回文件总页数。 |
-| [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261130.2146.2134 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |
-| [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261202.0711.4196 | 受限 SVG 创建原生 PPTX（已由 `tl-pptx` 替代）；读取先 `--summary`（标题占位符优先 `heading_preview`）总览与 `--search` 全稿检索，再默认 32 KiB + `--view compact` 分页读取（`--view standard` 保留完整底层字段，`--full` 仅在结果可放入 32 KiB 时返回，超长单页自动分片、`--allow-office-compat` 支持省略本地附件链接及有限 Office 媒体与元数据兼容），提取文字/备注、隐藏页、图注、外链、SmartArt、表格、图表缓存及诊断；内置 10 种 `layout`（含 `image`）/主题表图与 `layout_warnings` 溢出预警，支持 `--readback`/`--dry-run`，无任意编辑或视觉验收 |
-| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261202.0711.4196 | 通过 `quick` JSON 创建封面和原生表格、离线 SVG/PPTX 创建、只读有界 `inspect` 提取（可显式省略本地附件链接）、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
-| [table-workflow](skills/table-workflow/SKILL.md) | 独立轻量编排；通过版本化CLI显式依赖 tl-xlsx / tll-xlsx，ET 来源另依赖 et | 20261202.0711.4196 | 多个 XLSX/ET 来源可先按指定键去重再按模板键聚合匹配，计算后填入既有 XLSX 模板副本（`--xlsx-root` 接受 `tl-xlsx` 或 `tll-xlsx`）；有界结构摘要、名称续读、公开批量地址解析与舍入、可选目标数字格式、公式预检及逐格溯源；不支持 ET 写回或任意明细连接 |
+| [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261202.1104.3738 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |
+| [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261202.1104.3738 | 受限 SVG 创建原生 PPTX（已由 `tl-pptx` 替代）；读取先 `--summary`（标题占位符优先 `heading_preview`）总览与 `--search` 全稿检索，再默认 32 KiB + `--view compact` 分页读取（`--view standard` 保留完整底层字段，`--full` 仅在结果可放入 32 KiB 时返回，超长单页自动分片、`--allow-office-compat` 支持省略本地附件链接及有限 Office 媒体与元数据兼容），提取文字/备注、隐藏页、图注、外链、SmartArt、表格、图表缓存及诊断；内置 10 种 `layout`（含 `image`）/主题表图与 `layout_warnings` 溢出预警，支持 `--readback`/`--dry-run`，无任意编辑或视觉验收 |
+| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261202.1104.3738 | 通过 `quick` JSON 创建封面和原生表格、离线 SVG/PPTX 创建、只读有界 `inspect` 提取（可显式省略本地附件链接）、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
+| [table-workflow](skills/table-workflow/SKILL.md) | 独立轻量编排；通过版本化CLI显式依赖 tl-xlsx / tll-xlsx，ET 来源另依赖 et | 20261202.1104.3738 | 多个 XLSX/ET 来源可先按指定键去重再按模板键聚合匹配，计算后填入既有 XLSX 模板副本（`--xlsx-root` 接受 `tl-xlsx` 或 `tll-xlsx`）；有界结构摘要、名称续读、公开批量地址解析与舍入、可选目标数字格式、公式预检及逐格溯源；不支持 ET 写回或任意明细连接 |
 | [skill-development-standards](skills/skill-development-standards/SKILL.md) | 本地规范定义与质量控制工具 | 20261130.1600.4911 | Skill 新建、修改、导入、迁移、审查与发布质量规范；`<skill-root>` 资源路径与文档契约检查器、结构回归测试与环境自检基准 |
 
 ## 目录结构
@@ -259,10 +259,10 @@ OFD 离线运行包由统一工具构建到 `dist/runtime/ofd-runtime-<version>.
 ```console
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" check
 "<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect "input.pptx" --summary
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect "input.pptx" --slides 1-3 --notes omit --max-output-bytes 12000
+"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/pptx.py" inspect "input.pptx" --slides 1-3 --notes omit
 ```
 
-`inspect` 默认保留原文字/备注字段，并返回受支持的结构化表格和图表保存值及内容缺口；缓存不等于最新数据。选页、备注省略与字节预算仍全包验证。默认整页续读，单页过大明确失败；显式 `--within-slide --max-output-bytes 12000` 返回可无损重建单页 JSON 的有界片段，不可独立解析或当全文。续读须原样传回 `--cursor` 并重复原选项。有限 PNG 零填充兼容需显式启用，结果保留 partial 并退出 3；不是对任意损坏文件的恢复。创建只接受声明的 SVG/配置子集并拒绝覆盖，不代表任意 PPTX 编辑或视觉验收。详细接口见 [PPTX 文档](docs/skills/pptx.md)。
+`inspect` 默认保留原文字/备注字段，并返回受支持的结构化表格和图表保存值及内容缺口；缓存不等于最新数据。选页、备注省略与字节预算仍全包验证。默认整页续读，单页过大明确失败；显式 `--within-slide` 返回可无损重建单页 JSON 的有界片段，不可独立解析或当全文。续读须原样传回 `--cursor` 并重复原选项。有限 PNG 零填充兼容需显式启用，结果保留 partial 并退出 3；不是对任意损坏文件的恢复。创建只接受声明的 SVG/配置子集并拒绝覆盖，不代表任意 PPTX 编辑或视觉验收。详细接口见 [PPTX 文档](docs/skills/pptx.md)。
 
 ### 交付物归档与受控清理
 
