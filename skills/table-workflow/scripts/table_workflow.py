@@ -263,6 +263,71 @@ class Workflow:
             reports[name] = {'definition': spec, 'left': spec['left'], 'right': spec['right'], **report}
         return reports
 
+    def combine_sources(self, specs, tables, raw_names):
+        """Deduplicate compatible source rows before grouping by the template key."""
+        require(isinstance(specs, list) and len(specs) <= 16, 'At most 16 source unions')
+        reports = {}
+        for spec in specs:
+            fields(spec, ['id', 'sources', 'deduplicate_by', 'group_by', 'basis'])
+            name = text_field(spec['id'], 'source union id')
+            text_field(spec['basis'], 'source union basis')
+            names = spec['sources']
+            require(name not in tables and isinstance(names, list) and 2 <= len(names) <= 16
+                    and all(isinstance(key, str) and key in raw_names for key in names)
+                    and len(set(names)) == len(names), 'Source union requires a new id and 2..16 distinct raw sources')
+            columns, headers, _, first = tables[names[0]][0]
+            schema = first['header_schema']
+            paths = [column['path'] for column in schema['columns']]
+            deduplicate_by = columns_for(spec['deduplicate_by'], columns, schema, self.api)
+            group_by = columns_for(spec['group_by'], columns, schema, self.api)
+            deduplicate_indices = [columns.index(column) for column in deduplicate_by]
+            index = {}
+            rows = []
+            provenance = {}
+            input_rows = 0
+            for source_name in names:
+                other_columns, other_headers, source_rows, metadata = tables[source_name][0]
+                compatible = (other_columns == columns and other_headers == headers
+                              and [column['path'] for column in metadata['header_schema']['columns']] == paths
+                              and all(metadata.get(key) == first.get(key) for key in ('unit', 'period', 'date_system')))
+                require(compatible, 'Source union requires matching column paths, units, periods and date systems')
+                input_rows += len(source_rows)
+                require(input_rows <= MAX_WRITES and input_rows * len(columns) <= 200000,
+                        'Source union exceeds 10000 selected rows or 200000 cells')
+                self.validate_union_group_keys(name, tables[source_name][0], group_by)
+                for physical_row, values in source_rows:
+                    locator = {'source': source_name, 'physical_row': physical_row}
+                    key = tuple(tuple(values[index]) for index in deduplicate_indices)
+                    if any(kind == 'blank' or (kind, value) == ('text', '') for kind, value in key):
+                        raise WorkflowError('Blank source union deduplication key', {'union': name, **locator})
+                    ordinal = index.get(key)
+                    if ordinal is None:
+                        ordinal = len(rows) + 1
+                        index[key] = ordinal
+                        rows.append((ordinal, values))
+                        provenance[ordinal] = [locator]
+                    elif rows[ordinal - 1][1] != values:
+                        raise WorkflowError('Conflicting source union duplicate', {
+                            'union': name, 'first': provenance[ordinal][0], 'conflicting': locator})
+                    else:
+                        provenance[ordinal].append(locator)
+            tables[name] = ((columns, headers, rows, {
+                'workflow_source': name, 'unit': first['unit'], 'period': first['period'],
+                'date_system': first['date_system'], 'header_schema': schema,
+                'source_rows': len(rows), 'selected_rows': len(rows),
+            }), group_by)
+            reports[name] = {'definition': spec, 'input_rows': input_rows, 'retained_rows': len(rows),
+                             'duplicates_removed': input_rows - len(rows), 'row_sources': provenance}
+        return reports
+
+    def validate_union_group_keys(self, name, table, group_by):
+        columns, _, rows, metadata = table
+        indexed = {'rows': rows, 'indices': [columns.index(key) for key in group_by]}
+        _, _, diagnostics = self.api.match.index_rows(indexed, 'never')
+        if diagnostics['null_key_rows']:
+            raise WorkflowError('Blank source union grouping key', {
+                'union': name, 'source': metadata['workflow_source'], 'key_diagnostics': diagnostics})
+
     def target(self, spec):
         fields(spec, ['path', 'sha256', 'sheet', 'range', 'header_rows', 'keys', 'columns'], ['exclude_rows', 'overwrite'])
         require(Path(spec['path']).suffix.lower() == '.xlsx', 'First-stage target must be an existing XLSX template')
@@ -316,7 +381,7 @@ class Workflow:
 
     def prepare(self, plan):
         self.warnings = []
-        fields(plan, ['schema_version', 'sources', 'target', 'metrics'], ['derived', 'lookups', 'checks'])
+        fields(plan, ['schema_version', 'sources', 'target', 'metrics'], ['derived', 'lookups', 'checks', 'unions'])
         require(plan['schema_version'] == SCHEMA, 'Unsupported workflow plan schema')
         require(isinstance(plan['sources'], dict) and 1 <= len(plan['sources']) <= 16, 'Provide 1..16 named source regions')
         template, target_schema, target_keys, outputs = self.target(plan['target'])
@@ -324,6 +389,7 @@ class Workflow:
                 'Template cannot also be a source, including path aliases')
         tables = {name: self.source_table(name, spec) for name, spec in plan['sources'].items()}
         lookup_reports = self.enrich(plan.get('lookups', []), tables)
+        unions = self.combine_sources(plan.get('unions', []), tables, plan['sources'])
         metrics = {}
         metric_reports = {}
         require(isinstance(plan['metrics'], list) and 1 <= len(plan['metrics']) <= 64, 'Provide 1..64 aggregate metrics')
@@ -372,7 +438,12 @@ class Workflow:
                 self.warnings.append({'metric': name, 'blank_measures_omitted': sum(g['blank_measure'] for g in summary['groups'])})
             target_set = set(target_keys.values())
             missing = target_set - set(index)
-            require(not missing or metric.get('missing_target') == 'blank', 'Unmatched target keys for metric ' + name + ': ' + str(len(missing)))
+            if missing and metric.get('missing_target') != 'blank':
+                unmatched_rows = [row for row, key in target_keys.items() if key in missing]
+                raise WorkflowError('Unmatched target keys for metric ' + name + ': ' + str(len(missing)), {
+                    'metric': name, 'target_sheet': plan['target']['sheet'],
+                    'target_rows': unmatched_rows[:10], 'target_rows_omitted': max(0, len(unmatched_rows) - 10),
+                })
             if missing:
                 self.warnings.append({'metric': name, 'unmatched_target_keys': len(missing), 'action': 'blank'})
                 index.update((key, None) for key in missing)
@@ -383,7 +454,7 @@ class Workflow:
                              'source_keys': [key for key in index if key not in missing]}
             metric_reports[name] = {'definition': metric, 'summary': summary, 'unit': unit, 'period': source['period'],
                                     'unmatched_source_groups': len(set(index) - target_set), 'unmatched_target_keys': len(missing),
-                                    'row_membership': self.membership(table, keys)}
+                                    'row_membership': self.membership(table, keys, unions.get(metric['source']))}
         derived = plan.get('derived', [])
         require(isinstance(derived, list) and len(derived) <= 64, 'At most 64 derived metrics')
         for item in derived:
@@ -476,15 +547,24 @@ class Workflow:
                   'source_regions': {name: table[3] for name, (table, _) in tables.items()}, 'lookups': lookup_reports, 'checks': checks,
                   'calculation': calculation, 'preservation': 'non-target cell values/styles/formula text checked; formula caches may recalculate',
                   'verification': 'in_memory_passed', 'business_semantics': 'explicit model/user plan; not independently inferred or certified'}
+        if unions:
+            report['unions'] = list(unions.values())
         require(len(encode(report).encode('utf-8')) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB; narrow task')
         return candidate, report
 
-    def membership(self, table, keys):
+    def membership(self, table, keys, union=None):
         cols, _, rows, _ = table
         side = {'rows': rows, 'indices': [cols.index(key) for key in keys]}
         index, _, _ = self.api.match.index_rows(side, 'never')
-        return [{'key': [{'type': kind, 'value': value} for kind, value in key], 'physical_rows': [row for row, _ in records]}
-                for key, records in index.items()]
+        result = []
+        for key, records in index.items():
+            group = {'key': [{'type': kind, 'value': value} for kind, value in key]}
+            if union:
+                group['source_rows'] = [union['row_sources'][row] for row, _ in records]
+            else:
+                group['physical_rows'] = [row for row, _ in records]
+            result.append(group)
+        return result
 
     def verify_preserved(self, original, candidate, writes, number_formats=None):
         if number_formats:

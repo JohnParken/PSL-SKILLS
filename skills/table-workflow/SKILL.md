@@ -1,6 +1,6 @@
 ---
 name: table-workflow
-version: "20261201.2116.1838"
+version: "20261202.0711.4196"
 description: 用于将多份 XLSX、ET/ETT 来源按明确口径计算后，填入已有 XLSX 模板副本并提供溯源；支持按键汇总、受控维表补列和业务勾稽。需已有目标模板；无模板的表间核对、期间比较或新建结果表使用 tl-xlsx，不做多对多关联或 ET 写回。
 ---
 
@@ -32,8 +32,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 1. **识别**：`inspect` 输入如 `{"files":[{"path":"当期.xlsx"},{"path":"目标.xlsx"}]}`。只返回有界结构预览，完整 UTF-8 stdout 上限 32 KiB；表名超出时，用 `names` 请求 `{"path":"来源.xlsx","limit":32}`，以同一 SHA-256 和 `next_offset` 续读至 null。用 `sheet`/`range` 定位表头，以 SHA-256 绑定计划；不拿预览做全量统计。
 2. **映射**：读 `<skill-root>/references/plan-contract.md`，明确行键、列路径、真实范围、过滤、单位和期间；复杂补列、勾稽或空值/缺期/零分母规则才读 `<skill-root>/references/quality-and-lookups.md`。歧义只问相关项。仅 one_to_one/many_to_one，禁止多对多、自动补行和 ET 写回。
+   跨来源按一组键去重、再按模板键汇总时，用 `unions` 显式声明两套键。区域支付模板含合计公式时，把目标范围限于须填的区域行；金额用 `missing: omit`，缺报数按总行数减非空行数。两种最小计划见 `<skill-root>/references/plan-contract.md#跨来源去重与缺报汇总`。
    `decimals` 控制写入值的舍入。用户明确要求金额始终显示两位小数时，在对应的 `target.columns[]` 同时填 `"decimals": 2, "number_format": "0.00"`，并用提供方回读确认 `fmt`。未指定显示格式时沿用模板格式。显式格式需要提供方声明 `verify_number_formats=true`。
 3. **试算**：把计划传给 `plan` 并验收回执。只在内存试算，预览不代表完整计算。未知或不完整源、缺失公式缓存、隐含单位转换和失败勾稽不得默许；任何允许的部分读取仍标为 partial。原公式默认不作来源；明确接受缓存不等于重算。
+   `plan` 若为 `partial`，核对 `verification=in_memory_passed`、写入预览、原公式保护和实际警告。仅在部分口径符合已确认要求时交下一步，保留缺报与覆盖披露。
 4. **填报**：试算通过后执行同一计划的 `apply --output 填报.xlsx --audit 填报核验.json`。默认只写空白非公式单元格；替换须获授权。保护键、表头、样式和非目标值、公式文本；公式候选重算失败或缓存不安全即阻断。审计是完整溯源，stdout 仅摘要；不代表视觉和业务语义验收。
 
 ## 回执与恢复

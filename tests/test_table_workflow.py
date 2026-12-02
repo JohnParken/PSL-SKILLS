@@ -94,6 +94,38 @@ class WorkflowTests(unittest.TestCase):
     def prepare(self, plan=None):
         return Workflow(self.api).prepare(plan or self.plan)
 
+    def test_union_deduplicates_at_source_granularity_then_groups_for_template(self):
+        headers = ['项目编号', '期间', '金额', '机构']
+        self.book('first.xlsx', [headers, ['001', '2026-10', 120, '甲'], ['009', '2026-09', 50, '甲']])
+        self.book('second.xlsx', [headers, ['001', '2026-10', 120, '甲'], ['002', '2026-10', 65, '乙']])
+        plan = self.base_plan()
+        plan['sources'] = {
+            name: {**plan['sources']['current'], 'path': path, 'sha256': self.digest(path),
+                   'range': 'A1:D3', 'keys': ['A', 'B'],
+                   'filters': [{'column': 'B', 'op': 'eq', 'value': '2026-10'}]}
+            for name, path in (('first', 'first.xlsx'), ('second', 'second.xlsx'))
+        }
+        plan['unions'] = [{'id': 'projects', 'sources': ['first', 'second'],
+                           'deduplicate_by': ['A', 'B'], 'group_by': ['D'], 'basis': '按项目和期间去重'}]
+        plan['metrics'] = [{'id': 'current', 'source': 'projects', 'operation': 'sum', 'measure': 'C',
+                            'basis': '按机构汇总'}]
+        plan['target']['columns'] = plan['target']['columns'][:1]
+        plan['derived'] = []
+        candidate, audit = self.prepare(plan)
+        self.assertEqual([candidate.cells['Data'][ref]['value'] for ref in ('B2', 'B3')],
+                         [Decimal(120), Decimal(65)])
+        self.assertEqual(audit['unions'][0]['duplicates_removed'], 1)
+        self.assertEqual(audit['unions'][0]['row_sources'][1], [
+            {'source': 'first', 'physical_row': 2}, {'source': 'second', 'physical_row': 2}])
+        self.assertIn('source_rows', audit['metrics']['current']['row_membership'][0])
+
+        Path('second.xlsx').unlink()
+        self.book('second.xlsx', [headers, ['001', '2026-10', 121, '甲'], ['002', '2026-10', 65, '乙']])
+        plan['sources']['second']['sha256'] = self.digest('second.xlsx')
+        with self.assertRaisesRegex(WorkflowError, 'Conflicting source union duplicate') as error:
+            self.prepare(plan)
+        self.assertEqual(error.exception.diagnostics['conflicting'], {'source': 'second', 'physical_row': 2})
+
     def test_older_provider_rejects_opt_in_number_format_before_writing(self):
         self.plan['target']['columns'][0]['number_format'] = '0.00'
         interface = self.api.checks['xlsx'].get('interface', {})

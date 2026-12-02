@@ -1990,9 +1990,9 @@
         "files": [
           {
             "path": "table-workflow/SKILL.md",
-            "chars": 3715,
-            "bytes": 6996,
-            "sha256": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
+            "chars": 3983,
+            "bytes": 7546,
+            "sha256": "c10e4b38d141868a6d015da11b6ae98f4d48a51c9da078901f9d0620e7171a94",
             "tokens": null
           },
           {
@@ -2005,13 +2005,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 8414,
-        "bytes": 14661,
+        "chars": 8682,
+        "bytes": 15211,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6866,
-        "bytes": -11806,
+        "chars": -6598,
+        "bytes": -11256,
         "tokens": null,
         "read_events": 0
       }
@@ -2068,16 +2068,16 @@
         "files": [
           {
             "path": "table-workflow/SKILL.md",
-            "chars": 3715,
-            "bytes": 6996,
-            "sha256": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
+            "chars": 3983,
+            "bytes": 7546,
+            "sha256": "c10e4b38d141868a6d015da11b6ae98f4d48a51c9da078901f9d0620e7171a94",
             "tokens": null
           },
           {
             "path": "table-workflow/references/plan-contract.md",
-            "chars": 7639,
-            "bytes": 14321,
-            "sha256": "b7187166cb6116e9d704d679bed69ed197b56880a6eae1898e3117e2b018bb6d",
+            "chars": 9072,
+            "bytes": 16826,
+            "sha256": "92172250f5f89efea0976875277ff2a0ba77b0b66331d58c516b9317483b79af",
             "tokens": null
           },
           {
@@ -2097,13 +2097,13 @@
         ],
         "read_events": 4,
         "unique_files": 4,
-        "chars": 22053,
-        "bytes": 38475,
+        "chars": 23754,
+        "bytes": 41530,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -9473,
-        "bytes": -12308,
+        "chars": -7772,
+        "bytes": -9253,
         "tokens": null,
         "read_events": -1
       }
@@ -2160,16 +2160,16 @@
         "files": [
           {
             "path": "table-workflow/SKILL.md",
-            "chars": 3715,
-            "bytes": 6996,
-            "sha256": "51f77a42a4d0ab3b5774e1fd561afd92fc8c2aacdd309521c211d70ec0e58d3d",
+            "chars": 3983,
+            "bytes": 7546,
+            "sha256": "c10e4b38d141868a6d015da11b6ae98f4d48a51c9da078901f9d0620e7171a94",
             "tokens": null
           },
           {
             "path": "table-workflow/references/plan-contract.md",
-            "chars": 7639,
-            "bytes": 14321,
-            "sha256": "b7187166cb6116e9d704d679bed69ed197b56880a6eae1898e3117e2b018bb6d",
+            "chars": 9072,
+            "bytes": 16826,
+            "sha256": "92172250f5f89efea0976875277ff2a0ba77b0b66331d58c516b9317483b79af",
             "tokens": null
           },
           {
@@ -2196,13 +2196,13 @@
         ],
         "read_events": 5,
         "unique_files": 5,
-        "chars": 25643,
-        "bytes": 45836,
+        "chars": 27344,
+        "bytes": 48891,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -6808,
-        "bytes": -13838,
+        "chars": -5107,
+        "bytes": -10783,
         "tokens": null,
         "read_events": 0
       }
