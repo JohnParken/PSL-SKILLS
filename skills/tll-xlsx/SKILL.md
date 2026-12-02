@@ -1,7 +1,7 @@
 ---
 name: tll-xlsx
-version: "20261202.0711.4196"
-description: 在用户明确指定 tll-xlsx，或任务要求必须使用 openpyxl 3.0.7 的环境中，读取、创建和受控编辑 XLSX/XLSM、CSV/TSV，预览表格并分析数据；普通 XLSX 仍使用 tl-xlsx。
+version: "20261202.1348.1570"
+description: 仅在用户明确指定 tll-xlsx 或环境固定要求 openpyxl 3.0.7 时使用，读取、创建与受控编辑 XLSX/XLSM 及 CSV/TSV，支持预览、统计、子集公式计算与图表。不用于未限定兼容版的常规表格任务，不直接读取加密表、.et/.ett/.xls/.xlsb 或填报多源模板。
 dependency:
   python:
     - openpyxl==3.0.7
@@ -44,7 +44,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用创建与编辑
 
-先加 `--write` 自检，再通过受控任务入口写入。新建用 `--create`，stdin 含 `sheets`。默认布局为淡蓝表头、黑色全网格和 A4 横向一页宽，几何清晰时自动处理多级表头、短标题和长说明。指定列宽可在顶层传入 `"column_widths":{"清单":{"B":24}}`。外观高级配置和 `check-layout` 见 `<skill-root>/references/appearance-and-formats.md`。
+先加 `--write` 自检，再用 `--create` 提交含 `sheets` 的 stdin JSON。每表用 `name` 命名标签页。普通报表可写入有业务含义的列标题，必要时另写表内标题。乘法表、矩阵等直接排列数据，有明确需要时再增加标题或行列标签。
+
+默认采用黑色全网格和 A4 横向一页宽，识别出的表头使用淡蓝底。已知工作表无表头时，可在顶层传入 `"appearance":{"preset":"default","sheets":{"九九乘法表":{"header_rows":null}}}`。顶层 `column_widths` 可调整单表列宽。指定标题行、表头行或核验版式，见 `<skill-root>/references/appearance-and-formats.md`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"双表清单.xlsx\" <<'JSON'\n{\n  \"sheets\": [\n    {\n      \"name\": \"清单\",\n      \"cells\": {\n        \"A1\": {\"value\": \"编号\"},\n        \"B1\": {\"value\": \"数量\"},\n        \"A2\": {\"value\": \"001\"},\n        \"B2\": {\"value\": 12, \"number_format\": \"0\"}\n      }\n    },\n    {\n      \"name\": \"汇总\",\n      \"cells\": {\n        \"A1\": {\"value\": \"清单数量的两倍\"},\n        \"B1\": {\"formula\": \"='清单'!B2*2\", \"number_format\": \"0\"}\n      }\n    }\n  ]\n}\nJSON\n")

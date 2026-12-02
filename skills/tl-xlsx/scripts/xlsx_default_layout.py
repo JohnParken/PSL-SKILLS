@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 from stdlib_xlsx import MAX_CELLS, NS, address, encoded_xml, xml
 from xlsx_appearance import HEADER_COLOR, ROW_COLORS, StyleRegistry
 from xlsx_default_header import grouped_header
+from xlsx_headers import header_bounds
 
 
 def text_width(text):
@@ -131,6 +132,14 @@ _TOTAL_LABELS = frozenset({
     '合计', '总计', '小计', '累计', 'total', 'grand total', 'subtotal', 'sub total',
 })
 _NOTE_RE = re.compile(r'^(?:注|说明|备注|填报说明|填报要求)\s*[：:]')
+_TITLE_RE = re.compile(
+    r'(?:(?:报|汇总|统计|分析|明细|登记|一览|对照|进度|情况)表|清单|台账|名册|名单|报告|概览|汇总|目录|日程|计划)$'
+    r'|\b(?:table|report|summary|register|schedule|statement|roster|list|overview|matrix|title)$', re.IGNORECASE,
+)
+_ARITHMETIC_LITERAL_RE = re.compile(
+    r'[+-]?\d+(?:\.\d+)?\s*[×x*÷/+\-]\s*[+-]?\d+(?:\.\d+)?\s*=\s*[+-]?\d+(?:\.\d+)?'
+    r'|[一二三四五六七八九]{2}得?[零一二三四五六七八九十百]{1,3}', re.IGNORECASE,
+)
 _LONG_TEXT_HEIGHT_LIMIT = 240
 _MAX_AUTO_MERGES = 10000
 
@@ -156,6 +165,12 @@ def _literal_label(item):
             and item['formula'] is None)
 
 
+def _header_label(item):
+    """Treat displayed calculations as data even though they are text cells."""
+    return _literal_label(item) and not _ARITHMETIC_LITERAL_RE.fullmatch(
+        unicodedata.normalize('NFKC', item['value']).strip())
+
+
 @dataclass
 class _SheetLayout:
     first_header: int
@@ -174,39 +189,40 @@ def _is_note(item):
     return _literal_label(item) and bool(_NOTE_RE.match(item['value'].lstrip()))
 
 
-def _plan_sheet_layout(rows, protected, merge_budget):
+def _plan_sheet_layout(rows, protected, merge_budget, sheet_name):
     """Recognize a top header and optional title and trailing full-width notes."""
     first, second = rows.get(1, {}), rows.get(2, {})
     title = None
     first_header = 1
     if len(first) == 1:
         col, item = next(iter(first.items()))
-        if (_literal_label(item) and not (_is_note(item) or _is_total_label(item))
+        if (_header_label(item) and not (_is_note(item) or _is_total_label(item))
                 and len(item['value']) <= 64 and '\n' not in item['value']
+                and (item['value'].strip() == sheet_name or _TITLE_RE.search(item['value'].strip()))
                 and len(second) >= 2 and min(second) == col
-                and all(_literal_label(entry) for entry in second.values())):
+                and all(_header_label(entry) for entry in second.values())):
             title = (1, col)
             first_header = 2
     levels = {
-        row_num: {col: item['value'] if _literal_label(item) else None
+        row_num: {col: item['value'] if _header_label(item) else None
                   for col, item in rows[row_num].items()}
         for row_num in range(first_header, first_header + 4) if row_num in rows
     }
     grouped = grouped_header(levels, first_header, protected)
     merges, merge_area = [], 0
+    last, bands = first_header, {}
     if grouped:
-        last, left, right, candidates = grouped
+        grouped_last, left, right, candidates = grouped
         area = sum((bottom - top + 1) * (end - start + 1)
                    for top, start, bottom, end in candidates)
         if len(candidates) <= _MAX_AUTO_MERGES and area <= merge_budget:
             merges, merge_area = list(candidates), area
-            bands = {left: right}
+            last, bands = grouped_last, {left: right}
     if not merges:
         header = rows.get(first_header, {})
-        if (len(header) < 2 or not all(_literal_label(item) for item in header.values())
+        if (len(header) < 2 or not all(_header_label(item) for item in header.values())
                 or (title and max(header) - min(header) + 1 != len(header))):
             return _SheetLayout(0, 0, {}, [], None, set(), 0)
-        last = first_header
         bands = _header_bands(header)
 
     notes = set()
@@ -238,6 +254,28 @@ def _plan_sheet_layout(rows, protected, merge_budget):
         else:
             notes.add((row_num, left))
     return _SheetLayout(first_header, last, bands, merges, formatted_title, notes, merge_area)
+
+
+def _explicit_sheet_layout(rows, settings):
+    """Apply declared row roles without inferring merges or extra headings."""
+    first = last = 0
+    columns = set()
+    header = settings['header_rows']
+    if header is not None:
+        first, last = header_bounds(header, 1, max(rows, default=0))
+        if last - first + 1 > len(rows) or any(number not in rows for number in range(first, last + 1)):
+            raise ValueError('Every declared header row must contain a value or formula')
+        columns = {column for number in range(first, last + 1) for column in rows[number]}
+    title = None
+    if 'title_row' in settings:
+        title_row = settings['title_row']
+        if type(title_row) is not int or title_row < 1 or (first and title_row >= first):
+            raise ValueError('title_row must be a positive row number before the declared headers')
+        title_cells = rows.get(title_row, {})
+        if len(title_cells) != 1 or not _literal_label(next(iter(title_cells.values()))):
+            raise ValueError('title_row must contain exactly one nonblank literal text cell')
+        title = (title_row, next(iter(title_cells)))
+    return _SheetLayout(first, last, _header_bands(columns), [], title, set(), 0)
 
 
 def _add_sheet_merges(tree, ranges):
@@ -307,8 +345,27 @@ def validate_column_widths(config, sheets):
     return result
 
 
-def apply_default_layout(book, spec, column_widths=None):
-    """Lay out newly created worksheets with inferred report structure."""
+def _default_settings(appearance, sheets):
+    if set(appearance) != {'preset', 'sheets'} or not isinstance(appearance.get('sheets'), dict):
+        raise ValueError('Default appearance requires preset: default and a sheets settings mapping')
+    settings = appearance['sheets']
+    if settings.keys() - sheets.keys():
+        raise ValueError('Appearance names an unknown sheet')
+    for options in settings.values():
+        if not isinstance(options, dict) or options.keys() - {'header_rows', 'title_row', 'column_widths'}:
+            raise ValueError('Unknown default sheet appearance settings')
+        if 'title_row' in options and 'header_rows' not in options:
+            raise ValueError('title_row requires explicit header_rows, which may be null')
+    return settings
+
+
+def apply_default_layout(book, spec, column_widths=None, *, appearance=None):
+    """Lay out new sheets with explicit row roles or inferred report structure."""
+    sheet_settings = _default_settings(appearance, book.sheets) if appearance is not None else {}
+    if appearance is not None:
+        column_widths = {
+            name: options['column_widths'] for name, options in sheet_settings.items() if 'column_widths' in options
+        } or None
     overrides = validate_column_widths(column_widths, book.sheets)
     book.flush()
     book.documents.clear()
@@ -337,8 +394,12 @@ def apply_default_layout(book, spec, column_widths=None):
             if (not populated_cols or min(sheet_overrides) < min(populated_cols)
                     or max(sheet_overrides) > max(populated_cols)):
                 raise ValueError('column_widths must stay within populated worksheet columns: ' + name)
-        layout = _plan_sheet_layout(rows, {address(ref) for ref in explicit | cell_fmts.keys()},
-                                    remaining_merge_area)
+        settings = sheet_settings.get(name, {})
+        if 'header_rows' in settings:
+            layout = _explicit_sheet_layout(rows, settings)
+        else:
+            layout = _plan_sheet_layout(rows, {address(ref) for ref in explicit | cell_fmts.keys()},
+                                        remaining_merge_area, name)
         remaining_merge_area -= layout.merge_area
         spans = {(top, left): right for top, left, _, right in layout.merges if left < right}
         covered = {(row_num, col) for top, left, bottom, right in layout.merges

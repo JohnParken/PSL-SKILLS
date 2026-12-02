@@ -1,6 +1,6 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.0711.4196。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.1348.1570。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 概况预览与集中创建诊断复用共用运行时。兼容入口包含使用独立预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
 
@@ -10,10 +10,10 @@
 - 读取、创建和受控编辑范围及公开参数、数据结构、回执、分页、缓存、原始视图、归档与清理行为沿用共享的 TL-XLSX 实现。格式能力限 XLSX/XLSM、CSV/TSV；不扩展 `.et/.ett` 读取。
 - 按同一业务边界选择任务。单簿读取、分组汇总或新建汇总表用当前 Skill；多源匹配、勾稽并填入已有模板时由 table-workflow 通过 `--xlsx-root` 显式调用兼容版。
 - 能力接口沿用 `psl_capabilities_v1` 与 `interface_version=2`，但 `capabilities` 必须回报 `skill: "tll-xlsx"`。内容页及其他 schema 与 `tl-xlsx` 一致，包含 `tl_xlsx_content_page_v1`。公式审计回报缺缓存总数、有界的工作表与单元格坐标及省略数。
-- `--cache`、`release-cache`、`--legacy-view`、`--profile full` 与 `--all-content` 等现有参数保持原有语义。归档回执和清理状态按实际结果处理；面向用户的输出不得包含归档目录、任务 ID 或原始日志。
+- 普通内容和 `--legacy-view` 的 CLI 分页默认预算均为 32 KiB。`--cache`、`release-cache`、`--profile full` 与 `--all-content` 按各入口契约使用。归档回执和清理状态按实际结果处理，面向用户的输出不得包含归档目录、任务 ID 或原始日志。
 - `pandas-profile` 复用空白行并交由 `pandas==2.3.3` 推断类型、计算分位数、缺失值与重复行。选定工作表合计最多允许展开 100 万个位置，空位置计入预算。全簿校验仍限制最多 20 万个物理存储单元格。
 - 流式回读和普通回读使用同一累计时长格式解释。数组公式保留公式文本，已保存的缓存标为 `unverified`，缺少缓存标为 `missing`。旧流式游标须从首屏开始。
-- 定向读取的 `--range` 须搭配 `--sheet`。快捷创建接受与 `sheets` 同级的可选 `appearance`。全网格、跨列标题及长说明采用默认排版，`readable` 预设使用细下边框及仅表头合并。组合任务可为明确要求的目标格指定显示格式，并在精简回执读到逐件归档核验及清理状态。
+- 定向读取的 `--range` 须搭配 `--sheet`。快捷创建接受与 `sheets` 同级的可选 `appearance`。默认布局可自动识别或逐表指定标题、表头及无表头，`readable` 预设可配置冻结窗格、分组底色及表头合并。组合任务可为明确要求的目标格指定显示格式，并在精简回执读到逐件归档核验及清理状态。
 - 工作表名不符时回报有限数量的真实标签。快捷创建可在默认报表上对单表指定 `column_widths`。按需使用只读 `check-layout` 核对合并、网格、折行、纸型和页向，并核对同一产物的 SHA-256。 [共享版式说明](../../skills/tl-xlsx/references/appearance-and-formats.md)
 - `edit --preserve-caches` 可只修改普通格并保留公式缓存，共享公式保护后的 `partial` 写入使用精简回执。数据验证以工作表原始 XML 为准。 [共享写入与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
 

@@ -14,9 +14,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 标准 CLI 的 `run check-layout 输入.xlsx --sheet 表名` 通过 stdin 接收版式期望，并返回只读结构核验结果。它使用标准命令的输入边界，不开启会话、不改变协议版本。详见 `<skill-root>/references/appearance-and-formats.md#定向版式核验`。
 
+标准 CLI 的 `run create 规格.json 结果.xlsx --appearance 外观.json` 可接收 `default` 或 `readable` 预设。需要在默认布局中指定标题或表头行时，见 `<skill-root>/references/appearance-and-formats.md#默认布局的标题与表头`。
+
 标准 CLI 的 `run edit 模板.xlsx 修改.json 结果.xlsx --preserve-caches` 只编辑普通格，保留公式和已有缓存。`status=edited`、`calculation_status=not_run` 表示已编辑且未重算。协议会话仍通过独立的 `patch`、`calculate` 和 `publish` 控制阶段。详见 `<skill-root>/references/write-and-edit.md#编辑既有工作簿与共享公式边界`。
 
-`run read` 的整次 stdout 最多 32 KiB，包括 JSON 转义、诊断、游标和换行。`--max-output-bytes` 可收紧至 512 字节，超过 32768 的请求会被拒绝。默认读按 `next_arguments` 续读，`--legacy-view` 按 `next_cursor`。程序协议帧使用本页另列的协议预算。读取与分片见 `<skill-root>/references/bounded-reading.md`。
+`run read` 的整次 stdout 最多 32 KiB，包括 JSON 转义、诊断、游标和换行。`--max-output-bytes` 可收紧至 512 字节，超过 32768 的请求会被拒绝。普通内容与 `--legacy-view` 的 CLI 字符预算都默认 32768。普通内容按 `next_arguments` 续读，`--legacy-view` 沿用原选项和 `next_cursor`。程序协议帧使用本页另列的协议预算。读取与分片见 `<skill-root>/references/bounded-reading.md`。
 
 | operation | parameters | result / 副作用 |
 | --- | --- | --- |

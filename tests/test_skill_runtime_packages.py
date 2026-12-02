@@ -630,6 +630,14 @@ class SkillRuntimePackages(unittest.TestCase):
         checked = call('tll-xlsx', entry, 'run', 'check', '--write')
         self.assertEqual(checked['dependencies'], {'openpyxl': '3.0.7', 'pandas': '2.3.3'})
         self.assertEqual(checked['task_write_check'], 'passed')
+        legacy_cells = {f'A{row}': {'value': 'data中' * 70} for row in range(1, 80)}
+        call('tl-xlsx', 'run_xlsx_task.py', '--create', 'long-legacy.xlsx',
+             payload={'sheets': [{'name': 'Data', 'cells': legacy_cells}]})
+        legacy_view = self.invoke('tll-xlsx', entry, 'run', 'read', 'long-legacy.xlsx', '--legacy-view',
+                                  site_packages=True, interpreter=legacy_python)
+        self.assertGreater(len(legacy_view.stdout), 12000)
+        self.assertLessEqual(len(legacy_view.stdout.encode('utf-8')), 32768)
+        self.assertEqual('xlsx_read_view_v1', json.loads(legacy_view.stdout)['schema_version'])
         cells = {'A1': {'value': 'Code'}, 'B1': {'value': 'Actual'}, 'C1': {'value': 'Target'},
                  'D1': {'value': 'Rate'}, 'A2': {'value': '001'}, 'A3': {'value': '002'},
                  'B2': {'value': 78}, 'B3': {'value': -78}, 'C2': {'value': 100}, 'C3': {'value': 100},

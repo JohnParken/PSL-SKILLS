@@ -87,6 +87,43 @@ class QuickStartTests(unittest.TestCase):
             self.assertLess(len(child.stdout.strip()), 650)
         return child.returncode, result
 
+    def create_archived(self, spec, question_id):
+        self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps(
+            {'commonParam': [{'name': 'questionId', 'value': question_id}]}
+        )
+        code, result = self.create(spec)
+        self.assertEqual(code, 0)
+        self.assertEqual(result['delivery']['archive_status'], 'success')
+        self.assertTrue(result['delivery']['files'][0]['archive_verified'])
+        main = self.cwd / result['output']
+        archived = self.cwd / 'output' / question_id / Path(result['output']).name
+        self.assertEqual(archived.read_bytes(), main.read_bytes())
+        self.assert_clean(result)
+        return result
+
+    def assert_default_body_style(self, sheet, ref):
+        cell = sheet[ref]
+        self.assertEqual(cell.font.sz, 11)
+        self.assertFalse(cell.font.bold)
+        self.assertEqual(cell.fill.fill_type, 'solid')
+        self.assertEqual(cell.fill.fgColor.rgb, 'FFFFFFFF')
+        for side_name in ('left', 'right', 'top', 'bottom'):
+            side = getattr(cell.border, side_name)
+            self.assertEqual(side.style, 'thin')
+            self.assertEqual(side.color.type, 'rgb')
+            self.assertEqual(side.color.rgb, 'FF000000')
+
+    def assert_header_style(self, sheet, ref):
+        cell = sheet[ref]
+        self.assertTrue(cell.font.bold)
+        self.assertEqual(cell.fill.fill_type, 'solid')
+        self.assertEqual(cell.fill.fgColor.rgb, 'FFDCEAF7')
+        for side_name in ('left', 'right', 'top', 'bottom'):
+            side = getattr(cell.border, side_name)
+            self.assertEqual(side.style, 'thin')
+            self.assertEqual(side.color.type, 'rgb')
+            self.assertEqual(side.color.rgb, 'FF000000')
+
     def test_malformed_stdin_reports_location_without_echoing_payload_or_writing(self):
         bad_spec = '{\n  "sheets": [{"name": "private_fixture" "rows": [[1]]}]\n}\n'
         for args in ((), ('--create', self.output_name)):
@@ -151,6 +188,159 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(sheet['A3'].border.bottom.style, 'thin')
         self.assertIsNone(sheet['A3'].border.left.style)
         self.assertFalse(list(self.cwd.glob('tl-xlsx-task-*')))
+
+    def test_automatic_layout_keeps_multiplication_triangle_and_singleton_data_unclassified(self):
+        triangle = {}
+        expected_rows = []
+        for row in range(1, 10):
+            expected = []
+            for column in range(1, row + 1):
+                equation = f'{column}×{row}={column * row}'
+                triangle[f'{chr(64 + column)}{row}'] = {'value': equation}
+                expected.append(equation)
+            expected_rows.append(expected)
+
+        ordinary = {
+            'A1': {'value': 'North'},
+            'A2': {'value': 'Code'}, 'B2': {'value': 'Value'},
+            'A3': {'value': 'N-01'}, 'B3': {'value': '001'},
+        }
+        result = self.create_archived({'sheets': [
+            {'name': 'Triangle', 'cells': triangle},
+            {'name': 'Ordinary', 'cells': ordinary},
+        ]}, 'automatic-rows')
+        workbook = load_workbook(self.cwd / result['output'], data_only=False)
+        self.addCleanup(workbook.close)
+
+        triangle_sheet = workbook['Triangle']
+        self.assertEqual(list(triangle_sheet.merged_cells.ranges), [])
+        actual_rows = [
+            [triangle_sheet.cell(row=row, column=column).value for column in range(1, row + 1)]
+            for row in range(1, 10)
+        ]
+        self.assertEqual(actual_rows, expected_rows)
+        self.assertEqual(sum(len(row) for row in actual_rows), 45)
+        for row, values in enumerate(expected_rows, start=1):
+            for column in range(1, len(values) + 1):
+                self.assert_default_body_style(triangle_sheet, f'{chr(64 + column)}{row}')
+
+        ordinary_sheet = workbook['Ordinary']
+        self.assertEqual(list(ordinary_sheet.merged_cells.ranges), [])
+        for ref, value in ordinary.items():
+            self.assertEqual(ordinary_sheet[ref].value, value['value'])
+            self.assert_default_body_style(ordinary_sheet, ref)
+
+    def test_per_sheet_appearance_can_disable_headers_or_start_them_at_row_three(self):
+        payload = {
+            'sheets': [
+                {'name': 'NoHeader', 'cells': {
+                    'A1': {'value': 'Item'}, 'B1': {'value': 'Amount'},
+                    'A2': {'value': 'Tea'}, 'B2': {'value': '001'},
+                }},
+                {'name': 'LaterHeader', 'cells': {
+                    'A1': {'value': 'North'}, 'A2': {'value': 'Source note'},
+                    'A3': {'value': 'Region'}, 'B3': {'value': 'Count'},
+                    'A4': {'value': 'North'}, 'B4': {'value': '007'},
+                }},
+            ],
+            'appearance': {'preset': 'default', 'sheets': {
+                'NoHeader': {'header_rows': None},
+                'LaterHeader': {'header_rows': '3'},
+            }},
+        }
+        result = self.create_archived(payload, 'manual-headers')
+        workbook = load_workbook(self.cwd / result['output'], data_only=False)
+        self.addCleanup(workbook.close)
+
+        no_header = workbook['NoHeader']
+        self.assertEqual(list(no_header.merged_cells.ranges), [])
+        self.assertEqual(
+            [[no_header.cell(row=row, column=column).value for column in range(1, 3)]
+             for row in range(1, 3)],
+            [['Item', 'Amount'], ['Tea', '001']],
+        )
+        for ref in ('A1', 'B1', 'A2', 'B2'):
+            self.assert_default_body_style(no_header, ref)
+
+        later = workbook['LaterHeader']
+        self.assertEqual(list(later.merged_cells.ranges), [])
+        self.assertEqual(
+            [[later.cell(row=row, column=column).value for column in range(1, 3)]
+             for row in range(1, 5)],
+            [['North', None], ['Source note', None], ['Region', 'Count'], ['North', '007']],
+        )
+        for ref in ('A1', 'A2', 'A4', 'B4'):
+            self.assert_default_body_style(later, ref)
+        for ref in ('A3', 'B3'):
+            self.assert_header_style(later, ref)
+
+    def test_manual_title_row_is_explicit_and_does_not_merge_or_reorder_cells(self):
+        payload = {
+            'sheets': [{'name': 'Manual', 'cells': {
+                'A1': {'value': 'Quarterly Report'},
+                'A2': {'value': 'Prepared for internal use'},
+                'A3': {'value': 'Metric'}, 'B3': {'value': 'Value'},
+                'A4': {'value': 'Revenue'}, 'B4': {'value': '0012'},
+            }}],
+            'appearance': {'preset': 'default', 'sheets': {'Manual': {
+                'title_row': 1, 'header_rows': '3',
+                'column_widths': {'A': 18, 'B': 24},
+            }}},
+        }
+        result = self.create_archived(payload, 'manual-title')
+        workbook = load_workbook(self.cwd / result['output'], data_only=False)
+        self.addCleanup(workbook.close)
+        sheet = workbook['Manual']
+
+        self.assertEqual(list(sheet.merged_cells.ranges), [])
+        self.assertEqual(
+            [[sheet.cell(row=row, column=column).value for column in range(1, 3)]
+             for row in range(1, 5)],
+            [['Quarterly Report', None], ['Prepared for internal use', None],
+             ['Metric', 'Value'], ['Revenue', '0012']],
+        )
+        title = sheet['A1']
+        self.assertEqual(title.font.sz, 14)
+        self.assertTrue(title.font.bold)
+        self.assertEqual(title.fill.fgColor.rgb, 'FFFFFFFF')
+        for side_name in ('left', 'right', 'top', 'bottom'):
+            side = getattr(title.border, side_name)
+            self.assertIsNone(side.style)
+        self.assert_default_body_style(sheet, 'A2')
+        for ref in ('A3', 'B3'):
+            self.assert_header_style(sheet, ref)
+        for ref in ('A4', 'B4'):
+            self.assert_default_body_style(sheet, ref)
+        self.assertEqual(sheet.column_dimensions['A'].width, 18)
+        self.assertEqual(sheet.column_dimensions['B'].width, 24)
+        self.assertEqual(sheet.page_setup.paperSize, 9)
+        self.assertEqual(sheet.page_setup.orientation, 'landscape')
+
+    def test_invalid_manual_header_and_title_roles_reject_before_publication(self):
+        cells = {
+            'A1': {'value': 'Report'}, 'A2': {'value': 'Note'},
+            'A3': {'value': 'Metric'}, 'B3': {'value': 'Value'},
+            'A4': {'value': 'Revenue'}, 'B4': {'value': '0012'},
+        }
+        cases = (
+            ('reversed-header.xlsx', {'header_rows': '3:2'}),
+            ('title-overlaps-header.xlsx', {'title_row': 1, 'header_rows': '1'}),
+        )
+        for output_name, sheet_settings in cases:
+            with self.subTest(output=output_name):
+                payload = {
+                    'sheets': [{'name': 'Manual', 'cells': cells}],
+                    'appearance': {'preset': 'default', 'sheets': {'Manual': sheet_settings}},
+                }
+                child = self.command(
+                    'run_xlsx_task.py', '--create', output_name,
+                    stdin=json.dumps(payload, ensure_ascii=False),
+                )
+                self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
+                result = json.loads(child.stdout)
+                self.assertFalse(result['output_written'])
+                self.assertFalse((self.cwd / output_name).exists())
+                self.assert_clean(result)
 
     def test_sheet_layout_keys_outside_appearance_have_a_specific_diagnostic(self):
         payload = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Title'}},

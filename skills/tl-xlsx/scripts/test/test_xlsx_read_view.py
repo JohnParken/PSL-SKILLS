@@ -159,7 +159,14 @@ class ReadViewTests(unittest.TestCase):
     def test_legacy_cli_enforces_utf8_bytes_and_rejects_budget_above_stdout_cap(self):
         script = str((Path(__file__).resolve().parents[1] / 'stdlib_xlsx.py'))
         with TaskDirectory() as tmp:
-            self.book({f'A{i}': {'value': '中文' * 30} for i in range(1, 20)}).save(Path(tmp) / 'source.xlsx')
+            self.book({f'A{i}': {'value': 'data中' * 70} for i in range(1, 80)}).save(Path(tmp) / 'source.xlsx')
+            default = subprocess.run(
+                [sys.executable, '-I', '-B', script, 'read', './source.xlsx', '--legacy-view'],
+                cwd=tmp, capture_output=True,
+            )
+            self.assertEqual(default.returncode, 0, default.stderr)
+            self.assertGreater(len(default.stdout.decode('utf-8')), 12000)
+            self.assertLessEqual(len(default.stdout), 32768)
             bounded = subprocess.run(
                 [sys.executable, '-I', '-B', script, 'read', './source.xlsx', '--legacy-view',
                  '--page-size', '100', '--max-output-bytes', '1800'],

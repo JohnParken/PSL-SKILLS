@@ -224,7 +224,8 @@ class Workbook:
     @classmethod
     def create(cls, spec, appearance=None, *, column_widths=None):
         if appearance is not None and column_widths is not None:
-            raise ValueError('column_widths uses the default report layout; set widths inside appearance for the readable preset')
+            raise ValueError('Set column widths inside appearance when providing appearance settings')
+        default_layout = appearance is None or isinstance(appearance, dict) and appearance.get('preset') == 'default'
         sheets = validate_spec(spec, allow_charts=True)
         normalized_spec = {"sheets": sheets}
         template = Path(__file__).resolve().parent.parent / "assets" / "minimal_xlsx"
@@ -265,7 +266,7 @@ class Workbook:
             ET.SubElement(properties, NS + "pageSetUpPr", {"fitToPage": "1"})
             ET.SubElement(worksheet, NS + "sheetData")
             print_setup = {"fitToWidth": "1", "fitToHeight": "0"}
-            if appearance is None or sheet.get("charts"):
+            if default_layout or sheet.get("charts"):
                 print_setup.update(paperSize="9", orientation="landscape")
             ET.SubElement(worksheet, NS + "pageSetup", print_setup)
             parts[part] = encoded_xml(worksheet)
@@ -287,12 +288,12 @@ class Workbook:
         book._created_here = True
         book._pending_charts_spec = copy.deepcopy(normalized_spec) if any(s.get("charts") for s in sheets) else None
         book.appearance_report = None
-        if appearance is not None:
+        if default_layout:
+            from xlsx_default_layout import apply_default_layout
+            apply_default_layout(book, normalized_spec, column_widths=column_widths, appearance=appearance)
+        else:
             from xlsx_appearance import apply_appearance
             book.appearance_report = apply_appearance(book, appearance, normalized_spec)
-        else:
-            from xlsx_default_layout import apply_default_layout
-            apply_default_layout(book, normalized_spec, column_widths=column_widths)
         if any("number_format" in e for s in sheets for e in s["cells"].values()):
             from tl_openpyxl_write import apply_cell_number_formats
             apply_cell_number_formats(book, normalized_spec)

@@ -1,12 +1,12 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261202.0711.4196`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制，用于替代旧版 `xlsx`。当前 Skill 版本为 `20261202.1348.1570`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 主入口提供有界概况和两张工作表的创建示例。概况预览行数随 `read --summary` 传入。新建校验报告错误工作表的索引、字段和允许字段。 [常用入口](../../skills/tl-xlsx/SKILL.md)
 
 同行且相邻较近的原生图表优先使用底部图例；估计放得下时收窄左图，不移动输入锚点、不改变图高。合计边框在单行标题之后的简单连续表头也可自动补齐。
 
-无 `--appearance` 新建时，默认采用黑色宋体 11 磅、淡蓝表头、白底正文、黑色细实线全网格和 A4 横向一页宽打印。默认布局可安全识别清晰的 2–4 层文字分组表头、单行短标题和表后说明；遇到歧义时沿用普通表头布局，复杂表头可通过 `--appearance` 明确指定，且不改写输入数据或标题文字。显式单元格样式/数字格式优先，既有文件编辑行为不变。详见 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
+默认布局采用黑色宋体 11 磅、白底正文、黑色细实线全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底。文字分组表头、标题和表后说明在结构清晰时可自动排版，九九乘法表的算式文字按数据处理。定位明确时，可逐表指定现有标题行、表头行或无表头。显式单元格样式与数字格式优先。详见 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
 创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，自动折行的行高增加 2 磅，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
@@ -22,7 +22,7 @@
 
 普通新建文件用 `run_xlsx_task.py --create 输出.xlsx`，直接从 stdin 提交工作簿规格。写入、归档和清理沿用同一受控运行器。单格编辑也可直接按主入口的 `@patch` 例子提交。受控任务封装中的 `stdlib_xlsx.py` 可省略，输出名可从 `arguments` 取得。旧封装及显式底层选项继续适用。JSON 语法有误时返回一基行、列和 `reason_code=invalid_json`。定向回读用 `--sheet` 和 `--range`，整簿结构诊断 `--profile full` 单独调用。
 
-快捷创建的 `appearance` 可与 `sheets` 同级提交。淡蓝多级表头、黑色细线全网格、跨列标题和长说明使用默认排版。显式 `readable` 预设用于高级配置，`borders: true` 使用细下边框，显式合并范围限于表头。所有定向 `read --range` 都须搭配 `--sheet`。 [有界回读](../../skills/tl-xlsx/references/bounded-reading.md)
+快捷创建的 `appearance` 可与 `sheets` 同级提交。`default` 预设支持 `header_rows` 和可选的 `title_row`，指定行角色的工作表按提交的行号排版并跳过自动合并。`readable` 预设提供冻结窗格、分组底色及表头合并。所有定向 `read --range` 都须搭配 `--sheet`。 [有界回读](../../skills/tl-xlsx/references/bounded-reading.md)
 
 工作表名不符时，`unknown_worksheet` 回报有界的真实标签及可确定的建议。快捷创建的 `column_widths` 可按工作表调整指定列宽，同时沿用默认排版。只读 `check-layout` 可以核验合并范围、黑色细网格、说明折行、纸型和页向，回执绑定实际工作簿 SHA-256。 [列宽与版式核验](../../skills/tl-xlsx/references/appearance-and-formats.md)
 

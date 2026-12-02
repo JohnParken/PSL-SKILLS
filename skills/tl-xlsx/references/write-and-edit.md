@@ -13,6 +13,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 - **单元格与批量行语法**：每表可传 `"cells"` 逐格字典，也可直接传 `"rows"` 二维行数组（配合可选 `"start_cell"`，默认 `"A1"`；行内元素为标量时自动按 `"value"` 写入，也可内嵌 `{"formula": ..., "number_format": ...}` 对象）。以 `=` 开头的裸字符串会报错并指出单元格。用 `{"formula":"=..."}` 表示公式。用 `{"value":"=..."}` 时保留文字，创建与编辑回执的 `input_warnings` 提示检查公式字段。每个单元格必须且只能包含 `value` 或 `formula` 之一；可选 `style`（整数样式槽位）与 `number_format`（1..120 字符格式串，如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）。同时指定 `style` 与 `number_format` 时，克隆对应槽位的字体/填充/边框/对齐并仅替换数字格式 ID，互不冲突。
+- **标题与表头**由已有单元格提供。需要指定标题行、表头行或无表头时，见 `<skill-root>/references/appearance-and-formats.md#默认布局的标题与表头`。
 - **静态值导出 `--values-only`**：仅 `create` 支持追加 `"--values-only"`，先在内存重算全部公式再将计算值写入无公式静态工作簿；任一公式不受支持即拒绝生成（退出 1），不输出半成品。
 - **原生可编辑图表 `sheets[].charts`**：仅 `create` 支持（每表最多 32 张）。支持字段：
   - `type`（必填）：`"bar"`（水平条形）、`"column"`（簇状柱形）、`"line"`（折线）、`"pie"`（饼图）、`"area"`（面积）、`"scatter"`（散点）；

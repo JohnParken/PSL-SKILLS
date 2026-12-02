@@ -123,7 +123,7 @@ def _handle_read(args, parser, core, cache):
             summary=False, sheet=args.sheet, cell_range=args.cell_range,
             page_size=200 if args.page_size is None else args.page_size,
             cursor=args.cursor,
-            max_chars=12000 if args.max_output_chars is None else args.max_output_chars,
+            max_chars=DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars,
             max_bytes=DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes,
         )
 
@@ -341,7 +341,7 @@ def build_parser(doc):
             sub.add_argument('spec', help='JSON sheet/cell specification')
         sub.add_argument('output')
         if name == 'create':
-            sub.add_argument('--appearance', help='Readable appearance JSON; new workbooks only')
+            sub.add_argument('--appearance', help='Default or readable appearance JSON; new workbooks only')
             sub.add_argument('--column-widths', help='Per-sheet column width JSON for the default report layout')
             sub.add_argument('--values-only', action='store_true')
         if name == 'edit':
