@@ -422,7 +422,8 @@ def _table_widths(document, block: dict, layout: dict, table: dict, theme: str, 
             default_size = defaults.get(role, {}).get("size_pt", inherited_size)
             size = block.get(f"{role}_format", {}).get("size_pt", default_size)
             role_sizes.append(size * 25.4 / 72)
-        widths = _weighted_widths(table, printable_mm, layout, *role_sizes)
+        header_em, body_em = role_sizes
+        widths = _weighted_widths(table, printable_mm, layout, header_em, body_em)
     else:
         widths = [available_width / column_count for _ in range(column_count)]
     if sum(widths) > available_width + 0.1:
