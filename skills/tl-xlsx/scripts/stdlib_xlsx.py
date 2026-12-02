@@ -795,25 +795,45 @@ def validate_spec(spec, *, allow_charts=False):
     remaining_chart_points = MAX_POINTS
     allowed_sheet_keys = {"name", "cells", "rows", "start_cell", "charts"} if allow_charts else {"name", "cells", "rows", "start_cell"}
     normalized = []
-    for sheet in spec["sheets"]:
-        if not isinstance(sheet, dict) or set(sheet) - allowed_sheet_keys:
-            if isinstance(sheet, dict) and "charts" in sheet and not allow_charts:
-                raise ValueError("charts specification is only supported in create")
-            if isinstance(sheet, dict) and sheet.keys() & {"merges", "orientation"}:
-                raise ValueError("merges/orientation are not supported inside sheets[]. "
-                                 "Provide cells for the automatic report layout in create")
-            raise ValueError("Invalid sheets[] object; supported fields: " + ", ".join(sorted(allowed_sheet_keys)))
+    supported_sheet_fields = ", ".join(sorted(allowed_sheet_keys))
+    for sheet_index, sheet in enumerate(spec["sheets"]):
+        if not isinstance(sheet, dict):
+            raise ValueError(
+                "Invalid sheets[] object; supported fields: " + supported_sheet_fields
+                + "; invalid object at sheets[" + str(sheet_index) + "]"
+            )
+        unknown_fields = set(sheet) - allowed_sheet_keys
+        if unknown_fields:
+            field_paths = ", ".join(
+                "sheets[" + str(sheet_index) + "]." + str(field)
+                for field in sorted(unknown_fields, key=str)
+            )
+            if "charts" in unknown_fields and not allow_charts:
+                raise ValueError(
+                    "charts specification is only supported in create; invalid field at "
+                    + field_paths + "; supported fields: " + supported_sheet_fields
+                )
+            if sheet.keys() & {"merges", "orientation"}:
+                raise ValueError(
+                    "merges/orientation are not supported inside sheets[]. "
+                    "Provide cells for the automatic report layout in create; invalid field at "
+                    + field_paths + "; supported fields: " + supported_sheet_fields
+                )
+            raise ValueError(
+                "Invalid sheets[] object; supported fields: " + supported_sheet_fields
+                + "; unknown field path: " + field_paths
+            )
         if "name" not in sheet or ("cells" not in sheet and "rows" not in sheet):
-            raise ValueError("Each sheet requires name and cells or rows")
+            raise ValueError("Each sheet requires name and cells or rows at sheets[" + str(sheet_index) + "]")
         name = sheet["name"]
         if not isinstance(name, str) or not 1 <= len(name) <= 31 or re.search(r"[\\/?*\[\]:]", name) or name.startswith("'") or name.endswith("'"):
-            raise ValueError("Invalid sheet name")
+            raise ValueError("Invalid sheet name at sheets[" + str(sheet_index) + "].name")
         clean_text(name)
         if name.casefold() in seen:
             raise ValueError("Duplicate sheet name")
         seen.add(name.casefold())
         if "cells" in sheet and not isinstance(sheet["cells"], dict):
-            raise ValueError("cells must be an object")
+            raise ValueError("cells must be an object at sheets[" + str(sheet_index) + "].cells")
         merged_cells = _expand_sheet_rows(sheet)
         if sheet.get("charts") is not None:
             from tl_openpyxl_write import validate_chart_specs

@@ -1,6 +1,8 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.0422.0610。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261202.0711.4196。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+
+概况预览与集中创建诊断复用共用运行时。兼容入口包含使用独立预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
 
 ## 适用范围与公开接口
 

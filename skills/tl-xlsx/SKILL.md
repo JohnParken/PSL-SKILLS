@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261202.0422.0610"
+version: "20261202.0711.4196"
 description: 读取、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，提取保存值、图表、文本框与结构表，支持预览、区域统计、公式审计、子集公式计算与原生图表生成。不处理 .et/.ett（交 et）或 .xls/.xlsb；多源填入已有模板交 table-workflow。
 dependency:
   python:
@@ -32,7 +32,13 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
 ```
 
-目录用 `read --summary`（每页 ≤4 KiB），可加 `--preview-rows 5`。范围读取须带真实 `--sheet` 标签，如 `read input.xlsx --sheet 明细 --range A1:H20`。表名错误时按 `available_sheets` 或 `suggested_sheet` 核对并传回实际标签。矩形预览、批量概况、统计画像和公式审计分别使用 `preview`、`batch-summary`、`pandas-profile` 和 `audit-formulas`。整簿画像省略 `--sheet`。
+目录用 `read --summary`（每页 ≤4 KiB），可同时预览前五行：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --summary --preview-rows 5")
+```
+
+范围读取须带真实 `--sheet` 标签，如 `read input.xlsx --sheet 明细 --range A1:H20`。表名错误时按 `available_sheets` 或 `suggested_sheet` 核对并传回实际标签。矩形预览、批量概况、统计画像和公式审计分别使用 `preview`、`batch-summary`、`pandas-profile` 和 `audit-formulas`。整簿画像省略 `--sheet`。
 
 默认正文每页 ≤32 KiB。原样逐元素追加 `next_arguments`，末页为 null。`partial`（退出 3）表示有缺口，保留诊断和可用内容。预览不可代替全量统计，原保存值不可当作重算值或零值。前导零和百分比原值保留，`pct` 按支持的数字格式显示，例如 `0.##%` 下的 `0.78` 显示 `78%`。详细预算、流式读取、缓存和跨文件对齐见 `<skill-root>/references/bounded-reading.md`。
 
@@ -41,7 +47,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 先加 `--write` 自检，再通过受控任务入口写入。新建用 `--create`，stdin 含 `sheets`。默认布局为淡蓝表头、黑色全网格和 A4 横向一页宽，几何清晰时自动处理多级表头、短标题和长说明。指定列宽可在顶层传入 `"column_widths":{"清单":{"B":24}}`。外观高级配置和 `check-layout` 见 `<skill-root>/references/appearance-and-formats.md`。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"清单.xlsx\" <<'JSON'\n{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"编号\"},\"B1\":{\"value\":\"数量\"},\"A2\":{\"value\":\"001\"},\"B2\":{\"value\":12,\"number_format\":\"0\"}}}]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"双表清单.xlsx\" <<'JSON'\n{\n  \"sheets\": [\n    {\n      \"name\": \"清单\",\n      \"cells\": {\n        \"A1\": {\"value\": \"编号\"},\n        \"B1\": {\"value\": \"数量\"},\n        \"A2\": {\"value\": \"001\"},\n        \"B2\": {\"value\": 12, \"number_format\": \"0\"}\n      }\n    },\n    {\n      \"name\": \"汇总\",\n      \"cells\": {\n        \"A1\": {\"value\": \"清单数量的两倍\"},\n        \"B1\": {\"formula\": \"='清单'!B2*2\", \"number_format\": \"0\"}\n      }\n    }\n  ]\n}\nJSON\n")
 ```
 
 每格二选一 `value` 或 `formula`。无公式静态表也会返回 `status="calculated_subset"` 并以退出码 0 完成。编号或编码用 `{"value":"001"}` 按文本保存并保留前导零；需要显式文本格式时可选 `{"value":"001","number_format":"@"}`。金额示例 `{"value":1250.5,"number_format":"#,##0.00"}`，比例示例 `{"formula":"=D4/C4","number_format":"0.0%"}`。`style` 只接受已有样式的整数索引，新建可省略以采用默认排版。其他规格与公式范围见 `<skill-root>/references/write-and-edit.md`。

@@ -159,8 +159,32 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
         result = json.loads(child.stdout)
         self.assertIn('merges/orientation are not supported inside sheets[]', result['message'])
+        self.assertIn('sheets[0].merges', result['message'])
+        self.assertIn('supported fields: cells, charts, name, rows, start_cell', result['message'])
         self.assertTrue(result['cleanup']['cleanup_complete'])
         self.assertEqual(list(self.cwd.iterdir()), [])
+
+    def test_create_sheet_errors_report_indexed_paths_and_allowed_fields_without_values(self):
+        first_sheet = {'name': 'Data', 'cells': {'A1': {'value': 'safe'}}}
+        cases = (
+            ([first_sheet, []], 'invalid object at sheets[1]'),
+            ([first_sheet, {'name': 'Summary', 'cells': {}, 'unknown': 'DO_NOT_ECHO_VALUE'}],
+             'unknown field path: sheets[1].unknown'),
+        )
+        for sheets, path_message in cases:
+            with self.subTest(path_message=path_message):
+                child = self.command(
+                    'run_xlsx_task.py', '--create', 'invalid-sheets.xlsx',
+                    stdin=json.dumps({'sheets': sheets}, ensure_ascii=False),
+                )
+                self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
+                result = json.loads(child.stdout)
+                self.assertIn('Invalid sheets[] object; supported fields:', result['message'])
+                self.assertIn(path_message, result['message'])
+                self.assertIn('cells, charts, name, rows, start_cell', result['message'])
+                self.assertNotIn('DO_NOT_ECHO_VALUE', child.stdout + child.stderr)
+                self.assertFalse((self.cwd / 'invalid-sheets.xlsx').exists())
+                self.assert_clean(result)
 
     def assert_clean(self, result):
         self.assertTrue(result['cleanup']['cleanup_complete'])
@@ -191,7 +215,7 @@ class QuickStartTests(unittest.TestCase):
         code, result = self.create()
         self.assertEqual(code, 0)
         self.assertEqual(result['status'], 'calculated_subset')
-        self.assertEqual(result['formula_count'], 0)
+        self.assertEqual(result['formula_count'], 1)
         self.assertEqual(result['issues'], [])
         self.assertTrue(result['output_written'])
         self.assertEqual(result['task_status'], 'completed')
@@ -202,7 +226,7 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(retry.returncode, 0, retry.stdout)
         self.assertEqual(json.loads(retry.stdout)['archive_status'], 'success')
         self.assertEqual((self.cwd / 'output/retry' / main.name).read_bytes(), main.read_bytes())
-        read = self.command('xlsx_cli.py', 'run', 'read', result['output'])
+        read = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--sheet', '清单')
         self.assertEqual(read.returncode, 0, read.stderr)
         data = json.loads(read.stdout)
         self.assertEqual(data['schema_version'], 'tl_xlsx_content_page_v1')
@@ -215,7 +239,16 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(rows[2]['A'], '001')
         self.assertEqual(rows[2]['B'], {'t': 'n', 'v': '12', 'fmt': '0'})
         self.assertEqual(sum(len(cols) for cols in rows.values()), 4)
-        cell_mode = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--cell-items')
+        formulas_book = load_workbook(main, data_only=False)
+        self.addCleanup(formulas_book.close)
+        self.assertEqual(formulas_book['汇总']['B1'].value, "='清单'!B2*2")
+        cached_book = load_workbook(main, data_only=True)
+        self.addCleanup(cached_book.close)
+        self.assertEqual(cached_book['汇总']['B1'].value, 24)
+        summary = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--summary')
+        self.assertEqual(summary.returncode, 0, summary.stderr)
+        self.assertEqual([sheet['name'] for sheet in json.loads(summary.stdout)['sheets']], ['清单', '汇总'])
+        cell_mode = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--sheet', '清单', '--cell-items')
         self.assertEqual(cell_mode.returncode, 0, cell_mode.stderr)
         cell_data = json.loads(cell_mode.stdout)
         cells = {item['cell']: item['data'] for item in cell_data['items'] if item['kind'] == 'cell'}
@@ -331,7 +364,7 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(data['coverage'], 'overview_only_no_cell_values')
         # Source fingerprints can contain the same digits as cell text.
         # Check the parsed worksheet projection, not arbitrary JSON substrings.
-        self.assertEqual(len(data['sheets']), 1)
+        self.assertEqual([sheet['name'] for sheet in data['sheets']], ['清单', '汇总'])
         self.assertEqual(data['sheets'][0]['name'], '清单')
         self.assertEqual(data['sheets'][0]['stored_cells'], 4)
         for sheet in data['sheets']:
@@ -559,7 +592,7 @@ class QuickStartTests(unittest.TestCase):
         cells['D2'] = {'value': True}
         code, result = self.create(spec)
         self.assertEqual(code, 0)
-        self.assertEqual(result['formula_count'], 0)
+        self.assertEqual(result['formula_count'], 1)
         self.assertEqual(result['input_warnings'], [{
             'code': 'formula_like_literal',
             'message': "This value starts with '=' and will be stored as text; use the 'formula' field if you want it calculated.",
@@ -567,7 +600,7 @@ class QuickStartTests(unittest.TestCase):
             'cells': [{'sheet': '清单', 'cell': 'C2'}],
         }])
         self.assert_clean(result)
-        read = self.command('xlsx_cli.py', 'run', 'read', result['output'])
+        read = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--sheet', '清单')
         self.assertEqual(read.returncode, 0)
         data = json.loads(read.stdout)
         rows = {item['row']: item['cells'] for item in data['items'] if item['kind'] == 'row'}

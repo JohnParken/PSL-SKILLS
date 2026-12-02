@@ -104,7 +104,8 @@ def _handle_read(args, parser, core, cache):
         parser.error('--legacy-view cannot be combined with --summary, --visible-only or --cell-items')
     preview_rows = getattr(args, 'preview_rows', None)
     if preview_rows is not None and (not args.summary or not 1 <= preview_rows <= 5):
-        parser.error('--preview-rows requires --summary and a row count in 1..5')
+        parser.error('--preview-rows requires --summary and a row count in 1..5; '
+                     'example: read input.xlsx --summary --preview-rows 5')
     if args.summary and (args.cell_range is not None or args.cell_items):
         parser.error('--summary cannot be combined with --range or --cell-items')
 

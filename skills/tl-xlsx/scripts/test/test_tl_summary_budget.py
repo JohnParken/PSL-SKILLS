@@ -28,6 +28,19 @@ class SummaryBudgetTests(unittest.TestCase):
         self.assertIn(proc.returncode, statuses, proc.stdout.decode() + proc.stderr.decode())
         return json.loads(proc.stdout), len(proc.stdout)
 
+    def test_preview_rows_argument_error_includes_lawful_summary_example(self):
+        with TaskDirectory():
+            Workbook().save('summary.xlsx')
+            proc = subprocess.run(
+                [sys.executable, '-I', '-B', str(CLI), 'run', 'read', 'summary.xlsx',
+                 '--preview-rows', '5'],
+                capture_output=True, text=True, timeout=30, check=False,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(proc.stdout, '')
+            self.assertIn('--preview-rows requires --summary and a row count in 1..5', proc.stderr)
+            self.assertIn('read input.xlsx --summary --preview-rows 5', proc.stderr)
+
     def test_compact_summary_omits_name_records_preserving_sheet_geometry(self):
         with TaskDirectory():
             book = Workbook()
