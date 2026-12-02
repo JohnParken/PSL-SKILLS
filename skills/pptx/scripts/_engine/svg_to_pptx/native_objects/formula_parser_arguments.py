@@ -1,6 +1,8 @@
 # Adapted from PPT Master 5e8856b (MIT); see assets/licenses/ppt_master.txt.
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .formula_parser_source import (
     BARE_DELIMITER_COMMAND_PAIRS,
     FormulaCompileError,
@@ -25,6 +27,9 @@ from .formula_parser_source import (
 
 class _ArgumentParserMixin:
     """Arguments parsing shared by the LaTeX parser."""
+
+    if TYPE_CHECKING:
+        depth: int = 0  # The concrete parser initializes this per instance.
 
     def _parse_group(self) -> Sequence:
         self.position += 1

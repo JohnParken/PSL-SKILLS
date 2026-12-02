@@ -47,7 +47,7 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [ofd](skills/ofd.md) | 20261202.1313.1661 | 只读 CLI 按页提取正文和页码，通过 stdout 返回内容、续读游标及有界缺口分类。 |
 | [tl-pdf](skills/tl-pdf.md) | 20261202.1313.1661 | 只读批量 PDF，按物理页返回正文和可识别表格，支持概况、范围、预算续读和紧凑表格视图，首个内容项和页码越界项报告总页数。 |
 | [dps](skills/dps.md) | 20261202.1104.3738 | 读取 WPS 演示、模板及旧版 PPT/POT，支持当前页序与页内续读。 |
-| [pptx](skills/pptx.md) | 20261202.1104.3738 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 仅在结果可放入 32 KiB 时返回，`--allow-office-compat` 可省略本地附件链接，并兼容有限 Office 媒体和元数据），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
+| [pptx](skills/pptx.md) | 20261202.1435.0770 | 受限 SVG 创建（已由 `tl-pptx` 替代）；读取支持 `--summary` 总览、`--search` 全稿检索与默认 32 KiB + `--view compact` 分页（`--view standard` 取完整字段，`--full` 仅在结果可放入 32 KiB 时返回，`--allow-office-compat` 可省略本地附件链接，并兼容有限 Office 媒体和元数据），提取隐藏页、图注、外链、SmartArt、表格/图表缓存与诊断；内置 10 种 `layout`（含 `image`）、`layout_warnings` 与 `--readback` 一步校验；不任意编辑。 |
 | [tl-pptx](skills/tl-pptx.md) | 20261202.1104.3738 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`（可显式省略本地附件链接）、批量文本测量/SVG 预检、`quick` JSON 速览、SVG 新建/完整 builder/导入、工作区 SVG 读取与副本、重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
 | [table-workflow](skills/table-workflow.md) | 20261202.1104.3738 | 跨来源去重后按模板键汇总、多源聚合、维表补列、业务勾稽与既有 XLSX 模板填报，支持显式目标数字格式和精简归档核验；显式依赖 `tl-xlsx`（可显式选 `tll-xlsx`），ET 来源另依赖 `et`。 |
 | [skill-development-standards](skills/skill-development-standards.md) | 20261130.1600.4911 | Skill 维护规范与静态检查器；结构检查不能替代真实业务、视觉或宿主验收。 |
