@@ -167,6 +167,7 @@
     "scripts/pptx_core/slide_composer.py",
     "scripts/pptx_core/svg_limits.py",
     "scripts/pptx_core/validation.py",
+    "scripts/pptx_core/xml_validation.py",
     "scripts/router_config.py"
   ],
   "exclude_prefixes": [

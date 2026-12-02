@@ -1,6 +1,6 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261202.2022.4980`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261203.0457.1952`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 显式只读兼容模式可通过演示文稿唯一的内部关系定位缺少清单的备注母版，结果保留 partial 和诊断。 [兼容读取条件](../../skills/pptx/references/bounded-reading.md)
 
@@ -44,6 +44,8 @@ flowchart TD
     K --> L["新 PPTX 与 JSON 回执"]
     M["已有受支持 PPTX"] --> B
     C --> N["validation.py：inspect 或 validate"]
+    J --> X["xml_validation.py：有界 XML 解析与 MCE 分支处理"]
+    N --> X
     N -->|"inspect"| O["全包校验、表格与图表保存值提取；默认 32 KiB 投影或 --summary 总览"]
     O --> P["默认 32 KiB 整页分页，超长页自动分片；源与选项绑定游标；不渲染"]
 ```
@@ -67,7 +69,8 @@ flowchart TD
 | [pptx_core/master_roster.py](../../skills/pptx/scripts/pptx_core/master_roster.py) | 幻灯片与备注母版清单、内部关系及只读兼容诊断 |
 | [pptx_core/inspection_fragments.py](../../skills/pptx/scripts/pptx_core/inspection_fragments.py) | 显式页内 JSON 文本片段、Unicode 码点续读与独立游标 |
 | [pptx_core/inspection.py](../../skills/pptx/scripts/pptx_core/inspection.py) | 全包验证后的返回投影、默认 32 KiB 整页 UTF-8 预算、`--summary` `heading_preview` 预览、源/选项绑定续读与 coverage |
-| [pptx_core/validation.py](../../skills/pptx/scripts/pptx_core/validation.py) | ZIP/XML、媒体、关系、内嵌工作簿和受支持 PPTX 结构校验；MCE 分支选择及内容摘要 |
+| [pptx_core/validation.py](../../skills/pptx/scripts/pptx_core/validation.py) | ZIP、媒体、关系、内嵌工作簿与演示文稿结构校验，编排内容提取 |
+| [pptx_core/xml_validation.py](../../skills/pptx/scripts/pptx_core/xml_validation.py) | 有界 UTF-8 XML 解析、MCE 命名空间检查、分支选择与内容遍历 |
 
 ### 引擎文件行数与职责拆分
 

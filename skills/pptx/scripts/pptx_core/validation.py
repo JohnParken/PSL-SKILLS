@@ -22,9 +22,13 @@ from .images import ImageValidationError, inspect_image
 from .content import ContentReader
 from .office_compat import (
     CUSTOM_XML, OFFICE_EMBEDDED_FONT_TYPES, OFFICE_PASSIVE_MEDIA_TYPES,
-    PI_RESERVED_PREFIX, PRINTER, PROCESSING_INSTRUCTION, THUMBNAIL,
+    PRINTER, THUMBNAIL,
     allowed_metadata_target, jpeg_thumbnail_has_bounded_padding, metadata_role, passive_office_hyperlink,
     png_trailing_zero_padding,
+)
+from .xml_validation import (
+    A_NS, CHART_NS, CHARTEX_NS, ID_RE, MATH_NS, MC_NS, P_NS,
+    ValidationError, _alternate_content_branch, _semantic_elements, safe_xml,
 )
 
 
@@ -32,22 +36,11 @@ MAX_ZIP_BYTES = 128 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 MAX_MEMBER_BYTES = 64 * 1024 * 1024
 MAX_ENTRIES = 5000
-MAX_XML_BYTES = 16 * 1024 * 1024
-MAX_XML_DEPTH = 128
-MAX_XML_NODES = 100000
-P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
-A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PACKAGE_R_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
-MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
-MATH_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 SHEET_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-CHART_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart"
-CHARTEX_NS = "http://schemas.microsoft.com/office/drawing/2014/chartex"
-A14_NS = "http://schemas.microsoft.com/office/drawing/2010/main"
 DGM_NS = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
-INSPECT_MCE_NAMESPACES = frozenset({P_NS, A_NS, A14_NS, MATH_NS, CHART_NS, CHARTEX_NS})
 REL_BASE = R_NS + "/"
 TYPE_BASE = "application/vnd.openxmlformats-officedocument."
 DIAGRAM_DATA_TYPE = TYPE_BASE + "drawingml.diagramData+xml"
@@ -56,8 +49,6 @@ WORKBOOK_TYPE = TYPE_BASE + "spreadsheetml.sheet.main+xml"
 XLSX_TYPE = TYPE_BASE + "spreadsheetml.sheet"
 REL_TYPE = "application/vnd.openxmlformats-package.relationships+xml"
 CORE_REL = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
-ID_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*\Z")
-ENCODING_RE = re.compile(r"\bencoding\s*=\s*(['\"])(.*?)\1", re.IGNORECASE)
 XML_REFERENCE_ATTRIBUTES = frozenset("{" + R_NS + "}" + name for name in ("id", "embed", "link"))
 IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpg"}
 UNSUPPORTED_RELATIONSHIPS = frozenset({"vbaProject", "oleObject", "control", "activeXControl", "activeXControlBinary"})
@@ -74,132 +65,6 @@ KNOWN_RELATIONSHIP_TARGETS = {
         "{" + CHARTEX_NS + "}chartSpace", "application/vnd.ms-office.chartex+xml",
     ),
 }
-
-
-class ValidationError(ValueError):
-    """Input is corrupt, unsafe to inspect, or outside the supported subset."""
-
-
-def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Element] | None = None,
-             ignored_pi: set[str] | None = None) -> ET.Element:
-    """Parse bounded UTF-8 XML and check namespace-dependent MCE attributes."""
-    if not isinstance(data, bytes) or not data or len(data) > MAX_XML_BYTES:
-        raise ValidationError(f"{label}: XML must contain 1–{MAX_XML_BYTES} bytes")
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError as error:
-        raise ValidationError(f"{label}: only UTF-8 XML is supported") from error
-    if "\x00" in text or "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
-        raise ValidationError(f"{label}: DTD, entity declarations and NUL characters are forbidden")
-    if ignored_pi is None and PROCESSING_INSTRUCTION.search(text):
-        raise ValidationError(f"{label}: processing instructions and external stylesheets are unsupported")
-    declaration = re.match(r"<\?xml\b.*?\?>", text, flags=re.DOTALL)
-    if declaration is not None:
-        encoding = ENCODING_RE.search(declaration.group())
-        if encoding is not None and encoding.group(2).casefold() not in ("utf-8", "utf8"):
-            raise ValidationError(f"{label}: only UTF-8 XML is supported")
-    pending_namespaces: dict[str, str] = {}
-    scopes: list[dict[str, str]] = []
-    choices = understood_choices if understood_choices is not None else set()
-    node_count = 0
-    root = None
-    try:
-        event_types = ("start", "end", "start-ns") + (("pi",) if ignored_pi is not None else ())
-        for event, item in ET.iterparse(io.BytesIO(data), events=event_types):
-            if event == "pi":
-                node_count += 1
-                if node_count > MAX_XML_NODES:
-                    raise ValidationError(f"{label}: XML exceeds the node limit")
-                if (item.text or "")[:len(PI_RESERVED_PREFIX)].casefold() == PI_RESERVED_PREFIX:
-                    raise ValidationError(f"{label}: XML stylesheets and reserved instructions are unsupported")
-                ignored_pi.add(CUSTOM_XML)  # Keep one marker; never interpret or return PI payloads.
-                continue
-            if event == "start-ns":
-                prefix, namespace = item
-                pending_namespaces[prefix] = namespace
-                continue
-            if event == "end":
-                if item.tag == "{" + MC_NS + "}AlternateContent":
-                    _alternate_content_branch(item, choices, label)
-                scopes.pop()
-                continue
-            node_count += 1
-            if node_count > MAX_XML_NODES or len(scopes) >= MAX_XML_DEPTH:
-                raise ValidationError(f"{label}: XML exceeds the node or depth limit")
-            scope = dict(scopes[-1]) if scopes else {"xml": "http://www.w3.org/XML/1998/namespace"}
-            scope.update(pending_namespaces)
-            pending_namespaces.clear()
-            scopes.append(scope)
-            if root is None:
-                root = item
-            ignorable = item.get("{" + MC_NS + "}Ignorable")
-            if ignorable is not None:
-                _namespace_tokens(ignorable, scope, label, "mc:Ignorable")
-            if item.tag == "{" + MC_NS + "}Choice":
-                requires = item.get("Requires", "")
-                if not requires.strip():
-                    raise ValidationError(f"{label}: mc:Choice requires a nonempty Requires attribute")
-                _namespace_tokens(requires, scope, label, "mc:Choice Requires")
-                if all(scope[prefix] in INSPECT_MCE_NAMESPACES for prefix in requires.split()):
-                    choices.add(item)
-    except ET.ParseError as error:
-        line, column = getattr(error, "position", (None, None))
-        location = f" (line {line}, column {column})" if line is not None else ""
-        raise ValidationError(f"{label}: malformed XML{location}") from error
-    except (UnicodeError, LookupError) as error:
-        raise ValidationError(f"{label}: malformed XML") from error
-    if root is None or scopes:
-        raise ValidationError(f"{label}: XML has no complete root")
-    return root
-
-
-def _namespace_tokens(value: str, scope: dict[str, str], label: str, attribute: str) -> None:
-    for prefix in value.split():
-        if not ID_RE.fullmatch(prefix) or not scope.get(prefix):
-            raise ValidationError(f"{label}: {attribute} names an undeclared namespace prefix")
-
-
-def _alternate_content_branch(root: ET.Element, understood_choices: set[ET.Element], label: str) -> ET.Element | None:
-    """Select the first supported Choice, preserving prefix scope from parsing."""
-    selected = None
-    fallback = None
-    choice_count = 0
-    for child in root:
-        if child.tag == "{" + MC_NS + "}Choice" and fallback is None:
-            choice_count += 1
-            if selected is None and child in understood_choices:
-                selected = child
-        elif child.tag == "{" + MC_NS + "}Fallback" and fallback is None:
-            fallback = child
-        else:
-            raise ValidationError(f"{label}: invalid mc:AlternateContent branch order or child")
-    if not choice_count:
-        raise ValidationError(f"{label}: mc:AlternateContent must contain at least one Choice")
-    return selected if selected is not None else fallback
-
-
-def _semantic_elements(root: ET.Element, understood_choices: set[ET.Element], *,
-                       allow_office_compat: bool = False, diagnostics: list | None = None) -> Iterator[ET.Element]:
-    """Traverse one MCE branch for text/counts; safety checks still inspect all."""
-    if root.tag == "{" + MC_NS + "}AlternateContent":
-        branch = _alternate_content_branch(root, understood_choices, "PPTX")
-        if branch is None:
-            if allow_office_compat:
-                if diagnostics is not None and not any(d.get("code") == "unsupported_alternate_content_skipped" for d in diagnostics):
-                    diagnostics.append({"code": "unsupported_alternate_content_skipped"})
-                return
-            raise ValidationError(
-                "PPTX: AlternateContent has no supported Choice or Fallback for inspection "
-                "(inspect may opt in with --allow-office-compat)"
-            )
-        for child in branch:
-            yield from _semantic_elements(child, understood_choices,
-                                          allow_office_compat=allow_office_compat, diagnostics=diagnostics)
-        return
-    yield root
-    for child in root:
-        yield from _semantic_elements(child, understood_choices,
-                                      allow_office_compat=allow_office_compat, diagnostics=diagnostics)
 
 
 @dataclass
