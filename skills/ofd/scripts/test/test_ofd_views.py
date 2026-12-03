@@ -91,6 +91,15 @@ class OfdViewTests(unittest.TestCase):
         self.source['diagnostics'] = [{'code': 'synthetic', 'detail': 'x' * 33000}]
         with self.assertRaisesRegex(READER.ReadError, 'budget'):
             READER.project_output(self.source, 'summary')
+        self.source['diagnostics'] = [
+            {'code': 'vector_not_interpreted', 'source': f'Doc_0/Pages/Page_{i}/Content.xml', 'detail': 'path'}
+            for i in range(400)
+        ]
+        compacted = READER.project_output(self.source, 'summary')
+        self.assertLessEqual(len(json.dumps(compacted, ensure_ascii=False, allow_nan=False)) + 1, 32768)
+        self.assertEqual(compacted['issues_summary']['count'], 400)
+        self.assertEqual(compacted['issues_summary']['groups']['vector_not_interpreted']['count'], 400)
+        self.assertLessEqual(len(compacted['diagnostics']), 12)
 
     def test_indices_and_changed_source_are_rejected(self):
         for arguments in ({'document': 0}, {'document': 2}, {'document': True}, {'document': 1.0},

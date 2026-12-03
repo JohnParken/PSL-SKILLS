@@ -275,6 +275,80 @@ class DpsResilienceTests(unittest.TestCase):
         self.assertEqual(doc["slides"][0]["blocks"][0]["text"], "首页正常正文")
         self.assertEqual(doc["slides"][0]["issues"], [{"code": "notes_unavailable"}])
 
+    def test_cfb_nonstandard_root_entry_name_reads_as_partial(self):
+        """Normalize a corrupted Root Entry directory name on outer presentations."""
+        raw = bytearray(compound(presentation_streams()))
+        first_dir = struct.unpack_from("<I", raw, 48)[0]
+        dir_off = (first_dir + 1) * 512
+        raw[dir_off:dir_off + 2] = b"\x00R"
+        struct.pack_into("<H", raw, dir_off + 64, 2)
+        doc = read_bytes(bytes(raw))
+        self.assertEqual(doc["status"], "partial")
+        self.assertTrue(any(i["code"] == "cfb_nonstandard_root_entry_name" for i in doc["issues"]))
+        self.assertEqual(len(doc["slides"]), 2)
+
+    def test_ppt_zero_padding_between_top_level_records_is_skipped(self):
+        """Skip non-8-byte zero alignment padding between top-level records in PowerPoint Document."""
+        def persist(pid, page_id):
+            return rec(1011, struct.pack("<5I", pid, 0, 0, page_id, 0))
+
+        def drawing(text):
+            root_shape = container(0xF004, rec(0xF009, bytes(16), version=1),
+                                   rec(0xF00A, struct.pack("<II", 1024, 5), version=2))
+            shape = rec(0xF00A, struct.pack("<II", 1027, 0xA00), version=2, instance=75)
+            sp = container(0xF004, shape, rec(0xF00D, rec(3999, struct.pack("<I", 1))
+                                              + rec(4000, text.encode("utf-16le"))))
+            return container(1036, container(0xF002, rec(0xF008, struct.pack("<II", 2, 1027), instance=1),
+                                             container(0xF003, root_shape, sp)))
+
+        document = container(1000, rec(1001, bytes(40)), container(4080, persist(2, 256)))
+        slide1 = container(1006, rec(1007, bytes(24), version=2), drawing("零填充后正文"))
+        pad = 7  # Mirrors POI 38256: 7 zero bytes before Document (0x0f...) triggers bogus huge length
+        doc_off = pad
+        slide_off = doc_off + len(document)
+        dir_pos = slide_off + len(slide1)
+        directory = rec(6002, struct.pack("<3I", (2 << 20) | 1, doc_off, slide_off))
+        edit_pos = dir_pos + len(directory)
+        edit = rec(4085, struct.pack("<6IHH", 256, 0x03000000, 0, dir_pos, 1, 3, 1, 0))
+        current = rec(4086, struct.pack("<IIIHHBBHI", 20, 0xE391C05F, edit_pos, 0, 0x03F4, 3, 0, 0, 8))
+        stream = bytes(pad) + document + slide1 + directory + edit
+        doc = read_bytes(compound({"Current User": current, "PowerPoint Document": stream}))
+        self.assertEqual(doc["status"], "partial")
+        self.assertTrue(any(i["code"] == "ppt_zero_padding_skipped" for i in doc["issues"]))
+        self.assertEqual(len(doc["slides"]), 1)
+        self.assertEqual(doc["slides"][0]["blocks"][0]["text"], "零填充后正文")
+
+    def test_truncated_slide_list_tail_keeps_parsed_slides(self):
+        """Keep slides parsed before a corrupted trailing record inside SlideListWithText."""
+        def persist(pid, page_id):
+            return rec(1011, struct.pack("<5I", pid, 0, 0, page_id, 0))
+
+        def drawing(text):
+            root_shape = container(0xF004, rec(0xF009, bytes(16), version=1),
+                                   rec(0xF00A, struct.pack("<II", 1024, 5), version=2))
+            shape = rec(0xF00A, struct.pack("<II", 1027, 0xA00), version=2, instance=75)
+            sp = container(0xF004, shape, rec(0xF00D, rec(3999, struct.pack("<I", 1))
+                                              + rec(4000, text.encode("utf-16le"))))
+            return container(1036, container(0xF002, rec(0xF008, struct.pack("<II", 2, 1027), instance=1),
+                                             container(0xF003, root_shape, sp)))
+
+        bad_tail = struct.pack("<HHI", 0, 13824, 999_999) + b"\x00\x00"
+        slwt = container(4080, persist(2, 256), bad_tail)
+        document = container(1000, rec(1001, bytes(40)), slwt)
+        slide1 = container(1006, rec(1007, bytes(24), version=2), drawing("截断前有效页"))
+        chunks = [document, slide1]
+        offsets = [0, len(document)]
+        dir_pos = sum(map(len, chunks))
+        directory = rec(6002, struct.pack("<3I", (2 << 20) | 1, *offsets))
+        edit_pos = dir_pos + len(directory)
+        edit = rec(4085, struct.pack("<6IHH", 256, 0x03000000, 0, dir_pos, 1, 3, 1, 0))
+        current = rec(4086, struct.pack("<IIIHHBBHI", 20, 0xE391C05F, edit_pos, 0, 0x03F4, 3, 0, 0, 8))
+        doc = read_bytes(compound({"Current User": current, "PowerPoint Document": b"".join([*chunks, directory, edit])}))
+        self.assertEqual(doc["status"], "partial")
+        self.assertTrue(any(i["code"] == "slide_list_truncated" for i in doc["issues"]))
+        self.assertEqual(len(doc["slides"]), 1)
+        self.assertEqual(doc["slides"][0]["blocks"][0]["text"], "截断前有效页")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -112,14 +112,31 @@ class CompoundFile:
             if kind not in (1,2,5) or block[67] not in (0,1):
                 raise ValueError('Unsupported directory entry type/color')
             length=struct.unpack_from('<H',block,64)[0]
-            if not 2<=length<=64 or length%2 or block[length-2:length]!=bytes(2):
-                raise ValueError('Invalid directory name length/terminator')
-            try:
-                name=block[:length-2].decode('utf-16le')
-            except UnicodeDecodeError as exc:
-                raise ValueError('Malformed UTF-16 directory name') from exc
-            if not name or any(char in name for char in ('\\','/',':','!','\0')):
-                raise ValueError('Unsafe/invalid CFB directory name')
+            if offset == 0 and kind == 5 and presentation:
+                valid_root = (
+                    2 <= length <= 64 and length % 2 == 0 and block[length - 2:length] == bytes(2)
+                )
+                if valid_root:
+                    try:
+                        decoded_root = block[:length - 2].decode('utf-16le')
+                    except UnicodeDecodeError:
+                        decoded_root = ''
+                else:
+                    decoded_root = ''
+                if decoded_root != 'Root Entry':
+                    name = 'Root Entry'
+                    self.quirks.append('cfb_nonstandard_root_entry_name')
+                else:
+                    name = decoded_root
+            else:
+                if not 2<=length<=64 or length%2 or block[length-2:length]!=bytes(2):
+                    raise ValueError('Invalid directory name length/terminator')
+                try:
+                    name=block[:length-2].decode('utf-16le')
+                except UnicodeDecodeError as exc:
+                    raise ValueError('Malformed UTF-16 directory name') from exc
+                if not name or any(char in name for char in ('\\','/',':','!','\0')):
+                    raise ValueError('Unsafe/invalid CFB directory name')
             left,right,child=struct.unpack_from('<3I',block,68)
             start=struct.unpack_from('<I',block,116)[0]
             size=struct.unpack_from('<Q',block,120)[0]

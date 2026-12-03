@@ -8,7 +8,7 @@ from dps_charts import ChartObjects
 from dps_records import PersistView, ReadError
 
 
-def slide_lists(children):
+def slide_lists(children, issues=None):
     """Parse validated slide and notes anchors from the current document list."""
     groups = {}
     for node in children:
@@ -18,7 +18,20 @@ def slide_lists(children):
             raise ValueError("Ambiguous slide or notes list")
         pages = []
         seen_ids, seen_persist = set(), set()
-        for item in node.children():
+        iterator = node.children()
+        while True:
+            try:
+                item = next(iterator)
+            except StopIteration:
+                break
+            except ReadError:
+                raise
+            except ValueError:
+                if not pages:
+                    raise
+                if issues is not None:
+                    issues.append({"code": "slide_list_truncated"})
+                break
             if item.kind != 1011:
                 if not pages:
                     raise ValueError("Slide list data precedes its page anchor")
@@ -63,11 +76,12 @@ def read_binary(data, notes, make_slide):
     children = list(document.children())
     if len([c for c in children if c.kind == 1001 and len(c.data) == 40]) != 1:
         raise ValueError("Missing or ambiguous DocumentAtom")
-    lists = slide_lists(children)
-    notes_by_id = {page_id: (pid, outline) for pid, page_id, outline in lists.get(2, [])}
-    objects = ChartObjects(children, view)
     slides, global_issues = [], []
     global_issues.extend({"code": quirk} for quirk in book.quirks)
+    global_issues.extend({"code": quirk} for quirk in view.quirks)
+    lists = slide_lists(children, global_issues)
+    notes_by_id = {page_id: (pid, outline) for pid, page_id, outline in lists.get(2, [])}
+    objects = ChartObjects(children, view)
     if book.header_clsid == LEGACY_PPT_CLSID:
         global_issues.append({"code": "cfb_nonstandard_presentation_clsid"})
     if any(component.casefold() in {"vba", "_vba_project", "macros"} for path in book.paths for component in path):

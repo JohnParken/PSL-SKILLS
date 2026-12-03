@@ -1,6 +1,6 @@
 # OFD：默认文本读取
 
-文档核对日期：2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261203.0512.3940`。业务执行以本轮所需 Skill 及参考为准；本文说明当前只读路径。
+文档核对日期：2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261203.0802.2220`。业务执行以本轮所需 Skill 及参考为准；本文说明当前只读路径。
 
 读取脚本只通过 stdout 返回结果。OFD 读取无需创建结果文件、写入探针或归档清单。
 

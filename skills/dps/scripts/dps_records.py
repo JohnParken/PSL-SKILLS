@@ -76,10 +76,24 @@ class PersistView:
         if latest + 8 > len(data):
             raise ValueError("Current edit offset is outside the document")
         self.top = {}
+        self.quirks = []
         pos = 0
         while pos <= latest:
             start = pos
-            record, pos = budget.frame(data, start, len(data))
+            try:
+                record, pos = budget.frame(data, start, len(data))
+            except ReadError:
+                raise
+            except ValueError:
+                if data[start] != 0:
+                    raise
+                while pos <= latest and data[pos] == 0:
+                    pos += 1
+                if pos > latest:
+                    raise
+                if "ppt_zero_padding_skipped" not in self.quirks:
+                    self.quirks.append("ppt_zero_padding_skipped")
+                continue
             self.top[start] = record
         self.persist = {}
         edit = latest

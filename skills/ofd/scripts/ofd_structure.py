@@ -238,6 +238,40 @@ def project_output(result, mode, *, document=None, page=None,
                 key for key in selected if key not in ('number', 'id', 'source', 'text_runs')]
         view['documents'].append(entry)
     if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
+        if mode == 'summary' and len(view.get('diagnostics', ())) > 1:
+            raw_diags = list(view['diagnostics'])
+            counts = {}
+            for item in raw_diags:
+                code = item.get('code', 'unknown') if isinstance(item, dict) else 'unknown'
+                counts[code] = counts.get(code, 0) + 1
+            groups = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:12]
+            samples = raw_diags[:12]
+            while True:
+                view['diagnostics'] = samples
+                view['issues_summary'] = {
+                    'count': len(raw_diags),
+                    'omitted_count': len(raw_diags) - len(samples),
+                    'groups': {
+                        code: {
+                            'count': count,
+                            'omitted_count': count - sum(
+                                1 for item in samples
+                                if isinstance(item, dict) and item.get('code') == code
+                            ),
+                        }
+                        for code, count in groups
+                    },
+                    'omitted_group_count': len(counts) - len(groups),
+                }
+                if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 <= max_chars:
+                    break
+                if samples:
+                    samples.pop()
+                elif groups:
+                    groups.pop()
+                else:
+                    break
+    if len(json.dumps(view, ensure_ascii=False, allow_nan=False)) + 1 > max_chars:
         raise ReadError('view or diagnostics exceed output budget; increase max-output-chars or request full output')
     return view
 
