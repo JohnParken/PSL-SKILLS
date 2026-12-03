@@ -3,6 +3,7 @@ import re
 import stat
 import struct
 import unicodedata
+from urllib.parse import unquote
 import zipfile
 from xml.etree import ElementTree as ET
 from xml.parsers import expat
@@ -383,9 +384,17 @@ class CompatibilityTreeBuilder(ET.TreeBuilder):
 
 def resolve_internal_target(target, source_part):
     """Resolve a bounded internal OPC part URI relative to its source part."""
-    # Resolve an internal OPC URI without permitting schemes, escapes or aliases.
-    if not target or any(c in target for c in ('\\', '%', '?', '#', ':', '\x00')):
+    # Resolve an internal OPC URI without permitting schemes, traversal or encoded separators.
+    if (not target or any(c in target for c in ('\\', '?', '#', ':', '\x00'))
+            or re.search(r'%(?:2f|5c|00)', target, flags=re.IGNORECASE)):
         raise ValueError('unsupported related-part target URI')
+    if '%' in target:
+        try:
+            target = unquote(target, encoding='utf-8', errors='strict')
+        except UnicodeDecodeError as exc:
+            raise ValueError('unsupported related-part target URI') from exc
+        if any(c in target for c in ('\\', '?', '#', ':', '\x00')):
+            raise ValueError('unsupported related-part target URI')
     components = [] if target.startswith('/') or not source_part else source_part.split('/')[:-1]
     relative = target[1:] if target.startswith('/') else target
     for component in relative.split('/'):

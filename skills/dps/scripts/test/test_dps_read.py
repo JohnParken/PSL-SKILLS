@@ -18,7 +18,10 @@ from read_dps import read_bytes
 
 
 class PresentationTests(unittest.TestCase):
+    """Exercise current-view parsing, boundaries, pagination and the CLI."""
+
     def test_only_current_reachable_slides_are_returned_and_searched(self):
+        """Read and search only the slides reachable from the current edit."""
         data = compound(presentation_streams())
         doc = read_bytes(data)
         self.assertEqual(doc["status"], "ok")
@@ -29,6 +32,7 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual([(h["slide_number"], h["matches"][0]["field"]) for h in hits], [(2, "title")])
 
     def test_bad_incremental_pointers_and_encryption_refuse(self):
+        """Reject malformed edit pointers and encrypted presentation streams."""
         for field in ("offset", "cycle", "embedded_offset", "encrypted", "crypto_edit", "cfb_encrypted"):
             with self.subTest(field=field):
                 streams = presentation_streams()
@@ -54,6 +58,7 @@ class PresentationTests(unittest.TestCase):
                 self.assertEqual(error.exception.code, "encrypted_unsupported" if field in {"encrypted","crypto_edit","cfb_encrypted"} else "invalid_structure")
 
     def test_order_uses_typed_relationships_and_skips_orphans(self):
+        """Follow typed PresentationML relationships in saved slide order."""
         doc = read_bytes(packed(xml_parts()))
         self.assertEqual(doc["status"], "ok")
         self.assertEqual([x["title"] for x in doc["slides"]], ["中文内容", "末页"])
@@ -63,6 +68,7 @@ class PresentationTests(unittest.TestCase):
             self.assertNotIn(metadata, json.dumps(doc, ensure_ascii=False))
 
     def test_missing_external_slide_and_notes_survive_as_partial(self):
+        """Keep available slide content and report missing external parts as partial."""
         parts = xml_parts()
         parts["deck/_rels/main.xml.rels"] = rels(("a","slide","https://example.invalid/slide",'TargetMode="External"'),
                                                 ("b","slide","../slides/front.xml",""))
@@ -77,6 +83,7 @@ class PresentationTests(unittest.TestCase):
         self.assertNotIn("issues", clean["slides"][0])
 
     def test_refuse_unknown_wrong_type_unsafe_paths_and_dtd(self):
+        """Reject unknown containers, wrong part types, unsafe paths and DTDs."""
         examples = [b"private WPS", compound({"Other":b"foreign"}), packed({"not-a-slide":b"xml"})]
         for name, value in (("../bad", "x"), ("slides/front.xml", '<!DOCTYPE x [<!ENTITY s "X">]><x>&s;</x>'),
                             ("deck/_rels/main.xml.rels", rels(("a","slide","../../../outside",""))),
@@ -89,6 +96,7 @@ class PresentationTests(unittest.TestCase):
                 read_bytes(data)
 
     def test_one_oversized_slide_roundtrips_at_the_real_wire_budget(self):
+        """Continue an oversized slide without losing UTF-8 or JSON round-trip data."""
         text = ('中文"\\\n🙂' * 1600) + '尾'
         data = packed(xml_parts(text))
         doc = read_bytes(data)
@@ -115,6 +123,7 @@ class PresentationTests(unittest.TestCase):
                 content_page(doc, new_source, cursor=first, **options)
 
     def test_cli_isolated_read_only_with_all_extensions(self):
+        """Read supported extensions through the isolated CLI without changing inputs."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             data = compound(presentation_streams())

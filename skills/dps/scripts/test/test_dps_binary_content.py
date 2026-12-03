@@ -41,6 +41,8 @@ TABLE_PROPERTIES_ID = 0x039F
 
 @dataclass(frozen=True)
 class Record:
+    """Represent a framed record and its already-built test children."""
+
     kind: int
     data: memoryview = memoryview(b"")
     version: int = 0
@@ -48,6 +50,7 @@ class Record:
     nested: tuple["Record", ...] = ()
 
     def children(self) -> tuple["Record", ...]:
+        """Return the nested records supplied by the fixture."""
         return iter(self.nested)
 
 
@@ -59,18 +62,22 @@ def rec(
     instance: int = 0,
     children: tuple[Record, ...] = (),
 ) -> Record:
+    """Create a record fixture with an optional nested child sequence."""
     return Record(kind, memoryview(data), version, instance, children)
 
 
 def text_header(text_type: int) -> Record:
+    """Create a text-header atom with the requested presentation text role."""
     return rec(RT_TEXT_HEADER, struct.pack("<I", text_type))
 
 
 def text_chars(text: str) -> Record:
+    """Create a UTF-16LE text atom from a Python string."""
     return rec(RT_TEXT_CHARS, text.encode("utf-16le"))
 
 
 def text_bytes(value: bytes) -> Record:
+    """Create an 8-bit text atom from the supplied bytes."""
     return rec(RT_TEXT_BYTES, value)
 
 
@@ -87,6 +94,7 @@ def shape(
     deleted: bool = False,
     extra_children: tuple[Record, ...] = (),
 ) -> Record:
+    """Build a shape fixture with optional text, metadata, references and anchors."""
     shape_children = [
         rec(
             RT_FSP,
@@ -131,6 +139,7 @@ def group_shape(
     shape_type: int = 0x0A,
     deleted: bool = False,
 ) -> Record:
+    """Build a group-shape fixture with optional table and geometry metadata."""
     children = []
     if bounds is not None:
         children.append(rec(RT_FSPGR, struct.pack("<iiii", *bounds)))
@@ -161,10 +170,12 @@ def group_shape(
 
 
 def office_group(*members: Record) -> Record:
+    """Wrap supplied shape records in an OfficeArt group container."""
     return rec(RT_SPGR, children=tuple(members))
 
 
 def live_page(*members: Record, notes: bool = False, extra=()) -> Record:
+    """Build a live slide or notes page with the supplied drawing records."""
     drawing_group = rec(
         RT_SPGR,
         children=(group_shape(), *members),
@@ -177,7 +188,10 @@ def live_page(*members: Record, notes: bool = False, extra=()) -> Record:
 
 
 class BinaryContentTests(unittest.TestCase):
+    """Exercise binary slide text, shapes, tables and content-gap handling."""
+
     def test_saved_paragraph_levels_use_utf16_units_and_preserve_flat_text_on_error(self):
+        """Keep flat text while reporting malformed saved paragraph levels."""
         original = "A🙂\r二级"
         first = struct.pack("<IHIH", 4, 0, 1, 1)
         second = struct.pack("<IHI", 3, 2, 0)
@@ -200,6 +214,7 @@ class BinaryContentTests(unittest.TestCase):
         *,
         notes: bool = False,
     ):
+        """Extract a fixture page with an optional outline and object resolver."""
         return binary_content(
             page,
             outline or [],
@@ -208,6 +223,7 @@ class BinaryContentTests(unittest.TestCase):
         )
 
     def test_utf16_chinese_low_byte_high_character_and_joined_atoms(self):
+        """Decode mixed legacy byte and UTF-16 atoms while joining their text."""
         page = live_page(
             shape(text="中文"),
             rec(
@@ -236,6 +252,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_malformed_utf16_retains_replacement_and_reports_partial(self):
+        """Retain replacement text and a partial issue for malformed UTF-16."""
         broken_text = rec(
             RT_SP,
             children=(
@@ -275,6 +292,7 @@ class BinaryContentTests(unittest.TestCase):
         )
 
     def test_title_role_and_paragraph_normalization(self):
+        """Classify title placeholders and normalize paragraph line breaks."""
         page = live_page(
             shape(text="标题", text_type=TEXT_TYPE_BODY, placeholder=PT_TITLE),
             shape(text="one\rtwo\vthree", placeholder=PT_BODY),
@@ -290,6 +308,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_repeated_and_distinct_shape_text_is_preserved(self):
+        """Preserve repeated text and distinct text from separate shapes."""
         page = live_page(
             shape(text="repeat"),
             shape(text="repeat"),
@@ -302,6 +321,7 @@ class BinaryContentTests(unittest.TestCase):
         )
 
     def test_private_records_and_graphics_report_gaps_without_names(self):
+        """Report unsupported content records without exposing private record names."""
         private_kind = 0x7777
         page = live_page(
             shape(shape_type=0x05),
@@ -315,6 +335,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertTrue(all("7777" not in repr(issue) for issue in issues))
 
     def test_external_object_callback_and_missing_reference(self):
+        """Resolve referenced external objects once and report missing references."""
         page = live_page(shape(external_id=91), shape(external_id=92))
         calls = []
 
@@ -331,6 +352,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertNotIn("92", repr(issues))
 
     def test_deleted_shapes_and_groups_never_emit_text_or_resolve_objects(self):
+        """Ignore deleted shapes and groups, including their object references."""
         calls = []
         deleted_group = office_group(
             group_shape(deleted=True),
@@ -349,6 +371,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_outline_reference_coalesces_atoms_without_duplicate_output(self):
+        """Join outline text atoms once when multiple shapes reference the same entry."""
         outline = [
             text_header(TEXT_TYPE_TITLE),
             text_chars("Heading "),
@@ -367,6 +390,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertIn("textbox_text_ref_conflict", [issue["code"] for issue in issues])
 
     def test_outline_reference_missing_and_unreferenced_are_partial(self):
+        """Report missing and unreferenced outline entries as partial content."""
         page = live_page(shape(outline_ref=7))
         blocks, issues = self.extract(
             page,
@@ -378,6 +402,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertIn("outline_text_unreferenced", codes)
 
     def test_notes_body_and_custom_text_filter_metadata_and_slide_image(self):
+        """Keep notes body text while filtering metadata and notes-slide imagery."""
         notes_image_group = office_group(
             group_shape(placeholder=PT_NOTES_IMAGE),
             shape(shape_type=0x01),
@@ -405,6 +430,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_grouped_shapes_keep_tree_order(self):
+        """Preserve nested group order when emitting shape text blocks."""
         nested_group = office_group(
             group_shape(),
             shape(text="nested", text_type=TEXT_TYPE_BODY),
@@ -425,6 +451,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_proven_table_uses_cell_anchors_and_ignores_line_decoration(self):
+        """Build a table from cell anchors while ignoring decorative line shapes."""
         merged_cell = shape(text="merged", anchor=(0, 0, 200, 50))
         bottom_left = shape(text="A", anchor=(0, 50, 100, 100))
         bottom_right = shape(text="B", anchor=(100, 50, 200, 100))
@@ -452,6 +479,7 @@ class BinaryContentTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_ambiguous_table_keeps_cell_text_and_partial_issue(self):
+        """Retain cell text and report a gap when table geometry is ambiguous."""
         table_group = office_group(
             group_shape(bounds=(0, 0, 200, 100), table=True),
             shape(text="A", anchor=(0, 0, 100, 50)),
@@ -468,6 +496,7 @@ class BinaryContentTests(unittest.TestCase):
         )
 
     def test_generic_metadata_atom_is_not_emitted_as_text(self):
+        """Exclude generic metadata atoms from user-facing slide text."""
         generic_cstring = rec(RT_CSTRING, "metadata only".encode("utf-16le"))
         page = live_page(
             rec(

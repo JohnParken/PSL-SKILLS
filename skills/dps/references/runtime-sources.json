@@ -13,7 +13,7 @@
     "skills/wps/scripts/wps_ooxml.py": {
       "sha256": "cc1185e935d31540427505f714705af98b3a90a9259d9b07af76abdc9028f3db",
       "target": "scripts/dps_package_guards.py",
-      "scope": "Only generic ZIP preflight, member checking, shared XML allocation limits and internal OPC URI resolution. DPS supplies its own PresentationML semantics.",
+      "scope": "Only generic ZIP preflight, member checking, shared XML allocation limits and internal OPC URI resolution. In _checked, DPS raises MalformedXmlError instead of ValueError for Expat syntax errors so its reader can distinguish recoverable malformed slides and notes from security and resource failures. DPS supplies its own PresentationML semantics.",
       "license": "Repository-maintained source with no separate license header; upstream attributes earlier archive/XML helpers to the local docx runtime."
     },
     "skills/wps/scripts/wps_ooxml_objects.py": {

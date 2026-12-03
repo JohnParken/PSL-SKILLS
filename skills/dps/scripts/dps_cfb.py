@@ -20,6 +20,7 @@ class CompoundFile:
     def __init__(self, data, *, presentation=False):
         if not isinstance(data,bytes) or len(data)>MAX_FILE_BYTES:
             raise ValueError('CFB input exceeds 32 MiB or is not bytes')
+        self.presentation = presentation
         self.physical_length = len(data)
         self.data=data
         self.used={}
@@ -87,8 +88,10 @@ class CompoundFile:
                          for i, value in enumerate(self.fat[self.sector_count:])
                          if value != FREE), None)
         if unbacked is not None:
-            raise ValueError('FAT allocates sectors beyond physical input (first unbacked sector {})'.format(
-                unbacked))
+            if not presentation:
+                raise ValueError('FAT allocates sectors beyond physical input (first unbacked sector {})'.format(
+                    unbacked))
+            self.quirks.append('cfb_unbacked_fat_entries')
         if any(self.fat[identifier]!=DIFAT_SECTOR for identifier in difat_ids):
             raise ValueError('FAT/DIFAT sector type marker mismatch')
         fat_markers = {self.fat[identifier] for identifier in fat_ids}
@@ -151,9 +154,13 @@ class CompoundFile:
             content=self.mini(entry['start'],entry['size']) if 0<entry['size']<4096 else self.regular(entry['start'],entry['size'],'stream '+repr(path),MAX_STREAM_BYTES)
             self.streams[path]=content
         if any(value!=FREE and index not in self.used for index,value in enumerate(self.fat[:self.sector_count])):
-            raise ValueError('Unreferenced allocated physical sector')
+            if not presentation:
+                raise ValueError('Unreferenced allocated physical sector')
+            self.quirks.append('cfb_unreferenced_sectors_skipped')
         if any(value!=FREE and index not in self.mini_used for index,value in enumerate(self.mini_fat)):
-            raise ValueError('Unreferenced or out-of-range allocated mini sector')
+            if not presentation:
+                raise ValueError('Unreferenced or out-of-range allocated mini sector')
+            self.quirks.append('cfb_unreferenced_mini_sectors_skipped')
         self.encrypted=any(path[-1].casefold() in ('encryptioninfo','encryptedpackage') for path in self.paths)
 
     def u16(self,offset):
@@ -241,4 +248,6 @@ class CompoundFile:
             if entry['kind']==1:
                 stack.append((entry['child'],path,depth+1))
         if any(entry is not None and index not in visited for index,entry in enumerate(self.entries)):
-            raise ValueError('Unreachable nonempty directory entries')
+            if not self.presentation:
+                raise ValueError('Unreachable nonempty directory entries')
+            self.quirks.append('cfb_unreachable_directory_entries')

@@ -16,6 +16,7 @@ C = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 
 
 def object_parts():
+    """Build PresentationML parts with a typed chart and native table."""
     parts = xml_parts()
     chart_path, note_path = "objects/plot.xml", "objects/note.xml"
     chart_type = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
@@ -51,7 +52,10 @@ def object_parts():
 
 
 class ObjectIntegration(unittest.TestCase):
+    """Exercise chart, notes, table and paragraph extraction end to end."""
+
     def test_typed_chart_notes_and_native_table_through_public_reader(self):
+        """Read a related chart, reciprocal notes and native table through the API."""
         parts = object_parts()
         source = packed(parts)
         doc = read_bytes(source)
@@ -76,6 +80,7 @@ class ObjectIntegration(unittest.TestCase):
         self.assertNotIn("notes_blocks", content_page(omitted, "file", notes="omit", overview=True)["slides"][0])
 
     def test_cache_absence_is_partial_and_shared_notes_are_rejected(self):
+        """Mark missing chart caches partial and reject notes shared by two slides."""
         parts = object_parts()
         chart = parts["objects/plot.xml"]
         start, end = chart.index("<c:numCache>"), chart.index("</c:numRef>")
@@ -92,6 +97,7 @@ class ObjectIntegration(unittest.TestCase):
         self.assertEqual(error.exception.code, "invalid_structure")
 
     def test_source_specific_legacy_header(self):
+        """Accept the observed legacy presentation header and reject other CLSIDs."""
         clsid = bytes.fromhex("108d81649b4fcf1186ea00aa00b929e8")
 
         def replace_header(payload, header):
@@ -109,6 +115,7 @@ class ObjectIntegration(unittest.TestCase):
                 read_bytes(payload)
 
     def test_bubble_coordinates_and_units_use_only_saved_values(self):
+        """Return bubble coordinates and units from saved chart values only."""
         parts = object_parts()
         src = parts["objects/plot.xml"].replace("barChart", "bubbleChart").replace("c:cat", "c:xVal").replace("c:val", "c:yVal")
         sizes = '<c:bubbleSize><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>3.750</c:v></c:pt></c:numLit></c:bubbleSize>'
@@ -122,6 +129,7 @@ class ObjectIntegration(unittest.TestCase):
         self.assertEqual(chart["source"], "saved_cache_and_literal")
 
     def test_saved_paragraph_levels_and_preview_without_title(self):
+        """Preserve saved paragraph levels and summarize the first body text."""
         parts = xml_parts("外层")
         front = parts["slides/front.xml"].replace('type="title"', 'type="body"')
         child = '<a:p><a:pPr lvl="2"/><a:r><a:t>内层</a:t></a:r></a:p>'

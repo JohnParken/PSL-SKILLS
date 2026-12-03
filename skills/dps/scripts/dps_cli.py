@@ -13,6 +13,7 @@ from dps_records import ReadError
 
 
 def main(argv=None):
+    """Validate CLI options, read the selected deck and emit bounded JSON."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("input", nargs="?", help="top-level .dps, .dpt, .ppt or .pot filename")
     mode = parser.add_mutually_exclusive_group()

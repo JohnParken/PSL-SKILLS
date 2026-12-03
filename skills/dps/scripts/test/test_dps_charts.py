@@ -14,10 +14,12 @@ from read_dps import read_bytes
 
 
 def biff(kind, content=b""):
+    """Encode one BIFF record with its kind and byte length."""
     return struct.pack("<HH", kind, len(content)) + content
 
 
 def chart_workbook():
+    """Build a cached single-series chart workbook for BIFF reader tests."""
     def bof(category):
         return biff(0x0809, struct.pack("<HHHHII", 0x0600, category, 1, 1998, 0, 0))
 
@@ -38,12 +40,16 @@ def chart_workbook():
 
 
 def resolver(blob, instance=1):
+    """Create a chart resolver whose view exposes only the selected chart record."""
     def frame(raw):
         return RecordBudget().frame(memoryview(raw), 0, len(raw))[0]
     ole = rec(4035, struct.pack("<6I", 1, 0, 11, 14, 7, 0), version=1)
     catalog = frame(container(1033, container(4044, ole)))
     class SelectedView:
+        """Expose exactly the requested embedded chart storage record."""
+
         def get(self, pid, kind):
+            """Return the chart record only for its expected persist ID and type."""
             if (pid, kind) != (7, 4113):
                 raise AssertionError("Read unreferenced chart")
             return frame(rec(kind, blob, instance=instance))
@@ -51,7 +57,10 @@ def resolver(blob, instance=1):
 
 
 class ChartTests(unittest.TestCase):
+    """Exercise embedded BIFF chart cache decoding and owner checks."""
+
     def test_whole_document_joins_saved_chart_and_reciprocal_notes(self):
+        """Join a saved chart to its live slide and reject cross-linked notes."""
         def build(note_owner):
             def persist(pid, page_id):
                 return rec(1011, struct.pack("<5I", pid, 0, 0, page_id, 0))
@@ -94,6 +103,7 @@ class ChartTests(unittest.TestCase):
         self.assertNotIn("notes", read_bytes(wrong_owner, notes=False)["slides"][0])
 
     def test_saved_sparse_points_and_exact_owner(self):
+        """Preserve sparse saved chart points and resolve only the exact object ID."""
         cfb = compound({"Workbook": chart_workbook()})
         for compression, blob in [(0,cfb), (1,struct.pack("<I",len(cfb))+zlib.compress(cfb))]:
             objects = resolver(blob, compression)
@@ -104,6 +114,7 @@ class ChartTests(unittest.TestCase):
             self.assertEqual((chart["source"], objects.take_issues()), ("saved_cache", []))
 
     def test_storage_and_budget_fail_closed(self):
+        """Reject malformed, encrypted and over-budget embedded chart storage."""
         for blob in (struct.pack("<I", 17)+zlib.compress(b"X"*1000), struct.pack("<I", 8)+b"bad compressed data"):
             with self.assertRaises((ValueError,zlib.error)):
                 resolver(blob).resolve(11)
@@ -116,6 +127,7 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(error.exception.code, "encrypted_unsupported")
 
     def test_chart_with_no_readable_cache_reports_gap(self):
+        """Return a cache-unavailable issue for an unrecognized workbook."""
         chart, gaps = workbook_chart(b"unknown workbook format", 14)
         self.assertNotIn("series", chart)
         self.assertEqual(gaps, {"chart_cache_unavailable"})

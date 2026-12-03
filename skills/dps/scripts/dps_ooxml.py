@@ -25,6 +25,8 @@ PARTS = {
 
 
 class Opc:
+    """Resolve validated package parts through typed OPC relationships."""
+
     def __init__(self, archive):
         self.archive = archive
         self.names = set(archive.namelist())
@@ -36,6 +38,7 @@ class Opc:
         self.visit_nodes = 0
         self.defaults = {}
         self.overrides = {}
+        self.global_issues = []
         if "[Content_Types].xml" not in self.names or "_rels/.rels" not in self.names:
             raise ReadError("unsupported_format", "Missing OPC content types or root relationships")
         types = self.xml("[Content_Types].xml")
@@ -44,19 +47,35 @@ class Opc:
         for child in types:
             content_type = child.get("ContentType")
             if child.tag == f"{{{CT}}}Override":
-                key = child.get("PartName", "")
-                if not key.startswith("/") or resolve_internal_target(key, "") != key[1:]:
+                raw_key = child.get("PartName", "")
+                if not raw_key.startswith("/"):
                     raise ValueError("Noncanonical OPC content type override")
-                registry, key = self.overrides, key[1:]
+                try:
+                    resolved_key = resolve_internal_target(raw_key, "")
+                except ValueError:
+                    self._record_issue("content_type_quirk")
+                    continue
+                if not content_type:
+                    raise ValueError("Ambiguous or incomplete OPC type declaration")
+                if resolved_key in self.overrides:
+                    self._record_issue("content_type_quirk")
+                    continue
+                self.overrides[resolved_key] = content_type
             elif child.tag == f"{{{CT}}}Default":
-                registry, key = self.defaults, child.get("Extension", "").casefold()
+                key = child.get("Extension", "").casefold()
+                if not key or not content_type or key in self.defaults:
+                    raise ValueError("Ambiguous or incomplete OPC type declaration")
+                self.defaults[key] = content_type
             else:
                 raise ValueError("Unknown OPC type declaration")
-            if not key or not content_type or key in registry:
-                raise ValueError("Ambiguous or incomplete OPC type declaration")
-            registry[key] = content_type
+
+    def _record_issue(self, code):
+        entry = {"code": code}
+        if entry not in self.global_issues:
+            self.global_issues.append(entry)
 
     def xml(self, name):
+        """Load a package XML part under the shared byte and node budgets."""
         self.visit_bytes += self.archive.getinfo(name).file_size
         if self.visit_bytes > 64 * 1024 * 1024:
             raise ReadError("resource_limit", "XML part traversal exceeds 64 MiB")
@@ -69,6 +88,7 @@ class Opc:
         return self.roots[name]
 
     def rels(self, part):
+        """Read and cache validated internal or external relationships for a part."""
         if part in self.relations:
             return self.relations[part]
         folder, leaf = split(part)
@@ -78,20 +98,37 @@ class Opc:
             root = self.xml(name)
             if root.tag != f"{{{PKG}}}Relationships":
                 raise ValueError("Invalid OPC relationships root")
+            core_kinds = {R + "/" + name for name in PARTS}
             for rel in root:
                 rid, kind, target = rel.get("Id"), rel.get("Type"), rel.get("Target")
                 mode = rel.get("TargetMode", "Internal")
-                if (rel.tag != f"{{{PKG}}}Relationship" or not rid or rid in rels or not kind
-                        or not target or mode not in ("Internal", "External")):
+                if rel.tag != f"{{{PKG}}}Relationship" or not rid or rid in rels or not kind or mode not in ("Internal", "External"):
                     raise ValueError("Invalid or ambiguous OPC relationship")
-                rels[rid] = (kind, None if mode == "External" else resolve_internal_target(target, part))
+                if not target:
+                    if kind in core_kinds:
+                        raise ValueError("Invalid or ambiguous OPC relationship")
+                    self._record_issue("relationship_skipped")
+                    continue
+                if mode == "External":
+                    rels[rid] = (kind, None)
+                    continue
+                try:
+                    resolved = resolve_internal_target(target, part)
+                except ValueError as exc:
+                    if "escapes package" in str(exc) or kind in core_kinds:
+                        raise
+                    self._record_issue("relationship_skipped")
+                    continue
+                rels[rid] = (kind, resolved)
         self.relations[part] = rels
         return rels
 
     def of_kind(self, part, kind):
+        """Return relationship IDs whose type matches the requested Office kind."""
         return [rid for rid, (typ, _) in self.rels(part).items() if typ == R + "/" + kind]
 
     def resolve(self, part, rid, kind):
+        """Resolve a relationship only when target and declared part type are valid."""
         typ, target = self.rels(part).get(rid, ("", None))
         if typ != R + "/" + kind or target is None or target not in self.names:
             return None
@@ -108,6 +145,7 @@ class Opc:
 
 
 def read_ooxml(data, notes, make_slide):
+    """Read slides and matching notes from a bounded PresentationML package."""
     stream = BytesIO(data)
     preflight_archive(stream, len(data))
     with zipfile.ZipFile(stream) as archive:
@@ -125,7 +163,7 @@ def read_ooxml(data, notes, make_slide):
             raise ReadError("resource_limit", "Slide count exceeds 4096")
         slides, targets, slide_ids = [], set(), set()
         note_owners = set()
-        global_issues = []
+        global_issues = list(package.global_issues)
         if any(name.casefold().endswith("/vbaproject.bin") for name in package.names):
             global_issues.append({"code": "macro_omitted"})
         for number, entry in enumerate(entries, 1):
@@ -155,11 +193,11 @@ def read_ooxml(data, notes, make_slide):
             if notes:
                 refs = package.of_kind(slide_part, "notesSlide")
                 if len(refs) > 1:
-                    raise ValueError("Ambiguous notes relationship")
-                if refs:
+                    issues.append({"code": "notes_unavailable"})
+                elif refs:
                     try:
                         note = package.resolve(slide_part, refs[0], "notesSlide")
-                    except MalformedXmlError:
+                    except (MalformedXmlError, ValueError):
                         note = None
                     if note:
                         if note[0] in note_owners:
@@ -176,4 +214,7 @@ def read_ooxml(data, notes, make_slide):
                     else:
                         issues.append({"code": "notes_unavailable"})
             slides.append(make_slide(number, blocks, note_blocks, issues))
+        for issue in tuple(package.global_issues):
+            if issue not in global_issues:
+                global_issues.append(issue)
         return slides, global_issues

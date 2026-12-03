@@ -88,12 +88,12 @@ def _point_values(
             expected_cache = "strCache" if child.tag == _q(C, "strRef") else "numCache"
             formula_present = child.find("./c:f", _NS) is not None
             if expected_cache in cache_tags:
-                data = child.find("./c:%s" % expected_cache, _NS)
+                data = child.find(f"./c:{expected_cache}", _NS)
             if data is not None:
                 source = "saved_cache"
                 status = "ok"
             elif any(
-                child.find("./c:%s" % tag, _NS) is not None
+                child.find(f"./c:{tag}", _NS) is not None
                 for tag in ("strCache", "numCache")
             ):
                 status = "malformed"

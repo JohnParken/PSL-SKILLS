@@ -8,6 +8,8 @@ from dps_records import ReadError
 
 
 class ChartObjects:
+    """Resolve explicitly referenced embedded chart caches without activation."""
+
     def __init__(self, children, view):
         self.view = view
         self.objects = {}
@@ -25,10 +27,12 @@ class ChartObjects:
                 self.objects[oid] = (mode, subtype, pid)
 
     def take_issues(self):
+        """Return accumulated chart gaps and clear the issue collector."""
         issues, self.issues = self.issues, []
         return issues
 
     def resolve(self, oid):
+        """Read saved cache values for a supported embedded chart reference."""
         mode, subtype, pid = self.objects.get(oid, (None, None, None))
         if mode != 0 or subtype not in (4, 14):
             return None
@@ -65,6 +69,7 @@ class ChartObjects:
 
 
 def records(data, start):
+    """Yield bounded BIFF records from an offset through the first EOF record."""
     pos = start
     for _ in range(100_000):
         if pos + 4 > len(data):
@@ -81,6 +86,7 @@ def records(data, start):
 
 
 def chart_start(data, subtype):
+    """Locate a supported chart-sheet substream inside a BIFF workbook."""
     if len(data) < 8 or struct.unpack_from("<H", data)[0] != 0x0809:
         return None
     version, substream = struct.unpack_from("<HH", data, 4)
@@ -106,6 +112,7 @@ def chart_start(data, subtype):
 
 
 def biff_string(payload, pos, short=False):
+    """Decode a bounded BIFF byte or Unicode string field, or return None."""
     width = 1 if short else 2
     if len(payload) < pos + width + 1:
         return None
@@ -117,6 +124,7 @@ def biff_string(payload, pos, short=False):
 
 
 def cell_value(kind, data):
+    """Decode a supported scalar BIFF cell record, leaving unknown values unavailable."""
     if kind == 0x0203 and len(data) == 14:
         value = struct.unpack_from("<d", data, 6)[0]
         if math.isfinite(value):
@@ -130,6 +138,7 @@ def cell_value(kind, data):
 
 
 def workbook_chart(data, subtype):
+    """Extract saved BIFF chart series and report any missing cache coverage."""
     chart = {"kind": "chart", "source": "missing_cache"}
     start = chart_start(data, subtype)
     if start is None:

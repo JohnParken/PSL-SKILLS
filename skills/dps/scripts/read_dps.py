@@ -38,6 +38,7 @@ def _failure(exc):
 
 
 def read_bytes(data, *, notes=True):
+    """Read an immutable bounded byte string and return the DPS document schema."""
     check_environment()
     if type(notes) is not bool or not isinstance(data, bytes) or len(data) > MAX_INPUT:
         raise ReadError("invalid_input", "Expected at most 32 MiB of immutable bytes and a boolean notes option")
@@ -82,5 +83,6 @@ def read_bytes(data, *, notes=True):
 
 
 def read(path, *, notes=True):
+    """Read one validated top-level presentation filename from the current directory."""
     check_environment()
     return read_bytes(read_input(path), notes=notes)

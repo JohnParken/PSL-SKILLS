@@ -13,6 +13,7 @@ SUFFIXES = {".dps", ".dpt", ".ppt", ".pot"}
 
 
 def check_environment():
+    """Check interpreter, Expat and no-follow file APIs required by the reader."""
     if sys.version_info < (3, 10) or expat.version_info < (2, 6, 0):
         raise ReadError("environment_error", "Python >=3.10 and Expat >=2.6.0 are required")
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode):
@@ -24,6 +25,7 @@ def check_environment():
 
 
 def read_input(name):
+    """Read one bounded top-level presentation file without following links."""
     name = os.fspath(name)
     if isinstance(name, str) and name.startswith("./"):
         name = name[2:]

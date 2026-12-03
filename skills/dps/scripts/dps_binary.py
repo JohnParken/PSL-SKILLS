@@ -9,6 +9,7 @@ from dps_records import PersistView, ReadError
 
 
 def slide_lists(children):
+    """Parse validated slide and notes anchors from the current document list."""
     groups = {}
     for node in children:
         if node.kind != 4080 or node.instance == 1:
@@ -38,6 +39,7 @@ def slide_lists(children):
 
 
 def page_atom(record, kind, size):
+    """Return the unique fixed-size metadata atom from a page container."""
     if record.version != 15:
         raise ValueError("Incorrect page container header")
     atoms = [child for child in record.children() if child.kind == kind]
@@ -47,6 +49,7 @@ def page_atom(record, kind, size):
 
 
 def read_binary(data, notes, make_slide):
+    """Read live MS-PPT slides and their matching notes from a CFB document."""
     book = CompoundFile(data, presentation=True)
     if book.encrypted or any(p[-1].casefold() in {"encryptedsummary", "drmcontent"} for p in book.paths):
         raise ReadError("encrypted_unsupported", "Encrypted compound document")
@@ -79,10 +82,17 @@ def read_binary(data, notes, make_slide):
             return {"kind": "chart", "source": "missing_cache"}
 
     for number, (pid, page_id, outline) in enumerate(lists.get(0, []), 1):
-        slide = view.get(pid, 1006)
-        fields = page_atom(slide, 1007, 24)
-        blocks, issues = binary_content(slide, outline, safe_resolve)
-        issues.extend(objects.take_issues())
+        try:
+            slide = view.get(pid, 1006)
+            fields = page_atom(slide, 1007, 24)
+            blocks, issues = binary_content(slide, outline, safe_resolve)
+            issues.extend(objects.take_issues())
+        except ReadError:
+            raise
+        except (ValueError, struct.error, zlib.error):
+            objects.take_issues()
+            slides.append(make_slide(number, [], [], [{"code": "slide_parse_failed"}]))
+            continue
         note_blocks = []
         note_id = struct.unpack_from("<I", fields, 16)[0]
         if notes and note_id:
@@ -90,10 +100,26 @@ def read_binary(data, notes, make_slide):
                 issues.append({"code": "notes_unavailable"})
             else:
                 note_pid, note_outline = notes_by_id[note_id]
-                note = view.get(note_pid, 1008)
-                if struct.unpack_from("<I", page_atom(note, 1009, 8))[0] != page_id:
-                    raise ValueError("Notes point to a different presentation slide")
-                note_blocks, gaps = binary_content(note, note_outline, safe_resolve, notes=True)
-                issues.extend({**gap, "scope": "notes"} for gap in gaps + objects.take_issues())
+                try:
+                    note = view.get(note_pid, 1008)
+                    note_page_id = struct.unpack_from("<I", page_atom(note, 1009, 8))[0]
+                except ReadError:
+                    raise
+                except (ValueError, struct.error, zlib.error):
+                    objects.take_issues()
+                    note_blocks = []
+                    issues.append({"code": "notes_unavailable"})
+                else:
+                    if note_page_id != page_id:
+                        raise ValueError("Notes point to a different presentation slide")
+                    try:
+                        note_blocks, gaps = binary_content(note, note_outline, safe_resolve, notes=True)
+                        issues.extend({**gap, "scope": "notes"} for gap in gaps + objects.take_issues())
+                    except ReadError:
+                        raise
+                    except (ValueError, struct.error, zlib.error):
+                        objects.take_issues()
+                        note_blocks = []
+                        issues.append({"code": "notes_unavailable"})
         slides.append(make_slide(number, blocks, note_blocks, issues))
     return slides, global_issues

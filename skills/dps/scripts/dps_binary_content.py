@@ -177,6 +177,7 @@ class _Extractor:
         self.shape_number = 0
 
     def issue(self, code: str, shape_number: int | None = None) -> None:
+        """Record a content gap, optionally scoped to a shape number."""
         item = {"code": code}
         if shape_number is not None:
             item["object"] = f"shape {shape_number}"
@@ -184,10 +185,12 @@ class _Extractor:
 
     @staticmethod
     def children(record: Any) -> tuple[Any, ...]:
+        """Materialize a record's child iterator for semantic traversal."""
         return tuple(record.children())
 
     @staticmethod
     def data(record: Any) -> bytes:
+        """Return a record payload as immutable bytes."""
         return bytes(record.data)
 
     @staticmethod
@@ -723,6 +726,7 @@ class _Extractor:
         }
 
     def visit(self, record: Any, *, group_root: bool = False) -> None:
+        """Extract supported shape content and report proved unsupported content."""
         if record.kind in {
             RT_OFFICEART_FSPGR,
             RT_OFFICEART_FOPT,
@@ -846,11 +850,12 @@ class _Extractor:
                 self.issue("group_content_unsupported", group_number)
 
     def run(self, slide: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+        """Visit one slide and return its semantic blocks and extraction issues."""
         self.issues.extend(self.outline_issues)
         self.visit(slide)
         referenced = self.referenced_outline
-        for index in range(len(self.outline_texts)):
-            if index not in referenced and self.outline_texts[index].text:
+        for index, outline_text in enumerate(self.outline_texts):
+            if index not in referenced and outline_text.text:
                 self.issue("outline_text_unreferenced")
         return self.blocks, self.issues
 
@@ -870,4 +875,3 @@ def binary_content(
     """
 
     return _Extractor(outline, resolve_object, notes).run(record)
-

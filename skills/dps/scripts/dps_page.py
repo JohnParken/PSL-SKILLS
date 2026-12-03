@@ -17,14 +17,17 @@ class UsageError(ValueError):
 
 
 def encoded(value):
+    """Encode one JSON value using the reader's compact UTF-8 projection."""
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def line(value):
+    """Serialize a JSON value as one newline-terminated UTF-8 record."""
     return (encoded(value) + "\n").encode("utf-8")
 
 
 def selection(spec, total):
+    """Validate a slide selection and return its sorted one-based page numbers."""
     if spec is None:
         return list(range(1, total + 1))
     if len(spec) > 256:
@@ -42,6 +45,7 @@ def selection(spec, total):
 
 
 def summary(slide, *, include_notes=True):
+    """Build the bounded overview row for a slide and its reported gaps."""
     blocks = slide.get("blocks", [])
     item = {"slide_number": slide["slide_number"], "block_count": len(blocks),
             "tables": sum(b["kind"] == "table" for b in blocks), "charts": sum(b["kind"] == "chart" for b in blocks)}
@@ -60,6 +64,7 @@ def summary(slide, *, include_notes=True):
 
 
 def text_fields(value, path=""):
+    """Yield user-facing text values and their semantic field paths."""
     if isinstance(value, str):
         yield path, value
     elif isinstance(value, list):
@@ -74,6 +79,7 @@ def text_fields(value, path=""):
 
 
 def search(slide, pattern):
+    """Return matching text excerpts and issues for one slide, if any."""
     matches = []
     for path, raw in text_fields(slide):
         found = pattern.search(raw)
@@ -88,11 +94,13 @@ def search(slide, pattern):
 
 
 def cursor_for(binding, index, offset):
+    """Create a URL-safe cursor bound to a document selection and position."""
     pos = struct.pack(">II", index, offset)
     return base64.urlsafe_b64encode(pos + hashlib.sha256(binding + pos).digest()[:20]).decode("ascii").rstrip("=")
 
 
 def position(token, binding, count):
+    """Validate a continuation cursor and return its item and byte offsets."""
     if token is None:
         return 0, 0
     try:
@@ -109,6 +117,7 @@ def position(token, binding, count):
 
 def content_page(doc, source_hash, *, slides=None, notes="include", query=None, overview=False,
                  cursor=None, max_bytes=DEFAULT_BYTES):
+    """Build one bounded content, search or overview page with a resume cursor."""
     if not MIN_BYTES <= max_bytes <= MAX_BYTES:
         raise UsageError(f"Output budget must be {MIN_BYTES} to {MAX_BYTES} bytes")
     if query is not None and (not query or len(query.encode("utf-8")) > 256):

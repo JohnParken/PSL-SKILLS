@@ -16,6 +16,7 @@ from dps_xml_content import A, C, M, MC, P, R, xml_content
 
 
 def q(namespace: str, local: str) -> str:
+    """Build an ElementTree expanded name from a namespace and local name."""
     return "{%s}%s" % (namespace, local)
 
 
@@ -26,12 +27,14 @@ def add(
     attributes: dict | None = None,
     text: str | None = None,
 ) -> ET.Element:
+    """Append and return one expanded-name XML element with optional text."""
     element = ET.SubElement(parent, q(namespace, local), attributes or {})
     element.text = text
     return element
 
 
 def make_slide(root_name: str = "sld") -> tuple[ET.Element, ET.Element]:
+    """Build a minimal PresentationML slide root and shape tree for tests."""
     root = ET.Element(q(P, root_name))
     common = add(root, P, "cSld")
     tree = add(common, P, "spTree")
@@ -45,6 +48,7 @@ def add_shape(
     placeholder: str | None = None,
     textbox: bool = False,
 ) -> ET.Element:
+    """Add a text shape with the requested title role, body and name."""
     shape = add(parent, P, "sp")
     non_visual = add(shape, P, "nvSpPr")
     add(non_visual, P, "cNvPr", {"id": str(len(parent)), "name": name})
@@ -69,6 +73,7 @@ def add_shape(
 
 
 def add_group(parent: ET.Element, name: str) -> ET.Element:
+    """Add a named grouped shape to a PresentationML shape tree."""
     group = add(parent, P, "grpSp")
     non_visual = add(group, P, "nvGrpSpPr")
     add(non_visual, P, "cNvPr", {"id": str(len(parent)), "name": name})
@@ -79,6 +84,7 @@ def add_group(parent: ET.Element, name: str) -> ET.Element:
 
 
 def add_frame(parent: ET.Element, name: str) -> ET.Element:
+    """Add a named graphic frame to a PresentationML shape tree."""
     frame = add(parent, P, "graphicFrame")
     non_visual = add(frame, P, "nvGraphicFramePr")
     add(non_visual, P, "cNvPr", {"id": str(len(parent)), "name": name})
@@ -94,6 +100,7 @@ def add_table_cell(
     value: str,
     properties: dict | None = None,
 ) -> ET.Element:
+    """Add a table cell with text and optional merge-span properties."""
     cell = add(row, A, "tc", properties or {})
     body = add(cell, A, "txBody")
     add(body, A, "bodyPr")
@@ -107,6 +114,7 @@ def add_table_cell(
 
 
 def add_chart_title(chart: ET.Element, text: str) -> None:
+    """Add a rich-text chart title with one text run."""
     title = add(chart, C, "title")
     tx = add(title, C, "tx")
     rich = add(tx, C, "rich")
@@ -127,6 +135,7 @@ def add_reference(
     count: int | None,
     formula: str | None = None,
 ) -> ET.Element:
+    """Add a chart reference with formula, saved cache and indexed points."""
     container = add(parent, C, container_tag)
     reference = add(container, C, reference_tag)
     if formula is not None:
@@ -141,12 +150,13 @@ def add_reference(
 
 
 def make_sparse_chart() -> ET.Element:
+    """Build chart XML with sparse caches and saved literal categories."""
     chart_space = ET.Element(q(C, "chartSpace"))
     chart = add(chart_space, C, "chart")
     add_chart_title(chart, "Sales")
     plot = add(chart, C, "plotArea")
-    bar = add(plot, C, "barChart")
-    series = add(bar, C, "ser")
+    bar_chart = add(plot, C, "barChart")
+    series = add(bar_chart, C, "ser")
     tx = add(series, C, "tx")
     tx_ref = add(tx, C, "strRef")
     add(tx_ref, C, "f", text="Sheet1!$B$1")
@@ -199,13 +209,18 @@ def make_sparse_chart() -> ET.Element:
 
 
 class RequiredChoice(ET.Element):
+    """Mark a compatibility Choice with one required namespace URI."""
+
     def __init__(self, required_namespaces: tuple[str | None, ...]):
         super().__init__(q(MC, "Choice"))
         self.required_namespaces = required_namespaces
 
 
 class XmlContentTests(unittest.TestCase):
+    """Exercise PresentationML text, table, chart and unsupported-object parsing."""
+
     def test_titles_chinese_nested_groups_and_notes_filter(self) -> None:
+        """Extract nested Chinese text and filter notes placeholders by role."""
         slide, tree = make_slide()
         add_shape(tree, "Title", ["主题"], placeholder="title")
         group = add_group(tree, "Group")
@@ -249,6 +264,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertEqual(note_issues, [])
 
     def test_table_rows_and_structural_merge_spans(self) -> None:
+        """Return table cells and structural row and column merge spans."""
         slide, tree = make_slide()
         data = add_frame(tree, "Table 1")
         table = add(data, A, "tbl")
@@ -297,6 +313,7 @@ class XmlContentTests(unittest.TestCase):
         )
 
     def test_sparse_chart_cache_retains_indices_literals_and_units(self) -> None:
+        """Preserve sparse chart indices, literal values, units and category sources."""
         slide, tree = make_slide()
         data = add_frame(tree, "Chart 1")
         relationship = add(data, C, "chart", {q(R, "id"): "rIdChart"})
@@ -337,6 +354,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertNotIn("chart1.xml", rendered)
 
     def test_missing_external_chart_and_missing_value_cache_are_local(self) -> None:
+        """Keep missing chart parts and absent cache values local to their objects."""
         slide, tree = make_slide()
         data = add_frame(tree, "External chart")
         add(data, C, "chart", {q(R, "id"): "rIdExternal"})
@@ -367,6 +385,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertIn("chart_cache_missing", [item["code"] for item in value_issues])
 
     def test_value_container_states_and_unknown_chart_types_are_partial(self) -> None:
+        """Mark missing or malformed chart value containers and unknown types partial."""
         expected_codes = {
             "absent": "chart_value_container_absent",
             "empty": "chart_value_container_empty",
@@ -422,6 +441,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertNotIn("100", repr(blocks))
 
     def test_duplicate_and_out_of_range_chart_points_are_dropped(self) -> None:
+        """Drop ambiguous duplicate and out-of-range chart points from cache output."""
         slide, tree = make_slide()
         data = add_frame(tree, "Sparse errors")
         add(data, C, "chart", {q(R, "id"): "local-rid"})
@@ -450,6 +470,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertIn("chart_value_container_malformed", codes)
 
     def test_known_text_only_math_private_nodes_and_hidden_shapes(self) -> None:
+        """Keep supported text-only math while excluding private and hidden shapes."""
         slide, tree = make_slide()
         shape = add_shape(tree, "Text object", [])
         body = shape.find("./p:txBody", {"p": P})
@@ -483,6 +504,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertNotIn("hidden text", repr(blocks))
 
     def test_alternate_content_and_unsupported_visual_gaps(self) -> None:
+        """Select supported alternate content and report unsupported visual content."""
         slide, tree = make_slide()
         alternate = add(tree, MC, "AlternateContent")
         unknown_choice = RequiredChoice(("urn:future:drawing",))
@@ -526,6 +548,7 @@ class XmlContentTests(unittest.TestCase):
         self.assertIn("unsupported_graphic_frame", codes)
 
     def test_resolver_value_error_propagates(self) -> None:
+        """Propagate relationship resolver errors rather than masking broken references."""
         slide, tree = make_slide()
         data = add_frame(tree, "Fatal chart")
         add(data, C, "chart", {q(R, "id"): "rIdChart"})

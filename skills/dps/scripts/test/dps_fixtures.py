@@ -59,14 +59,17 @@ def compound(streams):
 
 
 def rec(kind, data=b"", version=0, instance=0):
+    """Pack one synthetic MS-PPT record with the requested header fields."""
     return struct.pack("<HHI", version | (instance << 4), kind, len(data)) + data
 
 
 def container(kind, *children, instance=0):
+    """Pack a container record from its encoded child records."""
     return rec(kind, b"".join(children), 15, instance)
 
 
 def presentation_streams(real_quirks=False, visual_shapes=0):
+    """Build CurrentUser and PowerPoint Document streams for reader tests."""
     body = bytearray()
 
     def put(item):
@@ -125,12 +128,14 @@ P_TYPE = "application/vnd.openxmlformats-officedocument.presentationml."
 
 
 def rels(*items):
+    """Encode synthetic OPC relationships with the package namespace."""
     return (f'<Relationships xmlns="{PKG}">' + "".join(
         f'<Relationship Id="{rid}" Type="{R}/{kind}" Target="{target}" {mode}/>'
         for rid, kind, target, mode in items) + '</Relationships>')
 
 
 def xml_parts(text="中文内容"):
+    """Build minimal PresentationML parts containing one slide and text."""
     def slide(value):
         return (f'<p:sld xmlns:p="{P}" xmlns:a="{A}"><p:cSld><p:spTree><p:sp><p:nvSpPr>'
                 '<p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr>'
@@ -152,6 +157,7 @@ def xml_parts(text="中文内容"):
 
 
 def packed(parts):
+    """Write named PresentationML parts to an in-memory ZIP package."""
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
         for key, value in parts.items():

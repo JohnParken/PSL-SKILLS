@@ -9,4 +9,4 @@
 - `status=partial`、页内 `issues` 与全稿 `issues` 表明有内容可读但存在遗漏。常见情形包括图片无 OCR、图形对象类型不支持、无可用图表缓存、备注部件缺失。不可归属的值不进行猜测。检索和概况继承对应范围的诊断。退出 0 的空页列表可表示结构可验证的空演示文稿。
 - 加密标记、分配交叉、错误编辑链、截断记录、路径越界、XML DTD 或资源超限会使依赖读取失败。32 MiB 输入上限之外，还有 4096 页、4096 个 ZIP 成员、32 层二进制记录、共享 XML 节点、嵌入解压及解码内容预算。未知格式不可仅凭后缀升级为完整成功。
 - Python 调用使用 `<skill-root>/scripts/read_dps.py` 的 `read(path, *, notes=True)` 或 `read_bytes(data, *, notes=True)`，返回有资源上限的完整 `dps_document_v1`。命令行默认通过 `<skill-root>/scripts/dps_cli.py` 返回有界页。读取失败由库抛出异常，CLI 回传错误状态。
-- 部分生成器写出的 CFB 把 FAT 扇区标成链结束，或在没有 DIFAT 扇区时把起点写成空闲；这两种已知写法按 `partial` 读取，并返回 `cfb_fat_sector_marked_end_of_chain`、`cfb_difat_start_marked_free`。其他分配标记和 DIFAT 异常仍拒绝。页面背景形状、重组项记录和 round-trip 母版标识不是可见内容，不计作缺口。
+- 部分生成器写出的 CFB 把 FAT 扇区标成链结束、在没有 DIFAT 扇区时把起点写成空闲，或在多次编辑后残留未引用物理/迷你扇区、尾部未支撑 FAT 槽位或不可达目录项；外层演示容器对这些非致命分配残余按 `partial` 容错读取并返回对应 `cfb_*` 诊断码（嵌入存储仍严格校验；扇区环路、越界与加密流始终拒绝）。二进制与 OOXML 路径均对单页损坏与备注异常做隔离降级（`slide_parse_failed`、`notes_unavailable`），OOXML 同时容错安全的 `%20` 编码内部路径、非核心脏关系（`relationship_skipped`）及重复非核心 `Override`（`content_type_quirk`），路径穿越（`..`/`%2f`/`%5c`）、DTD/实体与资源上限仍严格拒绝。页面背景形状、重组项记录和 round-trip 母版标识不是可见内容，不计作缺口。

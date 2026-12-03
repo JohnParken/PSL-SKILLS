@@ -10,11 +10,20 @@ ROOT = Path(__file__).resolve().parents[1]
 DPS = ROOT / "skills/dps"
 
 
-def definitions(path):
+def definitions(path, *, dps_syntax_error=False):
+    """Compare definitions, allowing only the recorded DPS syntax-error adaptation."""
     result = {}
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            if dps_syntax_error and node.name == "_checked":
+                expected, = ast.parse(
+                    'try:\n    pass\nexcept expat.ExpatError as exc:\n'
+                    '    raise ValueError(f"Invalid XML: {exc}") from exc\n'
+                ).body[0].handlers
+                handler, = (candidate for candidate in ast.walk(node)
+                            if isinstance(candidate, ast.ExceptHandler) and ast.dump(candidate) == ast.dump(expected))
+                handler.body[0].exc.func.id = "MalformedXmlError"
             result[node.name] = ast.dump(node)
             if isinstance(node, ast.ClassDef):
                 for method in node.body:
@@ -38,7 +47,8 @@ class RuntimeSources(unittest.TestCase):
             with self.subTest(source=source):
                 path = ROOT/source
                 self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), entry["sha256"])
-                before, after = definitions(path), definitions(DPS/entry["target"])
+                before = definitions(path, dps_syntax_error=path.name == "wps_ooxml.py")
+                after = definitions(DPS/entry["target"])
                 names = shared[path.name] + [k for k in before.keys() & after.keys() if k.startswith("MAX_") and k != "MAX_STREAM_BYTES"]
                 for key in names:
                     self.assertEqual(before[key], after[key], key)

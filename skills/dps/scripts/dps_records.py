@@ -12,10 +12,13 @@ class ReadError(ValueError):
 
 
 class RecordBudget:
+    """Count parsed PowerPoint records and enforce global depth and count bounds."""
+
     def __init__(self):
         self.count = 0
 
     def frame(self, data, pos, limit, depth=0):
+        """Frame one record at an offset and return it with the next position."""
         self.count += 1
         if self.count > 250_000 or depth > 32:
             raise ReadError("resource_limit", "Presentation record count or depth exceeds the limit")
@@ -30,6 +33,8 @@ class RecordBudget:
 
 @dataclass
 class Record:
+    """A bounded PowerPoint record header and memoryview into its payload."""
+
     kind: int
     version: int
     instance: int
@@ -38,6 +43,7 @@ class Record:
     depth: int
 
     def children(self):
+        """Yield this container's child records using the shared parse budget."""
         pos = 0
         while pos < len(self.data):
             child, pos = self.budget.frame(self.data, pos, len(self.data), self.depth + 1)
@@ -45,6 +51,7 @@ class Record:
 
 
 def current_edit(user, budget):
+    """Validate CurrentUserAtom and return the latest UserEditAtom offset."""
     atom, _ = budget.frame(memoryview(user), 0, len(user))
     if (atom.kind, atom.version, atom.instance) != (4086, 0, 0) or len(atom.data) < 20:
         raise ValueError("Invalid CurrentUserAtom")
@@ -98,6 +105,7 @@ class PersistView:
             edit = previous
 
     def at(self, offset, kind):
+        """Resolve an offset only when it names a top-level record of the kind."""
         record = self.top.get(offset)
         if record is None or record.kind != kind:
             raise ValueError("Persist or edit pointer does not reference the required top-level record")
@@ -125,4 +133,5 @@ class PersistView:
                     raise ReadError("resource_limit", "Too many persist objects")
 
     def get(self, identifier, kind):
+        """Look up a persist ID and validate its referenced top-level record kind."""
         return self.at(self.persist.get(identifier), kind)
