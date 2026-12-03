@@ -208,4 +208,3 @@ def validate_style_workspace(template_root: str | Path) -> dict:
     root = Path(template_root)
     expected_id = root.name if get_library_scope(root, "style") is not None else None
     return _extract_entry("style", expected_id, root)
-

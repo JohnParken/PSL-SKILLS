@@ -3,6 +3,8 @@
 Synthetic maintenance fixtures, not live Deep Agents, Excel or business acceptance.
 The copied production package contains no tests and no neighboring Skill.
 """
+from xml.etree import ElementTree as ET
+import zipfile
 import ast
 import hashlib
 import json
@@ -16,8 +18,6 @@ import sys
 import tempfile
 import unittest
 from openpyxl import Workbook, load_workbook
-from xml.etree import ElementTree as ET
-import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -398,6 +398,9 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(compact['final_deliverables'], [compact['output']])
         self.assertEqual(compact['reason_code'], 'current_question_id_unavailable')
         self.assertEqual(compact['fallback_reason'], 'missing_router_config')
+        self.assertEqual(compact['archive_diagnostics'], [
+            {'reason_code': 'missing_router_config', 'message': '缺少宿主归档配置'}])
+        self.assertNotIn('warnings', compact)
         self.assertEqual(compact['archive_failures'], [
             {'output': compact['output'], 'reason_code': 'current_question_id_unavailable'}])
         main = self.cwd / compact['output']
@@ -410,6 +413,8 @@ class QuickStartTests(unittest.TestCase):
         self.assertTrue(result['output_written'])
         self.assertEqual(result['task_status'], 'completed')
         self.assertEqual(result['delivery']['archive_status'], 'failed')
+        self.assertIn('Current host questionId is unavailable or invalid; archive not performed',
+                      result['delivery']['warnings'])
         self.assert_clean(result)
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'retry'}]})
         retry = self.command('archive_delivery.py', compact['output'], '--sha256', compact['sha256'])

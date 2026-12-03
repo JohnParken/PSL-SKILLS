@@ -410,5 +410,3 @@ def chart_rebuild_warning(project_path: Path, source_slide: int, source_ref: str
     )) or "no object-specific import diagnostics were recorded"
     return (f"native-chart-rebuilt: {reason}; JSON rebuild may omit source-only formatting. "
             f"Import diagnostics: {details}")
-
-

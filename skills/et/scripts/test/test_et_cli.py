@@ -5,7 +5,6 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -20,7 +19,7 @@ class EtCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_cli_check_flag(self):
-        script = (Path(__file__).resolve().parents[1] / 'read_et.py')
+        script = Path(__file__).resolve().parents[1] / 'read_et.py'
         proc = subprocess.run(
             [sys.executable, '-I', '-S', '-B', str(script), '--check'],
             stdout=subprocess.PIPE,
@@ -38,7 +37,7 @@ class EtCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             file_path = Path(tmpdir) / 'test.et'
             file_path.write_bytes(cfb_data)
-            script = (Path(__file__).resolve().parents[1] / 'read_et.py')
+            script = Path(__file__).resolve().parents[1] / 'read_et.py'
             proc = subprocess.run(
                 [sys.executable, '-I', '-S', '-B', str(script), str(file_path)],
                 stdout=subprocess.PIPE,

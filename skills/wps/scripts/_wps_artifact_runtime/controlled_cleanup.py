@@ -1,5 +1,5 @@
-from __future__ import annotations
 """Explicit, persistent task cleanup plans; never discover deletion targets."""
+from __future__ import annotations
 from contextlib import contextmanager
 import errno
 import hashlib

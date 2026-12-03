@@ -74,7 +74,7 @@ from .tbl_to_svg import (
 
 def _convert_cell_text(
     tx_body: ET.Element,
-    tcPr: ET.Element | None,
+    cell_properties: ET.Element | None,
     cell_xfrm: Xfrm,
     palette: ColorPalette | None,
     theme_fonts: dict[str, str] | None,
@@ -99,7 +99,7 @@ def _convert_cell_text(
         _plain_table_text_body,
         _run_props_need_render_normalization,
         _solid_fill_is_unsafe,
-        _tcPr_inset_overrides,
+        _cell_inset_overrides,
     )
     render_tx_body = tx_body
     run_props = [
@@ -133,7 +133,7 @@ def _convert_cell_text(
                 node.remove(solid_fill)
 
     body_pr = render_tx_body.find("a:bodyPr", NS)
-    overrides = _tcPr_inset_overrides(tcPr)
+    overrides = _cell_inset_overrides(cell_properties)
     saved: dict[str, str | None] = {}
     if overrides and body_pr is not None:
         for key, val in overrides.items():
@@ -265,26 +265,26 @@ def _plain_table_text_body(
     return plain
 
 
-def _tcPr_inset_overrides(tcPr: ET.Element | None) -> dict[str, str]:
+def _cell_inset_overrides(cell_properties: ET.Element | None) -> dict[str, str]:
     # Resolve shared facade state at call time, preserving upstream bindings.
     from .tbl_to_svg import (
         _safe_emu_integer,
     )
-    if tcPr is None:
+    if cell_properties is None:
         return {}
     out: dict[str, str] = {}
     for src, dst in (("marL", "lIns"), ("marR", "rIns"),
                      ("marT", "tIns"), ("marB", "bIns")):
-        if src not in tcPr.attrib:
+        if src not in cell_properties.attrib:
             continue
-        value = _safe_emu_integer(tcPr.attrib[src])
+        value = _safe_emu_integer(cell_properties.attrib[src])
         if value is not None and value >= 0:
             out[dst] = str(value)
     return out
 
 
 def _border_line(
-    tcPr: ET.Element | None,
+    cell_properties: ET.Element | None,
     table_style: _TableStyleContext,
     row_index: int,
     col_index: int,
@@ -305,7 +305,7 @@ def _border_line(
         _line_element_to_svg,
         _table_style_border_names,
     )
-    ln = tcPr.find(tag, NS) if tcPr is not None else None
+    ln = cell_properties.find(tag, NS) if cell_properties is not None else None
     if ln is not None:
         return _line_element_to_svg(
             ln, x1, y1, x2, y2, palette,

@@ -19,7 +19,7 @@ sys.path.insert(0, str(WORKFLOW_SCRIPTS))
 import test_table_workflow as fixtures
 from workflow_runtime import Dependencies
 from workflow_cli_client import CapabilityError, Client
-from table_workflow import Workflow
+from table_workflow import Workflow, bounded_result
 from table_workflow_cli_protocol import PROTOCOL, dumps, loads
 
 
@@ -155,6 +155,39 @@ class CliCapabilityTests(fixtures.WorkflowTests):
         self.assertEqual(changed['delivery']['tl-changed.xlsx']['files'][0]['reason_code'], 'archive_digest_mismatch')
         self.assertFalse(Path('output/bound-delivery/tl-changed.xlsx').exists())
         self.assertEqual(changed['delivery']['tl-changed.json']['archive_status'], 'success')
+
+    def test_provider_sha256_diagnostic_survives_receipt_compaction(self):
+        expected = {'reason_code': 'archive_digest_mismatch',
+                    'message': '文件内容与原始发布 SHA-256 不一致。', 'output': 'filled.xlsx'}
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'provider-sha256-diagnostic'}]})
+        finish = self.api.finish_delivery
+        provider_receipts = {}
+
+        def replace_before_archive(result, path, protected):
+            if path.endswith('.xlsx'):
+                Path(path).write_bytes(b'changed after publication')
+            finish(result, path, protected)
+            if Path(path).name == 'filled.xlsx':
+                provider_receipts[Path(path).name] = copy.deepcopy(result['delivery'])
+
+        with (patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': config}),
+              patch.object(self.api, 'finish_delivery', side_effect=replace_before_archive)):
+            result = Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+
+        provider = provider_receipts['filled.xlsx']
+        self.assertEqual(provider['archive_status'], 'failed')
+        self.assertEqual(provider['files'][0]['reason_code'], 'archive_digest_mismatch')
+        self.assertEqual(provider['archive_diagnostics'], [expected])
+        self.assertTrue(result['delivery_incomplete'])
+        self.assertEqual(result['archive_status'], 'partial')
+        self.assertEqual(result['delivery']['filled.xlsx']['archive_diagnostics'], [expected])
+        self.assertEqual(result['archive_diagnostics'], [expected])
+
+        result['budget_probe'] = 'x' * 5000
+        compact = bounded_result(result, limit=3000)
+        self.assertTrue(compact['details_omitted_due_to_budget'])
+        self.assertEqual(compact['delivery']['filled.xlsx']['archive_diagnostics'], [expected])
+        self.assertEqual(compact['archive_diagnostics'], [expected])
 
     def test_batch_rejects_receipt_for_a_different_digest(self):
         config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'batch-digest-mismatch'}]})

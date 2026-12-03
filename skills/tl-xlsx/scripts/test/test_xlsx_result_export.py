@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-import json
-from pathlib import Path
+"""Check workbook export of analysis results and preservation of data types."""
+
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from task_directory import TaskDirectory
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import json
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from task_directory import TaskDirectory
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import Workbook

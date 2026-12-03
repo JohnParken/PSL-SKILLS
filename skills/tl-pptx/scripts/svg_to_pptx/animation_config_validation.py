@@ -424,5 +424,3 @@ def _resolved_animation_parameter_errors(config: dict[str, Any]) -> list[str]:
                 if error:
                     errors.append(error)
     return errors
-
-

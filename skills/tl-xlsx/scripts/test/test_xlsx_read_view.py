@@ -1,15 +1,14 @@
 """Bounded cell views: independent expected coordinates, values and CLI compatibility."""
-import json
-from pathlib import Path
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from task_directory import TaskDirectory
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
+import json
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from task_directory import TaskDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import Workbook

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Unit tests for run_wps_task execution and document creation."""
+import json
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -10,9 +13,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 
-import json
-import tempfile
-import unittest
 
 from test_task_cli_support import run_main
 from run_wps_task import check_task_environment, validate_spec, create_document, main

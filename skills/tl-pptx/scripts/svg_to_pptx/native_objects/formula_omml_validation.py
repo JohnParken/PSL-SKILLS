@@ -255,5 +255,3 @@ def emit_omml(expression: Sequence, *, display: bool) -> str:
     ET.register_namespace("a", DRAWING_NS)
     xml = ET.tostring(root, encoding="unicode", short_empty_elements=True)
     return validate_omml_fragment(xml)
-
-

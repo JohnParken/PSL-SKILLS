@@ -335,11 +335,11 @@ def _append_node(
         _append_sequence(body, node.body, inherited_style, display=display)
         return
     if isinstance(node, Bar):
-        bar = _math_element(parent, "bar")
-        properties = _math_element(bar, "barPr")
+        bar_element = _math_element(parent, "bar")
+        properties = _math_element(bar_element, "barPr")
         _math_element(properties, "pos", val=node.position)
         _append_control_style(properties, inherited_style)
-        body = _math_element(bar, "e")
+        body = _math_element(bar_element, "e")
         _append_sequence(body, node.body, inherited_style, display=display)
         return
     if isinstance(node, GroupChar):
@@ -601,5 +601,3 @@ def _append_function(
     body = _math_element(function, "e")
     if node.body is not None:
         _append_sequence(body, node.body, inherited_style, display=display)
-
-

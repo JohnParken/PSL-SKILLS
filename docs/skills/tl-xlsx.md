@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261202.2022.4980`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261203.0557.5576`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 主入口提供有界概况和两张工作表的创建示例。概况预览行数随 `read --summary` 传入。新建校验报告错误工作表的索引、字段和允许字段。 [常用入口](../../skills/tl-xlsx/SKILL.md)
 
@@ -26,7 +26,7 @@
 
 快捷创建的 `appearance` 可与 `sheets` 同级提交。`default` 预设支持 `header_rows` 和可选的 `title_row`，指定行角色的工作表按提交的行号排版并跳过自动合并。`readable` 预设提供冻结窗格、分组底色及表头合并。所有定向 `read --range` 都须搭配 `--sheet`。 [有界回读](../../skills/tl-xlsx/references/bounded-reading.md)
 
-工作表名不符时，`unknown_worksheet` 回报有界的真实标签及可确定的建议。快捷创建的 `column_widths` 可按工作表调整指定列宽，同时沿用默认排版。只读 `check-layout` 可以核验合并范围、黑色细网格、说明折行、纸型和页向，回执绑定实际工作簿 SHA-256。 [列宽与版式核验](../../skills/tl-xlsx/references/appearance-and-formats.md)
+工作表名不符时，`unknown_worksheet` 回报有界的真实标签及可确定的建议。快捷创建的 `column_widths` 可按工作表调整指定列宽，同时沿用默认排版。只读 `check-layout` 可以核验合并范围、黑色细网格、说明折行、纸型和页向，回执绑定实际工作簿 SHA-256。 缺少有效宿主问答标识时，精简回执以结构化原因说明归档失败，详细回执仍提供原始通用告警。 [列宽与版式核验](../../skills/tl-xlsx/references/appearance-and-formats.md)
 
 编号等需要保留前导零的值用文本写入，例如 `{"value":"001"}`。显示格式用与 `value` 或 `formula` 同级的 `number_format` 字符串。显式 `style` 只接受已有样式的整数索引。新建时，Skill 根据指标含义为未指定显示格式的金额和百分比公式显式填入 `#,##0.00` 和 `0.0%`，并回读核对。直接提交创建 JSON 的调用方通过单元格、样式或列配置指定格式。 [创建与写入示例](../../skills/tl-xlsx/SKILL.md#常用创建与编辑)
 

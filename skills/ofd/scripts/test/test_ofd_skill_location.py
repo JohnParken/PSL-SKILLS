@@ -7,6 +7,8 @@ ENTRY = Path(__file__).resolve().parents[2] / "SKILL.md"
 
 
 class OfdSkillLocationTests(unittest.TestCase):
+    """Check the OFD entry instructions route supported reading tasks and preserve boundaries."""
+
     def test_default_reading_route_is_content_first_and_paginates(self):
         text = ENTRY.read_text(encoding="utf-8")
         route = text.split("## 按任务读取", 1)[1].split("## 解释与交付", 1)[0]

@@ -74,6 +74,8 @@ def _pdf_fixture(
 
 
 class PDFOCRTests(unittest.TestCase):
+    """Tests for local OCR rendering, process limits, and output validation."""
+
     def setUp(self) -> None:
         self.pdf = _pdf_fixture((_text_stream(b"FIRST PAGE"), _text_stream(b"SECOND PAGE")))
         self.profiles: list[tuple[str, bytes, bytes, int]] = []
@@ -114,6 +116,7 @@ class PDFOCRTests(unittest.TestCase):
         self.profiles.append((mode, stdout, stderr, returncode))
 
     def test_language_preflight_reports_only_verified_availability(self) -> None:
+        """Verify OCR preflight reports language availability only when it can confirm it."""
         langs = b'List of available languages (2):\neng\nchi_sim\n'
         for request, expected in (('chi_sim+eng', None), ('chi_tra+eng', 'ocr_language_unavailable')):
             self._mock_process(stdout=langs)
@@ -121,6 +124,7 @@ class PDFOCRTests(unittest.TestCase):
             self.assertEqual(self.calls[-1][0], ['/usr/bin/tesseract', '--list-langs'])
 
     def test_renders_selected_page_png_and_uses_fixed_local_argv(self) -> None:
+        """Verify OCR renders the requested page and invokes Tesseract with fixed local arguments."""
         first_png, _, issue = pdf_ocr._render_page_png(self.pdf, 1)
         self.assertIsNone(issue)
         self.assertIsNotNone(first_png)
@@ -152,6 +156,7 @@ class PDFOCRTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
 
     def test_render_scale_adapts_within_pixel_caps(self) -> None:
+        """Verify OCR rendering adapts scale to stay within pixel limits."""
         from PIL import Image
 
         data = _pdf_fixture((_text_stream(b'WIDE'),), 3_000, 3_000)
@@ -163,6 +168,7 @@ class PDFOCRTests(unittest.TestCase):
             self.assertLessEqual(image.width * image.height, MAX_RENDER_PIXELS)
 
     def test_unrenderable_or_extreme_pages_report_limit_without_tesseract(self) -> None:
+        """Verify that unrenderable or extreme pages report limit without Tesseract."""
         with mock.patch.object(pdf_ocr.subprocess, "Popen") as popen:
             for label, page in (
                 ("too-wide-at-scale-one", _pdf_fixture((_text_stream(b"WIDE"),), 5_001, 1_000)),
@@ -174,11 +180,13 @@ class PDFOCRTests(unittest.TestCase):
             self.assertEqual(popen.call_count, 0)
 
     def test_invalid_pdf_and_page_number_fail_as_render_errors(self) -> None:
+        """Verify that invalid PDF and page number fail as render errors."""
         self.assertEqual(pdf_ocr.read_ocr(b"not a pdf", 1, "eng"), ("", "ocr_render_failed"))
         self.assertEqual(pdf_ocr.read_ocr(self.pdf, 0, "eng"), ("", "ocr_render_failed"))
         self.assertEqual(pdf_ocr.read_ocr(self.pdf, 3, "eng"), ("", "ocr_render_failed"))
 
     def test_missing_tesseract_and_invalid_language_are_bounded(self) -> None:
+        """Verify that missing Tesseract and invalid language are bounded."""
         with mock.patch.object(pdf_ocr.shutil, "which", return_value=None):
             self.assertEqual(pdf_ocr.read_ocr(self.pdf, 1, "eng"), ("", "ocr_unavailable"))
         with mock.patch.object(pdf_ocr.shutil, "which", return_value="/usr/bin/tesseract"):
@@ -193,6 +201,7 @@ class PDFOCRTests(unittest.TestCase):
         self.assertEqual(pdf_ocr.MAX_LANGUAGE_SPEC_LENGTH, 64)
 
     def test_tesseract_language_failure_timeout_and_nonzero_status(self) -> None:
+        """Verify language failures, timeouts, and nonzero Tesseract exits return fixed OCR issues."""
         self._mock_process(stderr=b"Failed loading language 'chi_sim'", returncode=1)
         self.assertEqual(pdf_ocr.read_ocr(self.pdf, 1, "chi_sim+eng"),
                          ("", "ocr_language_unavailable"))
@@ -207,6 +216,7 @@ class PDFOCRTests(unittest.TestCase):
             self.assertEqual(pdf_ocr.read_ocr(self.pdf, 1, "eng"), ("", "ocr_timeout"))
 
     def test_empty_oversized_and_invalid_utf8_output(self) -> None:
+        """Verify empty, oversized, and invalid UTF-8 OCR output is rejected."""
         self._mock_process(stdout=b"\n \r\n")
         self.assertEqual(pdf_ocr.read_ocr(self.pdf, 1, "eng"), ("", "ocr_empty"))
         self._mock_process(stdout=b"x" * (pdf_ocr.MAX_OCR_OUTPUT_CHARACTERS + 1), mode="repeat")
@@ -217,11 +227,13 @@ class PDFOCRTests(unittest.TestCase):
         self.assertEqual(pdf_ocr.read_ocr(self.pdf, 1, "eng"), ("", "ocr_limit"))
 
     def test_output_is_nfc_and_strips_controls_and_bidi_markers(self) -> None:
+        """Verify OCR output is NFC-normalized and strips controls and bidirectional markers."""
         raw = "A\u030a\r\nB\x00\u202eC\u200cD\u200d".encode("utf-8")
         self._mock_process(stdout=raw)
         self.assertEqual(pdf_ocr.read_ocr(self.pdf, 1, "eng"), ("Å\nBC\u200cD\u200d", None))
 
     def test_layout_keeps_tesseract_line_bbox_confidence_and_crop_scope(self):
+        """Verify OCR layout retains line bounding boxes, confidence, and the requested crop scope."""
         raw = ('level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
                '5\t1\t1\t1\t1\t1\t100\t120\t40\t20\t95.28\tAmount\n'
                '5\t1\t1\t1\t1\t2\t160\t120\t30\t20\t61.12\t1250\n').encode()

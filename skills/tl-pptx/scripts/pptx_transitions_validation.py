@@ -253,5 +253,3 @@ def _seconds_to_ms(value: object, field: str, *, allow_zero: bool) -> int:
         )
     milliseconds = int(raw_milliseconds)
     return milliseconds if allow_zero else max(1, milliseconds)
-
-

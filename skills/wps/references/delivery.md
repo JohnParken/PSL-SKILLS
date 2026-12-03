@@ -68,6 +68,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 独立分发与维护
 
-公共实现随本包位于 `<skill-root>/scripts/_wps_artifact_runtime/`，来源及哈希见 `<skill-root>/references/lifecycle-upstream.json`。变换仅增加延迟注解及包内相对导入，不从仓库或相邻Skill运行时导入。仓库维护时从仓库根运行 `python3 -I -S -B -m unittest discover -s tests -p test_wps_lifecycle_parity.py`，审阅公共来源与副本差异并同步哈希，不能只改记录通过检查。该仓库测试不随独立包运行；源码测试 `skills/wps/scripts/test/test_wps_delivery.py`验证只读安装、三入口和受控job，无需其他Skill。
+公共实现随本包位于 `<skill-root>/scripts/_wps_artifact_runtime/`，来源及哈希见 `<skill-root>/references/lifecycle-upstream.json`。保留原模块文档字符串，在其后启用延迟注解并使用包内相对导入。两个复制的 CLI 入口保持原有帮助文本。运行时不从仓库或相邻 Skill 导入。仓库维护时从仓库根运行 `python3 -I -S -B -m unittest discover -s tests -p test_wps_lifecycle_parity.py`，审阅公共来源与副本差异并同步哈希，不能只改记录通过检查。该仓库测试不随独立包运行；源码测试 `skills/wps/scripts/test/test_wps_delivery.py`验证只读安装、三入口和受控job，无需其他Skill。
 
 仅Python标准库，不安装软件。受控文件操作依赖真实dir_fd/不跟随链接能力，不可用时停止，不降级删除。需宿主默认任务目录；Linux容器、macOS、Windows及真实宿主验收分别记录，不能将本机结果当作跨平台或云空间证明。

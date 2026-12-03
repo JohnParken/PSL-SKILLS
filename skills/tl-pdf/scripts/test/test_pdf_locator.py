@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 import unittest
 
+import pdfplumber
+
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -18,8 +20,6 @@ from pdf_locator import (
     read_bookmarks,
     read_search_page,
 )
-
-import pdfplumber
 
 
 def _pdf_fixture(
@@ -154,6 +154,8 @@ def _pdf_fixture(
 
 
 class PDFLocatorTests(unittest.TestCase):
+    """Tests for bounded bookmark, printed-TOC, and keyword lookup."""
+
     def _search(self, data: bytes, page_number: int, terms: tuple[str, ...]):
         with pdfplumber.open(BytesIO(data)) as pdf:
             return read_search_page(pdf.pages[page_number - 1], terms)
@@ -163,6 +165,7 @@ class PDFLocatorTests(unittest.TestCase):
             return parse_printed_toc(pdf.pages[page_number - 1])
 
     def test_bookmarks_read_internal_destinations_and_ignore_external_actions(self):
+        """Verify that bookmarks read internal destinations and ignore external actions."""
         data = _pdf_fixture(
             pages=((), ()),
             outlines=(
@@ -181,10 +184,12 @@ class PDFLocatorTests(unittest.TestCase):
         )
 
     def test_bookmarks_are_empty_normally_and_malformed_inputs_are_reported(self):
+        """Verify that bookmarks are empty normally and malformed inputs are reported."""
         self.assertEqual(read_bookmarks(_pdf_fixture(), 1), ([], []))
         self.assertEqual(read_bookmarks(b"not a pdf", 1), ([], ["bookmark_unreadable"]))
 
     def test_search_matches_cjk_spacing_casefold_nfkc_and_multiple_terms(self):
+        """Verify search handles CJK spacing, case folding, NFKC normalization, and multiple terms."""
         data = _pdf_fixture(
             pages=((
                 (35, 350, "参见 第八节 财务报告"),
@@ -207,6 +212,7 @@ class PDFLocatorTests(unittest.TestCase):
         self.assertEqual((incomplete, incomplete_issues), ([], []))
 
     def test_search_joins_nearby_wrapped_lines_but_not_separate_columns(self):
+        """Verify that search joins nearby wrapped lines but not separate columns."""
         data = _pdf_fixture(
             pages=((
                 (50, 350, "营业收入和"),
@@ -224,6 +230,7 @@ class PDFLocatorTests(unittest.TestCase):
         self.assertEqual(self._search(distant_columns, 1, ("营业收入和营业成本",)), ([], []))
 
     def test_search_respects_cropbox_and_trusts_a_blank_page(self):
+        """Verify that search respects CropBox and trusts a blank page."""
         data = _pdf_fixture(
             pages=((
                 (35, 350, "VISIBLE TARGET"),
@@ -241,6 +248,7 @@ class PDFLocatorTests(unittest.TestCase):
         self.assertEqual((blank, blank_issues), ([], []))
 
     def test_search_limits_terms_and_serialized_record_bytes(self):
+        """Verify that search limits terms and serialized record bytes."""
         text = "前文 " + ("公司财务报表主要项目注释" * 500) + " 结束"
         data = _pdf_fixture(pages=(((25, 350, text),),))
         blocks, issues = self._search(data, 1, ("公司财务报表主要项目注释",))
@@ -256,6 +264,7 @@ class PDFLocatorTests(unittest.TestCase):
         self.assertEqual(truncated_issues, ["search_term_limit"])
 
     def test_printed_toc_uses_heading_and_geometrically_adjacent_label(self):
+        """Verify printed-TOC lookup needs a heading and a geometrically adjacent page label."""
         data = _pdf_fixture(
             pages=((
                 (150, 360, "目 录"),
@@ -275,10 +284,12 @@ class PDFLocatorTests(unittest.TestCase):
         )
 
     def test_non_toc_page_does_not_infer_headings(self):
+        """Verify a non-TOC page produces no inferred headings."""
         data = _pdf_fixture(pages=(((30, 350, "第八节 财务报告"), (340, 350, "363")),))
         self.assertEqual(self._toc(data), ([], []))
 
     def test_empty_and_invalid_page_searches_return_fixed_diagnostics(self):
+        """Verify that empty and invalid page searches return fixed diagnostics."""
         self.assertEqual(read_search_page(None, ("x",)), ([], ["search_text_unavailable"]))
         self.assertEqual(read_search_page(None, ("x" * 65,)), ([], ["search_term_limit"]))
 

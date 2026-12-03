@@ -382,5 +382,3 @@ def _rewrite_asset_references(
             if rewritten != current:
                 element.set(name, rewritten)
                 stats.asset_references_rewritten += 1
-
-

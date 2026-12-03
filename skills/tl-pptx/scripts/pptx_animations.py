@@ -310,5 +310,3 @@ from pptx_animations_inspection import (
 
 if __name__ == '__main__':
     main()
-
-

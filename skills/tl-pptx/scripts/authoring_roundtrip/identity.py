@@ -239,5 +239,3 @@ def _roundtrip_source_svg_names(
             "Round-trip source slide indices must be contiguous from 1"
         )
     return names
-
-

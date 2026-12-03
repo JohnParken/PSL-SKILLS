@@ -466,5 +466,3 @@ def check_text_property_contract(
             f"({shown_examples}); generated SVG should prefer "
             f'{name}="{canonical}". No change is required for export.'
         )
-
-

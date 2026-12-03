@@ -1,5 +1,5 @@
-from __future__ import annotations
 """Resolve the DOCX output directory from router configuration."""
+from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path

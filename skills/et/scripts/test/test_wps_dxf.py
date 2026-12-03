@@ -1,3 +1,5 @@
+"""Check differential formats and their application to worksheet appearance."""
+
 import json
 import unittest
 

@@ -268,5 +268,3 @@ def _data_labels_payload(
     ):
         return None
     return config
-
-

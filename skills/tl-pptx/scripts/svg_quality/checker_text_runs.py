@@ -558,4 +558,3 @@ class TextRunsQualityMixin:
             ascent = max(ascent, run_font_size * extent.ascent_em)
             descent = max(descent, run_font_size * extent.descent_em)
         return ascent, descent
-

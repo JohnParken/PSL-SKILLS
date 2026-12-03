@@ -576,4 +576,3 @@ class DirectoryQualityMixin:
             ('warning', message)
             for message in self._duplicate_layout_key_warnings(specs)
         )
-

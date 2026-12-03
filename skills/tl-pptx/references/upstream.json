@@ -3083,8 +3083,8 @@
     },
     {
       "target": "scripts/apply_template.py",
-      "sha256": "89c2508e13d080b82fed5c2da2f9cef2566f45024ca22c319fa35f8c3dab7006",
-      "bytes": 26995,
+      "sha256": "42be373ad20637ebc6d99ebeb13743e0c1eb445450fab60b8dbd7f3bffccfa00",
+      "bytes": 26993,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3194,8 +3194,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/__init__.py",
-      "sha256": "00bc7051fac932af5c391425714f0328676da5dcbfd0e13c935c92f3a7c11179",
-      "bytes": 6205,
+      "sha256": "dab821020d723d0d7b5764475e30b667d1d6b824d1f03b85defc87a95b615efa",
+      "bytes": 6204,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3228,8 +3228,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/definitions.py",
-      "sha256": "cabd2c826e87a19322925bc1a0eec251d88199966caa134055826169ae14e38f",
-      "bytes": 10364,
+      "sha256": "34fb30377f4f83c40814da59ff4f3758ea2ee70b5b78828c5e8c58b2a0863d91",
+      "bytes": 10362,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3262,8 +3262,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/documents.py",
-      "sha256": "183afe9967dc1dd3a4656c67fded60cf47a45c14dee2be5d88d6062baf7565ec",
-      "bytes": 15716,
+      "sha256": "2d1196944750db80f332cf4cb1c33f94f2b29a50cbbc35003331ff3080464d64",
+      "bytes": 15714,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3330,8 +3330,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/fingerprints.py",
-      "sha256": "f8d42951edca71ccd1c327c0ac140a3e8baba1f7b5e2fecd6269e549001a2f4f",
-      "bytes": 15553,
+      "sha256": "7633e3078a3aa1f05e3513aa99048c84bc2334d7ad5bd4710633cfa948a0b034",
+      "bytes": 15551,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3364,8 +3364,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/identity.py",
-      "sha256": "fc71bbe78563b80442571cf8cb01faaacad29e227b164b885557bfcec2107728",
-      "bytes": 8426,
+      "sha256": "97f07c2b29befd1dcba9b36b5c7eaddb6a6762ccf6fca84c03cd0a10ed6d351e",
+      "bytes": 8424,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3398,8 +3398,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/materialize.py",
-      "sha256": "a0d4ea30140abbdb1b97173f6f6008989f02d26a3d7a2db3c9086bb4af64208e",
-      "bytes": 23586,
+      "sha256": "d3fbf18889a7240c38264a5e33e41e7bb7f2ffa8bc4e98990df2634c1334198e",
+      "bytes": 23584,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3432,8 +3432,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/plans.py",
-      "sha256": "3d61d493bed6e058642b8a012545b45c503bbbc9e4084de5b17c497ebfff5e71",
-      "bytes": 17846,
+      "sha256": "e0f83929bd53a72e648e428192b3f81defa12577be7ad96619e85087b7140978",
+      "bytes": 17844,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3466,8 +3466,8 @@
     },
     {
       "target": "scripts/authoring_roundtrip/restore.py",
-      "sha256": "b18eb0b84780ddc4278856ee1907f159c70d1518b76ecded9dd81cb49393a505",
-      "bytes": 16139,
+      "sha256": "343140705fde1d1d2db1abc623340ec79bed8145f0d72969a1110cb5d1ce8e9a",
+      "bytes": 16137,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3512,8 +3512,8 @@
     },
     {
       "target": "scripts/compact_svg_coordinates.py",
-      "sha256": "014cb02a254b50c73e65581804be2b74db8b55391a7b77a5261f4c88f29c144a",
-      "bytes": 10500,
+      "sha256": "aec54b0d2fda06b06ca613d2e88959ef4709ad13404a5872121d77a01cf88cd6",
+      "bytes": 10498,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3671,8 +3671,8 @@
     },
     {
       "target": "scripts/extract_svg_assets.py",
-      "sha256": "364a4d6422d74481c2d5f353b981e5bbef305b49048c3236f29e51dfb75860b6",
-      "bytes": 4396,
+      "sha256": "1948afc9080df8d4d3b48965d5217ca94b9290b5a93686484ff18e3e1e51b470",
+      "bytes": 4395,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3705,8 +3705,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_arguments.py",
-      "sha256": "adda6b8107af23a2112881174fa95b4b758017c56337242a56d2a7b0d6f629ac",
-      "bytes": 5036,
+      "sha256": "22820d37947971fd3112d4f0092602d1152c8a9be59b066d15266cd1bf378b0b",
+      "bytes": 5034,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3739,8 +3739,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_cli.py",
-      "sha256": "244762cd1338964b4d171365b842cbc7c9b4540b6df695908efc8a5e0154ed50",
-      "bytes": 4336,
+      "sha256": "cd3f2d9f3a4ef65db94f6bd585e5763daeef9a79734e9ceb6d69e063724c4b13",
+      "bytes": 4334,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3773,8 +3773,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_directory.py",
-      "sha256": "3f35fef097ed0047145161055c760b03d418893f078da0e5b4cd36bd8a4dd6a9",
-      "bytes": 7479,
+      "sha256": "a1965c823b0ee4d94b3c689aa5e9cd55d3c2ed3182d5e651dd16309aecaabf0c",
+      "bytes": 7477,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3807,8 +3807,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_file.py",
-      "sha256": "0601ce5f4172d31afc020223a8bad63be68349e91f9f1453d2be3ef5c20d72fc",
-      "bytes": 10309,
+      "sha256": "0ae0b905270fb4fb80062ca5d27e0323b5d77d726bfcc6060be1d79f38bfe508",
+      "bytes": 10307,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3841,8 +3841,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_geometry.py",
-      "sha256": "37473281ddc5e872a09fe297bd0e127de62d36fe400042f9f9c6dd4a00e06f4c",
-      "bytes": 12504,
+      "sha256": "f3e7f722136f34c92f4220acaa9fac64f52d3894812c94b629d2702a19f45502",
+      "bytes": 12502,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3875,8 +3875,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_inventory.py",
-      "sha256": "6b4156d39e48659b4dc0318ee045dbc13ad7ce5979d28fe41b1582fb52fd8529",
-      "bytes": 11806,
+      "sha256": "5df2f98641d519136678ab44a6e0b891ab659dc9f2232b27b2b16b853e8d5e17",
+      "bytes": 11804,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3909,8 +3909,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_references.py",
-      "sha256": "d9a8942f02c3202cf3176fabf90e9d822ff23412566668375c5ad9f24744563f",
-      "bytes": 12176,
+      "sha256": "626d50721f2a3c7c5f2ca49807ffd16d82e50463b872b8eac0c57f105addcefe",
+      "bytes": 12174,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4150,8 +4150,8 @@
     },
     {
       "target": "scripts/pptx_animations.py",
-      "sha256": "524544166ef1da5d445be6e75fd038fe7676b421bbbc28e7b667f77f7ac0fd1c",
-      "bytes": 8039,
+      "sha256": "bb551f54456158dbfe7eb42cca7e2cd230579b408556b885e9cfd5ac221a6526",
+      "bytes": 8037,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4185,8 +4185,8 @@
     },
     {
       "target": "scripts/pptx_animations_effects.py",
-      "sha256": "2dfd1df835b94f39258dd3a7aea0be22d7a0867862ff1cb4d8a4388d799cf8c6",
-      "bytes": 13951,
+      "sha256": "eb27e3b466639b653437721c8f838e8737aee3f5b77cecad6ad01733952749ab",
+      "bytes": 13949,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4232,8 +4232,8 @@
     },
     {
       "target": "scripts/pptx_animations_inspection.py",
-      "sha256": "100cd79d2cb6cff3e40c9571328a0d52c65885557eea2203c7c3e84e0f5fed34",
-      "bytes": 13228,
+      "sha256": "ee1895f5edb2fb6e77a3b40f65ced41090864f7b027a1443c960e1e12aa960cc",
+      "bytes": 13226,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4278,8 +4278,8 @@
     },
     {
       "target": "scripts/pptx_animations_package.py",
-      "sha256": "f31da3486e7887fe69c7268cf001bad8b541ec19a11cf4ae782852b729b5c2d7",
-      "bytes": 16209,
+      "sha256": "e9df6cc5fd5727b072d20d9b9b6e304d5f69240fcf4c6054b574bf848dc2b34b",
+      "bytes": 16207,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4317,8 +4317,8 @@
     },
     {
       "target": "scripts/pptx_animations_reading.py",
-      "sha256": "5de9651dea3fd518e99f991e12dcb9a6fde30c367df4dd61356fbcddfca6d0d2",
-      "bytes": 12704,
+      "sha256": "35ed31a97a33fa371e40b6110eeb4953cbbff14b73b945346545fea69fc40a30",
+      "bytes": 12702,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4398,8 +4398,8 @@
     },
     {
       "target": "scripts/pptx_animations_rows.py",
-      "sha256": "b17bd899beda938f379e9ce9e82f0394569f023955a2bda0b24b234492dc520c",
-      "bytes": 10053,
+      "sha256": "48c1f83d8606e2e5041f6b375b28969d1180b14d29067de3a5a16bb7137fbf0e",
+      "bytes": 10051,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4438,8 +4438,8 @@
     },
     {
       "target": "scripts/pptx_animations_sequence.py",
-      "sha256": "530a46672910f4ec6a08d51403a27e7a9b884a288f1c899096de6e1a0e9e7027",
-      "bytes": 15090,
+      "sha256": "3b9c70f6fd29e4e6cb056ff67f5b83ceae717a4fa6e4470ce43b3882c1306be6",
+      "bytes": 15088,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4481,8 +4481,8 @@
     },
     {
       "target": "scripts/pptx_animations_structure.py",
-      "sha256": "e0c1054ae2e484592e8feb484ee6ebed24ba68726430e90e4a8925c93202e325",
-      "bytes": 11509,
+      "sha256": "de137d7b2dbbb545a73cc324a22237813c5dbe9dc60f939cfd80a35c5b53e313",
+      "bytes": 11507,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4521,8 +4521,8 @@
     },
     {
       "target": "scripts/pptx_animations_summary.py",
-      "sha256": "c3be67d0c15f2d76b236314649d7ec668ebea2ef5162e1872a2d6fecd22236b2",
-      "bytes": 10621,
+      "sha256": "cc1f6a1e43aba8e589e17f1c3f7fc618b25c55206b82628274f965aec0b9c4e1",
+      "bytes": 10619,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4563,8 +4563,8 @@
     },
     {
       "target": "scripts/pptx_animations_targets.py",
-      "sha256": "ac45c7e39522a23fcc77dfa3e76fbdfe8bbf4e4771394faecd2705d1de931b64",
-      "bytes": 7269,
+      "sha256": "87db7f79ca7036e40d42e6382be698e19a16bcf46f4acd54d8e606b5d1d71267",
+      "bytes": 7267,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4602,8 +4602,8 @@
     },
     {
       "target": "scripts/pptx_animations_timing.py",
-      "sha256": "1c22785ae6fa2d01f3b20c9efc09c5fa1bd5bfbf9901be1f5d5ead969cf73e92",
-      "bytes": 9788,
+      "sha256": "10cdc0b6399105c4c69fd3b89bb5248841908962f3cdae2ebf84a7c66861bf72",
+      "bytes": 9786,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -4647,8 +4647,8 @@
     },
     {
       "target": "scripts/pptx_animations_validation.py",
-      "sha256": "4818dc81e66119d895be3016bc7abc5749a758cd907a67e428ba083121109255",
-      "bytes": 15864,
+      "sha256": "23552d95b201c47c5a8ed7f345a26cc654af9f8039e1b682c5924e74574450ba",
+      "bytes": 15862,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -5966,8 +5966,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg.py",
-      "sha256": "08cd56918d8e587d136f499d07f50cde5d0d5944beac3819f8d54642e0fc2b36",
-      "bytes": 4893,
+      "sha256": "58f5ce929a2ab2d7aac4122726446eac406263eaeceb084821e20af1256afe7b",
+      "bytes": 4892,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6000,8 +6000,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_axes.py",
-      "sha256": "da3c99f79ad97a97551efab5c951eb4df7452b92537efcee23eedfeb91099a6c",
-      "bytes": 24402,
+      "sha256": "eedd39b928e956f84ac13f18b0be58f58adee7781068b1984a305c3b6bf52ff9",
+      "bytes": 24400,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6068,8 +6068,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_data_labels.py",
-      "sha256": "0ae98da62580a196f2dddc6365d2b2cc826467449720dd1697dee12ff79e0400",
-      "bytes": 9675,
+      "sha256": "1514f48d7fe6e372413510931ca889c939d3d001a90dee1f8b6c1fb64793a066",
+      "bytes": 9673,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6102,8 +6102,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_formatting.py",
-      "sha256": "d14d0dd71bc545f7dcfbe9eaa00f0912c13b2c6a83306c56c5e37df56f8edd18",
-      "bytes": 20240,
+      "sha256": "9b695ca6cb578c35feb2a9721ac57067fa4dd1a531b333f474753ef0ab224ae1",
+      "bytes": 20238,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6136,8 +6136,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_normalized_styles.py",
-      "sha256": "77249356619b63cef4fee709fa1c0134cc852e69bcdbaf6d2ed74b6e5a52bb4f",
-      "bytes": 9716,
+      "sha256": "6af5a3d9efe5e29298247fedf50cab918f3be68dc9415be27ec7d7763aa0a93c",
+      "bytes": 9714,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6170,8 +6170,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_paint.py",
-      "sha256": "014e894637905bf9492a5ccf5bf8edb6f3569659dcb40e3d46235158839771bc",
-      "bytes": 17880,
+      "sha256": "a5e2b9d07695129478cd495729913dcc7a4ebe882aefa3f1a6471ac6a5d79a9e",
+      "bytes": 17878,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6204,8 +6204,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_payload.py",
-      "sha256": "92df0f17f1b9ee057a58db2519e54b690c609f42181d8af9fe4fd9a26bd56c36",
-      "bytes": 24228,
+      "sha256": "7f5486f772bb31d28e2aab3f42779be384c58bbcd4eaaddbf09ee9d2eb44f3fd",
+      "bytes": 24226,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6238,8 +6238,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_semantics.py",
-      "sha256": "8ddf7236c491566adcbf97f83b727edefff41b5d83ff5e20164e30f1a71dd22a",
-      "bytes": 13687,
+      "sha256": "fa5146c7208a4743e976dacec1db59e8433ede07aef083ad9ce96d98735cf9ed",
+      "bytes": 13685,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6272,8 +6272,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_text_labels.py",
-      "sha256": "2a8b50b7690f83e9e568258bc5c90e208e2f9a5bd4a09d020d1737de8466876e",
-      "bytes": 11556,
+      "sha256": "8649c5c65102194b8d4a6f646719ffb648332fa1fc34d7a8c282252fc2b66eea",
+      "bytes": 11554,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6368,8 +6368,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter.py",
-      "sha256": "32ab1edb2a457aa151a1b30b8f0aeb91c9b12a0d1ef3c379622f6e41f80762bc",
-      "bytes": 9011,
+      "sha256": "58a25fef9930b916262b4a7be77b5c74f74231ef4b274100c4ba0143c488c3ed",
+      "bytes": 9010,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6402,8 +6402,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_artifacts.py",
-      "sha256": "9cc1c90d67b5bfbc723ab6e41d88a2f2e38795d1c2f81ecc97e278963dcf852e",
-      "bytes": 11808,
+      "sha256": "dd836544c99d297b9822954eb412d09a7e8197443b99ba065b285a674dbaf67c",
+      "bytes": 11806,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6436,8 +6436,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_contract.py",
-      "sha256": "1563a5eab930452c7b3c8c3c3254413d9d9113aa4396cde234095b9367125fc4",
-      "bytes": 12450,
+      "sha256": "ec08602c313d90d6c762dbe2feacb1225ae02b5b152454796bd96789f08e7534",
+      "bytes": 12449,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6470,8 +6470,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_entry.py",
-      "sha256": "e1d133e7aa1ee9e8df03331d38b33575f00b2863390d091398fcf1e183737cfa",
-      "bytes": 10732,
+      "sha256": "25bf9bd41413aad9d956a862f055b635e763908f25fc274e58b9bee6fd82f4cf",
+      "bytes": 10730,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6504,8 +6504,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_managed_paths.py",
-      "sha256": "ca5735b9833ff28f59ac4c2e385affd8c71e4ddaabf8923a9dc4ec9959c5a5b6",
-      "bytes": 12452,
+      "sha256": "8427c9e1cb9baad96d248c0bf26d4b3ed943fff44185a7d3898bcd0b1f97eb50",
+      "bytes": 12450,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6538,8 +6538,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_manifest.py",
-      "sha256": "3df16a44e53a7ba77975e3ddcbcaeba472d76c66b6e99ba92b553c7bb969701f",
-      "bytes": 11820,
+      "sha256": "25c0fd140ae40c3ffa4c49470987a7a2f64551e80c67f800c42197a470eb8559",
+      "bytes": 11818,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6572,8 +6572,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_publication.py",
-      "sha256": "3b14dfc508d3ad34fbe644952b221ceefbb410f1bf2aa6a6db7f6a60f4a10f19",
-      "bytes": 9890,
+      "sha256": "908df31357f70c358f9b1e4042484017c5b1e1307cb17030adb225231d577aff",
+      "bytes": 9888,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6640,8 +6640,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_slides.py",
-      "sha256": "37ec38d7cb63ed1aeecc38056abe969ebc79c9dcc22e78868e6eb0e3972c8ad3",
-      "bytes": 12048,
+      "sha256": "7903247ff1d2d5dfd5de8476c3583b9d30c784e93d8b40ae99e1e285c4fef725",
+      "bytes": 12046,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6940,8 +6940,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg.py",
-      "sha256": "fe0039745b409ea318709aaf6cb66c8dc4f2aa8fdf6344cb02ab1cdae4107d51",
-      "bytes": 2375,
+      "sha256": "e5723ea56f42ad52eab5858ba5e62463e7cdd5dc90811f17fc404c996af0bcec",
+      "bytes": 2374,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6974,8 +6974,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_axes.py",
-      "sha256": "d2f94a79dcb3f54537a5f8c0e2650708ce871d420ba0f861d3c0070b185ce402",
-      "bytes": 10868,
+      "sha256": "f12ad548474414b1ba757e922efb8d852119d9301f485748ac8df3540e47e1cf",
+      "bytes": 10866,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7042,8 +7042,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_layout.py",
-      "sha256": "fcf8021c5204c65e22aafc5e8304d20a578397853f771dbb042c70f75c146bd6",
-      "bytes": 17863,
+      "sha256": "ab0c7bcf95f9fa0b1c7c6bbc9c8184cec3d1f93c04f87c284b46eb92d5308dd3",
+      "bytes": 17861,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7076,8 +7076,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_plots.py",
-      "sha256": "e2ae131b1dfa2fd2acf9428103401b88090c77756706ac6a02cc27be8a628e5e",
-      "bytes": 18019,
+      "sha256": "eb74bbf2705964603c3e5e5843bc6b32c68920feaae38bbf150aee5cea546d30",
+      "bytes": 18017,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7409,8 +7409,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg.py",
-      "sha256": "3d0bbcc9f13d671bdfe44c3c42fe07c88456db6a161474bfbf7c22cae82b29f1",
-      "bytes": 7990,
+      "sha256": "0db359d9c448e577d9b7ff291373fef26e2608cee8961591d1bbaac9c79942ad",
+      "bytes": 7989,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7443,8 +7443,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_assembly.py",
-      "sha256": "bf09d019eeb4ede08f4dfbd421fa3911fb2580d0ec16e9a32144ae161f2e75b1",
-      "bytes": 13541,
+      "sha256": "52830b420869516ac65af1c63aef9de7670ec2218b4d8ad4a8b2feb6c7259a51",
+      "bytes": 13540,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7477,8 +7477,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_geometry.py",
-      "sha256": "4f6a8ec2dc5761715848f061ce7ac23d0dfeb0790f4f8d622f22c64599d597c7",
-      "bytes": 17833,
+      "sha256": "540cc5f299ae11ced7216d077d423063fb3241bf9a964b0611e6cd483b9bdcd7",
+      "bytes": 17831,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7511,8 +7511,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_groups.py",
-      "sha256": "5b49b1c651eeb3a8c8199233402d98aed47e0c95a4639cdadacce177ca6ac639",
-      "bytes": 13657,
+      "sha256": "822b1c0dc2f9c96518399ba1784616259f3faa370516f8e3271dc38b3e0be9c8",
+      "bytes": 13655,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7545,8 +7545,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_images.py",
-      "sha256": "4c876223ba09566179c0674ca5c41c6e113037eeda50f2cf58ca7c17e5fb3baa",
-      "bytes": 14616,
+      "sha256": "9b899e2f23fda009075be9b42189219a080430a7b034567993a710d95538e2d5",
+      "bytes": 14615,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7579,8 +7579,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_inheritance.py",
-      "sha256": "07e26b78eb64968dabc8d6e19fff6d6033bc7cae63154368511bd7a7d77418e2",
-      "bytes": 11117,
+      "sha256": "950d2ff711c9151f9c816b2a252b7a12bcfce12d2fad8282b806d45e2351db87",
+      "bytes": 11116,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7647,8 +7647,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_native_objects.py",
-      "sha256": "c5273b10bc6d092389871c6668e6eb2fa90a2c7c73435b3d0f54c1a6969a16e2",
-      "bytes": 15664,
+      "sha256": "06d61be9f956e976805ebacbf7e2dec6cb105173f2e32e83f30ade01515e34a8",
+      "bytes": 15663,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7681,8 +7681,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_shapes.py",
-      "sha256": "da28bc78f764405d32fd944ee761a467e58077be37989ed8e9568b80e505ffa3",
-      "bytes": 17342,
+      "sha256": "1c8570cf946152d9d01abc8b2908198596da4805ab30e39939c1ccadd937dad2",
+      "bytes": 17340,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7715,8 +7715,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_text.py",
-      "sha256": "f2b4c3fd5db72f1644408be2fd2180f200f072d1e877b34b21f8b0f633937a88",
-      "bytes": 16132,
+      "sha256": "187adb54c388d1cb448a7505f65b670c1f0a4d576d6cea419af34ad554dafe6f",
+      "bytes": 16130,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7749,8 +7749,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg.py",
-      "sha256": "4b0a0d65598418c4ca60dad4a5096eebf035d049e238bf761664e4a4662e9799",
-      "bytes": 7952,
+      "sha256": "47d1072deed3de7d9fbe6d5d65cec793eabdde25fa9d7aeeea91a62b2403acc7",
+      "bytes": 7951,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7783,8 +7783,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_cells.py",
-      "sha256": "007c3db87c45bb8d15aa73e4d79cf9886dad0648a550f9e31fa1d20eba343e15",
-      "bytes": 10288,
+      "sha256": "35b718eb1236377a01c0b018de77ca3240ec65f4ce348f4051212180b2998a25",
+      "bytes": 10287,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7817,8 +7817,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_grid.py",
-      "sha256": "6e785fdc6ca1e9a8f629091adc9b54e6d5f8efada8d0faa997909a1e75b21dac",
-      "bytes": 11433,
+      "sha256": "4877cec0b6d000c7d03d36ec9bd2b977af9f4a7b17b553423479d901e130db46",
+      "bytes": 11431,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7851,8 +7851,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_layout.py",
-      "sha256": "f35e595de9b432d0d4b903cfcc78181103fae1c76f6390eb7d67f69d9af71022",
-      "bytes": 15857,
+      "sha256": "69375fc7101c8151098c44faa15dbc92f1b9b3cbb5dd25ca64e44488da447234",
+      "bytes": 15922,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7885,8 +7885,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_payload.py",
-      "sha256": "84bdb2f4318e58cd967257a7b00bb6c2f2e67ea65fd768afb601377a82c37d93",
-      "bytes": 12569,
+      "sha256": "a803e79b4051714b8dcbf9cfde671fac62db0901db51e19ead4d4b95bfe498be",
+      "bytes": 12567,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7919,8 +7919,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_render.py",
-      "sha256": "d844077ff06cdf69e892937e63c486df1bed4ccca126600e5c778223013302a3",
-      "bytes": 13577,
+      "sha256": "f7735d7576f4f4fa401f3602f8950eecc325f8f42f40e8b1915f9563f47698ec",
+      "bytes": 13676,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7953,8 +7953,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_validation.py",
-      "sha256": "498742db5a2bb8bda37f7d02f3c0d62ece11324f7ee703ff3bb6c20479f9270f",
-      "bytes": 19138,
+      "sha256": "0e4abf571405fab17e63af3abb2b2440a56617a562975d10b348f0c1cfefb824",
+      "bytes": 19136,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8018,8 +8018,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg.py",
-      "sha256": "aa19c842e7a497a778e147ad52d7a8cfbdebb3241092df2967bbe15dd70da5b8",
-      "bytes": 6291,
+      "sha256": "82ffb7e75c763fd7b9dd3a16e4842d902b0473db73cbccc129e5a71d3a40d0bc",
+      "bytes": 6290,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8086,8 +8086,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_layout.py",
-      "sha256": "67575f15fddf85ec077a558048610fb73fa32494d57c304eb17c0060e8db0613",
-      "bytes": 12787,
+      "sha256": "9ec0075cddb87f24038e92d1536428db73d932b71122c116acad27f20f872a0b",
+      "bytes": 12785,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8120,8 +8120,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_metrics.py",
-      "sha256": "1824ad95dd2011ca99d6c5a260d6fed496430556e6cd9834ddc49390db4ea432",
-      "bytes": 14297,
+      "sha256": "c8de7b790d18526d4f8255bc44c395c29c80d461a3a87d625ad712bebca73736",
+      "bytes": 14295,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8154,8 +8154,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_parse.py",
-      "sha256": "e969ea9b769f961eecd62c9f845b9fc18252e676932446df07c255535c700be4",
-      "bytes": 17276,
+      "sha256": "f2a0bd0e7d412ed2db71f232487f97ebb10ce51a6f90c2fe5bc59586a3c13e60",
+      "bytes": 17274,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8188,8 +8188,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_properties.py",
-      "sha256": "9b8d25d2a92d26bd7e827cbba9a764898ce4984cbf9965759ac14091a24d58ee",
-      "bytes": 12984,
+      "sha256": "d6ddb7e7a1fb7ffb769fe19b41826fc207a0a4533ccd697bc1bcbc28f7ce34ce",
+      "bytes": 12983,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8222,8 +8222,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_vertical.py",
-      "sha256": "5e848fbbdc410b4b06cf42a2a7f0ce8d21cf8b3c5b3c9e2e300f410b483ff702",
-      "bytes": 11377,
+      "sha256": "6b674aec158a39084e59004dee0cd767cf89312f4814e1853f3a23c67769a803",
+      "bytes": 11376,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8256,8 +8256,8 @@
     },
     {
       "target": "scripts/pptx_transitions.py",
-      "sha256": "31ae873e669833c94d19e726ec3bd8ce92b19bc63a86bc1630be31c43b4533c3",
-      "bytes": 5649,
+      "sha256": "22077fffb73b0ef18b1f57f5561a130b9abc5e9a600dbc8461695078d7ae0b25",
+      "bytes": 5648,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8291,8 +8291,8 @@
     },
     {
       "target": "scripts/pptx_transitions_creation.py",
-      "sha256": "f6f5a3cefcb0041b49027f58ad96d01842560560090175b56e1e2908c1a64499",
-      "bytes": 12918,
+      "sha256": "ee44a3fc0ff83cd5410765d2a6ac16ca7c5b0711401cbdbb3731af22421fda9e",
+      "bytes": 12916,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8337,8 +8337,8 @@
     },
     {
       "target": "scripts/pptx_transitions_morph.py",
-      "sha256": "324171fff1fcdfa687a1b0710295993dc2bbc2299d7f8274c906f053c3578876",
-      "bytes": 13546,
+      "sha256": "7ab9ea6a7b90b342c2a0375ee74dec1d6573fa76b7db38c5bf9b98be2350a5f7",
+      "bytes": 13544,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8379,8 +8379,8 @@
     },
     {
       "target": "scripts/pptx_transitions_mutation.py",
-      "sha256": "84c63cceb8066b68a6d84aecc8379fa629e3ffba2f6c092fdaf5527496325e2a",
-      "bytes": 13997,
+      "sha256": "ead2f46fd2737e29def0adc63cb6d762e93b904e6b335e95c18ed7246a100e37",
+      "bytes": 13995,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8425,8 +8425,8 @@
     },
     {
       "target": "scripts/pptx_transitions_package.py",
-      "sha256": "03860c580dc6b61b2a6f72af2d5fb662e34fb96318cdf3fdcd87ec1d2fe08e7d",
-      "bytes": 10481,
+      "sha256": "c211c25bbbab293529ad7b6cac837872333f79d790480457fecaa6a7dc00e32b",
+      "bytes": 10479,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8468,8 +8468,8 @@
     },
     {
       "target": "scripts/pptx_transitions_reading.py",
-      "sha256": "bd7a40a004a7558befb457f06f270e22d83056bc0f39f4c5d9a7c155b4d227ba",
-      "bytes": 8681,
+      "sha256": "72338a31a846a94f0ee0bf8e6d2c6ce4500f086966f7a1d8e42ea80f126cacc6",
+      "bytes": 8679,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8551,8 +8551,8 @@
     },
     {
       "target": "scripts/pptx_transitions_show.py",
-      "sha256": "a4bf9607a2c100890f494e54a93b9eaa0f8606ed75d043fa90570e42d6df0909",
-      "bytes": 9257,
+      "sha256": "2a9ed3d5f5d1fc4446ae7c16ddc03dcddd0e0da68e287c09954804b62ee4ccf7",
+      "bytes": 9255,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8595,8 +8595,8 @@
     },
     {
       "target": "scripts/pptx_transitions_validation.py",
-      "sha256": "37d18817e4bc75bcc12131573e80f65ac90c2ab091e82dcf89414312163ee946",
-      "bytes": 8421,
+      "sha256": "30cd59186cfd3df9df2ac86fd17fe63320caaacc033e1ecaf81b03230574520b",
+      "bytes": 8419,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8642,8 +8642,8 @@
     },
     {
       "target": "scripts/pptx_transitions_xml.py",
-      "sha256": "fdab09fdfab7ac4b05d22fd07ff8136d26c3b945ca5e4bf4633490a87155a440",
-      "bytes": 14659,
+      "sha256": "7b9751cd6ec3c02c5dab415f553e3691096af1a0f774b5233aa8411948c0e65e",
+      "bytes": 14657,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8922,8 +8922,8 @@
     },
     {
       "target": "scripts/project_management/project_specs_parsing.py",
-      "sha256": "6eb99deaba127cbd2cbce639fedd20a913dbcaa3b45ee285d0277d3ac663ebe0",
-      "bytes": 13386,
+      "sha256": "950bbb35e1e601bee656f16043fd9528157a4ed193e469721eb3a790c63cd9bb",
+      "bytes": 13384,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8968,8 +8968,8 @@
     },
     {
       "target": "scripts/project_management/project_specs_references.py",
-      "sha256": "3cde0ac626e784c440318259440b141e63204cdb1d656e7051ba2c0d431d5db3",
-      "bytes": 8464,
+      "sha256": "0cb995eda2e37b5ddb26593362883d1b6ef5e21fec7dca524d911f6db939f075",
+      "bytes": 8462,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9007,8 +9007,8 @@
     },
     {
       "target": "scripts/project_management/project_specs_relations.py",
-      "sha256": "82016dfd632f032016dd719bf705a9068c374751aa5dd1e6e535674c960ea4ac",
-      "bytes": 9413,
+      "sha256": "2cb769e1b2b39ef83d52401fda08ae1d7bea00b399182cdb403666c0138476d8",
+      "bytes": 9411,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9043,8 +9043,8 @@
     },
     {
       "target": "scripts/project_management/project_specs_schema.py",
-      "sha256": "907d8cc86ba8021e22d68d5df61c460899e69817f1138b181acd595408cc9ebd",
-      "bytes": 15516,
+      "sha256": "28dfed85196283b5467f59460ffa8b337b9dd824be1222e27a3175b41427ff62",
+      "bytes": 15514,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9228,8 +9228,8 @@
     },
     {
       "target": "scripts/register_template_parts/brand.py",
-      "sha256": "9e7c36dbf04b76a4b316358a38c336a27222d3b810c0f20a98520816ca185291",
-      "bytes": 5552,
+      "sha256": "687a7c620d72f7c6c4677d6167ada94f00ae883aa2a684e995072096ed7fda6e",
+      "bytes": 5551,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9262,8 +9262,8 @@
     },
     {
       "target": "scripts/register_template_parts/common.py",
-      "sha256": "70fe6acfed8bb5d15b02d4c114a3bb7c5d78b265e5836376f2a7e74d4a8a438c",
-      "bytes": 7452,
+      "sha256": "539364200ac1994f3015f31d96c27ab08f29f3dc8c07c9bcdc3f8b014e0a4fae",
+      "bytes": 7451,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9296,8 +9296,8 @@
     },
     {
       "target": "scripts/register_template_parts/entries.py",
-      "sha256": "532fd2504c4c84acb3ed12115f0beda2d21af636dec97e2f784f8be0000f6d52",
-      "bytes": 6772,
+      "sha256": "48cfd251f2f2c39a3e9df7226e9d5a1c92bb74fac2f53a0280b7ee4dc5f8b41e",
+      "bytes": 6771,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9330,8 +9330,8 @@
     },
     {
       "target": "scripts/register_template_parts/library.py",
-      "sha256": "3c6a9990b00f31f7e0f8e8e37b9fbde9b4c4a1b7d66356cd613b8e73548382da",
-      "bytes": 1575,
+      "sha256": "66f65e482f2f2882231ac8a43f82b9a42a42f35a6631c98d3dcb42f51de5b3de",
+      "bytes": 1574,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9364,8 +9364,8 @@
     },
     {
       "target": "scripts/register_template_parts/registration.py",
-      "sha256": "7dc1f75776f6b2bbfd1744e8e23d9ab0b2472fc50b3f6729a971297c71b2875a",
-      "bytes": 7543,
+      "sha256": "1e0ed6d7f078a64784f89d527cce74950c1da4041374aa01f20a2921f853cdcc",
+      "bytes": 7542,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9398,8 +9398,8 @@
     },
     {
       "target": "scripts/register_template_parts/specification.py",
-      "sha256": "258293d1a6fac0b5c5c0dc5ce7b36bfb66809958c9fdb0c41d4bd51f7722f9b6",
-      "bytes": 8762,
+      "sha256": "1e3f3a69e6e61c8620e29d3fda24644857d9bd1fa25b38bacd47303cef9c5ed5",
+      "bytes": 8761,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9432,8 +9432,8 @@
     },
     {
       "target": "scripts/register_template_parts/style.py",
-      "sha256": "094bbcfde82589fb567f0c5b46e4f0b4945da7e144f5f4dfc850ed38427e9b99",
-      "bytes": 13227,
+      "sha256": "465d7aef75e246e047ea39c6f578e7d305644fe309ac4d583218f1c234ec8051",
+      "bytes": 13226,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9466,8 +9466,8 @@
     },
     {
       "target": "scripts/register_template_parts/svg.py",
-      "sha256": "c6837c6ffccd3764dc56b4600e215cea0490afe0f395899ea27562bcd29ca796",
-      "bytes": 6218,
+      "sha256": "4c5ad96713c6cc355ace0486af8e1f205e8edf9467ab210999591b76481b258a",
+      "bytes": 6217,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9702,8 +9702,8 @@
     },
     {
       "target": "scripts/svg_authoring_view.py",
-      "sha256": "4127bcbb6861185b4904271f0bc91b8635202b64e39024c9b46a733fe0ea5a67",
-      "bytes": 14173,
+      "sha256": "5032c2dd30a02fecf916716d82123ad4f63bd1f0f09137469e78522125d3e920",
+      "bytes": 14172,
       "stage1_record": {
         "target": "scripts/svg_authoring_view.py",
         "sha256": "9d355b3591842cbe858025dbeff523c391e8a160657ac70a84b3e1ba1080ca14",
@@ -9757,8 +9757,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_adopt.py",
-      "sha256": "2a2c645c8941f7b8847b28238f50193add65e214cc91fd58ca18e92089069eab",
-      "bytes": 9699,
+      "sha256": "bad3da7f88d93d75245b9e1d9fc917aa29838780030d99131a591526fea6c2ad",
+      "bytes": 9697,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9791,8 +9791,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_adopt_helpers.py",
-      "sha256": "f74d09dc00403d80603f3e196912052f19f7867eb62e441e02ccd1d447bc18e8",
-      "bytes": 10309,
+      "sha256": "c8d6e650eae3860555bc4c4406744fac4651cf684560d8a87265f659a5cde64b",
+      "bytes": 10307,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9825,8 +9825,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_assets.py",
-      "sha256": "f3e836abe2b83b25892950849313f85106752997ac0bd76124e436d4d24acb20",
-      "bytes": 14394,
+      "sha256": "a336a89464565938a94a488a56fe157c27106c675dc1a43cea050acd1c480e54",
+      "bytes": 14392,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9859,8 +9859,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_cli.py",
-      "sha256": "8892e75ec0ec2dae8c041bb3614c1e793b8d7c04298947243db32bfc60da66f2",
-      "bytes": 10027,
+      "sha256": "a86c547ebc22e320f9de8f98a54fbe61b6bb70fd684ea2faa48f450377b6be3b",
+      "bytes": 10025,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9893,8 +9893,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_context.py",
-      "sha256": "074cfcb6e1097c6e39a01b435384673fe0ed6b59bf71ba671ab3b5b8f524875a",
-      "bytes": 9813,
+      "sha256": "3f4f1c0029f3b0361221e983526d3703c4db6ad6cc237b53e4a05c22aabce506",
+      "bytes": 9811,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9927,8 +9927,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_identity.py",
-      "sha256": "9d3e35718ee3a71bb087603e848ba4867c55e1b3e0c144a61876a0f1bb443c20",
-      "bytes": 10487,
+      "sha256": "a6e52ca9e4b11a36483fc257a5fdf5f0bb13846a42bc188174be882ae00ffebc",
+      "bytes": 10485,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9961,8 +9961,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_manifest.py",
-      "sha256": "14ca56060ff672e9c60f6df6babc4fa532ec72ee922abb3e021ed915f89a11a3",
-      "bytes": 7784,
+      "sha256": "3138666b9a4dfd2f64243645b1c8f55202a6bac6c981abac724ac016790f3a9a",
+      "bytes": 7782,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9995,8 +9995,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_projection.py",
-      "sha256": "64be9d2581e89359884ff2977d570b55789a774629e7a8e0fbb5b41056c24551",
-      "bytes": 13160,
+      "sha256": "4a56ae4c9cf55aff4981bb8140639aa05f6a337232df19b74a947955bdb81104",
+      "bytes": 13158,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10029,8 +10029,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_publication.py",
-      "sha256": "0c034fb0d1f68568b38e9e67010ba10842136b6976deb7fee3696a71c6751015",
-      "bytes": 13336,
+      "sha256": "c81cf53071f86192a0c512c484915c71ca4954307852179545153ca1eaacc734",
+      "bytes": 13334,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10063,8 +10063,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_render.py",
-      "sha256": "84ed5823cefe1ba984439a8f41f9e3e74e32a280f47af497718b6f3fee744ab6",
-      "bytes": 10481,
+      "sha256": "6b710f5fcee6e9230ae9f812b008df674d0bab64365dfc72597e9c726594389c",
+      "bytes": 10479,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10097,8 +10097,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_semantic_text.py",
-      "sha256": "3e1327ed7c6d5b5ef648be4fc7625e97bcf0df5d0094cfd9a8282df010cd81c3",
-      "bytes": 14860,
+      "sha256": "41fe6ffc1a7a5638c5eb64b6b75b8364067e74b1b6384f8dd0264582e6e18e5d",
+      "bytes": 14858,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10131,8 +10131,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_summary.py",
-      "sha256": "cf19db0f14a99463351a1c674e5a3e107cb52299a9c51931f15cd5da31131ca4",
-      "bytes": 10958,
+      "sha256": "4b232d41139045a507094a5346f3e5dcd94040a5051392fae2224432270de234",
+      "bytes": 10956,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10245,8 +10245,8 @@
     },
     {
       "target": "scripts/svg_finalize/embed_icons.py",
-      "sha256": "65c3d429207e3421b2ccfbf252968f84e7e0e3a4c5905961f892dd140fc431ac",
-      "bytes": 26125,
+      "sha256": "4ccf9955233bea1bc6df7ed2058489f1f475a64261736ac84f4b708dfa694786",
+      "bytes": 26037,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10263,14 +10263,15 @@
         "sha256": "65c3d429207e3421b2ccfbf252968f84e7e0e3a4c5905961f892dd140fc431ac",
         "git_blob": "c624ae13fd78e03d888d0724cf7eface63f0eaa5"
       },
-      "classification": "upstream_byte_identical",
+      "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Checker 193 methods/helpers and contracts 21 functions split; AST preserved except inserted explicit facade imports",
         "Historical mapping note: Original attribution_guard and both quality CLI integrity calls retained unchanged; official distribution identity is not satisfied by this independent Skill",
         "Historical mapping note: text_measure guarded best tuple made explicit with tuple(best) for Pylint; valid result unchanged",
         "Historical mapping note: Project specifications split with resource paths moved to assets; catalogs reused via canonical ID-to-TXT map",
         "Historical mapping note: 39 indexed chart/table SVGs and 2 indexes copied unchanged; two schemas and two scaffold texts copied unchanged",
-        "Historical mapping note: No PowerPoint execution, user project mutation, commit, or push"
+        "Historical mapping note: No PowerPoint execution, user project mutation, commit, or push",
+        "Removed extra trailing blank lines for Pylint compliance."
       ],
       "mapping_evidence": [
         {
@@ -10364,8 +10365,8 @@
     },
     {
       "target": "scripts/svg_quality/checker.py",
-      "sha256": "f924016d9f0142552b88db028cc298a458f422edd66b9846522e28b168375183",
-      "bytes": 22148,
+      "sha256": "09b2152363337bb4ba74bc2ccd778c09bdff6df50bfa3e46f6284f5a0e219523",
+      "bytes": 22147,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10404,8 +10405,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_attribution.py",
-      "sha256": "5c875711ddb9ed9bff7b0e515dcffed44460b0615f58c111c6e7894cf61634de",
-      "bytes": 13687,
+      "sha256": "15145a97725ed04f26b8a2677f7ad90a209cca3dbb7889e0e10e79e8ff6b133b",
+      "bytes": 13686,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10456,8 +10457,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_bounds.py",
-      "sha256": "3ae30b2754d97e44976efe02c821baa3619e846f1bb313c509f9f8bcea30e038",
-      "bytes": 16816,
+      "sha256": "72ab53942f7d58c153a6542ea3204f4506f65a38982fe7f1859a00a958bef4da",
+      "bytes": 16815,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10510,8 +10511,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_carriers.py",
-      "sha256": "f0357b126da86d0e045250dd5870764d1ca3f7d00c8fa7214f162155ea0b2c5e",
-      "bytes": 20725,
+      "sha256": "55a980e8221bccc1be93f37267a1305480c707a4fce67e4181240d0d07ee49d5",
+      "bytes": 20724,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10561,8 +10562,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_directory.py",
-      "sha256": "59d5a0025e874f812a363d55cd56d632dd57b6850d43008afee719b808b66f8d",
-      "bytes": 23761,
+      "sha256": "d5596760c0629d6a22fe5ab63c0959e598c7cc339d5779a19c46cfd9fef51d34",
+      "bytes": 23760,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10604,8 +10605,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_file.py",
-      "sha256": "9db6c6b5d5666c97a25ebaed4c9c737d77bffbb49386e7a6adbbc28aa9d1df30",
-      "bytes": 17444,
+      "sha256": "7d60ec45c664fe14f61895db20845bf9ea7af9b8ede9fb7f08bb2999da304fb1",
+      "bytes": 17443,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10651,8 +10652,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_image_closure.py",
-      "sha256": "67a509b9476cd61e1ce5c7bc39a36085e97c38db46d9870e940ccbaa7c04501b",
-      "bytes": 21939,
+      "sha256": "5dc5cce263e3e98a89018d3b3bbb9455b9f5163894ff325b8da46dbf432a2f39",
+      "bytes": 21936,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10693,8 +10694,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_image_plan.py",
-      "sha256": "78197f5613ab5ca6c028a53bd75e984aea2cdf1151e3bfcad8a5de87b2b0f39a",
-      "bytes": 16688,
+      "sha256": "2ac81112801d4f83800c92821572ecb9ed3f67d36b0fa52428dbc776e1365c9f",
+      "bytes": 16687,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10752,8 +10753,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_layouts.py",
-      "sha256": "48ad4e11e48b9a10ff9b9f9091f1b3ffa1377b185387614d8d019ee0476d0a1b",
-      "bytes": 16727,
+      "sha256": "54e02a0e93417283ba92a7639aabf6cdad62834d0d975481b3097a040399be6f",
+      "bytes": 16726,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10801,8 +10802,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_native_structure.py",
-      "sha256": "ee24652394fdf3d37bf66af0e683f37729ea76b9e70f8fe4179ea30b799840fb",
-      "bytes": 25127,
+      "sha256": "4526747dac6a81a5b13842babd43ce933117f95e15c335e0ca0365a87879e23e",
+      "bytes": 25126,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10945,8 +10946,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_resources.py",
-      "sha256": "38484aab5cb1e6b629bebd54024b062982521697fc24768cad4218ee20bcd359",
-      "bytes": 21935,
+      "sha256": "0e78f5c4cce20de1856b69cf2eb4c4701488eaf5d8c6a492cb4ea0884a6b592c",
+      "bytes": 21934,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10992,8 +10993,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_roundtrip.py",
-      "sha256": "b1d90ad44f353fb26eade2d946b51e212ef4c9951d122aa41a741d4d0882a02b",
-      "bytes": 23887,
+      "sha256": "a8c21ed6404ad71cb68ddfa2ad13f27c37084c110f791efc54204ecedc363f9f",
+      "bytes": 23886,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11045,8 +11046,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_roundtrip_text.py",
-      "sha256": "9f54133824848312903b095a695eb5eeab86026265e533f873e628ff6c3b5b2b",
-      "bytes": 17844,
+      "sha256": "1d85a102035329cadb926593ec3d428cb1a0f6657caf1295f8d52a6bb4d6df44",
+      "bytes": 17843,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11091,8 +11092,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_specification.py",
-      "sha256": "b88ebd7b97abc523c9e5bdcea9760ebe889b106088b736f8134894e140709378",
-      "bytes": 20285,
+      "sha256": "2dc55f670942b601abe92ecc2c7e4c96aa9b221613b4f01920e075f0d176ba89",
+      "bytes": 20284,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11189,8 +11190,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_summary.py",
-      "sha256": "507efa7d7758bbe7307a9636513506eb0c075484b6941e833d5490d964e2edb3",
-      "bytes": 18529,
+      "sha256": "b56add6f01182a1daa2321cb5d71d4a361d863a975ef33fed2517cedb8273f80",
+      "bytes": 18528,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11297,8 +11298,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_text_geometry.py",
-      "sha256": "c62cf53122f99eac6bf31dcf21c75ea7679bc437913f6fd3bd8747e8f40b2e25",
-      "bytes": 19561,
+      "sha256": "4efb084358cab6ecbaf3aec456460378378f2b775cc2adfd32571c569efec372",
+      "bytes": 19560,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11344,8 +11345,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_text_images.py",
-      "sha256": "0cba2695d56503b3ea3166f9815bd9f6c5e39c2fb25d01c4963e2c981907e61f",
-      "bytes": 20191,
+      "sha256": "7bf832d15657159a0f338ddcc9e4563277f74fd9300a74f280e47a6ca6b6a340",
+      "bytes": 20190,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11392,8 +11393,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_text_runs.py",
-      "sha256": "989d6f0dd200b5176cb05559417eef4f55527ab32977f055e3d22bbbe90b3fb3",
-      "bytes": 20187,
+      "sha256": "ffe430ef256ec2eaaba4b8c3cb0d4808002485a06f2bc7df41f3ce7e604ce002",
+      "bytes": 20186,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11450,8 +11451,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_visibility.py",
-      "sha256": "3c1db064a911d551845c4a42b081b7a025b0ae517f26818baa287f91bb2b5750",
-      "bytes": 24445,
+      "sha256": "1ff4f7bf8d8175d8ac09e75abd056d60dbfc7cf35e2dac2cc4f34af9cfffafa4",
+      "bytes": 24444,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11671,8 +11672,8 @@
     },
     {
       "target": "scripts/svg_quality/svg_contracts_properties.py",
-      "sha256": "09e67ee60c363c5eafc673dc79dfb7ce1597bd46ef9b3383c2e54bf837f5388a",
-      "bytes": 18423,
+      "sha256": "284f923877fdc2f8df5fcc8839fd6c24a081173bb77d3245b8349212a2da0c0e",
+      "bytes": 18421,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11837,8 +11838,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config.py",
-      "sha256": "402d933093b761047d682dde58d86955670688f4756c41f77066317769be3f55",
-      "bytes": 4849,
+      "sha256": "5392041151335a2cc2fed98c78b5564258bdc60cc5b61f20f372b11144f1fde9",
+      "bytes": 4848,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/animation_config.py",
         "sha256": "ac7ee2e20803fe31659e28d4a91228089cf9ed22b591eb6628e6f363f56017e0",
@@ -11893,8 +11894,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_loading.py",
-      "sha256": "8dceb2679f6c07e6e3769b51d5d0d89aed14a14183062aab2333733c2e3ba7f1",
-      "bytes": 7424,
+      "sha256": "e4906f513c9796a8f6f1b27462f258cf69b9288e982a77fb50b790419f7c887d",
+      "bytes": 7422,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11928,8 +11929,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_morph.py",
-      "sha256": "10938d2779bf9f7a11fd9682b0a7145fb51c900b346b6323798739d87360a95c",
-      "bytes": 9528,
+      "sha256": "95d51bf9283fecf2ba5b338be79e462c9fc947d5b37ddc8c056a81fab3f9baf2",
+      "bytes": 9526,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11963,8 +11964,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_parameters.py",
-      "sha256": "614493c4e65a15e26294d1d9d2a797eee4506b41cbcd9ce123abb14693001e95",
-      "bytes": 11882,
+      "sha256": "e0bd8bd699eb4ad8e67e7656dcf1496c80be5267a039de802ca2e59667bd9e9b",
+      "bytes": 11880,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -11998,8 +11999,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_project.py",
-      "sha256": "74774133fe0acb7ebbd44ee7e0d8eb0b65b8c24dbf82e8c25ccf4e92fed97f14",
-      "bytes": 15226,
+      "sha256": "eb019b95dee5ae57dc2084b815770af90310830ecedc0cfd33598f2353c9567a",
+      "bytes": 15224,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -12033,8 +12034,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_scanning.py",
-      "sha256": "5f11c4948c16ef7d1f0d269a6201f843b4909f168d0f646768e8a4f1732a71c6",
-      "bytes": 10611,
+      "sha256": "768dee34a35a4dcd6521c4907c0000d629e7afdfc2b20c67f22cb5ac3815c148",
+      "bytes": 10609,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -12068,8 +12069,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_sounds.py",
-      "sha256": "9933842e7e9b592089189695f07c48621c902f20978e00364b23be2e3dc8e701",
-      "bytes": 6059,
+      "sha256": "029ebcec23c439cdebb0d817cffeab66efff7381da2e9cea0d24871ab72e4740",
+      "bytes": 6057,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -12103,8 +12104,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/animation_config_validation.py",
-      "sha256": "3f104652eb4987142bc4cb1918ffd1d426ee3ffbe4ee85dff44354b1dc7ccf4d",
-      "bytes": 14429,
+      "sha256": "6c44cee714e0bb4a41b0197b1f078dd6fc6d86257cbe99f24d8b87f525d34206",
+      "bytes": 14427,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -12269,8 +12270,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/drawingml/converter.py",
-      "sha256": "a400b646a3def6ecae447ff704aa94d673343382306239e1c01662e815d6365d",
-      "bytes": 7056,
+      "sha256": "d9149e5eecf805ccec56f5a874c721089829a23d3ca8b0338a2f3b7884a9c26f",
+      "bytes": 7055,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/drawingml/converter.py",
         "sha256": "a400b646a3def6ecae447ff704aa94d673343382306239e1c01662e815d6365d",
@@ -12624,8 +12625,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/drawingml/elements.py",
-      "sha256": "85ce6e557193d3ea522f4678d860261b754dd9c0dfb64175b176e2b39299a808",
-      "bytes": 12641,
+      "sha256": "2ec8ff671315f2ac52ff102aa6c05cf906bb951bdcb265b0b39df9ff21faa67f",
+      "bytes": 12640,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/drawingml/elements.py",
         "sha256": "85ce6e557193d3ea522f4678d860261b754dd9c0dfb64175b176e2b39299a808",
@@ -12727,8 +12728,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/drawingml/elements_clip.py",
-      "sha256": "d3b359b8cdbb42ee11105f32fd4862a90a1698e3f253e4cacf3eea67246e8f3e",
-      "bytes": 22287,
+      "sha256": "fa2b0cef3a0299bc7cd625e9a836c4184f4f8b8d6c5263525f14138faa1db4f7",
+      "bytes": 22377,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/drawingml/elements_clip.py",
         "sha256": "d3b359b8cdbb42ee11105f32fd4862a90a1698e3f253e4cacf3eea67246e8f3e",
@@ -13780,8 +13781,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/drawingml/utils.py",
-      "sha256": "064efe8a31d71f7726bf4f353aaf472cbd5ea3ca670f21d2b151b1a6872fc698",
-      "bytes": 20472,
+      "sha256": "70c6829b72615193dde3d00ac285afa27d826b2fcf26f0518229105d7059b23d",
+      "bytes": 20471,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/drawingml/utils.py",
         "sha256": "064efe8a31d71f7726bf4f353aaf472cbd5ea3ca670f21d2b151b1a6872fc698",
@@ -14205,8 +14206,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/drawingml/utils_text_width.py",
-      "sha256": "51d9c2c8ff831c4f8060417f08cdbbe0dc818bc0ccd40f26e5f4b883d85ef21e",
-      "bytes": 5689,
+      "sha256": "d1c7376244af909c15d75d2598b6155a4cc4cf37976be2ec181de933be3e162d",
+      "bytes": 5701,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/drawingml/utils_text_width.py",
         "sha256": "51d9c2c8ff831c4f8060417f08cdbbe0dc818bc0ccd40f26e5f4b883d85ef21e",
@@ -16119,8 +16120,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_omml.py",
-      "sha256": "631fb4df292fd4e5fdf4a2a98c90fe967b78991d427aa90cb23b713950aa3977",
-      "bytes": 5117,
+      "sha256": "291b07d3f2ef258e3ead6574afb6237bfbbb67cf9626d37590ecd14d23ee2f7f",
+      "bytes": 5116,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_omml.py",
         "sha256": "631fb4df292fd4e5fdf4a2a98c90fe967b78991d427aa90cb23b713950aa3977",
@@ -16172,8 +16173,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_omml_emit.py",
-      "sha256": "dec50bd958254f6b8d9224802499eaeb9c60fc0c3247c98191dc297462fa9ad6",
-      "bytes": 21355,
+      "sha256": "adbb1f4c2b78dcc938e57c1e8577ac37001b9bd82c7f062ce3f3e843718c7815",
+      "bytes": 21377,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_omml_emit.py",
         "sha256": "dec50bd958254f6b8d9224802499eaeb9c60fc0c3247c98191dc297462fa9ad6",
@@ -16241,8 +16242,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_omml_structure.py",
-      "sha256": "a88fcbd71f57958faa5a3779dddedd1318dd7ba74d61a71fe9f20b539d2126a7",
-      "bytes": 14392,
+      "sha256": "b6d77aa99b7b7acf066b51ffa21354bf5a2256effef2ad55e7507624b19b38e3",
+      "bytes": 14390,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_omml_structure.py",
         "sha256": "a88fcbd71f57958faa5a3779dddedd1318dd7ba74d61a71fe9f20b539d2126a7",
@@ -16306,8 +16307,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_omml_validation.py",
-      "sha256": "ed8e01dedfef183d5756db52688940c6e542c876515e7d808f2b3e8b3778aab5",
-      "bytes": 8913,
+      "sha256": "d8973eb7a275312feabc4dfd79aa4cb7128099bd3e751718223ee508b1b6a2c6",
+      "bytes": 8911,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_omml_validation.py",
         "sha256": "ed8e01dedfef183d5756db52688940c6e542c876515e7d808f2b3e8b3778aab5",
@@ -16422,8 +16423,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_parser_arguments.py",
-      "sha256": "8e6350b62c0825744c33727f568a010511d079e2d3e24c0bf0e0a324fdec1e94",
-      "bytes": 16277,
+      "sha256": "028d202e7829fcb015f2d9c74dfa3e48c25da4fdbb74801322170eb823ebbb3d",
+      "bytes": 16275,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_parser_arguments.py",
         "sha256": "8e6350b62c0825744c33727f568a010511d079e2d3e24c0bf0e0a324fdec1e94",
@@ -16476,8 +16477,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_parser_core.py",
-      "sha256": "a8315e2a6f9dac440c1d67ace11b59a66f1533e8be44e7d8a3d8c3409f455551",
-      "bytes": 21586,
+      "sha256": "852110becbeefb9062907a03b8a349119a2ecd1f2a04b0f67078dc58045997eb",
+      "bytes": 21584,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_parser_core.py",
         "sha256": "a8315e2a6f9dac440c1d67ace11b59a66f1533e8be44e7d8a3d8c3409f455551",
@@ -16530,8 +16531,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_parser_delimiters.py",
-      "sha256": "d25f2693036551c3fa6978fe40afa8cbe7df69500ee3fd66d2bf74bd8d202f0e",
-      "bytes": 16566,
+      "sha256": "eaadc1af3718c64c8d68ee29217ca461a7b72b6ddbc7cbb0cf25449201e51bb4",
+      "bytes": 16564,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_parser_delimiters.py",
         "sha256": "d25f2693036551c3fa6978fe40afa8cbe7df69500ee3fd66d2bf74bd8d202f0e",
@@ -16584,8 +16585,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/formula_parser_environments.py",
-      "sha256": "e32321f2eaab3ff73a9ad3c500911e077270d721472e82224f4efee2a2b50937",
-      "bytes": 16848,
+      "sha256": "bad45a2b8b80022dfa095fc9cb65ed97e212b6a6999e4fe3e52542fed26ec8e3",
+      "bytes": 16846,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/formula_parser_environments.py",
         "sha256": "e32321f2eaab3ff73a9ad3c500911e077270d721472e82224f4efee2a2b50937",
@@ -16826,8 +16827,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/marker_common.py",
-      "sha256": "ed678b5102d0664615868757d1fef5422f0df939575d2385e8ee3117fdc51f2b",
-      "bytes": 5009,
+      "sha256": "3ab4566bb179769971a7c8e90c2f69c940dc5458ed9ee31491d2311d65cb2cf9",
+      "bytes": 5008,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/marker_common.py",
         "sha256": "ed678b5102d0664615868757d1fef5422f0df939575d2385e8ee3117fdc51f2b",
@@ -16879,8 +16880,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/marker_common_bounds.py",
-      "sha256": "2d6c84511714b29802cbaa3013d21154c2b35caedcffd698f41974643cfd8aa7",
-      "bytes": 8949,
+      "sha256": "61ff093fc419465d6ff5413377dde70a17b7ad22719436f8e046c801a9e0546c",
+      "bytes": 8947,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/marker_common_bounds.py",
         "sha256": "2d6c84511714b29802cbaa3013d21154c2b35caedcffd698f41974643cfd8aa7",
@@ -16943,8 +16944,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/marker_common_fallbacks.py",
-      "sha256": "757757284b9a8670276664bd7c18bf2a3ac6dfd9e7ae6194da0a3440b747fe66",
-      "bytes": 16956,
+      "sha256": "cb66a591668d319a2636ba265d2a7f41df3051bd46bdbb77b8a3c14c4dcda2b4",
+      "bytes": 16954,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/marker_common_fallbacks.py",
         "sha256": "757757284b9a8670276664bd7c18bf2a3ac6dfd9e7ae6194da0a3440b747fe66",
@@ -17079,8 +17080,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/native_objects/marker_common_values.py",
-      "sha256": "909f4c19cae0c3b8121660581f4e180ae4d5d1aec13206c613d7788e0e8b7ec8",
-      "bytes": 9797,
+      "sha256": "3b6ce5c2ddec4d94e84a66597691fd212ec301837fe06eb884a600f784ef00a9",
+      "bytes": 9795,
       "stage1_record": {
         "target": "scripts/svg_to_pptx/native_objects/marker_common_values.py",
         "sha256": "909f4c19cae0c3b8121660581f4e180ae4d5d1aec13206c613d7788e0e8b7ec8",
@@ -20275,8 +20276,8 @@
     },
     {
       "target": "scripts/template_preview_pptx.py",
-      "sha256": "50e732f8e5d8b1f2aebd7836e554ed944eb8c5407d26ab8bf75188cd23d2a2aa",
-      "bytes": 16503,
+      "sha256": "5ccae692567fb8e8e544fcc5cb67c64b9101c56e4ed9bca80f988255f2e90d78",
+      "bytes": 16501,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -20478,7 +20479,8 @@
     {
       "target": "scripts/tl_inspect.py",
       "origin": "psl_adapter",
-      "sha256": "66c3ce5d3ed02bf19e631720d029691c397a34fa68efef1512b024970acd9c7c"
+      "sha256": "1dce3d986e56fc765b925b4e248d1391d6e9e34aca448a9b632a00b8f93ead93",
+      "bytes": 31077
     },
     {
       "target": "scripts/tl_package_guard.py",
@@ -20591,8 +20593,8 @@
     },
     {
       "target": "scripts/tl_roundtrip_classify.py",
-      "sha256": "ffc5070b5c28d15c0993bbb3352e68089122c2c27a43f6cabec9e7f019679c96",
-      "bytes": 19615,
+      "sha256": "9f00e08d95fd70688368adc0540c44f3045fa0affd73fbb3625a80e3c47b72f7",
+      "bytes": 19613,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -20827,7 +20829,7 @@
       "new_local_adapter_or_guard": 19
     }
   },
-  "skill_version": "20261202.1936.4910",
+  "skill_version": "20261203.0557.5576",
   "removed_from_runtime": [
     {
       "target": "scripts/narration_sync.py",

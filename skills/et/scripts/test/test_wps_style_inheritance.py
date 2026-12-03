@@ -1,13 +1,15 @@
 """Synthetic literal XF ancestry; no real WPS rendering evidence."""
+import io
 from pathlib import Path
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sys
 import unittest
 from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
 from xml.parsers import expat
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from wps_style_formats import NumberFormats, parse_xfs
 
@@ -86,7 +88,6 @@ class StyleAncestry(unittest.TestCase):
 @unittest.skipUnless(expat.version_info >=(2,6,0),'requires Expat >=2.6')
 class StyleIntegration(unittest.TestCase):
     def test_cell_and_row_linked_format_agreement_and_conflict(self):
-        import io,zipfile
         from test_wps_ooxml_sheet import package,result,T,R
         with zipfile.ZipFile(io.BytesIO(package())) as archive:
             parts={n:archive.read(n).decode() for n in archive.namelist()}

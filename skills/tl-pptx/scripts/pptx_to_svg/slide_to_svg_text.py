@@ -506,5 +506,3 @@ def _render_block_formula(
             f'data-pptx-bounds="{x} {y} {width} {height}"',
         ],
     )
-
-

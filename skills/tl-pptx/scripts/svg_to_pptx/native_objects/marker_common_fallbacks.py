@@ -496,5 +496,3 @@ def _relative_luminance(color: str) -> float:
         for channel in channels
     ]
     return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722
-
-

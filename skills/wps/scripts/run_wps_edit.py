@@ -179,13 +179,13 @@ def apply_edit_operations(
             r_idx = int(op.get("row", 0))
             c_idx = int(op.get("col", 0))
             new_val = str(op.get("text", ""))
-            if not (0 <= t_idx < len(tables)):
+            if not 0 <= t_idx < len(tables):
                 raise IndexError(f"Table index {t_idx} out of range (0..{len(tables) - 1})")
             tbl = tables[t_idx]
-            if not (0 <= r_idx < len(tbl)):
+            if not 0 <= r_idx < len(tbl):
                 raise IndexError(f"Row index {r_idx} out of range (0..{len(tbl) - 1})")
             row = tbl[r_idx]
-            if not (0 <= c_idx < len(row)):
+            if not 0 <= c_idx < len(row):
                 raise IndexError(f"Column index {c_idx} out of range (0..{len(row) - 1})")
             row[c_idx] = new_val
             stats["cells_updated"] += 1

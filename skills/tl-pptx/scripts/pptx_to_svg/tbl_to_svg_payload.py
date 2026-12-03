@@ -391,5 +391,3 @@ def _run_style_signature(run: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
             if key != "text"
         )
     )
-
-

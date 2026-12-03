@@ -222,5 +222,3 @@ def extract_directory(
         else None
     )
     return manifest, summary_path, tuple(skipped)
-
-

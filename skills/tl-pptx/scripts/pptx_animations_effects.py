@@ -411,5 +411,3 @@ def _append_animation_sound(row: ET.Element, target: AnimationTarget) -> None:
             'name': str(target.sound_name),
         },
     )
-
-

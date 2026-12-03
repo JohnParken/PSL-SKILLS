@@ -413,4 +413,3 @@ class LayoutsQualityMixin:
         ):
             return candidate
         return candidate.parent
-

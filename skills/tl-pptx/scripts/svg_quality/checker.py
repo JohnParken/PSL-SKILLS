@@ -93,12 +93,12 @@ except ImportError as exc:
     _validate_animation_config = None
     _validate_animation_config_errors = None
     _validate_transition_config = None
-    _animation_config_import_error = str(exc)
+    _ANIMATION_CONFIG_IMPORT_ERROR = str(exc)
 
     def _usable_animation_group_id(raw: str | None) -> str | None:
         return raw if raw and raw.strip() else None
 else:
-    _animation_config_import_error = None
+    _ANIMATION_CONFIG_IMPORT_ERROR = None
 
 try:
     from svg_to_pptx.drawingml.utils import (
@@ -604,4 +604,3 @@ class SVGQualityChecker(
         'dotDmnd', 'plaid', 'sphere', 'weave', 'wave', 'trellis', 'zigZag',
         'divot', 'shingle',
     })
-

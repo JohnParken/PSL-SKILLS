@@ -440,4 +440,3 @@ class ImagePlanQualityMixin:
                 mechanisms.append('nested <svg> viewport')
             current = parent_by_id.get(id(current))
         return tuple(dict.fromkeys(mechanisms))
-

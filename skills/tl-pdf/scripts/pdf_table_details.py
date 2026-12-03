@@ -46,6 +46,7 @@ def add_table_details(tables, lines, page_box, line_text, aligned_cells, issues)
 
 
 def relative_box(bbox, page):
+    """Convert a page-coordinate box to clamped normalized coordinates."""
     width = page[2] - page[0]
     height = page[3] - page[1]
     return [round(min(1.0, max(0.0, value)), 6) for value in (
@@ -54,6 +55,7 @@ def relative_box(bbox, page):
 
 
 def visible_units(lines, line_text):
+    """Collect short visible unit labels and their page-relative top positions."""
     result = []
     for line in lines:
         text = line_text(line['words'])
@@ -64,6 +66,7 @@ def visible_units(lines, line_text):
 
 
 def unit_at(units, table_top, page_box):
+    """Select a nearby or unambiguous page-header unit for this table."""
     preceding = [(top, unit) for top, unit in units if top < table_top]
     if not preceding:
         return None
@@ -85,10 +88,12 @@ def header_count(rows):
 
 
 def number_cell(value):
+    """Return whether a cell fully matches the supported numeric format."""
     return isinstance(value, str) and _NUMBER.fullmatch(value.strip()) is not None
 
 
 def outside_headers(lines, bbox, spans, aligned_cells):
+    """Match aligned labels immediately above a ruled table to its columns."""
     if not lines or len(spans) < 2 or len(spans) > 8:
         return []
     leaf = lines[-1]
@@ -117,6 +122,7 @@ def outside_headers(lines, bbox, spans, aligned_cells):
 def grouped_headers(cells, spans, columns):
     # The label must be centered over one unambiguous contiguous set of columns.
     # This is deliberately limited to a second level with complete coverage.
+    """Group labels over contiguous column spans when alignment is unambiguous."""
     if len(cells) < 2 or len(cells) >= len(columns):
         return []
     start, finish = columns[0], columns[-1]
@@ -136,6 +142,7 @@ def grouped_headers(cells, spans, columns):
 
 
 def header(text, first, last):
+    """Build a one-based column-range label for a table heading."""
     return {'text': text, 'first_column': first + 1, 'last_column': last + 1}
 
 
@@ -170,6 +177,7 @@ def link_previous_table(blocks, page, load_previous):
 
 
 def heading_key(table):
+    """Return the strongest available header evidence for table continuation matching."""
     if table.details.get('column_headers'):
         return table.details['column_headers']
     if table.details.get('header_rows'):

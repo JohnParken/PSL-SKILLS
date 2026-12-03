@@ -348,4 +348,3 @@ class AttributionQualityMixin:
         source_import = manifest.get('source_import')
         if isinstance(source_import, dict):
             self._source_import_summary = source_import
-

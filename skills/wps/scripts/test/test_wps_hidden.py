@@ -1,11 +1,4 @@
 """Independent synthetic visibility expectations; no real WPS acceptance evidence."""
-import sys
-from pathlib import Path
-
-# Test-only bootstrap: support discovery and direct execution with -I.
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
-
-from test_task_cli_support import run_task_cli
 import io
 import json
 import subprocess
@@ -13,6 +6,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+import sys
+from pathlib import Path
+
+# Test-only bootstrap: support discovery and direct execution with -I.
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+
+from test_task_cli_support import run_task_cli
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import wps_ooxml as reader
 from test_wps_ooxml import package

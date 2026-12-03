@@ -213,5 +213,3 @@ def _validate_strict_data_surface(
                 f"line '{stripped}'"
             )
     return errors
-
-

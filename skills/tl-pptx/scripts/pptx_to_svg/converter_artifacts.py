@@ -332,5 +332,3 @@ def _write_artifact_tree(
             ),
         )
         _write_roundtrip_manifest(output_dir, result, options)
-
-

@@ -64,8 +64,13 @@ class ChartPresentationTests(unittest.TestCase):
         self.assertEqual(display_number('1.234', 'General'), ('1.234', 'raw'))
 
     def test_shared_output_budget(self):
-        budget = ChartCacheBudget()
-        budget.MAX_TEXT_BYTES = 1
+        """Reject chart presentation text beyond the shared cache budget."""
+        class OneByteTextBudget(ChartCacheBudget):
+            """Use a one-byte cap to exercise the limit with small values."""
+
+            MAX_TEXT_BYTES = 1
+
+        budget = OneByteTextBudget()
         with self.assertRaises(ChartCacheLimit):
             add_presentation(chart(channel([(0, 'long')]), channel([(0, '1')])), budget)
 

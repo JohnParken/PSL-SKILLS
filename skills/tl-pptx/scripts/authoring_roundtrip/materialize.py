@@ -570,5 +570,3 @@ def _materialize_document(
         "defs_changed": defs_changed,
         "warnings": warnings,
     }
-
-

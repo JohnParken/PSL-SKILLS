@@ -345,5 +345,3 @@ def _validate_chart_semantics(
             raise _UnsupportedChart("unsupported-chart-of-pie-options")
     _apply_series_formatting(payload, plot, visual_styles, palette)
     return visual_styles
-
-

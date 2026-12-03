@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: MIT
+"""Exercise standard-library OOXML inspection with synthetic workbook fixtures."""
+
+from xml.etree import ElementTree as ET
+from unittest.mock import patch
 import json
 import shutil
 import subprocess
@@ -8,12 +12,9 @@ import unittest
 import zipfile
 from decimal import Decimal
 from pathlib import Path
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from task_directory import TaskDirectory
-from xml.etree import ElementTree as ET
-from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[2] / 'scripts'
 sys.path.insert(0, str(SCRIPTS))

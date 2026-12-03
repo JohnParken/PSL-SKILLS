@@ -559,4 +559,3 @@ class CarriersQualityMixin:
             'files': sorted(filenames),
             'max_frame_share': round(max(frame_shares), 4) if frame_shares else 0.0,
         }
-

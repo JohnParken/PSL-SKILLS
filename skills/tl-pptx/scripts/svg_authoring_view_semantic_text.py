@@ -460,5 +460,3 @@ def _merge_semantic_shape_texts(
         shape.remove(text)
     shape.insert(first_index, combined)
     return combined
-
-

@@ -456,4 +456,3 @@ class RoundtripTextQualityMixin:
             rect_errors[0] if rect_errors else None,
             False,
         )
-

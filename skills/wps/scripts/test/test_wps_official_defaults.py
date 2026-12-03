@@ -1,4 +1,10 @@
 """Official preset controls, explicit overrides and actual CLI content readback."""
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -7,19 +13,13 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 from test_task_cli_support import task_api
 
-import json
-import os
-import re
-import subprocess
-import tempfile
-import unittest
 
 from read_wps import read_bytes
 from run_wps_task import create_document
 from wps_rtf_builder import build_document_from_spec, escape_rtf_text
 
 
-SCRIPT = (Path(__file__).resolve().parents[1] / 'run_wps_task.py')
+SCRIPT = Path(__file__).resolve().parents[1] / 'run_wps_task.py'
 TEXT = '中英文 ABC 123 café 😀'
 
 

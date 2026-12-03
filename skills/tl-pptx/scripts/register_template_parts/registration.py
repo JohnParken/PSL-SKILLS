@@ -212,4 +212,3 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(extracted)} {args.kind}(s) processed; index now lists {len(index)} entries."
     )
     return 0
-

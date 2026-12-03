@@ -470,5 +470,3 @@ def _build_run(
         },
         baseline_shifted=_attr_chain(style_chain, "baseline") not in {None, "0"},
     )
-
-

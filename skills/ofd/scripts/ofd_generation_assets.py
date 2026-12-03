@@ -13,11 +13,13 @@ class GenerationError(ValueError):
 
 
 def require(condition, message):
+    """Raise a generation error when a profile constraint is not met."""
     if not condition:
         raise GenerationError(message)
 
 
 def number(value, name, low=0, high=2000):
+    """Validate an exact finite numeric value and return it as a float."""
     import math
     require(type(value) in (int, float) and low <= value <= high and math.isfinite(value),
             'invalid finite numeric field: ' + name)
@@ -25,6 +27,7 @@ def number(value, name, low=0, high=2000):
 
 
 def plain_text(text, *, limit=2000):
+    """Validate bounded horizontal text in the generator's supported character set."""
     require(isinstance(text, str) and len(text) <= limit, 'text must be a bounded string')
     for char in text:
         code = ord(char)
@@ -141,11 +144,13 @@ class TrueType:
         require(self.name is not None, 'font requires a bounded Unicode PostScript name')
 
     def table(self, tag, minimum):
+        """Return a font table only when its stored data meets the minimum size."""
         data = self.tables.get(tag, b'')
         require(len(data) >= minimum, 'missing/short font table: ' + tag.decode('ascii'))
         return data
 
     def glyph(self, code):
+        """Map one Unicode code point and verify its glyph ID and declared bounds."""
         index = bisect.bisect_left(self.ends, code)
         glyph = 0
         if index < len(self.ends):
@@ -173,6 +178,7 @@ class TrueType:
         return glyph
 
     def measure(self, text, size):
+        """Measure a validated run using cmap glyphs, hmtx advances, and font bounds."""
         plain_text(text)
         require(bool(text), 'empty text run; use an empty table cell instead')
         glyphs = [self.glyph(ord(char)) for char in text]
@@ -186,6 +192,7 @@ class TrueType:
 
 
 def inspect_image(data):
+    """Validate a bounded PNG or JPEG payload and return its supported dimensions."""
     require(0 < len(data) <= 8 * 1024 * 1024, 'image byte limit: 8 MiB')
     if data.startswith(b'\x89PNG\r\n\x1a\n'):
         offset = 8

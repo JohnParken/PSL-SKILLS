@@ -3,13 +3,6 @@
 FIB and CLX fixture constants are independent literals, not imported from the
 parser's version table or offsets. Expected text and diagnostic offsets are fixed.
 """
-import sys
-from pathlib import Path
-
-# Test-only bootstrap: support discovery and direct execution with -I.
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
-
-from test_task_cli_support import run_task_cli
 import hashlib
 import json
 import os
@@ -19,6 +12,13 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+import sys
+from pathlib import Path
+
+# Test-only bootstrap: support discovery and direct execution with -I.
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+
+from test_task_cli_support import run_task_cli
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from read_wps import ParseError, parse_streams, read
@@ -414,7 +414,7 @@ class WpsTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout)['status'], 'unsupported')
 
     def test_cli_json_text_empty_and_failures(self):
-        script = (Path(__file__).parents[1] / 'read_wps.py')
+        script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'input.wps'
             for parts, expected in ((None, 'Hello 中文\n第二段\n'), ([], '')):

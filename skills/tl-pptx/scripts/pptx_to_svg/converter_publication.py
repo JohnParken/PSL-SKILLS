@@ -280,5 +280,3 @@ def publish_staged_workspace(
     finally:
         if not preserve_backup:
             shutil.rmtree(transaction_dir, ignore_errors=True)
-
-

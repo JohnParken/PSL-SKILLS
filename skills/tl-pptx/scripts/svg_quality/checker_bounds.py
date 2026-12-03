@@ -474,4 +474,3 @@ class BoundsQualityMixin:
             preview = snippet[:20] + ('…' if len(snippet) > 20 else '')
             details.append(f'text={preview!r}')
         return f'{label} ({"; ".join(details)})' if details else label
-

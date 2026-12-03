@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Regression coverage for hostile inputs and preservation of caller data."""
-import contextlib
-import io
-import json
-from pathlib import Path
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from task_directory import TaskDirectory
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+import contextlib
+import io
+import json
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from task_directory import TaskDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import stdlib_xlsx as x

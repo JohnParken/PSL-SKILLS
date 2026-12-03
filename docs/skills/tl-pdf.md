@@ -1,6 +1,6 @@
 # tl-pdf：读取一份或多份 PDF
 
-Skill 版本 `20261203.0429.1018`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
+Skill 版本 `20261203.0512.3940`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
 
 投影修订 6 在分页解析超时时回传已读页和续读游标。图片对象超限或批次剩余字节不足时保留其他可读内容。可用 `--allow-partial-pages` 在不同页数的文件上读取实际存在的请求页。修订 5 及更早的游标需按原范围重新读取。
 

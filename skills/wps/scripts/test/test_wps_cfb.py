@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Independent synthetic MS-CFB structures, NOT real WPS/ET acceptance samples."""
+import tempfile
+import unittest
+from unittest.mock import patch
 import sys
 from pathlib import Path
 
@@ -13,9 +16,6 @@ import random
 import struct
 import subprocess
 from test_task_cli_support import run_task_cli
-import tempfile
-import unittest
-from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from wps_cfb import CompoundFile,SIGNATURE,FREE,END,FAT_SECTOR

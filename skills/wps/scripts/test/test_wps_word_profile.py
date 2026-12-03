@@ -1,4 +1,9 @@
 """Synthetic exact-header compatibility fixtures, not producer evidence."""
+import struct
+import json
+import subprocess
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -6,11 +11,6 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 from test_task_cli_support import run_task_cli
-import struct
-import json
-import subprocess
-import tempfile
-import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from test_wps import synthetic_cfb, document
 from wps_cfb import CompoundFile

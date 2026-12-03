@@ -391,5 +391,3 @@ def _validate_condition(
                     f"subheading '{heading}' in section '{target_id}'"
                 )
     return errors
-
-

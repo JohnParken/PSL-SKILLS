@@ -467,7 +467,7 @@ def main():
         parser.error('--content-page and its filters cannot be combined with summary, full profile or file output')
     if args.cell_range is not None and args.sheet is None:
         parser.error('--range requires --sheet')
-    if args.search is not None and not (1 <= len(args.search) <= 200):
+    if args.search is not None and not 1 <= len(args.search) <= 200:
         parser.error('--search must be 1..200 characters')
     content_page = args.content_page or content_only_flags or (
         not view_requested and not args.all_content and not args.output and args.profile != 'full'

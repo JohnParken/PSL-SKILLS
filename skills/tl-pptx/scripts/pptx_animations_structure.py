@@ -320,5 +320,3 @@ def read_slide_animation_sequence(
         rows=tuple(rows),
         audio_target_ids=tuple(audio_targets),
     )
-
-

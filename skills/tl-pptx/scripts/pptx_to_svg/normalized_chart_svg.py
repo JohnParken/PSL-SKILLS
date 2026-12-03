@@ -106,4 +106,3 @@ from .normalized_chart_svg_labels import (
     _contrast_color,
     _fmt,
 )
-

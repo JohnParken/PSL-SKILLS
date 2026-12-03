@@ -339,5 +339,3 @@ def _render_legend(
         )
         parts.append(_text(x + 13.0, y + size * 0.32, label, size=size, anchor="start", fill="#444444"))
     return parts
-
-

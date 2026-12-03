@@ -16,6 +16,7 @@ VERSION = r'[0-9]{8}\.[0-9]{4}\.[0-9]{4}'
 
 
 def prose(text):
+    """Return Markdown prose with fenced code blocks replaced by blank lines."""
     lines, fence = [], None
     for line in text.splitlines():
         marker = re.match(r'^\s*(`{3,}|~{3,})', line)
@@ -32,6 +33,7 @@ def prose(text):
 
 
 def anchors(text):
+    """Collect explicit IDs and normalized ATX heading anchors from Markdown."""
     result, counts = set(), {}
     for line in prose(text).splitlines():
         result.update(re.findall(r'\b(?:id|name)=["\']([^"\']+)["\']', line))
@@ -49,6 +51,7 @@ def anchors(text):
 
 
 def links(text):
+    """Yield inline and reference destinations outside code spans and fences."""
     text = re.sub(r'(`+).*?\1', '', prose(text))
     # Destinations with balanced single-level parentheses (common filenames).
     dest = r'(?:<([^>]+)>|([^\s()]*(?:\([^()]*\)[^\s()]*)*))'
@@ -143,6 +146,7 @@ def check_project_docs(root):
 
 
 def main():
+    """Check repository Skill-version coverage and local documentation links."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument('--json', action='store_true')

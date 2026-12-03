@@ -544,4 +544,3 @@ class TextGeometryQualityMixin:
             max(item[2] for item in resolved),
             max(item[3] for item in resolved),
         )
-

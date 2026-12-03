@@ -26,17 +26,22 @@ class _ReadTracker:
         return self.source.__exit__(*args)
 
     def fileno(self):
+        """Return the file descriptor of the wrapped stream."""
         return self.source.fileno()
 
     def read(self, size=-1):
+        """Record the requested read size and delegate to the wrapped stream."""
         self.sizes.append(size)
         return self.source.read(size)
 
     def seek(self, *args):
+        """Delegate a seek request to the wrapped stream."""
         return self.source.seek(*args)
 
 
 class PDFInputBatchBudgetTests(unittest.TestCase):
+    """Regression tests for snapshots near and above the batch byte limit."""
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='tl-pdf-input-')
         self.addCleanup(temp.cleanup)
@@ -45,11 +50,13 @@ class PDFInputBatchBudgetTests(unittest.TestCase):
         os.chdir(temp.name)
 
     def write(self, name, size):
+        """Create a top-level PDF-like input with the requested byte length."""
         data = b'%PDF-' + b'x' * (size - len(b'%PDF-'))
         Path(name).write_bytes(data)
         return data
 
     def test_over_budget_file_is_omitted_and_later_file_fills_remaining_budget(self):
+        """Verify that over budget file is omitted and later file fills remaining budget."""
         first = self.write('first.pdf', 5)
         omitted = self.write('omitted.pdf', 12)
         last = self.write('last.pdf', 5)
@@ -72,6 +79,7 @@ class PDFInputBatchBudgetTests(unittest.TestCase):
         self.assertEqual(trackers[1].sizes, [8])
 
     def test_omitted_file_can_be_retried_alone_at_exact_batch_cap(self):
+        """Verify that omitted file can be retried alone at exact batch cap."""
         self.write('prefix.pdf', 5)
         omitted = self.write('omitted.pdf', 12)
 

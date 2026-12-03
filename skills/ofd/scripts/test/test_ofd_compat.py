@@ -18,6 +18,8 @@ READER = BASE.READER
 
 
 class CompatibilityTests(unittest.TestCase):
+    """Check version policy, scoped resources, and composite-object text expansion."""
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.path = Path(self.temporary.name) / 'input.ofd'
@@ -26,10 +28,12 @@ class CompatibilityTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def read(self, files, **options):
+        """Write a package fixture and read it with the supplied compatibility options."""
         BASE.write_package(self.path, files)
         return READER.read_ofd_structure(self.path, **options)
 
     def files(self, version='1.0', doc_type='OFD'):
+        """Return the default package with the requested root version and document type."""
         files = BASE.fixture()
         files['OFD.xml'] = BASE.xml(
             'OFD', '<ofd:DocBody><ofd:DocRoot>Doc/Document.xml</ofd:DocRoot></ofd:DocBody>',
@@ -81,6 +85,7 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(len(result['documents'][0]['pages'][0]['text_runs']), 1)
 
     def page_resources(self):
+        """Build a page that references a font defined in its page-resource part."""
         files = self.files()
         files['Doc/Pages/P.xml'] = BASE.xml(
             'Page', '<ofd:PageRes>../PageRes.xml</ofd:PageRes><ofd:Content><ofd:Layer>'
@@ -114,6 +119,7 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(self.read(files)['status'], 'complete')
 
     def composite_files(self, body=None):
+        """Build a document whose page objects reference a reusable composite graphic."""
         if body is None:
             body = '<ofd:TextObject ID="70"><ofd:TextCode>复合字</ofd:TextCode></ofd:TextObject>'
         files = self.files()
@@ -170,6 +176,7 @@ class CompatibilityTests(unittest.TestCase):
                 self.assertEqual(result['format']['version'], version)
 
     def reading_cli(self, *options):
+        """Run the reading CLI against the current package with the requested options."""
         return subprocess.run(
             [sys.executable, '-I', '-S', '-B', str(Path(__file__).parents[1] / 'read_ofd.py'),
              'input.ofd', *options], cwd=self.path.parent, capture_output=True, text=True, check=False)

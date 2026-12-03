@@ -415,5 +415,3 @@ def _build_transition_element(
     )
     carrier.extend((choice, fallback_node))
     return carrier
-
-

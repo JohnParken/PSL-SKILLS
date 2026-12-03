@@ -344,5 +344,3 @@ def _table_has_unsupported_style(tbl: ET.Element) -> bool:
             continue
         return True
     return False
-
-

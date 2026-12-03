@@ -28,7 +28,7 @@ def _fill_only(data):
         return {}
     fields = {'pattern_id': pattern, 'foreground_color_index': colors & 0x7F, 'background_color_index': (colors >> 7) & 0x7F}
     return {'differential_fill': {key: value for bit, (key, value) in enumerate(fields.items(), 16)
-                                  if not (flags & (1 << bit))}}
+                                  if not flags & (1 << bit)}}
 
 
 def _require(condition, message, record):

@@ -169,7 +169,7 @@ class ContinuedStrings:
             invalid_reason = None
             for at in range(0, len(runs), 4):
                 character, font = struct.unpack_from('<HH', runs, at)
-                if not (previous < character <= count):
+                if not previous < character <= count:
                     if not sst_compatibility:
                         require(False, 'Rich FormatRun indexes must increase within string bounds')
                     invalid_reason = 'Rich FormatRun indexes must increase within string bounds'

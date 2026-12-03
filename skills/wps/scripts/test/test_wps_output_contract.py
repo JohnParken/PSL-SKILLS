@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Output signatures, real readback, partial exits and legacy entry-point regressions."""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
 import sys
 from pathlib import Path
 
@@ -10,14 +18,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 from test_task_cli_support import run_task_cli, run_main
-import contextlib
-import io
-import json
-import os
-import subprocess
-import tempfile
-import unittest
-from unittest.mock import patch
 
 import docx_to_wps_rtf
 import export_wps

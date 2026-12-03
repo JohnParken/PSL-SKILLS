@@ -1,3 +1,5 @@
+"""Verify that scoped XLSX edits preserve formula caches and unrelated package parts."""
+
 import hashlib
 import json
 import os

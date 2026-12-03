@@ -378,5 +378,3 @@ def _read_effect_options(
                 f'animation effect {effect!r} option {name!r} has no reader'
             )
     return values
-
-

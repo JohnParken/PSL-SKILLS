@@ -25,6 +25,7 @@ import zlib
 
 
 def load(name):
+    """Load an OFD helper module by name from the adjacent scripts directory."""
     spec = importlib.util.spec_from_file_location(name, Path(__file__).parents[1] / (name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -36,6 +37,7 @@ CHECKER = load('check_generated_ofd')
 
 
 def font_fixture(fs_type=0, form=12):
+    """Assemble a synthetic TrueType font with selected embedding rights and cmap form."""
     head = bytearray(54)
     struct.pack_into('>I', head, 12, 0x5F0F3CF5)
     struct.pack_into('>H', head, 18, 1000)
@@ -71,6 +73,7 @@ def font_fixture(fs_type=0, form=12):
 
 
 def png_fixture(width=2, height=1):
+    """Create a minimal RGB PNG with the requested pixel dimensions."""
     def chunk(kind, data):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
     header = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
@@ -79,6 +82,7 @@ def png_fixture(width=2, height=1):
 
 
 def spec_fixture():
+    """Return the standard synthetic model containing text, image, and table content."""
     return dict(schema_version='ofd-generate-1', title='Test',
                 fonts={'main': dict(path='font.ttf', license_path='license.txt', embedding_permission='confirmed')},
                 images={'photo': dict(path='image.png')},
@@ -92,6 +96,8 @@ def spec_fixture():
 
 
 class GenerationTests(unittest.TestCase):
+    """Check model validation, package construction, and safe publication behavior."""
+
     def test_document_id_preserves_uuid_v4_bits_without_uname(self):
         for fill in (0, 255):
             with self.subTest(fill=fill), patch.object(WRITER.secrets, "token_bytes", return_value=bytes([fill]) * 16):
@@ -120,10 +126,12 @@ class GenerationTests(unittest.TestCase):
         self.root.rmdir()
 
     def build(self, spec=None):
+        """Build an in-memory candidate using the fixture's synthetic asset bytes."""
         return WRITER.Builder(spec_fixture() if spec is None else spec, lambda path, _limit: self.assets[path]).build()
 
     @contextlib.contextmanager
     def working(self):
+        """Temporarily run path-based generation cases from the isolated test root."""
         current = Path.cwd()
         os.chdir(self.root)
         try:

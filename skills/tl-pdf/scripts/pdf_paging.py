@@ -38,6 +38,7 @@ class OCRText(str):
 
 @dataclass(frozen=True)
 class Position:
+    """Position of the next document, page, and content fragment in a resumable read."""
     document: int = 0
     page: int = 0
     block: int = 0
@@ -45,17 +46,21 @@ class Position:
     result_digest: str = ''
 
     def next_page(self):
+        """Return the position at the next page in the same document."""
         return Position(self.document, self.page + 1)
 
     def next_document(self):
+        """Return the position at the first page of the next document."""
         return Position(self.document + 1)
 
 
 def encode(value):
+    """Serialize a value as compact UTF-8 JSON followed by a newline."""
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf-8') + b'\n'
 
 
 def parse_ranges(value):
+    """Parse one-based physical page numbers and ranges into a sorted tuple."""
     if value is None:
         return ()
     if not re.fullmatch(r'[0-9,-]{1,128}', value):
@@ -73,6 +78,7 @@ def parse_ranges(value):
 
 
 def cursor_for(fingerprint, position):
+    """Encode a fingerprinted read position as an opaque URL-safe cursor."""
     data = [fingerprint, position.document, position.page, position.block, position.offset]
     if position.result_digest:
         data.append(position.result_digest)
@@ -87,6 +93,7 @@ def view_fingerprint(fingerprint, view):
 
 
 def read_cursor(cursor, fingerprint, documents):
+    """Decode and validate a cursor against the request fingerprint and document count."""
     if cursor is None:
         return Position()
     if not re.fullmatch(rf'[A-Za-z0-9_-]{{1,{CURSOR_LIMIT}}}', cursor):
@@ -109,6 +116,7 @@ def read_cursor(cursor, fingerprint, documents):
 
 
 def envelope(items, cursor=None):
+    """Build the response wrapper with status, items, and a continuation cursor."""
     gaps = sum(bool(item.get('issues') or item.get('issue')) for item in items)
     failures = sum('issue' in item for item in items)
     status = 'partial' if gaps else 'ok'
@@ -119,6 +127,7 @@ def envelope(items, cursor=None):
 
 def fits(items, budget):
     # Reserve the longest token, plus the longest status spelling.
+    """Check the encoded response size with room for a maximum-length cursor."""
     trial = {'status': 'partial', 'items': items, 'next_cursor': 'x' * CURSOR_LIMIT}
     return len(encode(trial)) <= budget
 
@@ -153,10 +162,12 @@ def add_fragment(items, page, blocks, position, budget, view='standard'):
 
 
 def block_length(block):
+    """Return the row count or the single-item count for a content block."""
     return 1 if isinstance(block, dict) else len(block)
 
 
 def fit_block(items, part, block, table, offset, budget, view='standard'):
+    """Append the largest content fragment that fits the response byte budget."""
     if isinstance(block, dict):
         part['content'].append(block)
         if fits([*items, part], budget):

@@ -531,24 +531,24 @@ def _resolve_clip_geometry(
         _clip_commands_to_geom,
         _visible_clip_shapes,
     )
-    DEFAULT = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+    default_geometry = '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
 
     clip_ref = elem.get('clip-path', '')
     if not clip_ref or clip_ref == 'none':
-        return DEFAULT
+        return default_geometry
 
     clip_id = resolve_url_id(clip_ref)
     if not clip_id or clip_id not in ctx.defs:
-        return DEFAULT
+        return default_geometry
 
     clip_elem = ctx.defs[clip_id]
     clip_tag = clip_elem.tag.replace(f'{{{SVG_NS}}}', '')
     if clip_tag != 'clipPath':
-        return DEFAULT
+        return default_geometry
 
     shapes = _visible_clip_shapes(clip_elem, ctx.parent_by_id)
     if not shapes:
-        return DEFAULT
+        return default_geometry
     if len(shapes) != 1:
         raise ValueError('clipPath must contain exactly one direct supported shape')
     shape = shapes[0]
@@ -567,13 +567,13 @@ def _resolve_clip_geometry(
         rx = svg_length_x(rx_attr, ctx) if rx_attr is not None else 0.0
         ry = svg_length_y(ry_attr, ctx) if ry_attr is not None else rx
         if rx <= 0 and ry <= 0:
-            return DEFAULT  # plain rect clip is a no-op
+            return default_geometry  # plain rect clip is a no-op
         r = max(rx, ry)
         if is_obb:
             r = r * min(raw_w, raw_h)
         shorter = min(raw_w, raw_h)
         if shorter <= 0:
-            return DEFAULT
+            return default_geometry
         adj = int(min(r / (shorter / 2), 1.0) * 50000)
         return (
             f'<a:prstGeom prst="roundRect"><a:avLst>'
@@ -585,12 +585,12 @@ def _resolve_clip_geometry(
     if shape_tag == 'path':
         d = shape.get('d', '')
         if not d:
-            return DEFAULT
+            return default_geometry
         commands = parse_svg_path(d)
         commands = svg_path_to_absolute(commands)
         commands = normalize_path_commands(commands)
         if not commands:
-            return DEFAULT
+            return default_geometry
         return _clip_commands_to_geom(
             commands, raw_x, raw_y, raw_w, raw_h, is_obb,
         )
@@ -606,7 +606,7 @@ def _resolve_clip_geometry(
             commands, raw_x, raw_y, raw_w, raw_h, is_obb,
         )
 
-    return DEFAULT
+    return default_geometry
 
 
 # ---------------------------------------------------------------------------

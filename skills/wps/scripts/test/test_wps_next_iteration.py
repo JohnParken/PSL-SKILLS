@@ -1,4 +1,11 @@
 """Independent bytes/XML for projections, accepted conversion and raw-format gates."""
+from io import BytesIO
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -8,13 +15,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 from test_task_cli_support import run_task_cli
-from io import BytesIO
-import tempfile
-import unittest
-from unittest.mock import patch
-import zipfile
-import json
-import subprocess
 
 from test_wps_ooxml import package
 from read_wps import read_bytes
@@ -88,7 +88,7 @@ class NextIterationTests(unittest.TestCase):
             self.assertEqual(json.loads(read('--page-size', '1').stdout)['schema_version'], 'wps_maximum_page_v1')
 
     def test_selective_modes_reject_conflicting_views(self):
-        script = (Path(__file__).parents[1] / 'read_wps.py')
+        script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.rtf'
             source.write_bytes(br'{\rtf1\pard\outlinelevel0 Topic\par Body\par}')
@@ -271,7 +271,7 @@ class NextIterationTests(unittest.TestCase):
             self.assertNotIn('text', payload)
 
     def test_partial_duplicate_section_cli_retains_selection_diagnostics(self):
-        script = (Path(__file__).parents[1] / 'read_wps.py')
+        script = Path(__file__).parents[1] / 'read_wps.py'
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in.rtf'
             source.write_bytes(br'{\rtf1{\header omitted}\pard\outlinelevel0 Topic\par\pard Body\par\outlinelevel0 Topic\par}')

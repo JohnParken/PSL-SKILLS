@@ -197,4 +197,3 @@ from .txbody_to_svg_emit import (
     _wrap_run_hyperlink,
     _xml_escape,
 )
-

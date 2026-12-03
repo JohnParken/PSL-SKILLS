@@ -605,4 +605,3 @@ class NativeStructureQualityMixin:
                 result['errors'].append(issue.message)
             else:
                 result['warnings'].append(issue.message)
-

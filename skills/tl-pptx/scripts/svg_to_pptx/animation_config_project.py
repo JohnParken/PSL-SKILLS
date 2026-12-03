@@ -387,5 +387,3 @@ def write_scaffold(
         encoding='utf-8',
     )
     return path
-
-

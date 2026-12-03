@@ -420,5 +420,3 @@ def validate_generated_transition_xml(
     if errors:
         raise ValueError("; ".join(errors))
     return summary
-
-

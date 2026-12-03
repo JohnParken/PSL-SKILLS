@@ -4,21 +4,20 @@ Charts are always retained as bounded opaque evidence. Malformed, unknown or
 link-bearing chart records degrade to diagnostics and later worksheet cells are
 still read; nothing is decoded, followed or executed.
 """
+import json
+import subprocess
+import tempfile
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import struct
-import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_wps_biff8 import workbook, rec, bof, cell
 from test_wps_cfb import synthetic_cfb
-import json
-import subprocess
-import tempfile
 from wps_biff8 import parse_stream
 from wps_biff8_charts import drawing_frame
 

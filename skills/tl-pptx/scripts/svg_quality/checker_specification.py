@@ -510,4 +510,3 @@ class SpecificationQualityMixin:
                 f"{', '.join(inherited_parts)} come unchanged from mirror "
                 "prototype and are accepted without expanding spec_lock.md",
             )
-

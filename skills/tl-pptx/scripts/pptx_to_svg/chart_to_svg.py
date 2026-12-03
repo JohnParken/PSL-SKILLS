@@ -191,4 +191,3 @@ from .chart_to_svg_cache import (
     _round_payload_number,
     _local_name,
 )
-

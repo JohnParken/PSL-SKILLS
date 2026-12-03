@@ -93,7 +93,7 @@ def _estimate_grapheme_width(cluster: str, font_size: float) -> float:
 
 def primary_font_family(font_family: str | None) -> str:
     """Normalize the first family in a font stack."""
-    return str(font_family or '').split(',')[0].strip().strip('\'"').lower()
+    return str(font_family or '').split(',', maxsplit=1)[0].strip().strip('\'"').lower()
 
 
 def estimate_text_cluster_widths(

@@ -320,5 +320,3 @@ def _write_svg_atomically(path: Path, root: ET.Element) -> None:
     except OSError:
         temporary_path.unlink(missing_ok=True)
         raise
-
-

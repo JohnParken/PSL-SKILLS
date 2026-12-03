@@ -474,7 +474,7 @@ class ParserArgumentsMixin:
             return False
         if any(
             self._at_control_word(command)
-            for command in {"right", "middle", "end"}
+            for command in ("right", "middle", "end")
         ):
             return False
         char = self.source[self.position]
@@ -489,5 +489,3 @@ class ParserArgumentsMixin:
             return self.source[self.position + 1] not in {"\\", ",", ";", ":", "!", " "}
         command, _ = _read_control_word(self.source, self.position)
         return command not in OPERATOR_BOUNDARY_COMMANDS
-
-

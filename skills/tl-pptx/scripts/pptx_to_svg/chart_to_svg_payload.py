@@ -671,5 +671,3 @@ def _stock_payload(
         palette=palette,
     )
     return payload, visual_styles
-
-

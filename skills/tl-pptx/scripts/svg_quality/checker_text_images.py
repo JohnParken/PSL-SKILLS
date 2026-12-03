@@ -510,4 +510,3 @@ class TextImagesQualityMixin:
                 result['info']['native_icon_payload_refs'] = (
                     result['info'].get('native_icon_payload_refs', 0) + hydrated
                 )
-

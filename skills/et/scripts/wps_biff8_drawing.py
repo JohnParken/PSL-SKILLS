@@ -215,5 +215,3 @@ def _handle_chart(reader, state, records, start):
                                  'decoded or verified'})
     state.chart_pending = None
     return stop
-
-

@@ -1,9 +1,14 @@
 """Synthetic saved BIFF metadata expectations, not producer acceptance."""
+import json
 from pathlib import Path
+import struct
+import subprocess
 import sys
+import tempfile
+import unittest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import sys, struct, unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from wps_visibility import SavedVisibility, select_rows
 
@@ -97,7 +102,6 @@ class VisibilityTests(unittest.TestCase):
             SavedVisibility().add(0x009D, struct.pack('<H', 257), 0)
 
     def test_standard_cli_paths_with_filter(self):
-        import json, subprocess, tempfile
         from test_wps_biff8 import workbook, rec, cell
         from test_wps_cfb import synthetic_cfb
         rows = rec(0x0203, cell(0, 0) + struct.pack('<d', 42.0))

@@ -17,12 +17,15 @@ BASE = {'schema_version': 'ofd-generate-1', 'pages': [
 
 
 class ExecuteInputTests(unittest.TestCase):
+    """Exercise quoted CLI invocation, stdin validation, and protected output paths."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix='ofd-execute-')
         self.root = Path(self.tmp.name)
         self.addCleanup(self.tmp.cleanup)
 
     def run_cli(self, args, data=b''):
+        """Run the generator in the isolated test root and capture both output streams."""
         return subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), *args], cwd=self.root,
                               input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
 

@@ -326,5 +326,3 @@ def _normalize_authoring_tree(
             NATIVE_FALLBACK_SHA256_ATTR,
             svg_native_fallback_fingerprint(marker, document_root=root),
         )
-
-

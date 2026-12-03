@@ -433,5 +433,3 @@ def _contains_authoring_semantics(element: ET.Element) -> bool:
         ):
             return True
     return False
-
-

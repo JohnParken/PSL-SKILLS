@@ -114,5 +114,3 @@ def main(argv: Optional[list[str]] = None) -> int:
     if summary_path is not None:
         print(f"[OK] refreshed model-readable summary: {summary_path}", file=sys.stderr)
     return 0
-
-

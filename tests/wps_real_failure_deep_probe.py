@@ -107,7 +107,7 @@ def _locate_msdoc_code(data, byte_offset):
         desc = 4*(pieces+1) + 8*idx
         encoded = struct.unpack_from("<I", plc, desc+2)[0]
         compressed = bool(encoded & 0x40000000)
-        start = (encoded & 0x3fffffff)
+        start = encoded & 0x3fffffff
         start = start//2 if compressed else start
         stride = 1 if compressed else 2
         end = start + (positions[idx+1]-positions[idx])*stride

@@ -2,6 +2,10 @@
 
 Nothing here is a real WPS-produced sample or producer verification.
 """
+import json
+import subprocess
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -9,10 +13,6 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 from test_task_cli_support import run_task_cli
-import json
-import subprocess
-import tempfile
-import unittest
 
 from read_wps import ParseError, parse_streams, read_bytes
 from test_wps import document, synthetic_cfb
@@ -119,7 +119,7 @@ class ParagraphSourceTests(unittest.TestCase):
         self.assertEqual(caught.exception.status, 'unsupported')
 
     def test_source_metadata_requires_json_output(self):
-        source = (Path(__file__).resolve().parents[1] / 'read_wps.py')
+        source = Path(__file__).resolve().parents[1] / 'read_wps.py'
         result = run_task_cli(
             [sys.executable, '-I', '-S', '-B', str(source),
              'synthetic.wps', '--format', 'text', '--binary-paragraph-sources', '--reading-mode', 'standard'],

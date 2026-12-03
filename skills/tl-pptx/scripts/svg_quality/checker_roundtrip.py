@@ -625,4 +625,3 @@ class RoundtripQualityMixin:
             current = current_child
             baseline = baseline_child
         return baseline
-

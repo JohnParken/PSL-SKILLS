@@ -354,5 +354,3 @@ def _definition_signature(elem: ET.Element) -> bytes:
     ET.register_namespace("", SVG_NS)
     ET.register_namespace("xlink", XLINK_NS)
     return ET.tostring(normalized, encoding="utf-8")
-
-

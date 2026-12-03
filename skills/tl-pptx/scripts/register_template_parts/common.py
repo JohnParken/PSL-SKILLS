@@ -300,4 +300,3 @@ class SpecParseError(RuntimeError):
 _SPEC_NAME_RE = re.compile(
     r"design_spec\.(?P<kind>brand|style|layout|deck)\.(?P<id>[^/\\]+)\.md"
 )
-

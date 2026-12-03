@@ -375,5 +375,3 @@ def _source_mapping(input_path: Path, output_dir: Path) -> list[tuple[Path, Path
     if not sources:
         raise ValueError(f"No SVG files found under: {input_path}")
     return [(source, output_dir / source.relative_to(input_path)) for source in sources]
-
-

@@ -27,10 +27,12 @@ NS = READER.NS
 
 
 def xml(tag, content='', attrs=''):
+    """Encode one synthetic OFD element with its namespace declaration."""
     return f'<ofd:{tag} xmlns:ofd="{NS}" {attrs}>{content}</ofd:{tag}>'.encode()
 
 
 def fixture(text='甲乙', page_extra='', common_extra='', extra=None):
+    """Build a minimal readable OFD package with caller-controlled XML additions."""
     files = {'OFD.xml': xml('OFD', '<ofd:DocBody><ofd:DocRoot>Doc/Document.xml</ofd:DocRoot></ofd:DocBody>', 'Version="1.0" DocType="OFD"'),
              'Doc/Document.xml': xml('Document', '<ofd:CommonData>'+common_extra+'</ofd:CommonData><ofd:Pages><ofd:Page ID="1" BaseLoc="Pages/P.xml"/></ofd:Pages>'),
              'Doc/Pages/P.xml': xml('Page', page_extra+(
@@ -42,12 +44,15 @@ def fixture(text='甲乙', page_extra='', common_extra='', extra=None):
 
 
 def write_package(path, files, compression=zipfile.ZIP_STORED):
+    """Write supplied member bytes to a synthetic OFD ZIP archive."""
     with zipfile.ZipFile(path, 'w', compression=compression) as archive:
         for name, data in files.items():
             archive.writestr(name, data)
 
 
 class ReaderTests(unittest.TestCase):
+    """Exercise package parsing, input confinement, extraction, and failure boundaries."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
@@ -57,6 +62,7 @@ class ReaderTests(unittest.TestCase):
         self.temp.cleanup()
 
     def read(self, files=None):
+        """Write the default or supplied fixture and return its structure read."""
         write_package(self.path, fixture() if files is None else files)
         return READER.read_ofd_structure(self.path)
 
@@ -94,6 +100,7 @@ class ReaderTests(unittest.TestCase):
             self.read(files)
 
     def cli_result(self, args, directory=None):
+        """Capture the reader entrypoint while it runs from a fixture directory."""
         previous = Path.cwd()
         os.chdir(self.root if directory is None else directory)
         try:

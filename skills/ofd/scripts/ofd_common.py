@@ -30,6 +30,7 @@ class ReadError(Exception):
 
 
 def environment():
+    """Require supported Python, Expat, and working ZIP deflate support."""
     version = tuple(map(int, expat.EXPAT_VERSION.removeprefix('expat_').split('.')))
     if sys.version_info < (3, 10) or version < (2, 6, 0):
         raise ReadError('environment: Python >=3.10 and Expat >=2.6.0 required')
@@ -44,18 +45,22 @@ def environment():
 
 
 def local(tag):
+    """Return the local name portion of an XML qualified name."""
     return tag.rsplit('}', 1)[-1]
 
 
 def q(name):
+    """Build an OFD-qualified XML name for a local name."""
     return '{' + NS + '}' + name
 
 
 def is_ofd(tag):
+    """Test whether an XML tag uses the exact OFD namespace."""
     return tag.rpartition('}')[0] == '{' + NS
 
 
 def ofd_nodes(root):
+    """Yield OFD-namespace nodes in storage order, pruning foreign subtrees."""
     stack = [root]
     while stack:
         node = stack.pop()
@@ -66,6 +71,7 @@ def ofd_nodes(root):
 
 
 def text_of(element):
+    """Return trimmed text content for an XML element, or an empty string."""
     return (element.text or '').strip()
 
 
@@ -141,6 +147,7 @@ def read_input(path, *, task_root=None):
 
 
 def safe_name(name):
+    """Validate and return a canonical, relative ZIP member name."""
     if (not name or len(name) > 1024 or '\\' in name or '\x00' in name
             or any(ord(c) < 32 for c in name) or ':' in name or '%' in name
             or '?' in name or '#' in name or name.startswith('/')):
@@ -152,6 +159,7 @@ def safe_name(name):
 
 
 def resolve(source, value):
+    """Resolve a package reference against its source while rejecting root escapes."""
     value = value.strip()
     if not value or len(value) > 1024:
         raise ReadError('empty/oversized package reference')
@@ -173,6 +181,7 @@ def resolve(source, value):
 
 
 def decode_text(value):
+    """Decode supported OFD hexadecimal escapes and report unresolved forms."""
     issues = []
     def replace(match):
         codepoint = int(match.group(1), 16)

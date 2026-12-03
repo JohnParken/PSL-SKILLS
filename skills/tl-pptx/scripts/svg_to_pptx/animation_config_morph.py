@@ -242,5 +242,3 @@ def resolve_morph_pairs(
     if errors:
         raise ValueError('; '.join(errors))
     return tuple(pairs)
-
-

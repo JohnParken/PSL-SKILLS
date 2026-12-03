@@ -415,5 +415,3 @@ def main() -> None:
         return
 
     parser.print_help()
-
-

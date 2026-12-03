@@ -268,4 +268,3 @@ def _style_field_is_declared(body: str, label: str) -> bool:
             re.MULTILINE | re.IGNORECASE,
         )
     )
-

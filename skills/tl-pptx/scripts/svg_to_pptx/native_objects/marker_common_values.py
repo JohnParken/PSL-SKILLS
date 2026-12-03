@@ -303,5 +303,3 @@ def native_marker_transform(transform: str | None) -> tuple[float, float, float,
             "Native PPTX replacement markers support translate/scale transforms only"
         )
     return e, f, a, d
-
-

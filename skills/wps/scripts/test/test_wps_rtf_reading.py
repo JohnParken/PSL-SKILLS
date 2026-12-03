@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Unit tests for bounded RTF stream reading in WPS skill."""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -9,11 +14,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 
 from test_task_cli_support import run_task_cli
-import json
-import os
-import subprocess
-import tempfile
-import unittest
 
 import wps_rtf_read
 import read_wps

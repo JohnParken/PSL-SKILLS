@@ -308,5 +308,3 @@ def _render_projection(
         source_references=source_references,
     )
     return report, projected, source_proxy_assets
-
-

@@ -621,4 +621,3 @@ class VisibilityQualityMixin:
                         include_headroom=True,
                     ),
                 )
-

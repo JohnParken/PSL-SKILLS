@@ -660,4 +660,3 @@ from .utils_text_width import (
     estimate_text_width,
     _xml_escape,
 )
-

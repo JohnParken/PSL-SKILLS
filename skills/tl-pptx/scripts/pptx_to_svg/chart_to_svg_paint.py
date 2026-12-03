@@ -445,5 +445,3 @@ def _chart_visual_styles(
     if colors:
         payload["style"] = {"colors": colors}
     return styles
-
-

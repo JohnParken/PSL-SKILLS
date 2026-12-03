@@ -21,11 +21,13 @@ NAMESPACE = '{http://www.ofdspec.org/2016}'
 
 
 def ensure(condition, message):
+    """Raise an audit failure when a generated-profile invariant is false."""
     if not condition:
         raise ValueError('generated-profile audit: ' + message)
 
 
 def floats(value, count):
+    """Parse a fixed-arity whitespace-separated tuple of finite numbers."""
     parts = value.split()
     ensure(len(parts) == count, 'numeric tuple arity')
     result = [float(part) for part in parts]
@@ -34,6 +36,7 @@ def floats(value, count):
 
 
 def audit(data):
+    """Audit the bounded fixed-layout OFD subset and return verified page records."""
     ensure(0 < len(data) <= 32 * 1024 * 1024, 'package size')
     ensure(tuple(map(int, expat.EXPAT_VERSION.removeprefix('expat_').split('.'))) >= (2, 6, 0), 'Expat version')
     archive = zipfile.ZipFile(io.BytesIO(data))
@@ -187,6 +190,7 @@ def audit(data):
 
 
 def main(argv=None):
+    """Read one task-local OFD file and emit the independent audit result as JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input')
     args = parser.parse_args(argv)

@@ -1,4 +1,10 @@
 """Independent hand-stated Word table matrices; synthetic, not WPS provenance."""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
 import sys
 from pathlib import Path
 
@@ -6,12 +12,6 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 from test_task_cli_support import run_task_cli
-import json
-import os
-import subprocess
-import tempfile
-import unittest
-from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wps_ooxml as reader
 import wps_ooxml_tables as tables

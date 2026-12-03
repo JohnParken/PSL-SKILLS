@@ -337,5 +337,3 @@ def _transition_scope_errors(
                 f'animations.json {label} transition sound must use .wav'
             )
     return errors
-
-

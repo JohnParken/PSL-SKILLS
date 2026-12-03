@@ -473,5 +473,3 @@ def _generate_baseline_bundle(
     except Exception:
         temporary.cleanup()
         raise
-
-

@@ -488,5 +488,3 @@ class ParserEnvironmentsMixin:
         end = min(len(self.source), offset + 16)
         context = self.source[start:end].replace("\n", " ")
         raise FormulaCompileError(f"{message} at offset {offset}: {context!r}")
-
-

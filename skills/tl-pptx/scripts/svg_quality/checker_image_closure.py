@@ -380,7 +380,7 @@ class ImageClosureQualityMixin:
                     'needs-manual',
                 }
             )
-            if should_be_referenced and not (actual_paths & expected_paths):
+            if should_be_referenced and not actual_paths & expected_paths:
                 self._illustration_issues.append((
                     'error',
                     'locked_image_unreferenced',
@@ -507,4 +507,3 @@ class ImageClosureQualityMixin:
             rows_by_filename,
             project_path,
         )
-

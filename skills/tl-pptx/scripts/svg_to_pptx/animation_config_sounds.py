@@ -166,5 +166,3 @@ def _transition_sound_path_errors(
                 f'{resolved_path}'
             )
     return errors
-
-

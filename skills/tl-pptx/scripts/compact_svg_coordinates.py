@@ -346,5 +346,3 @@ def main(argv: Optional[list[str]] = None) -> int:
         "coordinates": totals.as_dict(),
     }, ensure_ascii=False, indent=2))
     return 0
-
-

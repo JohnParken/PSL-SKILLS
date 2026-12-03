@@ -415,5 +415,3 @@ def pick_animation_effect(
         chooser = rng if rng is not None else random
         return chooser.choice(_MIXED_POOL)
     raise AssertionError(f'unhandled animation mode: {mode}')
-
-

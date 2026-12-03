@@ -300,5 +300,3 @@ class ResultAssemblyMixin:
     def sheet(self, index, bound):
         """Compatibility wrapper around the split worksheet parser."""
         return parse_sheet(self, index, bound)
-
-

@@ -319,5 +319,3 @@ def _row_offset_ms(
     if trigger_shape_id is not None:
         return leaf_delay or 0
     return leaf_delay or 0
-
-

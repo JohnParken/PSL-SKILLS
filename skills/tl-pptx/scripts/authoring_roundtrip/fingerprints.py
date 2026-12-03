@@ -410,5 +410,3 @@ def _outer_source_ref_elements(root: ET.Element) -> list[ET.Element]:
 
     visit(root, False)
     return elements
-
-

@@ -435,5 +435,3 @@ def validate_pptx_animation_package(
         raise ValueError(f'unable to read PPTX package {path}: {exc}') from exc
     if errors:
         raise ValueError('; '.join(errors))
-
-

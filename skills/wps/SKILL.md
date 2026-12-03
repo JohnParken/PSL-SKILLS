@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261202.2022.4980"
+version: "20261203.0512.3940"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本框及可读图表保存值，支持创建 RTF 内容的 .wps/.rtf、按已读内容重排生成副本，以及将 .docx 导出为 .wps/.rtf/.doc。结果报告读取和格式缺口，编辑限于受控重排，不支持原位无损编辑或 OCR。
 ---
 
@@ -77,6 +77,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 结果判断与交付
 
-- **退出码**：读取 0（ok）/ 3（partial）/ 1（失败）/ 2（参数错误）；创建与编辑 0（成功）/ 3（有损重排或 partial）/ 1（失败）/ 2（参数错误）；导出 0/3/1/2。
+- **退出码**：读取 0（ok）/ 3（partial）/ 1（失败）/ 2（参数错误）；创建与编辑 0（成功）/ 3（有损重排或 partial）/ 1（失败）/ 2（参数错误）；导出 0/3/1/2。业务退出 0 不代表归档成功，须同时核对回执中的 `archive_status` 与 `archive_verified`。
 - **默认精简回执与 `--verbose`**：创建/编辑/导出成功且清理完成时，默认输出精简回执（`status`、`output`、`archive_status`、`archive_attempted`、`final_deliverables`、`archive_message`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code`、`fallback_reason`，归档失败按文件提供仅含 `output`、`reason_code` 的 `archive_failures` 和可选 `archive_temp_residual_count`）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。失败、partial 与收尾异常保留原诊断边界；需完整校验明细时加 `--verbose`。`publication_uncertain` 或结果不明先核对，不重跑生成；纯stdout不新增归档。
 - **归档和清理**：发布核验通过后先归档，再清理本轮候选文件和工作区。归档用原始发布 SHA-256 核对源文件、完整候选和已发布副本。清理未完成时保留已核验的归档结果，另报 `cleanup_complete=false`。仅按完整结果使用 `archive_user_notice`。细节及安全重试见 `<skill-root>/references/delivery.md`。归档失败、部分成功或结果未确认时，读取回执中的 `archive_diagnostics`，按受影响文件用自然语言说明工具确认的具体原因。原因无法确认时直接说明，勿推测。面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。

@@ -620,5 +620,3 @@ def _validate_or_normalize_legacy_axes(
             except _UnsupportedChart:
                 payload.pop("axes", None)
         _validate_normalized_axis_topology(payload, plot_area, plot)
-
-

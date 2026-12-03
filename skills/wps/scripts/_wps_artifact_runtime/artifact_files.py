@@ -1,5 +1,5 @@
-from __future__ import annotations
 """Format-independent task paths and atomic archive copies; no DOCX imports."""
+from __future__ import annotations
 import os
 from pathlib import Path, PureWindowsPath
 import shutil

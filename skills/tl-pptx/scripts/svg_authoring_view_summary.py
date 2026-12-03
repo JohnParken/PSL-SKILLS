@@ -316,5 +316,3 @@ def write_authoring_summary(authoring_dir: Path) -> Path:
         temporary_path.unlink(missing_ok=True)
         raise
     return summary_path
-
-

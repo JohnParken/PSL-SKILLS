@@ -91,7 +91,7 @@ class SheetState:
                       'Cell coordinate outside the BIFF8 grid; record skipped',
                       row_zero_based=row, column_zero_based=col)
             return None
-        if not (0 <= xf < len(reader.styles)):
+        if not 0 <= xf < len(reader.styles):
             self.omit(record, 'xf_index_out_of_range_fallback',
                       'Cell XF index outside the XF table; style 0 fallback '
                       'applied and the stored value kept',

@@ -293,5 +293,3 @@ def validate_pptx_transition_package(
     if errors:
         raise ValueError("; ".join(errors))
     return summaries
-
-

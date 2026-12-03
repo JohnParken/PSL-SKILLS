@@ -226,5 +226,3 @@ def _normalize_target(
         effect_options=effect_options,
         trigger=default_trigger,
     )
-
-

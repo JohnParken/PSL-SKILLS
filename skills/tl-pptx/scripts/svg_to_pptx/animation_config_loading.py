@@ -206,5 +206,3 @@ def animation_group_effect_entries(
             )
         entries.append((effect_path, effect_cfg))
     return tuple(entries)
-
-

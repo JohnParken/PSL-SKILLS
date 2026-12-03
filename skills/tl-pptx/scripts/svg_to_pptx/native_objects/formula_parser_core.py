@@ -532,5 +532,3 @@ class ParserCoreMixin:
             )
 
         self._fail(f"Unsupported LaTeX command \\{command}", position=command_start)
-
-

@@ -242,4 +242,3 @@ _CONVERTERS = {
     'a': convert_a,
     'svg': convert_nested_svg,
 }
-

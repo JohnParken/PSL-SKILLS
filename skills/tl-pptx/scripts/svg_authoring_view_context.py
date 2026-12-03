@@ -299,5 +299,3 @@ def _materialize_adopted_context(
             ) + ")",
         )
     return tuple(sorted(materialized)), ancestor_transform_composed
-
-

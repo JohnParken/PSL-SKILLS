@@ -462,5 +462,3 @@ def _apply_chart_formatting(
             color = _chart_fill_color(axis.find(path, C_NS), palette)
             if color is not None:
                 style.setdefault(key, color)
-
-

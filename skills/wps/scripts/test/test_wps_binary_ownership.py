@@ -5,7 +5,8 @@ from pathlib import Path
 # Test-only bootstrap: support discovery and direct execution with -I.
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
-import struct,sys,unittest
+import struct
+import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from read_wps import parse_streams,ParseError
 from test_wps_binary_comments import fixture as comments

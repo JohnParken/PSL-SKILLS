@@ -545,5 +545,3 @@ def _legacy_effective_run_signature(
         if solid_fill is not None else None
     )
     return attr("b"), attr("sz"), fill_xml
-
-

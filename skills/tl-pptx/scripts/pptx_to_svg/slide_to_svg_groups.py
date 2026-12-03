@@ -405,5 +405,3 @@ def _package_content_types(ctx: AssemblyContext) -> tuple[dict[str, str], dict[s
         for item in root.findall(f"{{{NS['ct']}}}Override")
     }
     return defaults, overrides
-
-

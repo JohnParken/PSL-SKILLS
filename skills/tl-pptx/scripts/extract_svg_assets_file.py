@@ -267,5 +267,3 @@ def extract_file(
     ET.register_namespace("xlink", XLINK_NS)
     tree.write(rewritten, encoding="utf-8", xml_declaration=True)
     return entries
-
-

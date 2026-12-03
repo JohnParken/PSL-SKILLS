@@ -422,7 +422,7 @@ def _read_single_doc_body(package, body, result, ranged, range_document, page_st
         page_count += 1
         if page_count > LIMITS['pages']:
             raise ReadError('limit: pages')
-        if ranged and not (page_start <= page_count <= (page_end or page_start)):
+        if ranged and not page_start <= page_count <= (page_end or page_start):
             continue
         page_path = package.reference(doc_path, entry.get('BaseLoc', ''))
         page_number = page_count if ranged else len(doc['pages']) + 1
@@ -622,6 +622,7 @@ def _write_stdout(data):
 
 
 def main(argv=None):
+    """Parse CLI options, read the requested OFD scope, and emit its JSON result."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', nargs='?')
     parser.add_argument('--check', action='store_true')

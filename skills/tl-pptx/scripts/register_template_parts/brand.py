@@ -152,4 +152,3 @@ def _validate_brand_spec(
     if errors:
         details = "\n".join(f"  - {error}" for error in errors)
         raise SpecParseError(f"invalid brand specification:\n{details}")
-

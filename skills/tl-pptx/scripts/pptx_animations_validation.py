@@ -467,5 +467,3 @@ def _normalize_sound(value: object) -> tuple[str | None, str | None]:
             f'low-level animation sound name must be non-empty: {name!r}'
         )
     return relationship_id, name
-
-

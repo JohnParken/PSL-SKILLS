@@ -232,5 +232,3 @@ def _validate_spec_lock_relations(
                 f"{markdown_name} schema: canvas.viewBox must be '{expected_viewbox}'"
             )
     return errors
-
-

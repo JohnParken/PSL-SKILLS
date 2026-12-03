@@ -269,4 +269,3 @@ from .converter_reports import (
     _write_animation_config,
     _write_inheritance_json,
 )
-

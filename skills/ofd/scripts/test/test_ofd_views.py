@@ -18,6 +18,8 @@ READER = BASE.READER
 
 
 class OfdViewTests(unittest.TestCase):
+    """Check summary and page-text projections, source binding, and view budget failures."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='ofd-view-')
         self.root = Path(self.temp.name)
@@ -29,6 +31,7 @@ class OfdViewTests(unittest.TestCase):
         self.temp.cleanup()
 
     def cli(self, *args):
+        """Run the reader CLI in the directory containing this test's package."""
         return subprocess.run([sys.executable, '-I', '-S', '-B', str((Path(__file__).parents[1] / 'read_ofd.py')), *args],
                               cwd=self.root, capture_output=True, text=True, encoding='utf-8', check=False)
 

@@ -66,6 +66,7 @@ def provision(root, environment, skills):
 
 
 def main():
+    """Validate command-line paths and link a supplied Python environment to Skills."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--skills-root', type=Path, required=True)
     parser.add_argument('--python-env', type=Path, required=True,

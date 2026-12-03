@@ -171,4 +171,3 @@ from .formula_omml_validation import (
     validate_omml_fragment,
     emit_omml,
 )
-

@@ -44,6 +44,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def options(argv):
+    """Parse CLI options and reject invalid combinations before reading input."""
     parser = Parser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--check', action='store_true', help='Check the base PDF reader')
@@ -111,11 +112,13 @@ def options(argv):
 
 
 def valid_search_term(term):
+    """Accept a nonempty search term without controls that fits the byte limit."""
     return (not any(unicodedata.category(char) in {'Cc', 'Cf', 'Cs'} for char in term)
             and 0 < len(term.encode('utf-8')) <= 64)
 
 
 def parse_crop(text):
+    """Parse and validate normalized crop coordinates for rendering or OCR."""
     if len(text) > 120:
         raise RequestError('render_invalid_crop')
     try:
@@ -129,6 +132,7 @@ def parse_crop(text):
 
 
 def capabilities():
+    """Return the versioned public feature and resource-limit description."""
     from pdf_render import MAX_PREVIEW_BYTES
 
     return {
@@ -151,6 +155,7 @@ def capabilities():
 
 
 def check_dependency(package):
+    """Confirm a package matches its pinned version and imports successfully."""
     module, required = DEPENDENCIES[package]
     try:
         if version(package) != required:
@@ -163,6 +168,7 @@ def check_dependency(package):
 
 
 def check_environment():
+    """Check the interpreter, safe file access, and base PDF reader dependencies."""
     if sys.version_info < (3, 10) or not supports_safe_open():
         raise InputError('unsupported_execution_environment')
     for package in ('pdfminer.six', 'pdfplumber'):
@@ -177,6 +183,7 @@ def check_environment():
 
 
 def limit_worker():
+    """Apply the Linux address-space limit to the isolated worker when needed."""
     if sys.platform == 'linux':
         import resource
         soft, hard = resource.getrlimit(resource.RLIMIT_AS)
@@ -185,10 +192,12 @@ def limit_worker():
 
 
 def issue(name, code):
+    """Create a file-scoped issue record."""
     return {'file': name, 'issue': code}
 
 
 def open_document(stack, snapshot):
+    """Open an input snapshot and return the document or a fixed PDF issue."""
     import pdfplumber
     from pdfminer.pdfdocument import PDFEncryptionError
 
@@ -218,6 +227,7 @@ def open_document(stack, snapshot):
 
 
 def summarize(snapshots):
+    """Return one page-count record or issue for each input snapshot."""
     items = []
     for snapshot in snapshots:
         with ExitStack() as stack:
@@ -227,6 +237,7 @@ def summarize(snapshots):
 
 
 def page_content(page, view, details=False):
+    """Project a page’s readable content, annotations, issues, and compact-view footer."""
     from pdf_annotations import project_annotations
     from pdf_projection import project_page_with_metadata
     from pdf_visibility import ContentPage
@@ -252,6 +263,7 @@ def page_content(page, view, details=False):
 
 
 def document_issue(snapshot, doc, problem, pages):
+    """Return an input issue or a requested-page range issue for this document."""
     if problem:
         return issue(snapshot.name, problem)
     if pages and pages[-1] > len(doc.pages):
@@ -260,6 +272,7 @@ def document_issue(snapshot, doc, problem, pages):
 
 
 def missing_intervals(pages):
+    """Group consecutive missing page numbers into inclusive intervals."""
     intervals = []
     for page in pages:
         if intervals and page == intervals[-1][1] + 1:
@@ -270,6 +283,7 @@ def missing_intervals(pages):
 
 
 def read_content(snapshots, args, write_checkpoint=None, bookmark_issue=None):
+    """Read selected pages with bounded pagination, timeout checkpoints, and resume cursors."""
     fingerprint = batch_fingerprint(snapshots, args.ranges, REVISION)
     scope = [args.view, args.details, args.outline, args.find, args.ocr, args.crop,
              args.allow_partial_pages, bookmark_issue]
@@ -333,6 +347,7 @@ def read_content(snapshots, args, write_checkpoint=None, bookmark_issue=None):
 
 
 def document_selection(doc, snapshot, args, bookmark_issue):
+    """Choose bookmarks or pages for the requested outline or content read."""
     if args.outline:
         from pdf_locator import read_bookmarks
 
@@ -344,6 +359,7 @@ def document_selection(doc, snapshot, args, bookmark_issue):
 
 
 def read_ocr_page(data, page_number, args):
+    """OCR one selected page and return text or line-layout blocks."""
     if args.details:
         from pdf_ocr import read_ocr_layout
 
@@ -356,6 +372,7 @@ def read_ocr_page(data, page_number, args):
 
 
 def project_selection(doc, selection, position, snapshot, args, bookmarks):
+    """Project bookmarks, OCR, keyword hits, or page content for the current selection."""
     page_number = selection[position.page]
     if args.ocr:
         return read_ocr_page(snapshot.data, page_number, args)
@@ -382,6 +399,7 @@ def project_selection(doc, selection, position, snapshot, args, bookmarks):
 
 
 def read_document(doc, selection, snapshot, args, items, position, work, initial, deadline, bookmarks, missing, checkpoint):
+    """Append page fragments until the work or response byte budget is exhausted."""
     while work:
         if position != initial and monotonic() >= deadline:
             return position, 0
@@ -433,6 +451,7 @@ def read_document(doc, selection, snapshot, args, items, position, work, initial
 
 
 def render_content(snapshots, args):
+    """Render the selected physical page as PNG after validating its PDF."""
     from pdf_render import render_page
 
     snapshot, = snapshots
@@ -448,10 +467,12 @@ def render_content(snapshots, args):
 
 
 def write_json(value):
+    """Write one compact JSON line to standard output."""
     sys.stdout.buffer.write(encode(value))
 
 
 def worker(args, write_checkpoint):
+    """Run checks or PDF work in the bounded worker and return its payload and status."""
     limit_worker()
     check_environment()
     if args.render or args.ocr or args.check_render or args.check_ocr:
@@ -479,6 +500,7 @@ def worker(args, write_checkpoint):
 
 
 def fail(code, status):
+    """Print a fixed diagnostic to standard error and return its exit status."""
     print(code, file=sys.stderr)
     return status
 
@@ -486,6 +508,7 @@ def fail(code, status):
 def isolated_worker(args):
     # A private pipe carries bounded results. Mute parser streams at fd level,
     # so neither native warnings nor repeated parser errors accumulate in memory.
+    """Run the worker with parser output redirected and a private result pipe."""
     with os.fdopen(os.dup(sys.stdout.fileno()), 'wb') as output, open(os.devnull, 'wb') as sink:
         os.dup2(sink.fileno(), 1)
         os.dup2(sink.fileno(), 2)
@@ -509,6 +532,7 @@ def isolated_worker(args):
 
 def read_worker_result(output, budget, *, timed_out=False):
     # Only the worker writes frames. Each frame obeys the public response budget.
+    """Recover the last complete checkpoint or final response from worker output."""
     if len(output) > (SEARCH_PAGE_WORK + MAX_FILES + 1) * (budget + 1):
         return b''
     final = b''
@@ -523,6 +547,7 @@ def read_worker_result(output, budget, *, timed_out=False):
 
 
 def main(argv=None):
+    """Validate arguments, launch the isolated worker, and emit its result or fixed error."""
     argv = list(sys.argv[1:] if argv is None else argv)
     child = bool(argv and argv[0] == '--_worker')
     if child:

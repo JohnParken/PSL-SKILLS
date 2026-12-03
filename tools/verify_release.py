@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main(argv=None):
+    """Verify release archive hashes and members before isolated package acceptance."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release-dir", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -31,6 +32,7 @@ def main(argv=None):
         (project / "tests").mkdir()
         shutil.copy2(ROOT / "tools/package_skills.py", project / "tools/package_skills.py")
         shutil.copy2(ROOT / "tests/test_skill_runtime_packages.py", project / "tests/test_skill_runtime_packages.py")
+        shutil.copy2(ROOT / "tests/runtime_package_document_cases.py", project / "tests/runtime_package_document_cases.py")
         shutil.copytree(ROOT / "packaging/runtime-manifests", project / "packaging/runtime-manifests")
         for item in report["packages"]:
             filename = item["file"]

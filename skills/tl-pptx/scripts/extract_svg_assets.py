@@ -147,4 +147,3 @@ from extract_svg_assets_directory import (
 from extract_svg_assets_cli import (
     main,
 )
-

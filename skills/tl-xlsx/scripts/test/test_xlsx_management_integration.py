@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+"""Verify that management reporting stages exchange compatible workbook data."""
+
+import sys
+import sys
+import tempfile
+import unittest
 from copy import deepcopy
 from datetime import date,timedelta
 from decimal import Decimal
 from pathlib import Path
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from task_directory import TaskDirectory
-import sys
-import tempfile
-import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import Workbook

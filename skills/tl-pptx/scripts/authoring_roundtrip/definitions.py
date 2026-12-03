@@ -315,5 +315,3 @@ def _serialize_svg(root: ET.Element) -> bytes:
     ET.register_namespace("xlink", XLINK_NS)
     payload = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     return payload if payload.endswith(b"\n") else payload + b"\n"
-
-

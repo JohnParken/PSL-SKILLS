@@ -10,10 +10,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pdfplumber
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pdf_annotations import project_annotations
-
-import pdfplumber
 
 
 def _pdf_string(value: str) -> bytes:
@@ -78,14 +78,18 @@ def _comment(subtype: str, rect: str, contents: bytes | None = None, extra: str 
 
 
 class AnnotationProjectionTests(unittest.TestCase):
+    """Regression tests for PDF form values and saved-comment projection."""
+
     def _project(self, data: bytes):
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             return project_annotations(pdf.pages[0])
 
     def test_plain_pdf_with_no_annotations_has_no_issues(self):
+        """Verify that plain PDF with no annotations has no issues."""
         self.assertEqual(self._project(_minimal_pdf()), ([], set()))
 
     def test_detail_preserves_saved_and_appearance_values_separately(self):
+        """Verify that detail preserves saved and appearance values separately."""
         options = b'/Opt [[(S) (Savings account)] (Current)] /Ff 131072 /TU (Account category)'
         widgets = (
             _widget('[100 200 200 250]', '/FT /Ch /T (Category) /V (S) ' + options.decode()),
@@ -102,6 +106,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertEqual(confirmed['states'], ['Off', 'Yes'])
 
     def test_pdf2_utf8_comments_are_returned_atomically_through_cli(self):
+        """Verify PDF 2.0 comments are returned atomically through CLI cursor pagination."""
         comments = [f"批注意见{number} " + "核对" * 200 for number in range(5)]
         objects = tuple(_comment("Text", "[10 20 30 40]", b"<" + (b"\xef\xbb\xbf" + comment.encode()).hex().encode() + b">")
                         for comment in comments)
@@ -128,6 +133,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertEqual(recovered, comments)
 
     def test_inherited_text_value_and_hidden_or_cropped_widgets(self):
+        """Verify inherited field values are read while hidden or cropped widgets are excluded."""
         saved = _pdf_string("saved value")
         objects = (
             b"<< /T " + _pdf_string("Customer") + b" /FT /Tx /Ff 0 /V " + saved + b" >>",
@@ -154,6 +160,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertNotIn("private", serialized)
 
     def test_checkbox_radio_and_choice_values_use_saved_field_values(self):
+        """Verify checkbox, radio, and choice widgets use saved field values."""
         objects = (
             b"<< /FT /Btn /T (Consent) /V /Yes >>",
             _widget("[60 200 100 240]", "/Parent 5 0 R"),
@@ -174,6 +181,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertEqual(issues, set())
 
     def test_supported_comments_are_read_and_link_actions_are_ignored(self):
+        """Verify that supported comments are read and link actions are ignored."""
         objects = (
             _comment("Text", "[80 100 120 130]", _pdf_string("Reviewer note")),
             _comment("FreeText", "[130 100 200 140]", _pdf_string("核验完成")),
@@ -206,6 +214,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertNotIn("javascript", serialized.lower())
 
     def test_xfa_and_unsupported_or_signature_fields_are_reported_without_values(self):
+        """Verify that XFA and unsupported or signature fields are reported without values."""
         xfa_blocks, xfa_issues = self._project(
             _minimal_pdf(catalog_extra=b"/AcroForm << /XFA 999 0 R >>")
         )
@@ -223,6 +232,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertEqual(issues, {"forms_unread"})
 
     def test_rotated_nonzero_origin_uses_raw_crop_and_media_boxes(self):
+        """Verify that rotated nonzero origin uses raw crop and media boxes."""
         objects = (
             _comment("Text", "[50 100 100 120]", _pdf_string("inside")),
             _comment("Text", "[20 30 30 50]", _pdf_string("outside")),
@@ -242,6 +252,7 @@ class AnnotationProjectionTests(unittest.TestCase):
                 self.assertEqual(issues, set())
 
     def test_malformed_widget_keeps_independent_comment_and_reports_gap(self):
+        """Verify that malformed widget keeps independent comment and reports gap."""
         objects = (
             _comment("Text", "[50 50 100 100]", _pdf_string("kept")),
             _widget("[10 10 20]", "/FT /Tx /T (Broken) /V (ignored)"),
@@ -253,6 +264,7 @@ class AnnotationProjectionTests(unittest.TestCase):
         self.assertEqual(issues, {"annotations_unread"})
 
     def test_oversized_records_and_annotation_count_are_bounded(self):
+        """Verify that oversized records and annotation count are bounded."""
         oversized = _comment("Text", "[50 50 100 100]", _pdf_string("注" * 700))
         blocks, issues = self._project(_minimal_pdf(annots=(5,), extra_objects=(oversized,)))
         self.assertEqual(blocks, [])

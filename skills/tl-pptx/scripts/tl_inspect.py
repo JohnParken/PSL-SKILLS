@@ -584,7 +584,7 @@ def inspect_pptx(
     incomplete = bool(omitted_local_hyperlinks)
     issue_groups = {}
     for num in selected:
-        slide = _inspect_slide(entries, slide_parts[num - 1], num, include_notes=(notes == 'include'))
+        slide = _inspect_slide(entries, slide_parts[num - 1], num, include_notes=notes == 'include')
         limitations = slide.get('content_assessment', {}).get('limitations', ())
         incomplete |= bool(limitations)
         codes = list(limitations)

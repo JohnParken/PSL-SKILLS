@@ -453,4 +453,3 @@ class SummaryQualityMixin:
                 print("  Conventional placeholder-name hints may be declared through "
                       "'placeholders:' frontmatter. Placeholder bounds are mandatory "
                       "design-zone metadata.")
-

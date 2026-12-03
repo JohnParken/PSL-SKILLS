@@ -241,5 +241,3 @@ def _authoring_summary_document(
         ),
     })
     return summary
-
-

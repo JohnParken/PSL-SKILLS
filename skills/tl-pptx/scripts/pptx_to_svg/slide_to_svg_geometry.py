@@ -518,5 +518,3 @@ def _preset_layers_to_svg(
     geom.attrs["data-pptx-preview-sha256"] = markup.preview_hash
     semantic_attrs["data-pptx-preview-sha256"] = markup.preview_hash
     return markup.markup
-
-

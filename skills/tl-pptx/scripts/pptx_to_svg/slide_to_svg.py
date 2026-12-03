@@ -269,4 +269,3 @@ from .slide_to_svg_metadata import (
     _xml_escape,
     _xml_text_escape,
 )
-

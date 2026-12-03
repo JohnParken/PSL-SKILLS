@@ -19,6 +19,8 @@ READER = BASE.READER
 
 
 class StructureTests(unittest.TestCase):
+    """Verify structural cataloguing, raw XML preservation, and non-interpretation boundaries."""
+
     def setUp(self):
         self.root = Path(tempfile.gettempdir()) / ('ofd-structure-test-' + secrets.token_hex(16))
         self.path = self.root / 'input.ofd'
@@ -33,10 +35,12 @@ class StructureTests(unittest.TestCase):
         self.root.rmdir()
 
     def read(self, files=None):
+        """Write and read either the default fixture or the supplied package members."""
         BASE.write_package(self.path, BASE.fixture() if files is None else files)
         return READER.read_ofd_structure(self.path)
 
     def part(self, result, source):
+        """Return the catalogued XML part with the requested source member name."""
         return next(part for part in result['structure']['xml_parts'] if part['source'] == source)
 
     def test_all_three_versions_same_structure_and_literal_contract(self):

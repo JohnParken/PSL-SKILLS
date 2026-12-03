@@ -295,5 +295,3 @@ def _select_supported_timing_branch(slide_root: ET.Element) -> ET.Element:
         projected.remove(child)
         projected.insert(index, copy.deepcopy(selected_timing))
     return projected
-
-

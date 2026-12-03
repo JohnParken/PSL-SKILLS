@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+"""Exercise compact row projections and workbook output boundaries."""
+
+import sys
+import subprocess
+import tempfile
+import unittest
 import json
 from decimal import Decimal
 from pathlib import Path
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from task_directory import TaskDirectory
-import subprocess
-import sys
-import tempfile
-import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import Workbook

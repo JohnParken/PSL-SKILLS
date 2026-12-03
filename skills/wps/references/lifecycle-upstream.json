@@ -1,36 +1,36 @@
 {
   "source": "artifact-lifecycle repository baseline 20261202.1959.2647",
-  "transform": "Prepend future annotations and use package-relative sibling imports. No runtime cross-skill dependency.",
+  "transform": "Insert future annotations after the original module docstring and use package-relative sibling imports. The two copied CLI parsers retain the original package help text without a description. No runtime cross-skill dependency.",
   "files": [
     {
       "file": "router_config.py",
       "source_sha256": "60074b4eeb4a8e105f0c77b614dbdd89ed94c6fc3afc05d511620bc75b47cfdf",
-      "installed_sha256": "ccc599ffbfdd99db94417901628511eb234a848839b6b09ccb20c3d4587394fe"
+      "installed_sha256": "7ba0d603913309fdc4593414a0c7dc46dd11e1cf606663664e85c1d4950a4c74"
     },
     {
       "file": "output_location.py",
       "source_sha256": "6f85dfd2cbf5ced0bf15215853d97bc2659f32797bb986589ca36e32d7fec9d4",
-      "installed_sha256": "2ba4d789730651648c0c8d06e9683618f51b6be79004ec712890fcda54f3ba4c"
+      "installed_sha256": "1b3ab25003fe8be52ab8c7f5e2a271fd92b9c57acbff97241e661d8e56c4e80b"
     },
     {
       "file": "artifact_files.py",
       "source_sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
-      "installed_sha256": "b3357c0ed5bce174d041ef923c6b141bf1fc0d55287e136028fe16768aa9f6cb"
+      "installed_sha256": "4f80a7f912ab7781e87bfec076ab9189c6e6f26b3dcf5a5648f9b282291fed2e"
     },
     {
       "file": "controlled_cleanup.py",
       "source_sha256": "576f8bd25a48ec627da10548f779cd3c34051d15b891b065d06c76347bb5f90c",
-      "installed_sha256": "2626132aaee5868421ee616cd7cd0bf7d1ec74548ad63ff5025769eab48abb9f"
+      "installed_sha256": "5c76187da59065040112a90431fecb52a40c2f8652a8c9c4d9e08f2f84c0aedb"
     },
     {
       "file": "cleanup_task.py",
       "source_sha256": "26e2d633dbbf21822bb4b51dbbff4049a0e08934f9c02422d68f39c4eee4cc89",
-      "installed_sha256": "45b7114a1de057fe97d78cdfec336b7e69809b71d25efd7128f3d2a5f6a50135"
+      "installed_sha256": "77babc0b73ee534b1c966c34dd9949d13f6a77248c960866862f91fcb8a3e1b5"
     },
     {
       "file": "archive_delivery.py",
       "source_sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
-      "installed_sha256": "676b3b0f2aeec2369ce200a15f0da2d6d6d3a91060f0fd907b4f352ad9f3cb57"
+      "installed_sha256": "6d4cd04ad0865cc57786cd57f136c9f4ab055e5738f229041aeac1c470cb03b2"
     }
   ]
 }

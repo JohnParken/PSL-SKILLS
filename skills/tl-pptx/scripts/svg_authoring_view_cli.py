@@ -286,5 +286,3 @@ def main(argv: Optional[list[str]] = None) -> int:
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
-
-

@@ -349,5 +349,3 @@ def convert_vertical_txbody(
         contains_inline_formula=False,
         frame=(box_x, box_y, box_w, box_h),
     )
-
-

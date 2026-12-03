@@ -18,6 +18,7 @@ SPEC.loader.exec_module(PACKAGER)
 
 
 class RuntimePackagerTests(unittest.TestCase):
+    """Check deterministic installation bytes and path rejection with temporary fixtures."""
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="runtime-packager-")
         self.addCleanup(self.temp.cleanup)
@@ -33,14 +34,17 @@ class RuntimePackagerTests(unittest.TestCase):
         self.write_manifest()
 
     def write_manifest(self):
+        """Write the current explicit runtime-manifest fixture."""
         self.manifest.write_text(json.dumps(self.data), encoding="utf-8")
 
     def build(self, name="package.zip"):
+        """Invoke the packager on the fixture and return its output path and report."""
         return PACKAGER.build_package(self.source, self.work / name, self.manifest)
 
     @unittest.skipUnless(sys.version_info >= (3, 10) and pyexpat.version_info >= (2, 6, 0),
                          'fixture requires a supported shared interpreter')
     def test_shared_interpreter_provisioning_refuses_an_existing_other_slot(self):
+        """Preserve an occupied deployment slot when it points away from the supplied interpreter."""
         install = self.work / 'installed'
         environment = self.work / 'shared'
         (environment / 'bin').mkdir(parents=True)
@@ -65,6 +69,7 @@ class RuntimePackagerTests(unittest.TestCase):
             self.assertEqual(et_slot.resolve(), environment.resolve())
 
     def test_deterministic_exact_members_and_source_bytes(self):
+        """Compare repeated archives and each stored member against the fixture source."""
         first = self.build()
         second = self.build("second.zip")
         self.assertEqual(first["sha256"], second["sha256"])
@@ -76,18 +81,21 @@ class RuntimePackagerTests(unittest.TestCase):
                 self.assertEqual(archive.read("sample/" + name), (self.source / name).read_bytes())
 
     def test_new_unknown_runtime_file_is_not_silently_dropped(self):
+        """Require explicit classification when a new source file appears."""
         (self.source / "scripts/new.py").write_text("pass\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Unclassified"):
             self.build()
         self.assertFalse((self.work / "package.zip").exists())
 
     def test_missing_required_file_refuses_publication(self):
+        """Fail before creating a ZIP when the manifest names an absent file."""
         (self.source / "scripts/main.py").unlink()
         with self.assertRaisesRegex(ValueError, "Missing runtime"):
             self.build()
         self.assertFalse((self.work / "package.zip").exists())
 
     def test_test_and_cache_files_are_excluded(self):
+        """Exclude source-only tests and caches from the built runtime."""
         for name in ("scripts/test/test_sample.py", "scripts/__pycache__/main.pyc", ".DS_Store"):
             path = self.source / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -97,6 +105,7 @@ class RuntimePackagerTests(unittest.TestCase):
         self.assertEqual(len(result["excluded_files"]), 3)
 
     def test_private_font_bytes_and_symlinks_are_never_read(self):
+        """Keep private-font content and links outside the package inventory."""
         fonts = self.source / "assets/user_fonts"
         fonts.mkdir(parents=True)
         (fonts / "NOTICE.txt").write_text("Private fonts are excluded.\n", encoding="utf-8")
@@ -110,12 +119,14 @@ class RuntimePackagerTests(unittest.TestCase):
             self.assertNotIn(b"private font sentinel", b"".join(archive.read(n) for n in archive.namelist()))
 
     def test_manifest_cannot_include_private_font(self):
+        """Reject explicit manifest entries inside a private-font directory."""
         self.data["files"].append("assets/user_fonts/private.ttf")
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Private installation"):
             self.build()
 
     def test_symlink_source_and_runtime_file_are_rejected(self):
+        """Reject both a linked Skill directory and linked runtime members."""
         target = self.source / "scripts/main.py"
         target.unlink()
         target.symlink_to(self.work / "outside.py")
@@ -127,6 +138,7 @@ class RuntimePackagerTests(unittest.TestCase):
             PACKAGER.build_package(link, self.work / "out.zip", self.manifest)
 
     def test_existing_output_and_link_are_unchanged(self):
+        """Preserve a previously occupied ZIP path, including a symlink."""
         target = self.work / "package.zip"
         target.write_bytes(b"existing user package")
         before = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -140,11 +152,13 @@ class RuntimePackagerTests(unittest.TestCase):
         self.assertTrue(link.is_symlink())
 
     def test_output_inside_source_is_rejected(self):
+        """Reject a build destination within the runtime inputs."""
         with self.assertRaises(ValueError):
             PACKAGER.build_package(self.source, self.source / "bad.zip", self.manifest)
         self.assertFalse((self.source / "bad.zip").exists())
 
     def test_unsafe_duplicate_and_conflicting_members_are_rejected(self):
+        """Reject traversal, repeated names and overlapping manifest declarations."""
         for member in ("../outside.py", "/absolute.py", "scripts/../main.py", "scripts\\bad.py", "SKILL.md", "scripts/test/test_sample.py"):
             with self.subTest(member=member):
                 self.data["files"] = ["SKILL.md", "scripts/main.py", member]
@@ -153,12 +167,14 @@ class RuntimePackagerTests(unittest.TestCase):
                     self.build()
 
     def test_unknown_manifest_schema_is_rejected(self):
+        """Reject a newer or unavailable manifest schema version."""
         self.data["unexpected"] = True
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             self.build()
 
     def test_shared_runtime_must_come_from_a_reviewed_standalone_manifest(self):
+        """Accept only shared files listed by their standalone provider."""
         provider = self.work / 'skills' / 'shared'
         provider.mkdir(parents=True)
         (provider / 'SKILL.md').write_text('---\nname: shared\nversion: "20261109.1200.0000"\n---\n', encoding='utf-8')

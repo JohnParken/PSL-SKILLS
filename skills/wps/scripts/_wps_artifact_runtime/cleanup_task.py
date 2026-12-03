@@ -1,5 +1,5 @@
-from __future__ import annotations
 """Compatibility CLI for the format-independent controlled_cleanup lifecycle."""
+from __future__ import annotations
 import argparse
 import json
 import os
@@ -31,7 +31,7 @@ from .controlled_cleanup import (
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("plan")
     plan.add_argument("manifest")

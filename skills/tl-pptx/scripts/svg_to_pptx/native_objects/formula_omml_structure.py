@@ -393,5 +393,3 @@ def _validate_matrix_dimensions(root: ET.Element) -> None:
                 raise FormulaCompileError(
                     "every matrix row must match the declared column count"
                 )
-
-

@@ -15,6 +15,7 @@ from xml.etree import ElementTree as ET
 
 
 def sibling(name):
+    """Load one trusted helper module from beside this script."""
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + '.py'))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -48,6 +49,7 @@ def _new_document_id():
 
 
 def element(name, parent=None, text=None, **attributes):
+    """Create an OFD-namespaced element and optionally append it to its parent."""
     node = ET.Element('{' + NS + '}' + name, {key: str(value) for key, value in attributes.items()})
     if parent is not None:
         parent.append(node)
@@ -56,23 +58,28 @@ def element(name, parent=None, text=None, **attributes):
 
 
 def serialized(root):
+    """Serialize an XML element as UTF-8 bytes with an XML declaration."""
     return ET.tostring(root, encoding='utf-8', xml_declaration=True)
 
 
 def numeric(value):
+    """Format a numeric coordinate without redundant trailing zeroes."""
     return format(value, '.8f').rstrip('0').rstrip('.') or '0'
 
 
 def values(numbers):
+    """Format numeric values as one space-separated OFD attribute string."""
     return ' '.join(numeric(value) for value in numbers)
 
 
 def fields(value, allowed, required=()):
+    """Reject object mappings with missing required keys or unsupported fields."""
     require(isinstance(value, dict) and set(value) <= set(allowed) and set(required) <= set(value),
             'missing/unknown object fields; expected: ' + ','.join(sorted(allowed)))
 
 
 def xml_string(value, limit):
+    """Validate a length-bounded string containing only XML 1.0 characters."""
     require(isinstance(value, str) and len(value) <= limit and all(
         char in '\t\n\r' or 0x20 <= ord(char) <= 0xD7FF or 0xE000 <= ord(char) <= 0xFFFD
         or 0x10000 <= ord(char) <= 0x10FFFF for char in value), 'invalid/oversized XML string')
@@ -80,6 +87,7 @@ def xml_string(value, limit):
 
 
 def read_asset(path, limit):
+    """Read a bounded asset from the task root through the confined reader."""
     require(isinstance(path, str) and bool(path), 'asset path must be an explicit relative string')
     data = READER.read_input(Path(path), task_root='.')
     require(len(data) <= limit, 'asset size limit')
@@ -124,6 +132,7 @@ def private_font(name):
 
 
 def table_alignment(item, columns):
+    """Expand and validate per-column horizontal and table-wide vertical alignment."""
     horizontal = item.get('align', 'left')
     if isinstance(horizontal, str):
         horizontal = [horizontal] * columns
@@ -136,6 +145,8 @@ def table_alignment(item, columns):
 
 
 class Builder:
+    """Assemble the validated fixed-layout OFD package and generation report."""
+
     # Page-local state is assigned by build() before laying out that page.
     width: float
     height: float
@@ -162,11 +173,13 @@ class Builder:
         self.load_assets()
 
     def ident(self):
+        """Allocate the next bounded identifier shared by objects and resources."""
         self.counter += 1
         require(self.counter <= 10000, 'object/resource ID limit')
         return str(self.counter)
 
     def load_assets(self):
+        """Validate declared fonts and images and add them to shared resources."""
         fonts = self.spec.get('fonts', {})
         images = self.spec.get('images', {})
         require(isinstance(fonts, dict) and len(fonts) <= 4 and isinstance(images, dict) and len(images) <= 8, 'font/image count limit')
@@ -226,6 +239,7 @@ class Builder:
         require(self.asset_bytes <= 24 * 1024 * 1024, 'total embedded asset limit: 24 MiB')
 
     def box(self, rectangle):
+        """Check a rectangle against the page content area and format its bounds."""
         x, y, width, height = rectangle
         left, top, right, bottom = self.margins
         require(width > 0 and height > 0 and x >= left - 1e-7 and y >= top - 1e-7
@@ -234,11 +248,13 @@ class Builder:
         return values(rectangle)
 
     def new_object(self):
+        """Count one page object and allocate its bounded identifier."""
         self.objects += 1
         require(self.objects <= MAX_OBJECTS, 'object count limit: 1500')
         return self.ident()
 
     def text(self, item):
+        """Create a positioned text object using validated font metrics and glyphs."""
         fields(item, ('kind', 'x', 'y', 'font', 'size_mm', 'text'), ('x', 'y', 'font', 'size_mm', 'text'))
         require(isinstance(item['font'], str) and item['font'] in self.fonts, 'unknown font reference')
         font_id, font = self.fonts[item['font']]
@@ -263,6 +279,7 @@ class Builder:
                     glyphs=measure['glyphs'], advances=measure['advances'])
 
     def line(self, x1, y1, x2, y2, stroke):
+        """Append a stroked path object for a nonzero line segment."""
         require(x1 != x2 or y1 != y2, 'zero-length line')
         radius = stroke / 2
         x = min(x1, x2) - radius
@@ -275,6 +292,7 @@ class Builder:
         return ident
 
     def table(self, item):
+        """Lay out a bounded grid as positioned text and line objects."""
         fields(item, ('kind', 'x', 'y', 'widths', 'row_height', 'rows', 'font', 'size_mm', 'padding_mm', 'stroke_mm', 'align', 'valign'),
                ('x', 'y', 'widths', 'row_height', 'rows', 'font', 'size_mm'))
         require(isinstance(item['widths'], list) and 1 <= len(item['widths']) <= 20, 'table columns: 1..20')
@@ -327,6 +345,7 @@ class Builder:
         return dict(kind='table', table_index=len(self.report['tables']) - 1)
 
     def item(self, item):
+        """Dispatch one validated page item to its text, table, or shape builder."""
         require(isinstance(item, dict) and isinstance(item.get('kind'), str), 'item requires kind')
         kind = item['kind']
         if kind == 'text':
@@ -366,6 +385,7 @@ class Builder:
         raise GenerationError('unsupported item kind: ' + kind)
 
     def build(self):
+        """Build the fixed-layout XML and ZIP members for the validated page model."""
         document = element('Document')
         common = element('CommonData', document)
         maximum = element('MaxUnitID', common)
@@ -433,6 +453,7 @@ class Builder:
 
 
 def write_environment():
+    """Require the generator's Python, parser, and confined-write primitives."""
     require(sys.version_info >= (3, 12, 11), 'generation requires Python >=3.12.11')
     READER.environment()
     READER.confined_environment()
@@ -527,6 +548,7 @@ def publish_new(data, output, validator):
 
 
 def unique_pairs(pairs):
+    """Build an object mapping while rejecting duplicate JSON keys."""
     result = {}
     for key, value in pairs:
         require(key not in result, 'duplicate JSON field')
@@ -535,6 +557,7 @@ def unique_pairs(pairs):
 
 
 def validate_model(data, spec, report, checker):
+    """Compare independently audited package content with the requested model."""
     audited = checker.audit(data)
     require(len(audited['pages']) == len(spec['pages']), 'generated page count differs from model')
     tables = iter(report['tables'])
@@ -587,6 +610,7 @@ def validate_model(data, spec, report, checker):
 
 
 def main(argv=None):
+    """Run the requested generation or environment check and emit its JSON result."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('spec', nargs='?')
     parser.add_argument('output', nargs='?', help='new bare .ofd filename in the task root')

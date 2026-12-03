@@ -45,4 +45,3 @@ def get_library_scope(root: Path, kind: str) -> str | None:
         if parent == directory.resolve():
             return scope
     return None
-

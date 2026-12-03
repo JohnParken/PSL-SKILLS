@@ -25,15 +25,18 @@ NAMESPACE = 'http://www.ofdspec.org/2016'
 
 
 def xml(name, content='', attrs=''):
+    """Encode one synthetic OFD XML element in the test namespace."""
     return f'<o:{name} xmlns:o="{NAMESPACE}" {attrs}>{content}</o:{name}>'.encode('utf-8')
 
 
 def text_page(text):
+    """Create a minimal page fixture with one literal text object."""
     return xml('Page', '<o:Content><o:Layer ID="2"><o:TextObject ID="3" Size="3">'
                '<o:TextCode X="0" Y="3">' + text + '</o:TextCode></o:TextObject></o:Layer></o:Content>')
 
 
 def minimal(metadata='', common=''):
+    """Return the smallest document package used by independent review cases."""
     return {'OFD.xml': xml('OFD', '<o:DocBody><o:DocRoot>D/Document.xml</o:DocRoot></o:DocBody>', 'Version="1.0" DocType="OFD"'),
             'D/Document.xml': xml('Document', '<o:CommonData>' + common + '</o:CommonData>' + metadata
                                  + '<o:Pages><o:Page ID="1" BaseLoc="P.xml"/></o:Pages>'),
@@ -42,6 +45,7 @@ def minimal(metadata='', common=''):
 
 @contextmanager
 def package(files, tail_order=()):
+    """Write and read a synthetic package with an optional ZIP member ordering."""
     with tempfile.TemporaryDirectory(prefix='ofd-postfix-review-') as directory:
         path = Path(directory) / 'input.ofd'
         names = [name for name in files if name not in tail_order] + list(tail_order)
@@ -58,6 +62,8 @@ def package(files, tail_order=()):
 
 
 class OfdIndependentPostfixTests(unittest.TestCase):
+    """Check generated packages with an independent parser and verify member access boundaries."""
+
     def test_active_attachment_is_never_opened_for_either_zip_order(self):
         files = minimal(metadata='<o:Attachments>A.xml</o:Attachments>')
         files['D/A.xml'] = xml('Attachments', '<o:Attachment ID="9"><o:FileLoc>payload.xml</o:FileLoc></o:Attachment>')

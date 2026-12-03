@@ -14,9 +14,10 @@ READER = BASE.READER
 
 
 class TemplateRecoveryTests(unittest.TestCase):
-    """Exercise the real parser with in-memory ZIP bytes, not filesystem mocks."""
+    """Use in-memory ZIP fixtures to test missing-template recovery and strict dependencies."""
 
     def read(self, files, *, full=False, **options):
+        """Read a compressed fixture through the body or full-structure API."""
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, contents in files.items():
@@ -26,6 +27,7 @@ class TemplateRecoveryTests(unittest.TestCase):
             return entry("input.ofd", **options)
 
     def fixture(self, location="absent.xml", *, selected=False):
+        """Build a package with one optionally selected reference to a template part."""
         return BASE.fixture(
             text="正常正文",
             common_extra=f'<ofd:TemplatePage ID="9" BaseLoc="{location}"/>',

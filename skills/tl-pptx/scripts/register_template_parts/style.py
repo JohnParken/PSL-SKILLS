@@ -355,4 +355,3 @@ def _validate_style_spec(
     if errors:
         details = "\n".join(f"  - {error}" for error in errors)
         raise SpecParseError(f"invalid style specification:\n{details}")
-

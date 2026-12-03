@@ -91,6 +91,7 @@ def _not_run(suite_name: str, layer: str, reason: str) -> dict:
 
 
 def main(argv=None):
+    """Discover and run the repository's stdlib, dependency, and runtime test layers."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument("--tl-python", default=sys.executable, help="Python interpreter for TL dependency suites (-I -B).")

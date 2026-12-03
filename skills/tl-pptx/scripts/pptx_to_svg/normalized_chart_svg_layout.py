@@ -533,5 +533,3 @@ def _category_segments(
             segments.append((start, end))
         result.append(segments)
     return result, percent
-
-

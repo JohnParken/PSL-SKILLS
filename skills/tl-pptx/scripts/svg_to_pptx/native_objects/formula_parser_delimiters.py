@@ -487,5 +487,3 @@ class ParserDelimitersMixin:
                 return cursor
             cursor = end
         return None
-
-

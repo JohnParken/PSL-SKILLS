@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import sys,unittest
+import sys
+import unittest
 from decimal import Decimal
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from wps_numeric import interpret_number

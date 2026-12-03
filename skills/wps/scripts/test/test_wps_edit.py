@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Unit tests for run_wps_edit operations and document mutations."""
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -10,8 +12,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 
-import tempfile
-import unittest
 
 from run_wps_task import create_document
 from test_task_cli_support import run_main

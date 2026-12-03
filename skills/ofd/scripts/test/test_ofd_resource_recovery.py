@@ -20,6 +20,8 @@ READER = BASE.READER
 
 
 class ResourceRecoveryTests(unittest.TestCase):
+    """Check recoverable resource gaps while preserving hard failures for unsafe references."""
+
     def setUp(self):
         self.directory = Path(tempfile.gettempdir()) / ('ofd-resource-recovery-' + secrets.token_hex(16))
         self.path = self.directory / 'input.ofd'
@@ -32,10 +34,12 @@ class ResourceRecoveryTests(unittest.TestCase):
         self.directory.rmdir()
 
     def read(self, files):
+        """Write a package fixture and return its structured reading result."""
         BASE.write_package(self.path, files)
         return READER.read_ofd_structure(self.path)
 
     def files(self, kind='PublicRes', value='Missing.xml'):
+        """Create a fixture with a missing document- or page-level resource index."""
         if kind == 'PageRes':
             return BASE.fixture(page_extra=f'<ofd:PageRes>{value}</ofd:PageRes>')
         return BASE.fixture(common_extra=f'<ofd:{kind}>{value}</ofd:{kind}>')
@@ -98,6 +102,7 @@ class ResourceRecoveryTests(unittest.TestCase):
             self.read(files)
 
     def jpeg_files(self):
+        """Add a uniquely case-variant JPEG member to the missing-resource fixture."""
         files = self.files()
         files['Doc/Missing.xml'] = BASE.xml(
             'Res', '<ofd:MultiMedias><ofd:MultiMedia ID="17" Type="Image">'

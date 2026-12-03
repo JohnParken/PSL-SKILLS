@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class BundledFontTests(unittest.TestCase):
+    """Check bundled-font integrity, glyph coverage, and generated layout evidence."""
+
     def setUp(self):
         self.directory = Path(tempfile.gettempdir()) / ('ofd-bundle-test-' + secrets.token_hex(16))
         self.registered = [self.directory / name for name in ('layout.json', 'result.ofd', 'compact.ofd')]
@@ -39,6 +41,7 @@ class BundledFontTests(unittest.TestCase):
         self.directory.rmdir()
 
     def example(self):
+        """Load the reviewed bundled-font example model used by the tests."""
         return json.loads((ROOT / 'assets/examples/zhuque_layout.json').read_text(encoding='utf-8'))
 
     def test_original_bytes_version_permissions_and_complete_licenses(self):
@@ -159,6 +162,8 @@ if __name__ == '__main__':
 
 
 class PrivateFontTests(unittest.TestCase):
+    """Check that explicit private-font names stay confined to the skill assets."""
+
     def test_explicit_private_font_and_security(self):
         with tempfile.TemporaryDirectory(prefix='ofd-private-') as directory:
             root = Path(directory)

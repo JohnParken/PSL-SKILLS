@@ -1,4 +1,7 @@
 """Failed candidate validation must not replace a pre-existing deliverable."""
+import tempfile
+import unittest
+from unittest.mock import patch
 import sys
 from pathlib import Path
 
@@ -7,9 +10,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 from test_task_cli_support import task_api
 
-import tempfile
-import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from run_wps_task import create_document

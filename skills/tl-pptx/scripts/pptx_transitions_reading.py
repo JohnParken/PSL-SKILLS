@@ -285,5 +285,3 @@ def read_slide_transition(slide_root: Any) -> TransitionSummary:
         fallback_sound_relationship_id=fallback_sound_relationship_id,
         fallback_sound_name=fallback_sound_name,
     )
-
-

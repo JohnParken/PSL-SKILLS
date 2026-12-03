@@ -312,5 +312,3 @@ def _fresh_native_fallback_markers(root: ET.Element) -> set[ET.Element]:
         ) == expected.lower():
             fresh.add(element)
     return fresh
-
-

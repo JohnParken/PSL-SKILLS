@@ -413,4 +413,3 @@ class FileQualityMixin:
 
         self.results.append(result)
         return result
-

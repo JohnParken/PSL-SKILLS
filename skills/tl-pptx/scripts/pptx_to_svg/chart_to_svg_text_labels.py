@@ -323,5 +323,3 @@ def _data_label_flag_payload(
         elif include_missing:
             config[field] = False
     return config
-
-

@@ -1,12 +1,4 @@
 """Publication, cleanup and source-format mapping fault injection."""
-import sys
-from pathlib import Path
-
-# Test-only bootstrap: support discovery and direct execution with -I.
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
-
-from test_task_cli_support import task_api
-
 import contextlib
 import hashlib
 import io
@@ -16,6 +8,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from xml.etree.ElementTree import fromstring
+import sys
+from pathlib import Path
+
+# Test-only bootstrap: support discovery and direct execution with -I.
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
+
+from test_task_cli_support import task_api
+
 
 from read_wps import read_bytes
 from run_wps_task import create_document, main

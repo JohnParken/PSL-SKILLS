@@ -9,7 +9,7 @@ def paragraph_text(paragraph):
 def merge_flags(rows, rectangles):
     flags = [[(None, None) for _ in row] for row in rows]
     for top, left, bottom, right in rectangles:
-        if not (0 <= top <= bottom < len(rows)):
+        if not 0 <= top <= bottom < len(rows):
             raise RuntimeError('Candidate merge row outside content ledger')
         for row in range(top, bottom + 1):
             if not 0 <= left <= right < len(rows[row]):

@@ -251,10 +251,9 @@ from .tbl_to_svg_render import (
     _solid_fill_is_unsafe,
     _color_numeric_tokens_are_finite,
     _plain_table_text_body,
-    _tcPr_inset_overrides,
+    _cell_inset_overrides,
     _border_line,
     _table_style_border_names,
     _line_element_to_svg,
     _make_ln_wrapper,
 )
-

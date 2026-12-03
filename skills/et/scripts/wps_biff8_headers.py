@@ -142,4 +142,3 @@ def reconstruct_biff_headers(result, sheet, cell_range, header_rows, formulas, *
     schema['formula_policy']=formulas
     schema['cache_warning']='Any formula cache used is unverified and may be stale' if formulas=='cached' else None
     return schema
-

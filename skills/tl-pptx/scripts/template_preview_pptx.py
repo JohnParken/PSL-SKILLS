@@ -454,5 +454,3 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ET.ParseError, RuntimeError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-
-

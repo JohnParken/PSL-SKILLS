@@ -307,5 +307,3 @@ def convert_pptx_to_svg(
         _write_artifacts(output_dir, result, options)
 
     return result
-
-

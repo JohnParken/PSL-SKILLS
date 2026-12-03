@@ -98,7 +98,7 @@ class ResourcesQualityMixin:
     def _check_animation_config_contract(self, dir_path: Path) -> None:
         """Project-level animations.json reference checks."""
         from .checker import (
-            _animation_config_import_error,
+            _ANIMATION_CONFIG_IMPORT_ERROR,
             _load_animation_config,
             _validate_animation_config,
             _validate_animation_config_errors,
@@ -113,7 +113,7 @@ class ResourcesQualityMixin:
             or _validate_transition_config is None
         ):
             if config_path.is_file():
-                detail = _animation_config_import_error or 'unknown import error'
+                detail = _ANIMATION_CONFIG_IMPORT_ERROR or 'unknown import error'
                 self._animation_issues.append((
                     'error',
                     f'animations.json validation is unavailable: {detail}',
@@ -522,4 +522,3 @@ class ResourcesQualityMixin:
         if key in overrides:
             return overrides[key]
         return cls.DEFAULT_PLACEHOLDER_CONVENTION.get(kind)
-

@@ -80,7 +80,7 @@ def verify(directory, chart_policy=None, compatibility="data"):
                     'formula_count': sum('formula' in cell for sheet in sheets for cell in sheet['cells'].values()),
                 }
                 metrics['chart_count'] = len(result['embedded_charts'])
-                if any(metrics[key] != entry.get(key, 0) for key in metrics):
+                if any(value != entry.get(key, 0) for key, value in metrics.items()):
                     raise ValueError('Extracted sheet/cell/merge/formula metrics changed')
                 if 'chart_sha256' in entry and [c['sha256'] for c in result['embedded_charts']] != entry['chart_sha256']:
                     raise ValueError('Retained chart hash changed')

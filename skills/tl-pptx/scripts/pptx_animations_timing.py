@@ -293,5 +293,3 @@ def _animation_spec_matches_row(row: ET.Element, spec: Mapping[str, Any]) -> boo
         if abs(actual[2] - expected[2]) > 0.01:
             return False
     return True
-
-

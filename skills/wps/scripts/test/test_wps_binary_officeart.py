@@ -155,7 +155,7 @@ class OfficeArtReaderTests(unittest.TestCase):
         self.assertEqual(result['wordart_text'], 'DRAFT 合同')
         self.assertEqual(result['name'], '标题 Ω')
         self.assertEqual(result['description'], '说明 🚀')
-        fsp_offset = (len(record(DGG, 15, 0, b'opaque drawing group')) + 1 + 8 + 8)
+        fsp_offset = len(record(DGG, 15, 0, b'opaque drawing group')) + 1 + 8 + 8
         self.assertEqual(result['source'], region.location(fsp_offset))
         fopt_offset = fsp_offset + 16
         payload_start = fopt_offset + 8 + 6 * len(properties)

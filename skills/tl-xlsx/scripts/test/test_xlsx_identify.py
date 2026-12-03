@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
+"""Check worksheet identification and matching from workbook metadata."""
+
 import json
 from pathlib import Path
 import sys
@@ -7,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import struct
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile

@@ -440,5 +440,3 @@ def apply_slide_motion(
         advance=advance,
     )
     return uses_timings
-
-

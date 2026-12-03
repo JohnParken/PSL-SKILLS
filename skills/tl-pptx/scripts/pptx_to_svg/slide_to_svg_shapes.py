@@ -504,5 +504,3 @@ def _convert_shape(node: ShapeNode, ctx: AssemblyContext, *, top_level: bool) ->
         top_level=top_level,
         extra_attrs=_geometry_group_attrs(geom),
     )
-
-

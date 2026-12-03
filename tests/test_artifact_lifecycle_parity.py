@@ -10,7 +10,9 @@ DIGEST_BOUND_FILES = {'archive_delivery.py', 'artifact_files.py'}
 
 
 class ParityTests(unittest.TestCase):
+    """Verify traced lifecycle code before the independent Skill packages are built."""
     def test_tl_docx_uses_tracked_delivery_copy(self):
+        """Compare TL-DOCX archive modules and source hashes with the public runtime."""
         source = BASELINE / 'scripts'
         target = ROOT / 'skills/tl-docx'
         manifest = json.loads((target / 'references/lifecycle-upstream.json').read_text(encoding='utf-8'))
@@ -26,6 +28,7 @@ class ParityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(original).hexdigest(), item['sha256'])
 
     def test_recorded_upstream_hashes_match_public_lifecycle_baseline(self):
+        """Check the public lifecycle manifest hashes against its current script bytes."""
         metadata = json.loads((BASELINE / 'upstream.json').read_text(encoding='utf-8'))
         self.assertEqual({item['file'] for item in metadata['files']},
                          {'router_config.py', 'output_location.py', 'artifact_files.py',
@@ -36,6 +39,7 @@ class ParityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(source).hexdigest(), item['sha256'])
 
     def test_flat_independent_delivery_copies_and_records_agree(self):
+        """Check ET and PPTX archive modules are exact copies with matching provenance."""
         for skill in ('et', 'pptx'):
             metadata = json.loads((ROOT / 'skills' / skill / 'references/lifecycle-upstream.json').read_text())
             self.assertEqual({item['file'] for item in metadata['files']},
@@ -50,6 +54,7 @@ class ParityTests(unittest.TestCase):
                     self.assertEqual(hashlib.sha256(installed).hexdigest(), item['installed_sha256'])
 
     def test_tl_pptx_tracks_the_shared_archive_runtime(self):
+        """Check TL-PPTX uses the same source and installation bytes for archive digest checks."""
         root = ROOT / 'skills/tl-pptx'
         records = json.loads((root / 'references/upstream.json').read_text())['files']
         for name in sorted(DIGEST_BOUND_FILES):
@@ -65,6 +70,7 @@ class ParityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(installed).hexdigest(), entry['sha256'])
 
     def test_cleanup_copies_are_exact_and_packaged(self):
+        """Require workflow and TL-PPTX cleanup copies and provenance in the runtime inventory."""
         for name in ('table-workflow', 'tl-pptx'):
             root = ROOT / 'skills' / name
             relative = 'references/cleanup-upstream.json'

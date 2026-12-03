@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -310,12 +311,26 @@ class CliRegressionTests(unittest.TestCase):
                              {'page.svg', 'bad.svg', 'page2.svg', 'odd.svg', 'measure.json'})
 
     def test_attribution_guard_supports_isolated_python(self):
-        """Integrity gate can be invoked directly with python -I -B."""
-        completed = subprocess.run(
-            [sys.executable, '-I', '-B', str(SCRIPT_ROOT / 'attribution_guard.py')],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(completed.returncode, 0, completed.stderr)
+        """The gate accepts a clean install and rejects bytecode in its scripts."""
+        with task_directory() as workspace:
+            install_root = workspace / 'installed-skill'
+            shutil.copytree(
+                SCRIPT_ROOT.parent, install_root,
+                ignore=shutil.ignore_patterns('__pycache__', 'test', '.venv'),
+            )
+            guard = install_root / 'scripts' / 'attribution_guard.py'
+            completed = subprocess.run(
+                [sys.executable, '-I', '-B', str(guard)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+
+            (install_root / 'scripts' / '__pycache__').mkdir()
+            cached = subprocess.run(
+                [sys.executable, '-I', '-B', str(guard)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(cached.returncode, 78, cached.stderr)
 
 
 if __name__ == '__main__':

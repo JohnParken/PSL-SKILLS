@@ -30,6 +30,7 @@ JSON_CHECKS = frozenset(('pptx',))
 
 
 def envelope(check_id, check_kind='environment'):
+    """Create the stable initial report shape for one supported Skill check."""
     return {'schema_version': 'skill_check_execution_v1', 'invocation_id': secrets.token_hex(16),
             'check_id': check_id, 'check_kind': check_kind, 'artifact_validation': 'not_run',
             'execution_status': 'not_started', 'check_status': 'not_run',
@@ -40,6 +41,7 @@ def envelope(check_id, check_kind='environment'):
 
 
 def capture_channels(report, stdout, stderr):
+    """Record bounded UTF-8 views and raw byte counts for child output streams."""
     for channel, raw in (('stdout', stdout), ('stderr', stderr)):
         raw = raw or b''
         report[channel + '_bytes'] = len(raw)
@@ -77,6 +79,7 @@ def check_passed(check_id, report, marker):
 
 
 def run_check(check_id, *, task_dir='.', skill=None, timeout=30):
+    """Run one allowlisted local check and report only confirmed check outcomes."""
     report = envelope(check_id, 'skill_structure' if check_id == 'skill-structure' else 'environment')
     try:
         if not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or not 0 < timeout <= 60:
@@ -127,6 +130,7 @@ def run_check(check_id, *, task_dir='.', skill=None, timeout=30):
 
 
 def main(argv=None):
+    """Parse a supported check request and emit its execution envelope as JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('check_id', choices=(*CHECKS, 'skill-structure'))
     parser.add_argument('--task-dir', required=True, help='confirmed relative task directory')

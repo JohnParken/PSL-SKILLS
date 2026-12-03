@@ -175,4 +175,3 @@ def validate_shadowed_deck_spec(
         declared_pages,
         validate_payload=False,
     )
-

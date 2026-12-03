@@ -451,5 +451,3 @@ def _render_xy(
                     f'stroke-width="{_fmt(max(0.6, style.marker_stroke_width))}"/>'
                 )
     return parts
-
-

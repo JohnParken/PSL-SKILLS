@@ -7,6 +7,7 @@ from _artifact_runtime.archive_delivery import (
 )
 
 MAX_DIAGNOSTIC_SAMPLES = 12
+_MISSING_QUESTION_ID_WARNING = 'Current host questionId is unavailable or invalid; archive not performed'
 
 
 def compact_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
@@ -97,6 +98,9 @@ def compact_write_receipt(result):
     if failures:
         receipt['archive_failures'] = failures
     warnings = list(delivery.get('warnings') or [])
+    # The structured host diagnostic already explains this warning in the compact receipt.
+    if delivery.get('reason_code') == 'current_question_id_unavailable' and receipt.get('archive_diagnostics'):
+        warnings = [warning for warning in warnings if warning != _MISSING_QUESTION_ID_WARNING]
     if warnings:
         receipt['warnings'] = warnings
     incomplete = result.get('status') == 'incomplete'

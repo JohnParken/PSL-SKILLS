@@ -369,5 +369,3 @@ def validate_slide_transition_xml(slide_xml: str | bytes) -> list[str]:
     except Exception as exc:
         return [f"invalid slide XML: {exc}"]
     return validate_slide_transition_structure(root) + validate_mce_prefixes(data)
-
-

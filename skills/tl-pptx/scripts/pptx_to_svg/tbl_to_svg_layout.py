@@ -352,9 +352,9 @@ def convert_tbl(
             rect_y = row_tops[r]
             rect_w = sum(col_widths[c:c + cell.col_span])
             rect_h = sum(row_heights[r:r + cell.row_span])
-            tcPr = cell.element.find("a:tcPr", NS)
+            cell_properties = cell.element.find("a:tcPr", NS)
             fill = _effective_cell_fill(
-                tcPr, table_style, r, palette,
+                cell_properties, table_style, r, palette,
                 id_prefix=f"{id_prefix}fill",
                 id_seq=grad_seq,
             )
@@ -375,14 +375,14 @@ def convert_tbl(
             tx_body = cell.element.find("a:txBody", NS)
             if tx_body is None:
                 continue
-            tcPr = cell.element.find("a:tcPr", NS)
+            cell_properties = cell.element.find("a:tcPr", NS)
             cell_x = col_lefts[c]
             cell_y = row_tops[r]
             cell_w = sum(col_widths[c:c + cell.col_span])
             cell_h = sum(row_heights[r:r + cell.row_span])
             cell_xfrm = Xfrm(x=cell_x, y=cell_y, w=cell_w, h=cell_h)
             text_result = _convert_cell_text(
-                tx_body, tcPr, cell_xfrm, palette, theme_fonts,
+                tx_body, cell_properties, cell_xfrm, palette, theme_fonts,
                 fallback_run_props=_table_text_run_props(
                     table_style, r, theme_fonts or {},
                 ),
@@ -406,7 +406,7 @@ def convert_tbl(
             cell_y = row_tops[r]
             cell_w = sum(col_widths[c:c + cell.col_span])
             cell_h = sum(row_heights[r:r + cell.row_span])
-            tcPr = cell.element.find("a:tcPr", NS)
+            cell_properties = cell.element.find("a:tcPr", NS)
             for tag, x1, y1, x2, y2 in (
                 ("a:lnT", cell_x, cell_y, cell_x + cell_w, cell_y),
                 ("a:lnR", cell_x + cell_w, cell_y, cell_x + cell_w, cell_y + cell_h),
@@ -414,7 +414,7 @@ def convert_tbl(
                 ("a:lnL", cell_x, cell_y, cell_x, cell_y + cell_h),
             ):
                 line_xml = _border_line(
-                    tcPr, table_style, r, c, len(rows), len(col_widths), tag,
+                    cell_properties, table_style, r, c, len(rows), len(col_widths), tag,
                     x1, y1, x2, y2, palette,
                     id_prefix=f"{id_prefix}stk", id_seq=marker_seq, defs=defs,
                 )
@@ -433,4 +433,3 @@ def convert_tbl(
 # ---------------------------------------------------------------------------
 # Geometry helpers
 # ---------------------------------------------------------------------------
-

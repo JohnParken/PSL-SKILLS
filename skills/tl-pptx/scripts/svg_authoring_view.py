@@ -418,4 +418,3 @@ from svg_authoring_view_cli import (
     build_parser,
     main,
 )
-

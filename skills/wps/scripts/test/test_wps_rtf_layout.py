@@ -1,4 +1,6 @@
 """Independent RTF control and content expectations; no visual QA claim."""
+import tempfile
+import unittest
 import sys
 from pathlib import Path
 
@@ -7,8 +9,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 from test_task_cli_support import task_api
 
-import tempfile
-import unittest
 from wps_rtf_builder import build_document_from_spec, escape_rtf_text
 from read_wps import read_bytes
 from run_wps_task import create_document

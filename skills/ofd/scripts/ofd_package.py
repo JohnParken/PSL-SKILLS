@@ -14,6 +14,8 @@ from ofd_common import (
 
 
 class Package:
+    """Read bounded ZIP members and XML parts under shared resource accounting."""
+
     def __init__(self, data, *, retain_structure=True):
         import io
         self.retain_structure = retain_structure
@@ -66,6 +68,7 @@ class Package:
         self.jpeg_case_recoveries = {}
 
     def reference(self, source, value, *, missing_ok=False, media_payload=False):
+        """Resolve and record a source-relative package member reference."""
         self.references += 1
         if self.references > LIMITS['references']:
             raise ReadError('limit: references')
@@ -111,6 +114,7 @@ class Package:
         return candidate
 
     def xml(self, name, expected=None, *, require_ofd=True):
+        """Parse and cache a bounded XML member after role and namespace checks."""
         if name in self.opaque_members:
             raise ReadError('conflicting XML part and opaque payload roles')
         if name in self.cache:
@@ -280,11 +284,13 @@ class Package:
         return root
 
     def account(self, record):
+        """Charge a retained structural record against the serialized-output budget."""
         self.serialized_cost += len(json.dumps(record, ensure_ascii=True))
         if self.serialized_cost > LIMITS["output_chars"] - 1024*1024:
             raise ReadError("limit: expanded output")
 
     def budget(self, root):
+        """Apply expanded-node and structural-output budgets to an XML subtree."""
         count = 0
         chars = 0
         for node in root.iter():
@@ -302,6 +308,7 @@ class Package:
             raise ReadError("limit: expanded nodes")
 
     def metadata(self, source, value, expected=None):
+        """Resolve an XML part and return its bounded per-node metadata records."""
         path = self.reference(source, value)
         root = self.xml(path, expected)
         self.budget(root)
@@ -310,6 +317,7 @@ class Package:
 
 
 def declare_payloads(package, source, root):
+    """Register opaque payloads declared by an active, typed OFD resource part."""
     # Only an active, typed OFD route can declare opaque payloads. A stray
     # XML file is data, not authority to hide another member from the scan.
     role = local(root.tag)

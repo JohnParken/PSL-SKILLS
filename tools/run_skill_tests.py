@@ -43,6 +43,7 @@ def _run_separate(directories, pattern, excluded):
 
 
 def main(argv=None):
+    """Discover tests in requested directories and return the unittest result status."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directories', type=Path, nargs='+', help='Test directories; multiple suites run in separate Python processes.')
     parser.add_argument('-p', '--pattern', default='test_*.py')

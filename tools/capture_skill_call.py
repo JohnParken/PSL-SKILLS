@@ -38,6 +38,7 @@ def _shell_status(return_code):
 
 
 def main(argv=None):
+    """Run one absolute child command and capture its streams and exit status."""
     arguments = sys.argv[1:] if argv is None else argv
     if arguments in (["-h"], ["--help"]):
         print(USAGE)

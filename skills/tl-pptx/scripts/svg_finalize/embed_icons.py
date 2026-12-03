@@ -576,28 +576,28 @@ def process_svg_file(
     """
     if not svg_path.exists():
         raise FileNotFoundError(f"SVG file not found: {svg_path}")
-    
+
     content = svg_path.read_text(encoding='utf-8')
-    
+
     # Match self-closing <use data-icon="..."/> placeholders. Attribute
     # parsing below accepts both single and double quotes.
     use_pattern = r'<use\b(?=[^>]*\bdata-icon\s*=)[^>]*/>'
     matches = list(re.finditer(use_pattern, content, re.IGNORECASE | re.DOTALL))
-    
+
     if not matches:
         if verbose:
             print(f"[SKIP] No icon placeholders: {svg_path}")
         return 0
-    
+
     replaced_count = 0
     new_content = content
     used_ids = collect_svg_ids(content)
-    
+
     # Replace from back to front to avoid position offset
     for match in reversed(matches):
         use_str = match.group(0)
         attrs = parse_use_element(use_str)
-        
+
         icon_name = attrs.get('icon')
         if not icon_name:
             raise ValueError(
@@ -628,22 +628,22 @@ def process_svg_file(
             raise ValueError(
                 f'{svg_path.name}: icon has no embeddable shapes: {icon_name}'
             )
-        
+
         replacement = generate_icon_group(attrs, elements, style, base_size, used_ids=used_ids)
-        
+
         if verbose or dry_run:
             print(f"  [*] {icon_name}: x={attrs.get('x', 0)}, y={attrs.get('y', 0)}, "
                   f"size={attrs.get('width', base_size)}, fill={color}, style={style}")
-        
+
         new_content = new_content[:match.start()] + replacement + new_content[match.end():]
         replaced_count += 1
-    
+
     if not dry_run and replaced_count > 0:
         svg_path.write_text(new_content, encoding='utf-8')
-    
+
     status = "[PREVIEW]" if dry_run else "[OK]"
     print(f"{status} {svg_path.name} ({replaced_count} icons)")
-    
+
     return replaced_count
 
 
@@ -659,22 +659,22 @@ Examples:
   python3 scripts/svg_finalize/embed_icons.py --dry-run svg_output/*.svg
         '''
     )
-    
+
     parser.add_argument('files', nargs='+', help='SVG files to process')
     parser.add_argument('--dry-run', action='store_true',
                         help='Only show what would be replaced, without modifying files')
     parser.add_argument('--verbose', '-v', action='store_true',
                         help='Show detailed information')
-    
+
     args = parser.parse_args()
-    
+
     if args.dry_run:
         print("[PREVIEW] Preview mode (no files will be modified)")
     print()
-    
+
     total_replaced = 0
     total_files = 0
-    
+
     try:
         for file_pattern in args.files:
             svg_path = Path(file_pattern)
@@ -691,7 +691,7 @@ Examples:
     except (OSError, ValueError) as exc:
         print(f'[ERROR] {exc}', file=sys.stderr)
         return 1
-    
+
     print()
     print(f"[Summary] Total: {total_files} file(s), {total_replaced} icon(s)" +
           (" (preview)" if args.dry_run else " replaced"))

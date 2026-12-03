@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Comprehensive unit tests for wps-export script functions, RTF engine, and CLI commands."""
+import contextlib
+import json
+import os
+import tempfile
+import unittest
+from unittest.mock import patch, MagicMock
 import sys
 from pathlib import Path
 
@@ -10,12 +16,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 
-import contextlib
-import json
-import os
-import tempfile
-import unittest
-from unittest.mock import patch, MagicMock
 
 import export_wps
 import wps_rtf_builder

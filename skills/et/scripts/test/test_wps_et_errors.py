@@ -9,7 +9,6 @@ import io
 from contextlib import redirect_stdout
 import subprocess
 import tempfile
-import sys
 import unittest
 from unittest.mock import patch
 

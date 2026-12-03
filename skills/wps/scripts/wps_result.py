@@ -17,4 +17,3 @@ def encode_result(result, *, limit=MAX_JSON_OUTPUT_BYTES, compact=False):
             raise ParseError('resource_limit', {'stage': 'output'}, 'JSON output exceeds 16 MiB')
         output.write(chunk)
     return output.getvalue()
-

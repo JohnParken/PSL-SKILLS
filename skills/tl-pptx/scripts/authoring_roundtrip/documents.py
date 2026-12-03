@@ -392,5 +392,3 @@ def _identity_pages(
         )
         for index in range(1, len(by_slide) + 1)
     )
-
-

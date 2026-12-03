@@ -1,5 +1,5 @@
-from __future__ import annotations
 """Archive an explicit list of this turn's completed deliverables, never scan folders."""
+from __future__ import annotations
 import argparse
 from contextlib import ExitStack
 import errno
@@ -588,7 +588,7 @@ def environment_check():
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument('outputs', nargs='*', help='explicit completed delivery files only')
     parser.add_argument('--protect-input', type=Path, action='append', default=[])
     parser.add_argument('--sha256', action='append', help='Original publication SHA-256, one per file in order')

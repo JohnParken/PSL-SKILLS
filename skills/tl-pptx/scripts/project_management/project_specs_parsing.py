@@ -385,5 +385,3 @@ def _validate_spec_lock_forbidden(
             f"and lacks the (user) tag: {row[:60]}"
         )
     return errors
-
-

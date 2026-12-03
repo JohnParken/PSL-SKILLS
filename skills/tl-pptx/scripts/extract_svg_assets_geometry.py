@@ -371,5 +371,3 @@ def _generated_asset_re(svg_stems: list[str], id_prefix: str) -> re.Pattern[str]
     prefix = f"{re.escape(id_prefix)}_" if id_prefix else ""
     stems = "|".join(re.escape(stem) for stem in svg_stems)
     return re.compile(rf"^{prefix}(?:{stems})_ill\d+\.svg$")
-
-

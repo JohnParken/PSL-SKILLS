@@ -390,5 +390,3 @@ def _paragraph_height(p: TextParagraph) -> float:
     )
     lines = _wrap_paragraph_into_lines(p, float("inf"))
     return _paragraph_height_from_lines(p, lines)
-
-

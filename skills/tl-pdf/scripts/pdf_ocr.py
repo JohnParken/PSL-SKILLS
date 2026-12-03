@@ -161,6 +161,7 @@ def _layout_line(words, size, crop):
 
 
 def valid_languages(languages: str) -> bool:
+    """Validate an OCR language specification before process execution."""
     return (
         isinstance(languages, str)
         and 0 < len(languages) <= MAX_LANGUAGE_SPEC_LENGTH

@@ -313,5 +313,3 @@ def _require_unique_target_ids(
     duplicates = _duplicate_target_ids(targets)
     if duplicates:
         raise ValueError(_duplicate_target_error(slide_name, duplicates))
-
-

@@ -283,5 +283,3 @@ def adopt_authoring_object(
         "removed_native_metadata": removed_metadata,
         "summary": str(summary_path),
     }
-
-

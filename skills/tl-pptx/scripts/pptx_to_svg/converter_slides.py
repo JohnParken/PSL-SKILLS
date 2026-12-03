@@ -355,5 +355,3 @@ def _render_part(
             part_show_master_sp(part) if role == "layout" else True
         ),
     )
-
-

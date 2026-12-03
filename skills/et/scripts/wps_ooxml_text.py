@@ -211,5 +211,3 @@ class TextReader:
     def raw_text(self, raw, sheet, ref):
         """Budget a raw saved scalar string as a cell value."""
         return self.budget_text(raw, sheet, ref)
-
-

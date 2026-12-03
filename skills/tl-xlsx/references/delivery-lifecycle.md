@@ -25,6 +25,8 @@
 
 创建与编辑的精简和详细回执均保留输入告警 `input_warnings`。其中 `formula_like_literal` 表示本次规格以 `value` 写入了以 `=` 开头的文本。记录包含受影响的总数 `count`、至多五个 `cells` 示例（`sheet` 和 `cell`）和改用 `formula` 的提示。计算结果状态与归档状态仍按各自回执判断。
 
+宿主 `questionId` 不可用时，精简回执通过 `archive_diagnostics` 给出已确认原因，并保留批次及逐项状态。原始通用告警保留在 `--verbose` 的 `delivery.warnings` 中。
+
 ## 归档状态核验与标准用户话术
 
 先按原发布摘要核验归档副本，再清理归档暂存及本轮登记的配置。归档暂存有残留时继续清理可确认归属的业务配置。已核验归档保留 `archive_status=success` 和 `archive_verified=true`，清理结果另报 `cleanup_complete=false`。

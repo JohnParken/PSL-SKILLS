@@ -453,4 +453,3 @@ from .elements_nested_svg import (
     _resolve_nested_svg_clip_geometry,
     convert_nested_svg,
 )
-

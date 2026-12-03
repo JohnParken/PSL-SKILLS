@@ -713,5 +713,3 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[receipt] {plan.project / INSTALL_RECEIPT_NAME}")
     print(_receipt(plan))
     return 0
-
-

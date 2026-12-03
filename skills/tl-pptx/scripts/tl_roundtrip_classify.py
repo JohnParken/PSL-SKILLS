@@ -464,5 +464,3 @@ def _roundtrip_slide_patches(
             ),
         )
     return patches
-
-

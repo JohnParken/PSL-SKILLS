@@ -1,4 +1,7 @@
 """Independent RTF bytes exercising partial recovery, not builder round trips."""
+import unittest
+import tempfile
+from unittest.mock import patch
 import sys
 from pathlib import Path
 
@@ -8,9 +11,6 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 from test_task_cli_support import task_api
 
 from test_task_cli_support import run_task_cli
-import unittest
-import tempfile
-from unittest.mock import patch
 
 from read_wps import read_bytes
 from wps_rtf_read import require_publishable_candidate
@@ -103,7 +103,7 @@ class RecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'cut.rtf'
             source.write_bytes(b'{\\rtf1 Reliable')
-            script = (Path(__file__).parents[1] / 'read_wps.py')
+            script = Path(__file__).parents[1] / 'read_wps.py'
             for output_format in ('json', 'text'):
                 result = run_task_cli([sys.executable, '-I', '-S', '-B', str(script), str(source), '--format', output_format, '--reading-mode', 'standard'],
                                         capture_output=True, text=True, check=False)

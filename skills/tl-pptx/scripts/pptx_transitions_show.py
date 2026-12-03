@@ -275,5 +275,3 @@ def set_directory_use_timings(
         path = extract_dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(payload)
-
-

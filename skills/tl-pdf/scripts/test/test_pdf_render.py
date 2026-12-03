@@ -65,7 +65,10 @@ def _png_image(rendered: pdf_render.RenderedPage) -> Image.Image:
 
 
 class PDFRenderTests(unittest.TestCase):
+    """Tests for bounded single-page rendering and crop geometry."""
+
     def test_color_png_and_normalized_crop_geometry(self) -> None:
+        """Check color PNG output and normalized crop geometry."""
         data = _pdf_fixture()
         full, issue = pdf_render.render_page(data, 1, dpi=72)
         self.assertIsNone(issue)
@@ -96,6 +99,7 @@ class PDFRenderTests(unittest.TestCase):
             self.assertEqual(image.getpixel((39, 29)), (0, 255, 0))
 
     def test_native_rotation_and_crop_use_displayed_top_left_coordinates(self) -> None:
+        """Verify that native rotation and crop use displayed top left coordinates."""
         data = _pdf_fixture(rotation=90)
         full, issue = pdf_render.render_page(data, 1, dpi=72)
         self.assertIsNone(issue)
@@ -122,6 +126,7 @@ class PDFRenderTests(unittest.TestCase):
             self.assertEqual(image.getpixel((23, 47)), (0, 0, 255))
 
     def test_default_dpi_and_grayscale_mode(self) -> None:
+        """Verify rendering uses the default DPI and grayscale mode."""
         rendered, issue = pdf_render.render_page(_pdf_fixture(), 1, grayscale=True)
         self.assertIsNone(issue)
         self.assertIsNotNone(rendered)
@@ -133,6 +138,7 @@ class PDFRenderTests(unittest.TestCase):
             self.assertEqual(image.size, (160, 100))
 
     def test_invalid_crops_have_a_stable_issue(self) -> None:
+        """Verify that invalid crops have a stable issue."""
         for crop in (
             [],
             (0, 0, 1),
@@ -152,6 +158,7 @@ class PDFRenderTests(unittest.TestCase):
                 )
 
     def test_bad_pdf_page_and_options_return_render_failed(self) -> None:
+        """Verify that bad PDF page and options return render failed."""
         valid = _pdf_fixture()
         for data, page, kwargs in (
             (b"not a pdf", 1, {}),
@@ -171,6 +178,7 @@ class PDFRenderTests(unittest.TestCase):
                 )
 
     def test_pixel_and_shape_bounds_are_checked_before_pdfium_render(self) -> None:
+        """Verify that pixel and shape bounds are checked before PDFium render."""
         original_render = pdfium.PdfPage.render
         calls = []
 
@@ -210,6 +218,7 @@ class PDFRenderTests(unittest.TestCase):
         self.assertEqual((rendered.width, rendered.height), (2_500, 2_500))
 
     def test_render_disables_annotations_and_form_drawing(self) -> None:
+        """Verify that render disables annotations and form drawing."""
         original_render = pdfium.PdfPage.render
         calls = []
 
@@ -226,6 +235,7 @@ class PDFRenderTests(unittest.TestCase):
         self.assertIs(calls[0]["may_draw_forms"], False)
 
     def test_png_byte_limit_and_memory_error_behavior(self) -> None:
+        """Verify PNG byte limits and MemoryError handling."""
         def oversized_save(image, output, **kwargs):
             output.write(b"x" * (pdf_render.MAX_PREVIEW_BYTES + 1))
 

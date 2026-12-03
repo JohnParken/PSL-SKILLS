@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261202.2022.4980"
+version: "20261203.0557.5576"
 description: 固定使用 openpyxl 3.0.7 运行时，读取、统计、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，支持预览、分组统计、子集公式计算与图表；编辑只作用于明确指定的单元格。不读取加密、签名、Strict OOXML、.et/.ett、.wps、.xls 或 .xlsb。
 dependency:
   python:

@@ -287,5 +287,3 @@ def _inferred_bounds(elem: ET.Element) -> tuple[float, float, float, float] | No
     for child in elem:
         bbox = _bbox_union(bbox, _fallback_bbox(child))
     return bbox
-
-

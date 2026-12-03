@@ -62,9 +62,11 @@ class MinimalRuntimeChecks(unittest.TestCase):
         navigation = (ROOT / "skills/document-navigation/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("导航无脚本，不创建文件或写入探针", navigation)
         self.assertLess(navigation.index("`ls -la`"), navigation.index("禁止用 `read_file`"))
-        for route in ("DOCX/DOTX", "ET/ETT", "PDF 读取 → `tl-pdf`", "不递归", "不保证宿主的实际加载顺序"):
-            self.assertIn(route, navigation)
-        self.assertIn("不用通用读取工具回退", navigation)
+        for rule in ("当前可用入口的描述", "确认支持该文件格式及所需的读取、创建、编辑或导出操作",
+                     "多个入口均满足要求时，选用一个可用入口", "缺少所需能力时说明缺口",
+                     "禁止用 `read_file` 直接读取 DOCX、ET、PDF", "也禁止改后缀、自行解包或用通用读取工具回退",
+                     "不递归", "不保证宿主的实际加载顺序"):
+            self.assertIn(rule, navigation)
         self.assertFalse((ROOT / "skills/artifact-lifecycle").exists())
         for skill, reference in (("tl-pptx", "workflows.md"), ("table-workflow", "plan-contract.md")):
             lifecycle = (ROOT / "skills" / skill / "references" / reference).read_text(encoding="utf-8")

@@ -336,5 +336,3 @@ def _write_artifacts(
         publish_staged_workspace(output_dir, staged_dir)
     finally:
         shutil.rmtree(staging_root, ignore_errors=True)
-
-

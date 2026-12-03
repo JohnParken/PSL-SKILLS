@@ -367,5 +367,3 @@ def _reject_symlink_ancestors(
                     "Managed artifact path crosses an unmanaged symlink: "
                     f"{relative}"
                 )
-
-

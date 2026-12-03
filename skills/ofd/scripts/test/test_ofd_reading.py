@@ -20,6 +20,8 @@ PACKAGER_SPEC.loader.exec_module(PACKAGER)
 
 
 class OfdReadingTests(unittest.TestCase):
+    """Verify page-text output, continuation cursors, and serialized reading budgets."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='ofd-reading-')
         self.path = Path(self.temp.name) / 'source.ofd'
@@ -28,9 +30,11 @@ class OfdReadingTests(unittest.TestCase):
         self.temp.cleanup()
 
     def write(self, files):
+        """Write the provided package fixture to this test's input path."""
         BASE.write_package(self.path, files)
 
     def multi_page(self, first='正文甲😀', second='正文乙'):
+        """Create a two-page package with independently configurable page text."""
         files = BASE.fixture(text=first)
         files['Doc/Document.xml'] = BASE.xml(
             'Document', '<ofd:CommonData/><ofd:Pages>'
@@ -43,6 +47,7 @@ class OfdReadingTests(unittest.TestCase):
         return files
 
     def cli(self, *args):
+        """Run the reader subprocess from the directory containing the test package."""
         import subprocess
         return subprocess.run(
             [sys.executable, '-I', '-S', '-B', str(Path(__file__).parents[1] / 'read_ofd.py'), *args],
@@ -333,7 +338,7 @@ class OfdReadingTests(unittest.TestCase):
         self.assertEqual(view['records'][0]['text'], '第二份')
 
     def test_long_run_continues_and_reassembles_unicode(self):
-        text = ('甲😀é\n' * 3000)
+        text = '甲😀é\n' * 3000
         self.write(BASE.fixture(text=text))
         result = READER.read_ofd_structure(self.path, document=1, page_start=1, page_end=1)
         cursor = None

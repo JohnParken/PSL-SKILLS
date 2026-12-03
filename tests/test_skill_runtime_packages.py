@@ -16,6 +16,7 @@ import os
 from io import BytesIO
 from pathlib import Path
 import re
+import runpy
 import shlex
 import shutil
 import stat
@@ -31,6 +32,7 @@ import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+DOCUMENT_CASES = runpy.run_path(str(Path(__file__).with_name('runtime_package_document_cases.py')))
 NAMES = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
          'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps')
 
@@ -55,10 +57,12 @@ runpy.run_path(entry, run_name='__main__')
 
 
 def digest(data):
+    """Fingerprint source, archives and installed package bytes with SHA-256."""
     return hashlib.sha256(data).hexdigest()
 
 
 def fingerprints(root):
+    """Snapshot eligible files below a directory without reading private fonts."""
     # Private installation fonts must not be inspected or redistributed.
     return {p.relative_to(root).as_posix(): digest(p.read_bytes())
             for p in root.rglob('*') if p.is_file()
@@ -66,6 +70,7 @@ def fingerprints(root):
 
 
 def builder():
+    """Load the repository packager used to construct our installation fixtures."""
     spec = importlib.util.spec_from_file_location('all_runtime_packager', ROOT / 'tools/package_skills.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -73,6 +78,7 @@ def builder():
 
 
 class SkillRuntimePackages(unittest.TestCase):
+    """Accept separate read-only runtime packages using synthetic task fixtures."""
     @classmethod
     def setUpClass(cls):
         if sys.version_info < (3, 12, 11) or expat.version_info < (2, 6, 0):
@@ -133,6 +139,7 @@ class SkillRuntimePackages(unittest.TestCase):
                     'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [{'name': 'questionId', 'value': 'package-test'}]})}
 
     def invoke(self, name, script, *args, payload=None, expected=0, site_packages=False, interpreter=None):
+        """Run one installed command with an isolated task directory and verify its exit code."""
         allowed = {name}
         if name == 'table-workflow':
             allowed.update(('tl-xlsx', 'tll-xlsx', 'et'))
@@ -153,9 +160,11 @@ class SkillRuntimePackages(unittest.TestCase):
         return result
 
     def write_json(self, name, value):
+        """Write a UTF-8 JSON fixture in this test’s fresh task directory."""
         (self.work / name).write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
 
     def workbook(self, output='source.xlsx'):
+        """Create a small installed TL-XLSX workbook with text identifiers and amounts."""
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '金额'},
                 'A2': {'value': '000123'}, 'B2': {'value': 12}, 'A3': {'value': '乙'}, 'B3': {'value': 8}}}]}
         self.write_json('spec.json', spec)
@@ -163,6 +172,7 @@ class SkillRuntimePackages(unittest.TestCase):
         return spec
 
     def test_all_packages_exact_untransformed_and_readonly(self):
+        """Verify manifest bytes, test exclusion and enforced read-only installations."""
         for name, skill in self.installs.items():
             with self.subTest(skill=name):
                 selected = self.packager.collect_files(ROOT / 'skills' / name)
@@ -178,6 +188,7 @@ class SkillRuntimePackages(unittest.TestCase):
                     (skill / 'read-only-probe').write_bytes(b'not permitted')
 
     def test_wps_native_chart_from_readonly_package(self):
+        """Read saved native chart data through the isolated WPS entry."""
         scripts = ROOT / 'skills/wps/scripts'
         code = ('import sys; from pathlib import Path\n'
                 'sys.path[:0] = sys.argv[1:]\n'
@@ -203,6 +214,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'chart.docx').read_bytes(), before)
 
     def test_wps_create_read_edit(self):
+        """Create, read and reflow an RTF-backed WPS document through installed commands."""
         self.invoke('wps', 'run_wps_task.py', 'check')
         self.invoke('wps', 'read_wps.py', '--check')
         self.invoke('wps', 'run_wps_task.py', 'create', 'source.wps',
@@ -214,6 +226,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'source.wps').read_bytes(), original)
 
     def test_wps_reads_stored_png_from_readonly_package(self):
+        """Retrieve stored PNG bytes from an installed WPS reader without rendering."""
         # Fixture builder belongs to the source tests. The runtime process
         # reads the resulting bytes from its task directory with no repository access.
         fixture_dir = str(ROOT / 'skills/wps/scripts/test')
@@ -244,6 +257,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'binary.wps').read_bytes(), original)
 
     def test_wps_reads_grouped_merges_from_readonly_package(self):
+        """Check that WPS-table merge groups survive isolated readback."""
         fixture_code = (
             'from pathlib import Path\n'
             'import sys\n'
@@ -264,6 +278,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'tables.doc').read_bytes(), original)
 
     def test_wps_reads_nested_ownership_from_readonly_package(self):
+        """Preserve the owning parent row and cell for a nested WPS table."""
         fixture_code = (
             'from pathlib import Path\n'
             'import sys\n'
@@ -285,6 +300,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'nested.doc').read_bytes(), original)
 
     def test_wps_reads_chart_caches_from_readonly_package(self):
+        """Read saved OOXML chart values and text from its WPS document container."""
         fixture_code = (
             'from pathlib import Path\n'
             'import sys\n'
@@ -311,6 +327,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(path.read_bytes(), original)
 
     def test_et_synthetic_ooxml_read_and_analysis(self):
+        """Use the installed ET reader and analyzer on a synthetic OOXML workbook."""
         self.invoke('et', 'et_cli.py', 'run', '--check')
         self.invoke('et', 'analyze_et.py', '--check')
         self.workbook()
@@ -343,6 +360,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'synthetic.et').read_bytes(), source)
 
     def test_et_default_chart_from_readonly_package(self):
+        """Return accessible chart caches through the default ET content view."""
         scripts = ROOT / 'skills/et/scripts'
         code = ('import sys; from pathlib import Path\n'
                 'sys.path[:0] = sys.argv[1:]\n'
@@ -362,6 +380,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'chart.et').read_bytes(), before)
 
     def test_et_synthetic_biff8_compatibility_in_readonly_package(self):
+        """Read synthetic BIFF8 content and report compatibility gaps in isolation."""
         fixture_root = ROOT / 'skills/et/scripts/test'
         with patch.object(sys, 'path', [str(fixture_root), *sys.path]):
             from test_wps_biff8 import cell, rec, workbook
@@ -400,6 +419,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(path.read_bytes(), source)
 
     def test_ofd_read_only_package(self):
+        """Extract selected OFD text from a read-only installation and leave task files intact."""
         self.invoke('ofd', 'read_ofd.py', '--check')
         installed = self.installs['ofd']
         for name in ('scripts/generate_ofd.py', 'scripts/check_generated_ofd.py',
@@ -427,6 +447,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertTrue({'archive_status', 'archive_attempted', 'final_deliverables'}.isdisjoint(result))
 
     def test_pptx_svg_generation_readback(self):
+        """Create a native PPTX from SVG and verify the saved slide via the installed reader."""
         self.invoke('pptx', 'pptx.py', 'check')
         svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><text x="80" y="100" font-size="32">独立演示验收</text></svg>'
         self.invoke('pptx', 'pptx.py', 'create', '-', 'deck.pptx', payload={
@@ -475,6 +496,7 @@ class SkillRuntimePackages(unittest.TestCase):
             self.assertEqual(result['slides'][0]['content_assessment'], full['slides'][0]['content_assessment'])
 
     def test_pptx_structured_content_and_fragment_reassembly(self):
+        """Reassemble bounded slide fragments and compare them with the full structured result."""
         # Runtime reads only the standalone package; fixtures contain no user data.
         payload = json.loads((self.installs['pptx'] / 'assets/example.json').read_text(encoding='utf-8'))
         payload['slides'] = payload['slides'][1:3]
@@ -529,6 +551,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(assembled, full['slides'])
 
     def test_provider_archive_and_workflow_registered_cleanup(self):
+        """Archive a verified workbook and clean registered workflow intermediates."""
         self.invoke('table-workflow', 'lifecycle.py', 'check')
         (self.work / 'input.txt').write_bytes(b'protected input')
         self.invoke('table-workflow', 'lifecycle.py', 'plan', 'task.cleanup.json', '--file', 'temporary.txt',
@@ -548,11 +571,13 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual((self.work / 'output/package-test/final.txt').read_bytes(), b'verified result')
 
     def test_standards_checks_all_independent_packages(self):
+        """Apply the strict Skill structure check to every installed package."""
         for name, installed in self.installs.items():
             with self.subTest(skill=name):
                 self.invoke('skill-development-standards', 'check_skill.py', installed, '--strict')
 
     def test_bank_writing_complete_reference_closure(self):
+        """Ensure the writing runtime distributes the complete documented set of references."""
         skill = self.installs['general-writing']
         source = ROOT / 'skills/general-writing'
         expected = {p.relative_to(source).as_posix() for p in (source / 'references').rglob('*') if p.is_file()}
@@ -563,6 +588,7 @@ class SkillRuntimePackages(unittest.TestCase):
                 self.assertTrue((skill / relative.rstrip('.')).exists(), f'{path.name}: missing {relative}')
 
     def test_dps_isolated_content_and_current_edit(self):
+        """Read DPS content in isolation and follow the current legacy presentation edit."""
         fixture_path = ROOT / 'skills/dps/scripts/test/dps_fixtures.py'
         spec = importlib.util.spec_from_file_location('dps_package_fixtures', fixture_path)
         fixture = importlib.util.module_from_spec(spec)
@@ -591,26 +617,11 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(fingerprints(self.work), initial_work)
 
     def test_tl_pdf_reads_contents_from_isolated_install(self):
-        if any(importlib.util.find_spec(module) is None for module in ('pdfplumber', 'pypdfium2')):
-            self.skipTest('TL-PDF package requires pinned pdfplumber and pypdfium2')
-        fixture_path = ROOT / 'skills/tl-pdf/scripts/test/test_tl_pdf_cli.py'
-        spec = importlib.util.spec_from_file_location('tl_pdf_package_fixtures', fixture_path)
-        fixture = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(fixture)
-        pdf = self.work / 'source.pdf'
-        pdf.write_bytes(fixture.pdf_fixture([fixture.stream_text(b'Isolated PDF text', 720)]))
-        before = fingerprints(self.work)
-        self.work.chmod(0o555)
-        self.addCleanup(self.work.chmod, 0o755)
-        checked = self.invoke('tl-pdf', 'tl_pdf.py', '--check', site_packages=True)
-        self.assertEqual(checked.stdout.strip(), 'environment-ok')
-        data = json.loads(self.invoke('tl-pdf', 'tl_pdf.py', pdf.name, site_packages=True).stdout)
-        self.assertEqual(data, {'status': 'ok', 'items': [
-            {'file': 'source.pdf', 'page': 1, 'total_pages': 1, 'content': ['Isolated PDF text']},
-        ], 'next_cursor': None})
-        self.assertEqual(fingerprints(self.work), before)
+        """Read synthetic PDF content without modifying the isolated task inputs."""
+        DOCUMENT_CASES['exercise_pdf_package'](self, fingerprints)
 
     def test_tll_xlsx_legacy_dependency_read_write_and_profile_parity(self):
+        """Check compatibility workbook creation, readback and profiles with openpyxl 3.0.7."""
         entry = 'xlsx_cli.py'
         dependencies = json.loads(self.invoke('tll-xlsx', entry, 'capabilities').stdout)
         self.assertEqual(dependencies['skill'], 'tll-xlsx')
@@ -689,6 +700,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(scopes, {'GlobalRate': 'workbook', 'LocalLabel': 'Data'})
 
     def test_shared_xlsx_sheet_hints_report_widths_and_layout_check(self):
+        """Compare worksheet hints, report widths and layout checks across both XLSX providers."""
         legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
         if not legacy_python:
             self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
@@ -759,6 +771,7 @@ class SkillRuntimePackages(unittest.TestCase):
                             self.assertLessEqual(len(result.stdout.encode('utf-8')), 512)
 
     def test_tll_xlsx_streaming_and_sparse_profile_match_standard_runtime(self):
+        """Compare bounded and sparse reads with the standard XLSX provider."""
         legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
         if not legacy_python:
             self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
@@ -828,6 +841,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(results['tl-xlsx'], results['tll-xlsx'])
 
     def test_tl_xlsx_reads_creates_and_edits_from_isolated_install(self):
+        """Exercise installed XLSX creation, controlled edits and content paging."""
         entry = 'xlsx_cli.py'
         without_dependency = self.invoke('tl-xlsx', entry, 'run', 'check', expected=1)
         self.assertEqual('failed', json.loads(without_dependency.stdout)['status'])
@@ -863,217 +877,11 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(prof['schema_version'], 'tl_xlsx_pandas_profile_v1')
 
     def test_tl_docx_reads_creates_and_edits_from_isolated_install(self):
-        entry = 'tl_docx.py'
-        without_dependency = self.invoke('tl-docx', entry, 'check', expected=1)
-        self.assertEqual('error', json.loads(without_dependency.stdout)['status'])
-        available = subprocess.run([sys.executable, '-I', '-B', '-c', 'import docx; assert docx.__version__ == "1.2.0"'],
-                                   env=self.env, capture_output=True, check=False, timeout=20)
-        if available.returncode:
-            self.skipTest('python-docx 1.2.0 not available to the selected interpreter with site enabled')
-
-        def call(*args, **kwargs):
-            response = self.invoke('tl-docx', entry, *args, site_packages=True, **kwargs)
-            return json.loads(response.stdout)
-
-        self.assertEqual('environment-ok', call('check', '--write')['status'])
-        draft_id = '6074c6a1747e4aadad5635c02012601f'
-        self.assertIn('create-draft', call('capabilities')['capabilities'])
-        self.assertEqual(0, call('draft', 'start', draft_id)['bytes'])
-        appended = call('draft', 'append', draft_id, 0, payload={
-            'blocks': [{'type': 'heading', 'level': 1, 'text': '分段草稿'}]})
-        drafted = call('create', 'drafted.docx', '--draft', draft_id, '--draft-bytes', appended['bytes'])
-        self.assertEqual(('verified', 'success'), (drafted['status'], drafted['archive_status']))
-        self.assertTrue(drafted['cleanup']['draft_removed'])
-        self.assertFalse((self.work / ('.tl-docx-' + draft_id + '.draft.json')).exists())
-        self.assertEqual('分段草稿', call('read', 'drafted.docx', '--summary')['records'][0]['text'])
-        styled = call('create', 'styled.docx', '--verbose', payload={
-            'profile': 'academic', 'styles': {'body': {'size_pt': 13}},
-            'page': {'margin_mm': 20},
-            'blocks': [{'type': 'heading', 'level': 1, 'text': 'Styled section'},
-                       {'type': 'paragraph', 'text': 'Styled content'}]})
-        self.assertEqual('verified', styled['status'])
-        self.assertEqual('verified', styled['result']['content_verification']['status'])
-        summary = call('read', 'styled.docx', '--summary')
-        self.assertEqual('Styled section', summary['records'][0]['text'])
-        created = call('create', 'source.docx', payload={'blocks': [{'type': 'paragraph', 'text': '月报原文'}]})
-        self.assertEqual('verified', created['status'])
-        self.assertEqual('success', created['archive_status'])
-        original = (self.work / 'source.docx').read_bytes()
-        formatted = call('edit', 'source.docx', 'formatted.docx', payload={'operations': [
-            {'type': 'format_run', 'paragraph_index': 0, 'run_index': 0,
-             'expected_text': '月报原文', 'expected_run_text': '月报原文',
-             'format': {'font_ascii': 'Arial', 'font_east_asia': '黑体', 'bold': True}}]})
-        self.assertEqual('edited', formatted['status'])
-        self.assertEqual(original, (self.work / 'source.docx').read_bytes())
-        check_request = {'operations': [{'type': 'format_run', 'paragraph_index': 0, 'run_index': 0,
-                         'expected_text': '月报原文', 'expected_run_text': '月报原文',
-                         'format': {'font_ascii': 'Arial', 'font_east_asia': '黑体', 'bold': True}}]}
-        task_before = fingerprints(self.work)
-        checked = call('verify-format', 'source.docx', 'formatted.docx', payload=check_request)
-        self.assertEqual('format_checked', checked['status'])
-        self.assertEqual('captured_input_bytes', checked['scope'])
-        self.assertEqual(task_before, fingerprints(self.work))
-        same = call('verify-format', 'source.docx', 'source.docx', payload=check_request, expected=1)
-        self.assertEqual('format_check_inputs_not_distinct', same['error_code'])
-        from docx import Document  # Synthetic multi-paragraph, multi-run cell fixture.
-        cell_document = Document()
-        cell = cell_document.add_table(rows=1, cols=1).cell(0, 0)
-        cell.paragraphs[0].add_run('left')
-        cell.paragraphs[0].add_run('right')
-        cell.add_paragraph('second')
-        cell_document.save(self.work / 'cells.docx')
-        cell_source = (self.work / 'cells.docx').read_bytes()
-        anchor = {'table_index': 0, 'row_index': 0, 'cell_index': 0, 'paragraph_index': 0,
-                  'run_index': 0, 'expected_text': 'leftright', 'expected_run_text': 'left'}
-        cell_edited = call('edit', 'cells.docx', 'cells-edited.docx', payload={'operations': [
-            dict(anchor, type='format_cell_run', format={'bold': True}),
-            dict(anchor, type='replace_cell_run_text', text='updated')]})
-        self.assertEqual('edited', cell_edited['status'])
-        self.assertEqual(cell_source, (self.work / 'cells.docx').read_bytes())
-        cell_result = Document(self.work / 'cells-edited.docx').tables[0].cell(0, 0)
-        self.assertEqual(['updatedright', 'second'], [paragraph.text for paragraph in cell_result.paragraphs])
-        self.assertTrue(cell_result.paragraphs[0].runs[0].bold)
-        merged_document = Document()
-        merged_cell = merged_document.add_table(rows=2, cols=2).cell(0, 0)
-        merged_cell.merge(merged_document.tables[0].cell(1, 1)).text = 'Merged origin'
-        merged_document.save(self.work / 'merged.docx')
-        merge_request = {'operations': [{'type': 'format_cell_run', 'table_index': 0, 'row_index': 0,
-                         'cell_index': 0, 'paragraph_index': 0, 'run_index': 0,
-                         'expected_text': 'Merged origin', 'expected_run_text': 'Merged origin',
-                         'expected_merge': {'grid_column': 0, 'colspan': 2, 'rowspan': 2},
-                         'format': {'bold': True}}]}
-        self.assertEqual('edited', call('edit', 'merged.docx', 'merged-formatted.docx', payload=merge_request)['status'])
-        self.assertEqual('format_checked', call('verify-format', 'merged.docx', 'merged-formatted.docx',
-                                               payload=merge_request)['status'])
-        unsafe_xml = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-                      '<w:body>' + '<w:sdt>' * 260 + '<w:p/>' + '</w:sdt>' * 260 + '</w:body></w:document>')
-        with zipfile.ZipFile(BytesIO(original)) as before, zipfile.ZipFile(self.work / 'deep.docx', 'w') as after:
-            for member in before.namelist():
-                after.writestr(member, unsafe_xml.encode() if member == 'word/document.xml' else before.read(member))
-        deep = call('read', 'deep.docx', '--max-output-bytes', '12000', expected=1)
-        self.assertEqual('resource_limit_exceeded', deep['error_code'])
-        self.assertFalse(deep['retryable'])
-        story_document = Document()
-        story_document.add_paragraph('Body')
-        story_header = story_document.sections[0].header
-        story_footer = story_document.sections[0].footer
-        story_header.paragraphs[0].text = 'Header'
-        story_footer.paragraphs[0].text = 'Footer'
-        story_part = str(story_header.part.partname).lstrip('/')
-        footer_part = str(story_footer.part.partname).lstrip('/')
-        story_document.save(self.work / 'stories.docx')
-        story_source = (self.work / 'stories.docx').read_bytes()
-        story_anchor = {'part': story_part, 'paragraph_index': 0, 'run_index': 0,
-                        'expected_text': 'Header', 'expected_run_text': 'Header'}
-        story_edited = call('edit', 'stories.docx', 'stories-edited.docx', payload={'operations': [
-            dict(story_anchor, type='format_story_run', format={'bold': True}),
-            dict(story_anchor, type='replace_story_run_text', text='Updated header'),
-            dict(story_anchor, type='replace_story_run_text', part=footer_part,
-                 expected_text='Footer', expected_run_text='Footer', text='Updated footer')]})
-        self.assertEqual('edited', story_edited['status'])
-        self.assertEqual(story_source, (self.work / 'stories.docx').read_bytes())
-        story_result = Document(self.work / 'stories-edited.docx')
-        self.assertEqual('Updated header', story_result.sections[0].header.paragraphs[0].text)
-        self.assertTrue(story_result.sections[0].header.paragraphs[0].runs[0].bold)
-        self.assertEqual('Updated footer', story_result.sections[0].footer.paragraphs[0].text)
-        with zipfile.ZipFile(BytesIO(story_source)) as before, zipfile.ZipFile(self.work / 'stories-edited.docx') as after:
-            self.assertEqual(before.namelist(), after.namelist())
-            self.assertEqual({story_part, footer_part}, {name for name in before.namelist() if before.read(name) != after.read(name)})
-        call('edit', 'stories.docx', 'story-refused.docx', payload={'operations': [
-            dict(story_anchor, type='format_story_run', format={'bold': True}),
-            {'type': 'format_run', 'paragraph_index': 0, 'run_index': 0,
-             'expected_text': 'Body', 'expected_run_text': 'Body', 'format': {'bold': True}}]}, expected=1)
-        self.assertFalse((self.work / 'story-refused.docx').exists())
-        paragraphs = ['Page row ' + str(index) + ' ' + 'x' * 80 for index in range(24)]
-        call('create', 'paged report.docx', payload={'blocks': [{'type': 'paragraph', 'text': text} for text in paragraphs]})
-        response = self.invoke('tl-docx', entry, 'read', 'paged report.docx', '--cache', '--max-output-bytes', '2500', site_packages=True)
-        collected = []
-        for _ in range(100):
-            self.assertLessEqual(len(response.stdout.encode('utf-8')), 2500)
-            page = json.loads(response.stdout)
-            collected.extend(record['text'] for record in page['records'] if record['type'] == 'paragraph')
-            self.assertNotIn('continuation', page)
-            self.assertNotIn('next_cursor', page)
-            options = page['next_arguments']
-            if not page['has_more']:
-                self.assertIsNone(options)
-                self.assertEqual('released', page['cache']['status'])
-                break
-            self.assertIsInstance(options, list)
-            self.assertNotIn('paged report.docx', options)
-            response = self.invoke('tl-docx', entry, 'read', *options, '--', 'paged report.docx', site_packages=True)
-        else:
-            self.fail('Continuation did not terminate')
-        self.assertEqual(paragraphs, collected)
-        self.assertFalse(list(self.work.glob('.tl-docx-read-*.cache')))
-        small = call('read', 'paged report.docx', '--max-output-bytes', '512', expected=1)
-        self.assertEqual('output_budget_exceeded', small['error_code'])
-        self.assertTrue(small['retryable'])
-        self.assertIn('action', small['next_action'])
-        usage = call('read', 'source.docx', '--content', '--full', expected=2)
-        self.assertEqual('invalid_arguments', usage['error_code'])
-        result = call('read', 'source.docx')
-        self.assertEqual('content', result['view'])
-        self.assertIn('月报原文', [item.get('text') for item in result['records']])
-        detailed = call('read', 'source.docx', '--full')
-        self.assertNotEqual('content', detailed['view'])
-        self.assertTrue(any('path' in item for item in detailed['records']))
-        content = call('read', 'source.docx', '--content')
-        self.assertEqual('content', content['view'])
-        self.assertIn('月报原文', [item.get('text') for item in content['records']])
-        self.assertFalse(content['has_more'])
-        spec = {'operations': [{'type': 'replace_run_text', 'paragraph_index': 0, 'run_index': 0,
-                                'expected_text': '月报原文', 'expected_run_text': '月报原文', 'text': '月报修订'}]}
-        edited = call('edit', 'source.docx', 'result.docx', '--verbose', payload=spec)
-        self.assertEqual('edited', edited['status'])
-        self.assertEqual('success', edited['archive_status'])
-        self.assertTrue(edited['cleanup']['manifest_removed'])
-        self.assertEqual(original, (self.work / 'source.docx').read_bytes())
-        with zipfile.ZipFile(BytesIO(original)) as source, zipfile.ZipFile(self.work / 'result.docx') as target:
-            self.assertEqual(source.namelist(), target.namelist())
-            self.assertEqual(['word/document.xml'], [name for name in source.namelist() if source.read(name) != target.read(name)])
-        comment = {'action': 'add', 'paragraph_index': 0, 'expected_text': '月报原文', 'anchor_text': '月报原文',
-                   'text': '请核对', 'author': '复核人'}
-        annotated = call('comments', 'source.docx', payload=comment)
-        self.assertEqual('source_批注版.docx', annotated['output'])
-        listed = call('comments', annotated['output'], payload={'action': 'list'})
-        self.assertEqual('modern', listed['mode'])
-        self.assertEqual('请核对', listed['comments'][0]['text'])
-        # Exercise the three parity paths together through the installed public CLI.
-        official = call('create', 'notice.docx', payload={'profile': 'official-basic', 'heading_numbering': 'chinese',
-            'blocks': [{'type': 'heading', 'level': 1, 'text': '办理事项'},
-                       {'type': 'list', 'ordered': True, 'list_id': 'steps', 'start': 3, 'items': ['复核']},
-                       {'type': 'official_signature', 'issuer': '办公室', 'date': '2026年11月19日'},
-                       {'type': 'section_break', 'break_type': 'next_page', 'page': {'orientation': 'landscape'}},
-                       {'type': 'paragraph', 'text': '附件'}]})
-        self.assertEqual('verified', official['status'])
-        rows = call('read', 'notice.docx', '--full')['records']
-        labels = {r['text']: r['numbering']['label'] for r in rows if r.get('type') == 'paragraph'
-                  and 'label' in r.get('numbering', {})}
-        self.assertEqual({'办理事项': '一、', '复核': '3.'}, labels)
-        for word in ('办公室', '2026年11月19日', '附件'):
-            self.assertTrue(any(r.get('text') == word for r in rows))
-        state_request = {'id': listed['comments'][0]['id'], 'expected_text': '请核对'}
-        closed = call('comments', annotated['output'], 'closed.docx', payload=dict(state_request, action='resolve'))
-        self.assertTrue(call('comments', closed['output'], payload={'action': 'list'})['comments'][0]['resolved'])
-        opened = call('comments', closed['output'], 'reopened.docx', payload=dict(state_request, action='reopen'))
-        self.assertFalse(call('comments', opened['output'], payload={'action': 'list'})['comments'][0]['resolved'])
-        risk = call('create', 'risks.docx', payload={'blocks': [{'type': 'page_break'}]})
-        self.assertEqual('verified', risk['status'])
-        audit = call('validate', 'risks.docx', '--strict-pagination', expected=2)
-        self.assertTrue(audit['layout']['pagination_warnings'])
-        structure = call('read', 'source.docx', '--format', 'structure', '--revisions', 'all', '--xml-part', 'word/document.xml')
-        self.assertEqual(['word/document.xml'], [record['part'] for record in structure['records']])
-        export = call('read', 'source.docx', '--report', '-o', 'report.json', '--delivery')
-        self.assertEqual('exported', export['status'])
-        self.assertEqual('success', export['archive_status'])
-        self.assertEqual('report', json.loads((self.work / 'report.json').read_bytes())['view'])
-        substituted = call('replace', 'source.docx', 'filled.docx', '--verbose',
-                           payload={'replacements': [{'old': '月报原文', 'new': '月报填写'}]})
-        self.assertEqual([1], substituted['result']['rule_counts'])
-        self.assertEqual(original, (self.work / 'source.docx').read_bytes())
+        """Exercise installed DOCX drafting, creation, reading, editing and verification."""
+        DOCUMENT_CASES['exercise_docx_package'](self, fingerprints)
 
     def test_workflow_explicit_independent_providers_and_missing_refusal(self):
+        """Verify explicit provider configuration and rejection when a required path is absent."""
         workflow = 'table_workflow.py'
         deployment = tempfile.TemporaryDirectory(prefix='tl-xlsx-workflow-', dir=self.root)
         self.addCleanup(deployment.cleanup)
@@ -1106,6 +914,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(fingerprints(self.work), before)
 
     def test_table_workflow_explicit_tll_xlsx_provider_applies_and_delivers(self):
+        """Apply a workflow through the explicit legacy XLSX provider and verify its output."""
         legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
         if not legacy_python:
             self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')

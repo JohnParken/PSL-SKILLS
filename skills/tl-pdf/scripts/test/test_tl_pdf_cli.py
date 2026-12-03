@@ -19,6 +19,7 @@ from tl_pdf import options, read_content
 
 
 def restore_sparse_rows(rows):
+    """Decode sparse rows while preserving null, empty, and omitted cells."""
     restored = []
     for mask, *values in rows:
         values = iter(values)
@@ -29,10 +30,12 @@ def restore_sparse_rows(rows):
 
 
 def stream_text(text, y, x=38, mode=0, size=10):
+    """Create a text drawing command for a synthetic PDF page."""
     return b'BT /F1 %d Tf %d Tr %d %d Td (%s) Tj ET\n' % (size, mode, x, y, text)
 
 
 def pdf_fixture(streams):
+    """Build a minimal PDF from the supplied page content streams."""
     kids = ' '.join(f'{4 + 2 * index} 0 R' for index in range(len(streams)))
     objects = [
         b'<< /Type /Catalog /Pages 2 0 R >>',
@@ -62,31 +65,38 @@ def pdf_fixture(streams):
 
 
 class PDFCommandTests(unittest.TestCase):
+    """End-to-end CLI tests for PDF reading, pagination, rendering, and input safety."""
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='tl-pdf-task-')
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
 
     def run_cli(self, *args, entry=ENTRY):
+        """Run the CLI in the isolated task directory and capture its result."""
         return subprocess.run([sys.executable, '-I', '-B', str(entry), *args], cwd=self.work,
                               env={**os.environ, 'PATH': ''}, capture_output=True, timeout=36, check=False)
 
     def run_instrumented_cli(self, setup, *args):
+        """Run setup code before invoking the CLI entry point in a subprocess."""
         entry = self.work / 'instrumented.py'
         entry.write_text(f'import sys\nsys.path.insert(0, {str(ENTRY.parent)!r})\nimport tl_pdf\n'
                          f'tl_pdf.__file__ = __file__\n{setup}\nraise SystemExit(tl_pdf.main())\n', encoding='utf-8')
         return self.run_cli(*args, entry=entry)
 
     def read(self, *args, status=0):
+        """Run the CLI and decode its successful JSON response."""
         result = self.run_cli(*args)
         self.assertEqual(result.returncode, status, (result.stdout[:1000], result.stderr))
         self.assertEqual(result.stderr, b'')
         return json.loads(result.stdout)
 
     def write(self, filename, *streams):
+        """Write a named synthetic PDF built from the supplied content streams."""
         (self.work / filename).write_bytes(pdf_fixture(streams))
 
     def test_check_capabilities_and_invalid_request(self):
+        """Verify capability output and rejection of invalid CLI requests."""
         check = self.run_cli('--check')
         self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b'environment-ok\n', b''))
         capabilities = self.read('--capabilities')
@@ -111,6 +121,7 @@ class PDFCommandTests(unittest.TestCase):
                                  (2, b'', b'invalid_arguments\n'))
 
     def test_operation_checks_isolate_pdfium_and_ocr_failures(self):
+        """Verify that operation checks isolate PDFium and OCR failures."""
         self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
         disabled_pdfium = '''
 installed_version = tl_pdf.version
@@ -134,6 +145,7 @@ tl_pdf.version = version_without_pdfium
         self.assertEqual((missing.returncode, missing.stdout, missing.stderr), (2, b'', b'ocr_unavailable\n'))
 
     def test_aligned_financial_rows_and_header_are_emitted_once_in_both_views(self):
+        """Verify that aligned financial rows and header are emitted once in both views."""
         content = stream_text(b'Before the table', 744)
         content += stream_text(b'Item', 280) + stream_text(b'Balance', 280, x=240)
         for row, name, number in ((0, b'Fees', b'1,234'), (1, b'Refunds', b'-45'), (2, b'Net', b'1,189')):
@@ -150,6 +162,7 @@ tl_pdf.version = version_without_pdfium
                 self.assertEqual(table['rows'], [['Item', 'Balance'], ['Fees', '1,234'], ['Refunds', '-45'], ['Net', '1,189']])
 
     def test_prose_columns_and_short_pairs_remain_text(self):
+        """Verify that prose columns and short pairs remain text."""
         content = b''.join(stream_text(left, y) + stream_text(right, y, x=300) for y, left, right in (
             (720, b'Left text one', b'Right text one'), (700, b'Left text two', b'Right text two'),
             (680, b'Left text three', b'Right text three'), (650, b'One numeric line', b'123'),
@@ -161,6 +174,7 @@ tl_pdf.version = version_without_pdfium
         self.assertIn('Right text three', '\n'.join(page['content']))
 
     def test_separate_ruled_strips_keep_the_same_row_label(self):
+        """Verify that separate ruled strips keep the same row label."""
         content = b''.join(b'%d %d 74 18 re S\n' % (x, y) for x in (35, 115, 195) for y in (630, 648, 666))
         for row, items in enumerate(((b'Sales', b'12,346', b'9,876'), (b'Fees', b'1,020', b'908'),
                                      (b'Total', b'13,366', b'10,784'))):
@@ -173,6 +187,7 @@ tl_pdf.version = version_without_pdfium
                                          ['Total', '13,366', '10,784']])
 
     def test_ocr_is_opt_in_and_validates_page_and_language_scope(self):
+        """Verify OCR is opt-in and validates requested page and language scope."""
         self.write('page.pdf', stream_text(b'Native text', 720))
         for extra, error in ((('--ocr', 'eng'), b'ocr_requires_pages\n'),
                              (('--ocr', '../lang', '--pages', '1'), b'invalid_ocr_language\n')):
@@ -186,6 +201,7 @@ tl_pdf.version = version_without_pdfium
         self.assertEqual(self.read('page.pdf')['items'][0]['content'], ['Native text'])
 
     def test_ocr_batch_is_resumable_and_keeps_independent_page_issues(self):
+        """Verify that OCR batch is resumable and keeps independent page issues."""
         snapshots = [Snapshot('pages.pdf', pdf_fixture([b'', b'', b'']))]
         args = options(['pages.pdf', '--ocr', 'eng', '--pages', '1-3'])
         with patch('tl_pdf.read_ocr', side_effect=[('first', None), ('', 'ocr_timeout'), ('third', None)]):
@@ -201,6 +217,7 @@ tl_pdf.version = version_without_pdfium
         self.assertIsNone(rest['next_cursor'])
 
     def test_find_uses_all_terms_and_returns_bounded_page_hits(self):
+        """Verify keyword search requires all terms and returns bounded page hits."""
         self.write('find.pdf', stream_text(b'Annual Report', 720), stream_text(b'Parent Revenue', 730)
                    + stream_text(b'Operating Income', 715), stream_text(b'Consolidated Operating Income', 740))
         result = self.read('--find', 'parent revenue', '--find', 'operating income',
@@ -211,6 +228,7 @@ tl_pdf.version = version_without_pdfium
         self.assertIsNone(result['next_cursor'])
 
     def test_find_cursor_moves_across_empty_batches_and_binds_terms(self):
+        """Verify that find cursor moves across empty batches and binds terms."""
         self.write('find.pdf', *([stream_text(b'Irrelevant', 720)] * 32), stream_text(b'Far Away', 720))
         first = self.read('--find', 'Far Away', 'find.pdf')
         self.assertEqual(first['items'], [])
@@ -223,6 +241,7 @@ tl_pdf.version = version_without_pdfium
         self.assertEqual((changed.returncode, changed.stdout, changed.stderr), (2, b'', b'cursor_scope_changed\n'))
 
     def test_render_outputs_local_binary_png_and_refuses_multiple_pages(self):
+        """Verify that render outputs local binary PNG and refuses multiple pages."""
         self.write('picture.pdf', b'1 0 0 rg 0 0 612 792 re f\n')
         result = self.run_cli('--render', '--pages', '1', '--crop', '0.25,0.25,0.75,0.75', 'picture.pdf')
         self.assertEqual((result.returncode, result.stderr), (0, b''))
@@ -236,6 +255,7 @@ tl_pdf.version = version_without_pdfium
         self.assertEqual((invalid.returncode, invalid.stdout, invalid.stderr), (2, b'', b'render_requires_one_page\n'))
 
     def test_ocr_fragments_keep_provenance_and_invalidate_if_recognition_changes(self):
+        """Verify that OCR fragments keep provenance and invalidate if recognition changes."""
         snapshots = [Snapshot('page.pdf', pdf_fixture([b'']))]
         args = options(['page.pdf', '--ocr', 'chi_sim+eng', '--pages', '1', '--max-output-bytes', '4096'])
         body = '中文扫描\n金额 12,345\n' * 300
@@ -265,6 +285,7 @@ tl_pdf.version = version_without_pdfium
                 read_content(snapshots, args)
 
     def test_batch_summary_ranges_source_order_and_no_metadata(self):
+        """Verify batched summaries return per-file page ranges in source order without PDF metadata."""
         self.write('甲 报告.pdf', stream_text(b'FIRST', 720), stream_text(b'SECOND', 720))
         self.write('B.Pdf', stream_text(b'THIRD', 720), stream_text(b'FOURTH', 720))
         inventory = self.read('--summary', '甲 报告.pdf', 'B.Pdf')
@@ -277,6 +298,7 @@ tl_pdf.version = version_without_pdfium
         self.assertIsNone(result['next_cursor'])
 
     def test_malformed_file_and_out_of_range_do_not_drop_other_files(self):
+        """Verify that malformed file and out of range do not drop other files."""
         (self.work / 'bad.pdf').write_bytes(b'%PDF-1.4\nnot a document\n')
         self.write('short.pdf', stream_text(b'NOT SELECTED', 720))
         self.write('good.pdf', b'', stream_text(b'KEPT', 720))
@@ -292,6 +314,7 @@ tl_pdf.version = version_without_pdfium
         ], 'next_cursor': None})
 
     def test_mixed_page_ranges_keep_requested_pages_and_report_missing_intervals(self):
+        """Verify that mixed page ranges keep requested pages and report missing intervals."""
         self.write('short.pdf', stream_text(b'SHORT ONE', 720), stream_text(b'SHORT TWO', 720))
         self.write('long.pdf', *(stream_text(f'LONG {page}'.encode(), 720) for page in range(1, 7)))
         base = ['--pages', '1-3,5-6', 'short.pdf', 'long.pdf']
@@ -311,6 +334,7 @@ tl_pdf.version = version_without_pdfium
         self.assertEqual((item['page'], item['content'], item['missing_pages']), (1, [], [[3, 3]]))
 
     def test_timeout_preserves_prior_page_and_resumes_after_the_omission(self):
+        """Verify that timeout preserves prior page and resumes after the omission."""
         self.write('three.pdf', *(stream_text(text, 720) for text in (b'FIRST', b'SLOW', b'THIRD')))
         stall_page_two = '''
 from time import sleep
@@ -335,6 +359,7 @@ tl_pdf.project_selection = slow_projection
         self.assertIsNone(follow['next_cursor'])
 
     def test_input_budget_returns_earlier_and_later_pdf_content(self):
+        """Verify that input budget returns earlier and later PDF content."""
         self.write('first.pdf', stream_text(b'FIRST PDF', 720))
         self.write('omitted.pdf', stream_text(b'EXTRA PDF', 720) + b'%' + b' ' * 1500 + b'\n')
         self.write('last.pdf', stream_text(b'LAST PDF', 720))
@@ -348,6 +373,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual(last['content'], ['LAST PDF'])
 
     def test_excess_inline_images_keep_the_visible_text_layer(self):
+        """Verify that excess inline images keep the visible text layer."""
         image = b'q 10 0 0 10 100 300 cm BI /W 1 /H 1 /BPC 8 /CS /RGB ID \x00\x00\x00 EI Q\n'
         self.write('images.pdf', stream_text(b'VERIFIABLE TITLE', 720) + image * 1001)
         item, = self.read('images.pdf', status=3)['items']
@@ -355,6 +381,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual(item['issues'], ['image_limit', 'images_unread'])
 
     def test_hidden_render_modes_and_scan_gap(self):
+        """Verify invisible text is omitted and unsupported inline images report a scan gap."""
         content = (stream_text(b'secret-invisible', 730, mode=3)
                    + stream_text(b'secret-clipping-only', 710, mode=7)
                    + stream_text(b'painted text', 690)
@@ -366,6 +393,7 @@ tl_pdf.project_selection = slow_projection
                                            'issues': ['hidden_text_omitted', 'images_unread']}])
 
     def test_byte_pagination_preserves_multibyte_text_and_checks_scope(self):
+        """Verify that byte pagination preserves multibyte text and checks scope."""
         lines = [f'{index:02d} café '.encode('cp1252') + b'A' * 52 for index in range(62)]
         self.write('甲.pdf', b''.join(stream_text(line, 757 - 11 * index) for index, line in enumerate(lines)))
         self.write('后.pdf', stream_text(b'BATCH END', 720))
@@ -415,6 +443,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual((changed_bytes.returncode, changed_bytes.stderr), (2, b'cursor_scope_changed\n'))
 
     def test_page_work_limit_resumes_the_next_physical_page(self):
+        """Verify that page work limit resumes the next physical page."""
         self.write('long.pdf', *(stream_text(f'PAGE {i}'.encode(), 720) for i in range(1, 10)))
         data = self.read('long.pdf')
         self.assertEqual([item['page'] for item in data['items']], list(range(1, 9)))
@@ -431,6 +460,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual((stale.returncode, stale.stdout, stale.stderr), (2, b'', b'cursor_scope_changed\n'))
 
     def test_budget_splits_a_table_on_rows_with_stable_positions(self):
+        """Verify that budget splits a table on rows with stable positions."""
         row_count = 49
         rows = []
         grid = [b'0.65 w\n']
@@ -461,6 +491,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual(initial_table['rows'] + remaining_table['rows'], rows)
 
     def test_compact_sparse_rows_round_trip_nulls_empty_cells_and_ragged_widths(self):
+        """Verify compact sparse rows round-trip nulls, empty cells, and ragged widths."""
         first = [None] * 15
         first[0], first[5], first[14] = '起', '', '終'
         second = [None] * 11
@@ -476,6 +507,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual(next_position.page, 1)
 
     def test_compact_dense_table_uses_standard_rows(self):
+        """Verify that compact dense table uses standard rows."""
         rows = [[f'{index:02d}-dense-cell' for index in range(8)] for _ in range(3)]
         fragment, _ = add_fragment([], {'file': 'x.pdf', 'page': 1}, [rows], Position(), 16384, 'compact')
         table = fragment['content'][0]
@@ -483,6 +515,7 @@ tl_pdf.project_selection = slow_projection
         self.assertNotIn('sparse_rows', table)
 
     def test_compact_footer_is_returned_only_on_first_page_fragment(self):
+        """Verify that compact footer is returned only on first page fragment."""
         grid = [b'0.65 w\n']
         for y in range(700, 99, -12):
             grid.append(b'32 %d m 580 %d l S\n' % (y, y))
@@ -505,6 +538,7 @@ tl_pdf.project_selection = slow_projection
         self.assertEqual(last['items'][0]['content'][-1], '007')
 
     def test_compact_table_budget_and_page_cursor_preserve_all_content(self):
+        """Verify that compact table budget and page cursor preserve all content."""
         row_count = 49
         rows = []
         grid = [b'0.65 w\n']
@@ -555,6 +589,7 @@ tl_pdf.project_selection = slow_projection
         self.assertIn('PAGE TWO', [item['content'][0] for item in data['items'] if item['page'] == 2])
 
     def test_links_fifo_and_special_files_are_rejected_without_touching_original(self):
+        """Verify that links FIFO and special files are rejected without touching original."""
         self.write('original.pdf', stream_text(b'ORIGINAL', 720))
         original = self.work / 'original.pdf'
         before = hashlib.sha256(original.read_bytes()).hexdigest()
