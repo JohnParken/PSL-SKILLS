@@ -9,6 +9,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 from dps_fixtures import compound, container, presentation_streams, rec
+from dps_cfb import CompoundFile
 from dps_page import content_page
 from dps_records import ReadError
 from read_dps import read_bytes
@@ -146,6 +147,42 @@ class DpsResilienceTests(unittest.TestCase):
             "cfb_trailing_unaligned_bytes",
         })
         self.assertEqual(len(doc["slides"]), 2)
+
+    def test_cfb_unreachable_empty_directory_entry_is_partial_for_presentations(self):
+        """Keep live presentation streams when an empty CFB directory entry is unreachable."""
+        raw = bytearray(compound({**presentation_streams(), "Unused": b""}))
+        sector_size = 512
+        directory_entry_size = 128
+        directory_entry_index = 2
+        right_sibling_offset = 72
+        free_sector = 0xFFFFFFFF
+        first_directory_sector = struct.unpack_from("<I", raw, 48)[0]
+        directory_offset = (first_directory_sector + 1) * sector_size
+        struct.pack_into("<I", raw,
+                         directory_offset + directory_entry_index * directory_entry_size + right_sibling_offset,
+                         free_sector)
+        raw = bytes(raw)
+
+        doc = read_bytes(raw)
+        self.assertEqual(doc["status"], "partial")
+        self.assertTrue(any(issue["code"] == "cfb_unreachable_directory_entries" for issue in doc["issues"]))
+        self.assertEqual([slide["title"] for slide in doc["slides"]], ["首先显示", "保留的中文标题"])
+        with self.assertRaisesRegex(ValueError, "Unreachable nonempty directory entries"):
+            CompoundFile(raw)
+
+    def test_ooxml_core_slide_relationship_decodes_space_target(self):
+        """Resolve a percent-encoded space in a referenced core slide target."""
+        with zipfile.ZipFile(BytesIO(_base_ooxml())) as zf:
+            members = {name: zf.read(name) for name in zf.namelist()}
+        members["ppt/slides/slide 1.xml"] = members.pop("ppt/slides/slide1.xml")
+        members["[Content_Types].xml"] = members["[Content_Types].xml"].replace(
+            b"/ppt/slides/slide1.xml", b"/ppt/slides/slide%201.xml")
+        members["ppt/_rels/presentation.xml.rels"] = members["ppt/_rels/presentation.xml.rels"].replace(
+            b'Target="slides/slide1.xml"', b'Target="slides/slide%201.xml"')
+
+        doc = read_bytes(_zip_ooxml(members))
+        self.assertEqual(doc["status"], "ok")
+        self.assertEqual(doc["slides"][0]["blocks"][0]["text"], "首页正常正文")
 
     def test_ooxml_single_bad_slide_does_not_abort_remaining_slides(self):
         """Keep valid OOXML slides when one slide part has malformed XML."""
