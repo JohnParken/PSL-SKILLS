@@ -1,8 +1,8 @@
 # tl-pdf：读取一份或多份 PDF
 
-Skill 版本 `20261203.0512.3940`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
+Skill 版本 `20261203.1020.4689`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
 
-投影修订 6 在分页解析超时时回传已读页和续读游标。图片对象超限或批次剩余字节不足时保留其他可读内容。可用 `--allow-partial-pages` 在不同页数的文件上读取实际存在的请求页。修订 5 及更早的游标需按原范围重新读取。
+投影修订 7 将内嵌书签切换到基础解析器。渲染在隔离工作进程中加载固定安装包随附的原生 PDFium 库，省去包装层的平台探测。修订 6 及更早的游标需按原范围重新读取。
 
 命令行默认返回二维行数组。主入口的模型读取示例选用 `--view compact`，宽表片段可用可逆列掩码减少空占位。表下留白充分、靠页底居中的孤立数字可作为候选印刷页码放到 `footer_number`，引用继续使用物理页。紧凑与标准视图各自续读。
 
@@ -17,7 +17,7 @@ Skill 版本 `20261203.0512.3940`。部署命令和最短读取流程见 [正式
 
 ## 依赖与部署
 
-使用 `pdfplumber==0.11.9` 和它固定依赖的 `pdfminer.six==20251230` 读取文字、表格、表单和批注。`pypdfium2==5.7.0` 读取书签并渲染复核与 OCR 所需图像。传递依赖包括 Pillow、cryptography 及其依赖，目标平台的渲染环境须有兼容的 PDFium 运行库。`--check` 核对基础读取，`--check-render` 核对渲染，`--check-ocr LANG` 同时核对预装 Tesseract 和所需语言数据。
+使用 `pdfplumber==0.11.9` 和它固定依赖的 `pdfminer.six==20251230` 读取文字、表格、表单、批注和书签。渲染及 OCR 底图通过 CFFI 调用 `pypdfium2==5.7.0` 分发包随附的原生 PDFium 库，使用 Pillow 编码 PNG。CFFI 和 Pillow 已在 CPython 上的 PDF 解析依赖树中，现明确声明为渲染所需组件。`--check` 核对基础读取，`--check-render` 核对原生库，`--check-ocr LANG` 同时核对预装 Tesseract 和所需语言数据。宿主需允许启动隔离 Python 进程。
 
 独立 ZIP 通过 [显式清单](../../packaging/runtime-manifests/tl-pdf.json) 构建。部署方预装 Python ≥3.10、上述组件和传递依赖到 Skill 内 `scripts/.venv`，并提供 POSIX 路径安全能力。测试、依赖安装和宿主集成均在运行包外。
 

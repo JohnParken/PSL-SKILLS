@@ -5,6 +5,7 @@
     "references/reading-contract.md",
     "requirements.txt",
     "scripts/pdf_annotations.py",
+    "scripts/pdf_bookmarks.py",
     "scripts/pdf_input.py",
     "scripts/pdf_locator.py",
     "scripts/pdf_ocr.py",
@@ -13,6 +14,7 @@
     "scripts/pdf_render.py",
     "scripts/pdf_table_details.py",
     "scripts/pdf_visibility.py",
+    "scripts/pdfium_native.py",
     "scripts/tl_pdf.py"
   ],
   "exclude_prefixes": ["scripts/test/"],

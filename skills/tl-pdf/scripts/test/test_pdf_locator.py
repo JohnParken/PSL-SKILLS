@@ -17,9 +17,9 @@ from pdf_locator import (
     MAX_MATCH_BLOCK_BYTES,
     MAX_SEARCH_TERMS,
     parse_printed_toc,
-    read_bookmarks,
     read_search_page,
 )
+from pdf_bookmarks import read_bookmarks
 
 
 def _pdf_fixture(
@@ -27,6 +27,8 @@ def _pdf_fixture(
     *,
     crops: tuple[tuple[int, int, int, int] | None, ...] | None = None,
     outlines: tuple[dict[str, object], ...] = (),
+    named_destinations: tuple[tuple[str, str, int], ...] = (),
+    utf8_named_destinations: bool = False,
 ) -> bytes:
     """Create a small valid PDF with one-byte ToUnicode text and optional outlines."""
     glyph_codes: dict[str, int] = {}
@@ -61,6 +63,29 @@ def _pdf_fixture(
     catalog = b"<< /Type /Catalog /Pages 2 0 R"
     if outline_root is not None:
         catalog += f" /Outlines {outline_root} 0 R /PageMode /UseOutlines".encode("ascii")
+    legacy_destinations = [
+        f"/{name} [{page_objects[page_index]} 0 R /Fit]"
+        for name, location, page_index in named_destinations
+        if location == "legacy"
+    ]
+    if legacy_destinations:
+        catalog += (" /Dests << " + " ".join(legacy_destinations) + " >>").encode("ascii")
+    tree_destinations = []
+    for name, location, page_index in named_destinations:
+        if location != "tree":
+            continue
+        key = f"({name})"
+        if utf8_named_destinations:
+            encoded_name = b"\xef\xbb\xbf" + name.encode("utf-8")
+            key = f"<{encoded_name.hex().upper()}>"
+        tree_destinations.append(f"{key} [{page_objects[page_index]} 0 R /Fit]")
+    if tree_destinations:
+        # Exercise a /Kids path before reaching the name-tree leaf.
+        catalog += (
+            " /Names << /Dests << /Kids [<< /Names ["
+            + " ".join(tree_destinations)
+            + "] >>] >> >>"
+        ).encode("ascii")
     objects[0] = catalog + b" >>"
     kids = " ".join(f"{number} 0 R" for number in page_objects)
     objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode("ascii")
@@ -112,14 +137,31 @@ def _pdf_fixture(
             parent_id = outline_root if parent_index is None else node_ids[parent_index]
             for offset, index in enumerate(members):
                 outline = outlines[index]
-                title = str(outline["title"]).encode("utf-16-be").hex().upper()
-                body = f"<< /Title <FEFF{title}> /Parent {parent_id} 0 R".encode("ascii")
+                title_text = str(outline["title"])
+                if outline.get("utf8_title"):
+                    title = (b"\xef\xbb\xbf" + title_text.encode("utf-8")).hex().upper()
+                else:
+                    title = "FEFF" + title_text.encode("utf-16-be").hex().upper()
+                body = f"<< /Title <{title}> /Parent {parent_id} 0 R".encode("ascii")
                 if offset:
                     body += f" /Prev {node_ids[members[offset - 1]]} 0 R".encode("ascii")
-                if offset + 1 < len(members):
+                if outline.get("cycle_next"):
+                    body += f" /Next {node_ids[index]} 0 R".encode("ascii")
+                elif offset + 1 < len(members):
                     body += f" /Next {node_ids[members[offset + 1]]} 0 R".encode("ascii")
                 if outline.get("external"):
                     body += b" /A << /S /URI /URI (https://example.invalid) >>"
+                elif outline.get("action") == "goto":
+                    page_index = int(outline.get("page", 0))
+                    body += (
+                        f" /A << /S /GoTo /D [{page_objects[page_index]} 0 R /Fit] >>"
+                    ).encode("ascii")
+                elif "named" in outline:
+                    if outline.get("named_utf8"):
+                        named = str(outline["named"]).encode("utf-8")
+                        body += b" /Dest (\xef\xbb\xbf" + named + b")"
+                    else:
+                        body += f" /Dest /{outline['named']}".encode("ascii")
                 else:
                     page_index = int(outline.get("page", 0))
                     body += f" /Dest [{page_objects[page_index]} 0 R /Fit]".encode("ascii")
@@ -164,6 +206,10 @@ class PDFLocatorTests(unittest.TestCase):
         with pdfplumber.open(BytesIO(data)) as pdf:
             return parse_printed_toc(pdf.pages[page_number - 1])
 
+    def _bookmarks(self, data: bytes):
+        with pdfplumber.open(BytesIO(data)) as pdf:
+            return read_bookmarks(pdf)
+
     def test_bookmarks_read_internal_destinations_and_ignore_external_actions(self):
         """Verify that bookmarks read internal destinations and ignore external actions."""
         data = _pdf_fixture(
@@ -173,7 +219,7 @@ class PDFLocatorTests(unittest.TestCase):
                 {"title": "外部链接", "external": True},
             ),
         )
-        blocks, issues = read_bookmarks(data, 2)
+        blocks, issues = self._bookmarks(data)
         self.assertEqual(issues, [])
         self.assertEqual(
             blocks,
@@ -185,8 +231,91 @@ class PDFLocatorTests(unittest.TestCase):
 
     def test_bookmarks_are_empty_normally_and_malformed_inputs_are_reported(self):
         """Verify that bookmarks are empty normally and malformed inputs are reported."""
-        self.assertEqual(read_bookmarks(_pdf_fixture(), 1), ([], []))
-        self.assertEqual(read_bookmarks(b"not a pdf", 1), ([], ["bookmark_unreadable"]))
+        self.assertEqual(self._bookmarks(_pdf_fixture()), ([], []))
+        self.assertEqual(read_bookmarks(object()), ([], ["bookmark_unreadable"]))
+
+    def test_bookmarks_resolve_internal_goto_and_both_named_destination_forms(self):
+        """Resolve internal GoTo actions and old and name-tree named destinations."""
+        data = _pdf_fixture(
+            pages=((), ()),
+            outlines=(
+                {"title": "内部动作", "action": "goto", "page": 0},
+                {"title": "旧式目标", "named": "LegacyTarget"},
+                {"title": "名称树目标", "named": "TreeTarget", "named_utf8": True},
+            ),
+            named_destinations=(
+                ("LegacyTarget", "legacy", 1),
+                ("TreeTarget", "tree", 0),
+            ),
+            utf8_named_destinations=True,
+        )
+        blocks, issues = self._bookmarks(data)
+        self.assertEqual(issues, [])
+        self.assertEqual(
+            [block["heading"]["target_page"] for block in blocks],
+            [1, 2, 1],
+        )
+
+    def test_invalid_named_destination_key_does_not_hide_later_valid_keys(self):
+        """Skip an oversized key, keep its diagnostic, and index later valid names."""
+        data = _pdf_fixture(
+            pages=((), ()),
+            outlines=({"title": "可用旧式目标", "named": "LegacyTarget"},),
+            named_destinations=(
+                ("X" * 257, "legacy", 0),
+                ("LegacyTarget", "legacy", 1),
+            ),
+        )
+        blocks, issues = self._bookmarks(data)
+        self.assertEqual(issues, ["bookmark_limit"])
+        self.assertEqual(blocks[0]["heading"]["target_page"], 2)
+
+    def test_bookmark_cycle_reports_unreadable_and_keeps_prior_valid_entries(self):
+        """A cyclic /Next link stops safely after retaining the first valid entry."""
+        data = _pdf_fixture(
+            pages=((),),
+            outlines=(
+                {"title": "有效书签", "page": 0, "cycle_next": True},
+                {"title": "不可达书签", "page": 0},
+            ),
+        )
+        blocks, issues = self._bookmarks(data)
+        self.assertEqual(issues, ["bookmark_unreadable"])
+        self.assertEqual(
+            blocks,
+            [
+                {
+                    "heading": {
+                        "title": "有效书签",
+                        "source": "bookmark",
+                        "level": 0,
+                        "target_page": 1,
+                    }
+                }
+            ],
+        )
+
+    def test_bookmark_title_utf8_bytes_remain_bounded_after_decoding(self):
+        """Decoded multibyte titles stay within the serialized bookmark byte cap."""
+        data = _pdf_fixture(
+            pages=((),),
+            outlines=({"title": "中" * 300, "page": 0, "utf8_title": True},),
+        )
+        blocks, issues = self._bookmarks(data)
+        self.assertEqual(issues, ["bookmark_limit"])
+        self.assertEqual(len(blocks), 1)
+        title = blocks[0]["heading"]["title"]
+        self.assertLessEqual(len(title.encode("utf-8")), 512)
+
+    def test_bookmark_titles_decode_pdf_20_utf8_bom(self):
+        """Decode a PDF 2.0 UTF-8 BOM bookmark title as UTF-8."""
+        data = _pdf_fixture(
+            pages=((),),
+            outlines=({"title": "UTF8书签", "page": 0, "utf8_title": True},),
+        )
+        blocks, issues = self._bookmarks(data)
+        self.assertEqual(issues, [])
+        self.assertEqual(blocks[0]["heading"]["title"], "UTF8书签")
 
     def test_search_matches_cjk_spacing_casefold_nfkc_and_multiple_terms(self):
         """Verify search handles CJK spacing, case folding, NFKC normalization, and multiple terms."""

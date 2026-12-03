@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import itertools
 import json
 import math
 import re
@@ -11,15 +10,9 @@ import unicodedata
 from typing import Any
 
 from pdf_projection import MAX_PAGE_CHARACTERS, MAX_PAGE_DIMENSION, MAX_PAGE_IMAGES
-from pdf_paging import MAX_PAGES
 from pdf_visibility import ContentPage
 
 
-MAX_BOOKMARK_BYTES = 48 * 1024 * 1024
-MAX_BOOKMARKS = 256
-MAX_BOOKMARK_DEPTH = 24
-MAX_BOOKMARK_TITLE_BYTES = 512
-MAX_BOOKMARK_TITLE_CHARACTERS = 256
 MAX_SEARCH_LINES = 4_096
 MAX_SEARCH_TERMS = 4
 MAX_SEARCH_TERM_BYTES = 64
@@ -52,77 +45,6 @@ class _Hit:
     start: int
     end: int
     term_index: int
-
-
-def read_bookmarks(data: bytes, page_count: int) -> tuple[list[dict], list[str]]:
-    """Read a bounded PDFium outline without following external actions."""
-    if not isinstance(data, bytes) or len(data) > MAX_BOOKMARK_BYTES:
-        return [], ["bookmark_limit"]
-    if type(page_count) is not int or not 1 <= page_count <= MAX_PAGES:
-        return [], ["bookmark_unreadable"]
-
-    try:
-        import pypdfium2 as pdfium
-
-        document = pdfium.PdfDocument(data)
-    except MemoryError:
-        raise
-    except Exception:
-        return [], ["bookmark_unreadable"]
-
-    blocks: list[dict] = []
-    issues: set[str] = set()
-    try:
-        bookmarks = itertools.islice(
-            document.get_toc(max_depth=MAX_BOOKMARK_DEPTH), MAX_BOOKMARKS + 1
-        )
-        for index, bookmark in enumerate(bookmarks):
-            if index >= MAX_BOOKMARKS:
-                issues.add("bookmark_limit")
-                break
-            try:
-                title = _clean_text(bookmark.get_title(), MAX_BOOKMARK_TITLE_CHARACTERS)
-                if not title:
-                    issues.add("bookmark_unreadable")
-                    continue
-                if len(title.encode("utf-8")) > MAX_BOOKMARK_TITLE_BYTES:
-                    title = _truncate_utf8(title, MAX_BOOKMARK_TITLE_BYTES)
-                    issues.add("bookmark_limit")
-                level = bookmark.level
-                if type(level) is not int or not 0 <= level < MAX_BOOKMARK_DEPTH:
-                    issues.add("bookmark_unreadable")
-                    continue
-
-                heading = {"title": title, "source": "bookmark", "level": level}
-                # PDFium returns a PdfDest only for an internal PDF destination.
-                # Reading the destination never opens URI or other PDF actions.
-                destination = bookmark.get_dest()
-                if destination is not None:
-                    target_index = destination.get_index()
-                    if type(target_index) is int and 0 <= target_index < page_count:
-                        heading["target_page"] = target_index + 1
-                    else:
-                        issues.add("bookmark_unreadable")
-                blocks.append({"heading": heading})
-                if level == MAX_BOOKMARK_DEPTH - 1 and bookmark.get_count() > 0:
-                    issues.add("bookmark_limit")
-            except MemoryError:
-                raise
-            except Exception:
-                issues.add("bookmark_unreadable")
-    except MemoryError:
-        raise
-    except Exception:
-        issues.add("bookmark_unreadable")
-    finally:
-        try:
-            document.close()
-        except MemoryError:
-            raise
-        except Exception:
-            issues.add("bookmark_unreadable")
-
-    return blocks, sorted(issues)
 
 
 def read_search_page(page: Any, terms: tuple[str, ...]) -> tuple[list[dict], list[str]]:

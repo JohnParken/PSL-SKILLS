@@ -27,7 +27,7 @@ from pdf_paging import (DEFAULT_BUDGET, MAX_BUDGET, MAX_PAGES, MIN_BUDGET, PAGE_
                         read_cursor)
 
 DEPENDENCIES = {'pdfplumber': ('pdfplumber', '0.11.9'),
-                'pdfminer.six': ('pdfminer', '20251230'), 'pypdfium2': ('pypdfium2', '5.7.0')}
+                'pdfminer.six': ('pdfminer', '20251230')}
 TIMEOUT_SECONDS = 30
 SEARCH_PAGE_WORK = 32
 OCR_PAGE_WORK = 2
@@ -59,7 +59,8 @@ def options(argv):
     parser.add_argument('--view', choices=('standard', 'compact'), help='Table row representation for reads')
     parser.add_argument('--details', action='store_true', help='Include form, table, or OCR evidence and positions')
     parser.add_argument('--pages', metavar='RANGE', help='Physical pages for each input, e.g. 1,3-5')
-    parser.add_argument('--allow-partial-pages', action='store_true', help='Read existing requested pages and report missing pages')
+    parser.add_argument('--allow-partial-pages', action='store_true', help='Read existing requested pages and report missing pages (default for --pages)')
+    parser.add_argument('--strict', action='store_true', help='Fail a file when any requested page is outside its page count')
     parser.add_argument('--crop', metavar='L,T,R,B', help='Render or OCR a normalized visible-page region')
     parser.add_argument('--cursor', metavar='TOKEN', help='Opaque next_cursor from the previous response')
     parser.add_argument('--max-output-bytes', type=int, metavar='N', help='UTF-8 response budget, including newline')
@@ -82,8 +83,13 @@ def options(argv):
     if not MIN_BUDGET <= args.budget <= MAX_BUDGET:
         raise RequestError('invalid_output_budget')
     args.ranges = parse_ranges(args.pages)
+    if args.strict and args.allow_partial_pages:
+        raise RequestError('invalid_arguments')
     if args.allow_partial_pages and (not args.ranges or args.render):
         raise RequestError('invalid_arguments')
+    if args.strict and (args.preflight or args.capabilities or args.summary or args.render):
+        raise RequestError('invalid_arguments')
+    args.effective_partial_pages = bool(args.ranges and not args.render and not args.strict)
     if args.details and (args.outline or args.find or args.render):
         raise RequestError('invalid_arguments')
     if args.outline and args.pages is not None:
@@ -180,6 +186,21 @@ def check_environment():
         importlib.import_module('pdf_annotations')
     except (ImportError, OSError) as exc:
         raise InputError('reader_unavailable') from exc
+
+
+def check_render_environment():
+    """Validate the pinned native renderer without loading the Python PDFium wrapper."""
+    from pdf_render import check_renderer
+    from pdfium_native import PdfiumVersionError
+
+    try:
+        check_renderer()
+    except PackageNotFoundError as exc:
+        raise InputError('pypdfium2_missing') from exc
+    except PdfiumVersionError as exc:
+        raise InputError('pypdfium2_version_mismatch') from exc
+    except (ImportError, OSError) as exc:
+        raise InputError('pypdfium2_unusable') from exc
 
 
 def limit_worker():
@@ -282,11 +303,10 @@ def missing_intervals(pages):
     return intervals
 
 
-def read_content(snapshots, args, write_checkpoint=None, bookmark_issue=None):
+def read_content(snapshots, args, write_checkpoint=None):
     """Read selected pages with bounded pagination, timeout checkpoints, and resume cursors."""
     fingerprint = batch_fingerprint(snapshots, args.ranges, REVISION)
-    scope = [args.view, args.details, args.outline, args.find, args.ocr, args.crop,
-             args.allow_partial_pages, bookmark_issue]
+    scope = [args.view, args.details, args.outline, args.find, args.ocr, args.crop, args.effective_partial_pages]
     fingerprint = hashlib.sha256(encode([fingerprint, scope])).hexdigest()
     position = read_cursor(args.cursor, fingerprint, len(snapshots))
     if position.result_digest and not args.ocr:
@@ -320,12 +340,12 @@ def read_content(snapshots, args, write_checkpoint=None, bookmark_issue=None):
             doc, problem = open_document(stack, snapshot)
             problem_item = document_issue(snapshot, doc, problem, args.ranges)
             missing = []
-            if args.allow_partial_pages and problem_item and problem_item['issue'] == 'page_range_outside_document':
+            if args.effective_partial_pages and problem_item and problem_item['issue'] == 'page_range_outside_document':
                 valid_count = bisect_right(args.ranges, len(doc.pages))
                 missing = missing_intervals(args.ranges[valid_count:])
                 if valid_count:
                     problem_item = None
-                else:
+                elif args.allow_partial_pages:
                     problem_item['missing_pages'] = missing
             if problem_item:
                 if position.page or position.block or position.offset:
@@ -336,7 +356,7 @@ def read_content(snapshots, args, write_checkpoint=None, bookmark_issue=None):
                 position = position.next_document()
                 work -= 1
                 continue
-            bookmarks, selection = document_selection(doc, snapshot, args, bookmark_issue)
+            bookmarks, selection = document_selection(doc, args)
             if missing:
                 selection = selection[:valid_count]
             if position.page >= len(selection):
@@ -346,12 +366,12 @@ def read_content(snapshots, args, write_checkpoint=None, bookmark_issue=None):
     return envelope(items, next_cursor(position))
 
 
-def document_selection(doc, snapshot, args, bookmark_issue):
+def document_selection(doc, args):
     """Choose bookmarks or pages for the requested outline or content read."""
     if args.outline:
-        from pdf_locator import read_bookmarks
+        from pdf_bookmarks import read_bookmarks
 
-        bookmarks = ([], [bookmark_issue]) if bookmark_issue else read_bookmarks(snapshot.data, len(doc.pages))
+        bookmarks = read_bookmarks(doc)
         has_target = any('target_page' in block['heading'] for block in bookmarks[0])
         selection = (0,) if has_target else range(0, min(TOC_FRONT_PAGES, len(doc.pages)) + 1)
         return bookmarks, selection
@@ -476,26 +496,20 @@ def worker(args, write_checkpoint):
     limit_worker()
     check_environment()
     if args.render or args.ocr or args.check_render or args.check_ocr:
-        check_dependency('pypdfium2')
+        check_render_environment()
     if args.check_ocr:
         problem = check_ocr_languages(args.check_ocr)
         if problem:
             raise InputError(problem)
     if args.preflight:
         return b'environment-ok\n', 0
-    bookmark_issue = None
-    if args.outline:
-        try:
-            check_dependency('pypdfium2')
-        except InputError as exc:
-            bookmark_issue = str(exc)
     snapshots = read_batch(args.files)
     if args.render:
         return render_content(snapshots, args), 0
     if args.summary:
         response = summarize(snapshots)
     else:
-        response = read_content(snapshots, args, write_checkpoint, bookmark_issue)
+        response = read_content(snapshots, args, write_checkpoint)
     return encode(response), ERROR_CODES[response['status']]
 
 
@@ -597,7 +611,8 @@ def main(argv=None):
         codes = {b'unsupported_execution_environment', b'batch_size_limit', b'invalid_cursor',
                  b'cursor_scope_changed', b'output_item_too_large', b'resource_limit', b'runtime_unavailable',
                  b'reader_unavailable', b'ocr_unavailable', b'ocr_language_unavailable',
-                 b'ocr_timeout', b'ocr_limit', b'ocr_failed'}
+                 b'ocr_timeout', b'ocr_limit', b'ocr_failed', b'pypdfium2_missing',
+                 b'pypdfium2_version_mismatch', b'pypdfium2_unusable'}
         if args.render:
             codes.update({b'render_failed', b'render_limit', b'render_invalid_crop', b'file_missing',
                           b'unsafe_or_unreadable_file', b'file_size_limit', b'invalid_pdf_signature', b'input_changed',

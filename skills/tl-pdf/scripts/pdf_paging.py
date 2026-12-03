@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 
-REVISION = 6
+REVISION = 7
 MIN_BUDGET = 4096
 MAX_BUDGET = 32768
 DEFAULT_BUDGET = MAX_BUDGET

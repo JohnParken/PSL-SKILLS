@@ -6,13 +6,16 @@ from dataclasses import dataclass
 from io import BytesIO
 import math
 
+import pdfium_native
+
 
 MAX_RENDER_PIXELS = 12_000_000
 MAX_RENDER_DIMENSION = 5_000
 MAX_PAGE_DIMENSION_POINTS = 20_000
 MAX_PREVIEW_BYTES = 13_000_000
+_MAX_C_INT = 2**31 - 1
 
-__all__ = ["RenderedPage", "render_page"]
+__all__ = ["RenderedPage", "check_renderer", "render_page"]
 
 
 @dataclass(frozen=True)
@@ -58,12 +61,12 @@ def _normalized_crop(crop: object) -> tuple[float, float, float, float] | None:
     return left, top, right, bottom
 
 
-def _pixel_size(
+def _pixel_geometry(
     width: float,
     height: float,
     scale: float,
     crop_amounts: tuple[float, float, float, float],
-) -> tuple[int, int] | None:
+) -> tuple[int, int, int, int, int, int] | None:
     try:
         source_width = math.ceil(width * scale)
         source_height = math.ceil(height * scale)
@@ -71,17 +74,42 @@ def _pixel_size(
     except (OverflowError, ValueError):
         return None
 
-    pixel_width = source_width - crop_pixels[0] - crop_pixels[2]
-    pixel_height = source_height - crop_pixels[1] - crop_pixels[3]
+    crop_left, crop_bottom, crop_right, crop_top = crop_pixels
+    pixel_width = source_width - crop_left - crop_right
+    pixel_height = source_height - crop_bottom - crop_top
     if (
-        pixel_width < 1
+        source_width < 1
+        or source_height < 1
+        or source_width > _MAX_C_INT
+        or source_height > _MAX_C_INT
+        or any(value > _MAX_C_INT for value in crop_pixels)
+        or pixel_width < 1
         or pixel_height < 1
         or pixel_width > MAX_RENDER_DIMENSION
         or pixel_height > MAX_RENDER_DIMENSION
         or pixel_width * pixel_height > MAX_RENDER_PIXELS
     ):
         return None
-    return pixel_width, pixel_height
+    return (
+        pixel_width,
+        pixel_height,
+        source_width,
+        source_height,
+        crop_left,
+        crop_top,
+    )
+
+
+def _pixel_size(
+    width: float,
+    height: float,
+    scale: float,
+    crop_amounts: tuple[float, float, float, float],
+) -> tuple[int, int] | None:
+    geometry = _pixel_geometry(width, height, scale, crop_amounts)
+    if geometry is None:
+        return None
+    return geometry[0], geometry[1]
 
 
 def _fit_dpi(width, height, crop, dpi, adaptive):
@@ -97,6 +125,15 @@ def _fit_dpi(width, height, crop, dpi, adaptive):
         else:
             high = middle - 1
     return low
+
+
+def check_renderer() -> None:
+    """Raise when the pinned PDFium library or Pillow renderer is unavailable."""
+    pdfium_native.check_renderer()
+    from PIL import Image
+
+    if not callable(getattr(Image, "frombuffer", None)):
+        raise ImportError("Pillow is missing Image.frombuffer")
 
 
 def render_page(
@@ -135,89 +172,158 @@ def render_page(
         return None, "render_limit"
 
     try:
-        import pypdfium2 as pdfium
-
-        document = pdfium.PdfDocument(data)
+        check_renderer()
     except MemoryError:
         raise
     except Exception:
         return None, "render_failed"
 
-    page = None
-    bitmap = None
-    image = None
+    from PIL import Image
+    if len(data) > _MAX_C_INT:
+        return None, "render_limit"
+
     try:
-        if page_number > len(document):
-            return None, "render_failed"
-        page = document[page_number - 1]
-        try:
-            width, height = (float(value) for value in page.get_size())
-        except (OverflowError, TypeError, ValueError):
-            return None, "render_limit"
-        if (
-            not math.isfinite(width)
-            or not math.isfinite(height)
-            or width < 1
-            or height < 1
-            or width > MAX_PAGE_DIMENSION_POINTS
-            or height > MAX_PAGE_DIMENSION_POINTS
-        ):
-            return None, "render_limit"
+        with pdfium_native.renderer_session() as api:
+            data_buffer = api.ffi.new("char[]", data)
+            document = None
+            page = None
+            bitmap = None
+            image = None
+            try:
+                document = api.FPDF_LoadMemDocument(
+                    data_buffer, len(data), api.ffi.NULL
+                )
+                if (
+                    document == api.ffi.NULL
+                    or page_number > api.FPDF_GetPageCount(document)
+                ):
+                    return None, "render_failed"
+                page = api.FPDF_LoadPage(document, page_number - 1)
+                if page == api.ffi.NULL:
+                    return None, "render_failed"
 
-        crop_amounts = (0.0, 0.0, 0.0, 0.0)
-        if normalized_crop is not None:
-            left, top, right, bottom = normalized_crop
-            crop_amounts = (
-                left * width,
-                (1 - bottom) * height,
-                (1 - right) * width,
-                top * height,
-            )
+                try:
+                    width = float(api.FPDF_GetPageWidthF(page))
+                    height = float(api.FPDF_GetPageHeightF(page))
+                except (OverflowError, TypeError, ValueError):
+                    return None, "render_limit"
+                if (
+                    not math.isfinite(width)
+                    or not math.isfinite(height)
+                    or width < 1
+                    or height < 1
+                    or width > MAX_PAGE_DIMENSION_POINTS
+                    or height > MAX_PAGE_DIMENSION_POINTS
+                ):
+                    return None, "render_limit"
 
-        effective_dpi = _fit_dpi(width, height, crop_amounts, dpi, adaptive)
-        if effective_dpi is None:
-            return None, "render_limit"
+                crop_amounts = (0.0, 0.0, 0.0, 0.0)
+                if normalized_crop is not None:
+                    left, top, right, bottom = normalized_crop
+                    crop_amounts = (
+                        left * width,
+                        (1 - bottom) * height,
+                        (1 - right) * width,
+                        top * height,
+                    )
 
-        bitmap = page.render(
-            scale=effective_dpi / 72,
-            crop=crop_amounts,
-            draw_annots=False,
-            may_draw_forms=False,
-            fill_color=(255, 255, 255, 255),
-            grayscale=grayscale,
-        )
-        pixel_width = int(bitmap.width)
-        pixel_height = int(bitmap.height)
-        if (
-            pixel_width < 1
-            or pixel_height < 1
-            or pixel_width > MAX_RENDER_DIMENSION
-            or pixel_height > MAX_RENDER_DIMENSION
-            or pixel_width * pixel_height > MAX_RENDER_PIXELS
-        ):
-            return None, "render_limit"
+                effective_dpi = _fit_dpi(width, height, crop_amounts, dpi, adaptive)
+                if effective_dpi is None:
+                    return None, "render_limit"
+                scale = effective_dpi / 72
+                geometry = _pixel_geometry(width, height, scale, crop_amounts)
+                if geometry is None:
+                    return None, "render_limit"
+                (
+                    pixel_width,
+                    pixel_height,
+                    source_width,
+                    source_height,
+                    crop_left,
+                    crop_top,
+                ) = geometry
 
-        image = bitmap.to_pil()
-        encoded = _CappedBytesIO()
-        try:
-            image.save(encoded, format="PNG", optimize=False)
-        except _PngOutputLimit:
-            return None, "render_limit"
-        png = encoded.getvalue()
-        if len(png) > MAX_PREVIEW_BYTES:
-            return None, "render_limit"
-        return RenderedPage(png, effective_dpi, pixel_width, pixel_height), None
+                channels = 1 if grayscale else 3
+                stride = pixel_width * channels
+                buffer_size = stride * pixel_height
+                pixel_buffer = api.ffi.new("unsigned char[]", buffer_size)
+                bitmap_format = 1 if grayscale else 2
+                bitmap = api.FPDFBitmap_CreateEx(
+                    pixel_width,
+                    pixel_height,
+                    bitmap_format,
+                    pixel_buffer,
+                    stride,
+                )
+                if bitmap == api.ffi.NULL:
+                    return None, "render_failed"
+
+                actual_stride = api.FPDFBitmap_GetStride(bitmap)
+                buffer_pointer = api.FPDFBitmap_GetBuffer(bitmap)
+                expected_pointer = api.ffi.cast("void *", pixel_buffer)
+                if actual_stride != stride or buffer_pointer != expected_pointer:
+                    return None, "render_failed"
+                if not api.FPDFBitmap_FillRect(
+                    bitmap,
+                    0,
+                    0,
+                    pixel_width,
+                    pixel_height,
+                    0xFFFFFFFF,
+                ):
+                    return None, "render_failed"
+
+                # Zero flags omit annotations; widget forms have no form renderer.
+                api.FPDF_RenderPageBitmap(
+                    bitmap,
+                    page,
+                    -crop_left,
+                    -crop_top,
+                    source_width,
+                    source_height,
+                    0,
+                    0,
+                )
+                mode, raw_mode = ("L", "L") if grayscale else ("RGB", "BGR")
+                image = Image.frombuffer(
+                    mode,
+                    (pixel_width, pixel_height),
+                    api.ffi.buffer(pixel_buffer, buffer_size),
+                    "raw",
+                    raw_mode,
+                    stride,
+                    1,
+                )
+                encoded = _CappedBytesIO()
+                try:
+                    image.save(encoded, format="PNG", optimize=False)
+                except _PngOutputLimit:
+                    return None, "render_limit"
+                png = encoded.getvalue()
+                if len(png) > MAX_PREVIEW_BYTES:
+                    return None, "render_limit"
+                return RenderedPage(png, effective_dpi, pixel_width, pixel_height), None
+            finally:
+                memory_error = None
+                for resource, close in (
+                    (image, None),
+                    (bitmap, api.FPDFBitmap_Destroy),
+                    (page, api.FPDF_ClosePage),
+                    (document, api.FPDF_CloseDocument),
+                ):
+                    try:
+                        if resource and close is not None:
+                            close(resource)
+                        elif resource and close is None:
+                            resource.close()
+                    except MemoryError as error:
+                        if memory_error is None:
+                            memory_error = error
+                    except Exception:
+                        pass
+                if memory_error is not None:
+                    raise memory_error
     except MemoryError:
         raise
     except Exception:
         return None, "render_failed"
-    finally:
-        for resource in (image, bitmap, page, document):
-            close = getattr(resource, "close", None)
-            if close is not None:
-                try:
-                    close()
-                except MemoryError:
-                    raise
-                except Exception:
-                    pass

@@ -1,12 +1,12 @@
 # PDF 读取接口
 
-`tl_pdf.py --capabilities` 查询接口兼容版本、视图和预算，`api_version=1`，内容投影 `projection_revision=6`。JSON stdout 默认 32 KiB，可显式选择 4–32 KiB。输入为 1–8 个互异的顶层 PDF 裸文件名，单份上限 48 MiB，整批合计 128 MiB，每份最多 2,000 个物理页。每次普通读取最多处理 8 页或文件失败项，关键词搜索最多 32 项，OCR 最多 2 项。解析进程最多 30 秒，Linux 地址空间上限 1 GiB 或宿主更低限制。
+`tl_pdf.py --capabilities` 查询接口兼容版本、视图和预算，`api_version=1`，内容投影 `projection_revision=7`。JSON stdout 默认 32 KiB，可显式选择 4–32 KiB。输入为 1–8 个互异的顶层 PDF 裸文件名，单份上限 48 MiB，整批合计 128 MiB，每份最多 2,000 个物理页。每次普通读取最多处理 8 页或文件失败项，关键词搜索最多 32 项，OCR 最多 2 项。解析进程最多 30 秒，Linux 地址空间上限 1 GiB 或宿主更低限制。
 
-`--check` 验证基础解析，`--check-render` 额外验证 PDFium，`--check-ocr LANG` 再核对本地 Tesseract 和所有所选语言数据。三种自检均单独使用，成功退出 0 并返回 `environment-ok`，失败退出 2 并在 stderr 报告原因。`--capabilities` 描述 CLI 支持的操作，部署就绪状态由自检确认。
+`--check` 验证基础解析，`--check-render` 额外验证 `pypdfium2==5.7.0` 随附的原生 PDFium 库，`--check-ocr LANG` 再核对本地 Tesseract 和所有所选语言数据。渲染从已安装分发包加载明确的库路径，省去 Python 包入口的平台探测。三种自检均单独使用，成功退出 0 并返回 `environment-ok`，失败退出 2 并在 stderr 报告原因。宿主拒绝启动隔离进程时，自检及读取均返回 `pdf_worker_unavailable`。`--capabilities` 描述 CLI 支持的操作，部署就绪状态由自检确认。
 
 ## 目录与关键词定位
 
-`--outline` 优先返回 PDF 内嵌书签。书签以 `heading` 对象返回 `title`、`level`、`source: "bookmark"` 及可确认的 `target_page`。书签项属于文档，省略源 `page`。无可定位书签时在前 12 个物理页找印刷目录，返回 `source: "printed_toc"`、所在物理页和可识别的 `printed_page`。PDFium 不可用时同样检查印刷目录，并保留无法读取内嵌书签的诊断。这些印刷编号是定位线索，物理页映射需用原页核对。
+`--outline` 用基础解析器读取 PDF 内嵌书签。书签以 `heading` 对象返回 `title`、`level`、`source: "bookmark"` 及可确认的 `target_page`。书签项属于文档，省略源 `page`。无可定位书签时在前 12 个物理页找印刷目录，返回 `source: "printed_toc"`、所在物理页和可识别的 `printed_page`。印刷编号是定位线索，物理页映射需用原页核对。
 
 `--find TERM` 支持至多四个字面关键词，每词最多 64 个 UTF-8 字节，允许限定 `--pages`。按页匹配全部关键词，以 `match` 块返回命中片段和关键词。保持文件顺序和物理页顺序。空 `items` 仍可能带有游标，表示后续页尚未扫描。仅在游标结束并检查各批的失败或提取缺口后，才可表述已搜索整个请求范围。选页包含扫描或字符层异常时，结合缺口补读。`--find` 只用可读文字层，不做自动 OCR。
 
@@ -19,7 +19,7 @@
 | `content` | 默认包含文字字符串、表格及页末独立的 `form`、`annotation` 记录。表格为 `table`（物理页内序号）、`row`（起始行）及 `rows` 或 `sparse_rows`，按文字对齐推断的表格另有 `source: "aligned_text"`。定位返回 `heading` 或 `match`，OCR 返回 `ocr` 或 `ocr_line`。 |
 | `next_cursor` | `null` 表示选区已经遍历完毕。游标用于扫描下一片，可调整字节预算。文件内容、顺序、页范围、关键词、读取选项或投影版本变更后从头读。 |
 
-概况一次返回全部文件的页数或文件级失败信息，不做内容读取；成功项以 `pages` 返回页数。页范围适用于每个输入，重复页合并后按物理页升序读取。默认任一请求页码越界时，该文件项返回 `issue="page_range_outside_document"` 及 `total_pages`，其他文件按原顺序处理。用 `--allow-partial-pages --pages RANGE` 可读取每份文件中实际存在的所选页。首个页项带 `issues` 中的 `page_range_outside_document` 和 `missing_pages`，每个区间是包含首尾的 `[起始页, 结束页]`，例如 `[[3,3],[5,6]]` 表示第 3、5、6 页缺失。若文件的所选页全部越界，仍返回文件级失败项并附 `missing_pages`。这项设置绑定到游标，可用于正文读取、按页关键词搜索和 OCR。
+概况一次返回全部文件的页数或文件级失败信息，不做内容读取。成功项以 `pages` 返回页数。页范围适用于每个输入，重复页合并后按物理页升序读取。正文、按页关键词搜索和 OCR 默认读取各文件实际存在的所选页，可用 `--strict` 启用严格校验。严格校验遇到越界时，该文件项返回 `issue="page_range_outside_document"` 及 `total_pages`。读取部分页时，首个页项带 `issues` 中的 `page_range_outside_document` 和 `missing_pages`，每个区间是包含首尾的 `[起始页, 结束页]`，例如 `[[3,3],[5,6]]` 表示第 3、5、6 页缺失。所选页全部越界的文件仍返回文件级失败，显式使用旧参数 `--allow-partial-pages` 时附 `missing_pages`。页范围处理方式绑定到游标。
 
 输入须从 `%PDF-` 文件头开始。文件身份变化、加密、提取限制、文件头不符及资源越界各自保留原因。超出当前批次剩余字节预算的文件返回 `batch_size_limit`，在预算内的其他文件仍可读取。把遗漏文件另起小批，变更文件清单时从头发起。
 
@@ -31,7 +31,7 @@
 
 紧凑视图将表格下方有足够留白、靠近页底且水平居中的最后一行孤立数字作为候选印刷页码，原样放在该页首片段的 `footer_number`。位置不确定的数字保留在正文，带前导零的值保持字符串。引用以物理 `page` 为准。`--summary` 仅统计物理页，单独使用。
 
-正文分词前排除已归入有线表格的字形。无框表格和被分为单列栏的数字表按可验证的几何及列对齐推断，并标记 `aligned_text`。按表格的纵向区域保留正文与表格的顺序，在不与表格重叠的正文区域尝试双栏顺序。超过表格限制或归属冲突时保留可用原文及 `table_limit`。投影修订 5 及更早的游标需从原范围重新读取。
+正文分词前排除已归入有线表格的字形。无框表格和被分为单列栏的数字表按可验证的几何及列对齐推断，并标记 `aligned_text`。按表格的纵向区域保留正文与表格的顺序，在不与表格重叠的正文区域尝试双栏顺序。超过表格限制或归属冲突时保留可用原文及 `table_limit`。投影修订 6 及更早的游标需从原范围重新读取。
 
 `form` 记录提供 `name`、`type` 和 `value`。类型包括 `text`、`checkbox`、`radio` 和 `choice`。值为 PDF 保存的字段值，可能是字符串、字符串数组或 `null`，表单外观可能与保存值不一致。`annotation` 提供 `type` 与 `text`，覆盖便签、自由文本、突出显示、下划线、删除线、波浪线及印章批注中保存的文字。批注内容不代表验章结果或识别到的印章图形。
 

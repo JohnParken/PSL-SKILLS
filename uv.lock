@@ -275,8 +275,10 @@ tl-docx = [
     { name = "python-docx" },
 ]
 tl-pdf = [
+    { name = "cffi" },
     { name = "pdfminer-six" },
     { name = "pdfplumber" },
+    { name = "pillow" },
     { name = "pypdfium2" },
 ]
 tl-pptx = [
@@ -302,8 +304,10 @@ tll-xlsx = [
 [package.metadata.requires-dev]
 tl-docx = [{ name = "python-docx", specifier = "==1.2.0" }]
 tl-pdf = [
+    { name = "cffi", specifier = ">=2.0.0" },
     { name = "pdfminer-six", specifier = "==20251230" },
     { name = "pdfplumber", specifier = "==0.11.9" },
+    { name = "pillow", specifier = ">=9.1" },
     { name = "pypdfium2", specifier = "==5.7.0" },
 ]
 tl-pptx = [

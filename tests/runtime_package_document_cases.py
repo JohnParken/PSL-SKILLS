@@ -240,6 +240,8 @@ def exercise_pdf_package(case, fingerprints):
     case.addCleanup(case.work.chmod, 0o755)
     checked = case.invoke('tl-pdf', 'tl_pdf.py', '--check', site_packages=True)
     case.assertEqual(checked.stdout.strip(), 'environment-ok')
+    checked_render = case.invoke('tl-pdf', 'tl_pdf.py', '--check-render', site_packages=True)
+    case.assertEqual(checked_render.stdout.strip(), 'environment-ok')
     data = json.loads(case.invoke('tl-pdf', 'tl_pdf.py', pdf.name, site_packages=True).stdout)
     case.assertEqual(data, {'status': 'ok', 'items': [
         {'file': 'source.pdf', 'page': 1, 'total_pages': 1, 'content': ['Isolated PDF text']},

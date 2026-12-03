@@ -77,10 +77,10 @@ class PDFCommandTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-I', '-B', str(entry), *args], cwd=self.work,
                               env={**os.environ, 'PATH': ''}, capture_output=True, timeout=36, check=False)
 
-    def run_instrumented_cli(self, setup, *args):
+    def run_instrumented_cli(self, setup, *args, before_import=''):
         """Run setup code before invoking the CLI entry point in a subprocess."""
         entry = self.work / 'instrumented.py'
-        entry.write_text(f'import sys\nsys.path.insert(0, {str(ENTRY.parent)!r})\nimport tl_pdf\n'
+        entry.write_text(f'import sys\nsys.path.insert(0, {str(ENTRY.parent)!r})\n{before_import}\nimport tl_pdf\n'
                          f'tl_pdf.__file__ = __file__\n{setup}\nraise SystemExit(tl_pdf.main())\n', encoding='utf-8')
         return self.run_cli(*args, entry=entry)
 
@@ -101,7 +101,7 @@ class PDFCommandTests(unittest.TestCase):
         self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b'environment-ok\n', b''))
         capabilities = self.read('--capabilities')
         self.assertEqual(capabilities['limits']['default_output_bytes'], 32768)
-        self.assertEqual(capabilities['projection_revision'], 6)
+        self.assertEqual(capabilities['projection_revision'], 7)
         self.assertEqual(capabilities['views'], ['standard', 'compact'])
         self.assertIn('compact_table_rows', capabilities['features'])
         self.assertIn('compact_footer_numbers', capabilities['features'])
@@ -122,27 +122,62 @@ class PDFCommandTests(unittest.TestCase):
 
     def test_operation_checks_isolate_pdfium_and_ocr_failures(self):
         """Verify that operation checks isolate PDFium and OCR failures."""
+        from test_pdf_locator import _pdf_fixture as outline_pdf
+
         self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
+        (self.work / 'outline.pdf').write_bytes(outline_pdf(outlines=({'title': '核对位置', 'page': 0},)))
         disabled_pdfium = '''
-installed_version = tl_pdf.version
-def version_without_pdfium(package):
-    if package == 'pypdfium2':
-        raise tl_pdf.PackageNotFoundError(package)
-    return installed_version(package)
-tl_pdf.version = version_without_pdfium
+import pdf_render
+def unavailable_renderer():
+    raise tl_pdf.PackageNotFoundError('pypdfium2')
+pdf_render.check_renderer = unavailable_renderer
 '''
         plain = self.run_instrumented_cli(disabled_pdfium, 'sheet.pdf')
         self.assertEqual((plain.returncode, plain.stderr), (0, b''))
         self.assertEqual(json.loads(plain.stdout)['items'][0]['content'], ['Confirmed text'])
-        outline = self.run_instrumented_cli(disabled_pdfium, '--outline', 'sheet.pdf')
-        self.assertEqual((outline.returncode, outline.stderr), (3, b''))
-        self.assertEqual(json.loads(outline.stdout)['items'][0]['issues'], ['pypdfium2_missing'])
+        outline = self.run_instrumented_cli(disabled_pdfium, '--outline', 'outline.pdf')
+        self.assertEqual((outline.returncode, outline.stderr), (0, b''))
+        heading, = json.loads(outline.stdout)['items'][0]['content']
+        self.assertEqual(heading['heading'], {'title': '核对位置', 'level': 0, 'source': 'bookmark', 'target_page': 1})
         blocked = self.run_instrumented_cli(disabled_pdfium, '--check-render')
         self.assertEqual((blocked.returncode, blocked.stdout, blocked.stderr), (2, b'', b'pypdfium2_missing\n'))
         ready = self.run_cli('--check-render')
         self.assertEqual((ready.returncode, ready.stdout, ready.stderr), (0, b'environment-ok\n', b''))
         missing = self.run_cli('--check-ocr', 'eng')
         self.assertEqual((missing.returncode, missing.stdout, missing.stderr), (2, b'', b'ocr_unavailable\n'))
+
+    def test_render_and_ocr_preflight_work_without_platform_probe(self):
+        """Forbid attempts before imports in the parent and the isolated worker."""
+        self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
+        guarded = '''
+import os
+def blocked_probe():
+    raise AssertionError('workspace disallows platform probing')
+os.uname = blocked_probe
+class ForbiddenPdfium:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in ('pypdfium2', 'pypdfium2_raw'):
+            raise AssertionError('Python PDFium wrapper was imported')
+sys.meta_path.insert(0, ForbiddenPdfium())
+'''
+        rendered = self.run_instrumented_cli('', '--render', '--pages', '1', 'sheet.pdf', before_import=guarded)
+        self.assertEqual((rendered.returncode, rendered.stderr), (0, b''))
+        self.assertTrue(rendered.stdout.startswith(b'\x89PNG\r\n\x1a\n'))
+        check = self.run_instrumented_cli('', '--check-ocr', 'eng', before_import=guarded)
+        self.assertEqual((check.returncode, check.stdout, check.stderr), (2, b'', b'ocr_unavailable\n'))
+
+    def test_denied_worker_keeps_the_isolation_boundary(self):
+        """Return a fixed diagnostic when the host disallows worker creation."""
+        self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
+        blocked = '''
+def denied(*args, **kwargs):
+    raise PermissionError('private diagnostic')
+tl_pdf.subprocess.Popen = denied
+'''
+        for args in (('--check',), ('--summary', 'sheet.pdf'), ('sheet.pdf',)):
+            with self.subTest(args=args):
+                result = self.run_instrumented_cli(blocked, *args)
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (2, b'', b'pdf_worker_unavailable\n'))
 
     def test_aligned_financial_rows_and_header_are_emitted_once_in_both_views(self):
         """Verify that aligned financial rows and header are emitted once in both views."""
@@ -318,9 +353,11 @@ tl_pdf.version = version_without_pdfium
         self.write('short.pdf', stream_text(b'SHORT ONE', 720), stream_text(b'SHORT TWO', 720))
         self.write('long.pdf', *(stream_text(f'LONG {page}'.encode(), 720) for page in range(1, 7)))
         base = ['--pages', '1-3,5-6', 'short.pdf', 'long.pdf']
-        strict = self.read(*base, status=3)
+        strict = self.read('--strict', *base, status=3)
         self.assertEqual(strict['items'][0]['issue'], 'page_range_outside_document')
+        default_partial = self.read(*base, status=3)
         partial = self.read('--allow-partial-pages', *base, status=3)
+        self.assertEqual(default_partial, partial)
         first, second, *later = partial['items']
         self.assertEqual((first['page'], first['content'], first['missing_pages']), (1, ['SHORT ONE'], [[3, 3], [5, 6]]))
         self.assertEqual(first['issues'], ['page_range_outside_document'])

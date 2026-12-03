@@ -27,6 +27,8 @@ tl-pdf = [
     "pdfplumber==0.11.9",
     "pdfminer.six==20251230",
     "pypdfium2==5.7.0",
+    "cffi>=2.0.0",
+    "pillow>=9.1",
 ]
 tl-xlsx = [
     "openpyxl==3.1.5",
