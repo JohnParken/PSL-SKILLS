@@ -7,13 +7,13 @@
     "skills/wps/scripts/wps_cfb.py": {
       "sha256": "eba677545bd34e7fe2506450d377b3643e6d644165d61caa48a2bdea9e8c6b53",
       "target": "scripts/dps_cfb.py",
-      "scope": "Strict in-memory allocation, mini/regular stream and directory validation, up to 32 MiB total or per stream. Only a v3 outer presentation may use the legacy presentation header CLSID seen in the WPS Linux factory template. Embedded storage requires a zero CLSID. Removes Excel/Word-specific recovery, filesystem and CLI operations.",
+      "scope": "Bounded in-memory allocation, mini/regular stream and directory validation, up to 32 MiB total or per stream. Only a v3 outer presentation may use the legacy presentation header CLSID seen in the WPS Linux factory template. In CompoundFile.tree, only outer presentations skip unreachable nonempty directory entries, reporting cfb_unreachable_directory_entries in the partial result. Embedded storage requires a zero CLSID and still rejects unreachable entries. The reachable directory links use the same validation as WPS. Removes Excel/Word-specific recovery, filesystem and CLI operations.",
       "license": "Upstream file retains SPDX-License-Identifier: MIT."
     },
     "skills/wps/scripts/wps_ooxml.py": {
       "sha256": "cc1185e935d31540427505f714705af98b3a90a9259d9b07af76abdc9028f3db",
       "target": "scripts/dps_package_guards.py",
-      "scope": "Only generic ZIP preflight, member checking, shared XML allocation limits and internal OPC URI resolution. In _checked, DPS raises MalformedXmlError instead of ValueError for Expat syntax errors so its reader can distinguish recoverable malformed slides and notes from security and resource failures. DPS supplies its own PresentationML semantics.",
+      "scope": "Only generic ZIP preflight, member checking, shared XML allocation limits and internal OPC URI resolution. In _checked, DPS raises MalformedXmlError instead of ValueError for Expat syntax errors so its reader can distinguish recoverable malformed slides and notes from security and resource failures. In resolve_internal_target, DPS decodes percent escapes once as UTF-8 to support part names such as those containing spaces. Encoded slashes, backslashes and NUL remain disallowed, and decoded paths still use the shared package-relative checks. WPS rejects percent signs in targets. DPS supplies its own PresentationML semantics.",
       "license": "Repository-maintained source with no separate license header; upstream attributes earlier archive/XML helpers to the local docx runtime."
     },
     "skills/wps/scripts/wps_ooxml_objects.py": {

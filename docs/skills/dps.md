@@ -1,6 +1,6 @@
 # dps · WPS 演示与旧版 PowerPoint 只读提取
 
-Skill 版本 `20261203.0802.2220`。独立安装入口见 [SKILL.md](../../skills/dps/SKILL.md)，分发内容见[运行清单](../../packaging/runtime-manifests/dps.json)。
+Skill 版本 `20261203.1123.4900`。独立安装入口见 [SKILL.md](../../skills/dps/SKILL.md)，分发内容见[运行清单](../../packaging/runtime-manifests/dps.json)。
 
 ## 使用范围
 
@@ -20,7 +20,7 @@ Skill 版本 `20261203.0802.2220`。独立安装入口见 [SKILL.md](../../skill
 
 命令行统一使用 `dps_cli.py`。误执行库模块 `read_dps.py` 会返回退出码 2，并在 stderr 指向正确入口。
 
-合成增量保存、压缩边界、真实样本、目标环境与独立安装的核对结果见[本版验收](../maintenance/dps/validation.md)。可复验入口为 `tools/run_skill_tests.py skills/dps/scripts/test` 和 `tests/test_skill_runtime_packages.py`。公共基础读取代码按[来源记录](../../skills/dps/references/runtime-sources.json)和[一致性回归](../../tests/test_dps_runtime_sources.py)维护。
+合成增量保存、压缩边界、真实样本、目标环境与独立安装的核对结果见[历次验收记录](../maintenance/dps/validation.md)。可复验入口为 `tools/run_skill_tests.py skills/dps/scripts/test` 和 `tests/test_skill_runtime_packages.py`。公共基础读取代码按[来源记录](../../skills/dps/references/runtime-sources.json)和[一致性回归](../../tests/test_dps_runtime_sources.py)维护。
 
 ### 本轮 CLI 回执
 
