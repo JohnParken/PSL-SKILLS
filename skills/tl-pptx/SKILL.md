@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261203.0557.5576"
+version: "20261203.0802.2220"
 description: 创建可编辑的 PPTX，读取既有 PPTX 的正文、表格、图表、演讲者备注和扁平化公式文本。支持受控动画，并可在支持范围内导入工作区、编辑和重建。不提供渲染、OCR、旁白字幕或视频导出，也不处理 .dps/.dpt、.ppt/.pot。
 dependency:
   python:
@@ -64,7 +64,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 自包含 SVG 快速新建 | `convert OUTPUT.pptx INPUT.svg...` |
 | 封面或表格速览 | `quick OUTPUT.pptx`，从 stdin 读取上例 JSON |
 | 原生 builder，普通备注/动画/转场 | `build OUTPUT.pptx MANIFEST.json` |
-| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes include\|omit --max-output-bytes N --cursor TOKEN --within-slide]`；默认 `include` 读取备注，`omit` 省略备注。遇到本地附件超链接时可加 `--allow-office-compat` 省略目标并返回 partial。纯 stdout JSON，不写盘不归档 |
+| 轻量只读提取正文、表格、图表缓存、公式与备注 | `inspect INPUT.pptx [--summary --slides RANGES --notes include\|omit --max-output-bytes N --cursor TOKEN --within-slide --strict]`；默认 `include` 读取备注且默认启用安全只读兼容（遇到常见 Office/WPS 脏结构、悬空关系/Override、本地附件超链接或坏内嵌工作簿时降级 `partial` 并附诊断；宏、ActiveX、XXE、加密包与资源上限仍硬阻断）。严格只读审计加 `--strict`（`--allow-office-compat` 保留兼容）。纯 stdout JSON，不写盘不归档 |
 | 逐页正文/表格/图表/SmartArt及结构、备注与诊断 | `analyze OUTPUT.json INPUT.pptx [--cleanup-manifest PLAN.json]`；已登记的临时结果不归档 |
 | 原生 PPTX 导入可编辑工作区 | `import OUTPUT.zip INPUT.pptx [--cleanup-manifest PLAN.json]`；继续编辑时先登记工作区和全部编辑草稿 |
 | 仅读导入回执所列的一页可编辑 SVG | `workspace-read WORKSPACE.zip AUTHORING.svg`；按 `next_offset` 和原 `workspace_sha256` 续读 |

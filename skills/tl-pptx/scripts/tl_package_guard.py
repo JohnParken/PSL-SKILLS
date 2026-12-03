@@ -30,6 +30,12 @@ MAX_EXPANDED_BYTES = 256 * 1024 * 1024
 MAX_MEMBERS = 10000
 MAX_XML_NODES = 300000
 MAX_XML_DEPTH = 100
+EXTERNAL_MEDIA_REL_SUFFIXES = frozenset({'image', 'audio', 'video', 'media'})
+CORE_REL_SUFFIXES = frozenset({'officeDocument', 'slide', 'slideLayout', 'slideMaster', 'notesMaster'})
+
+
+class SecurityContractError(ContractError):
+    """Hard security boundary violation that must always fail closed."""
 
 
 @dataclass
@@ -45,15 +51,17 @@ class PackageBudget:
 class _BudgetTreeBuilder(etree.TreeBuilder):
     """Enforce XML work limits before allocating each element, not afterwards."""
 
-    def __init__(self, budget):
+    def __init__(self, budget, *, allow_inert_pi=False, pi_seen=None):
         super().__init__()
         self.budget = budget
         self.depth = 0
+        self.allow_inert_pi = allow_inert_pi
+        self.pi_seen = pi_seen
 
     def _count(self):
         self.budget.xml_nodes += 1
         if self.budget.xml_nodes > MAX_XML_NODES or self.depth > MAX_XML_DEPTH:
-            raise ContractError('Package XML complexity budget exceeded')
+            raise SecurityContractError('Package XML complexity budget exceeded')
 
     def start(self, tag, attrs, nsmap=None):
         self.depth += 1
@@ -71,15 +79,23 @@ class _BudgetTreeBuilder(etree.TreeBuilder):
         return super().comment(text)
 
     def pi(self, target, text):
+        self._count()
+        if (target or '').lower().startswith('xml'):
+            raise SecurityContractError('Package XML stylesheets and reserved instructions are forbidden')
+        if self.allow_inert_pi:
+            if self.pi_seen is not None:
+                self.pi_seen.append(target)
+            return None
         raise ContractError('Package XML processing instructions are forbidden')
 
     def doctype(self, name, public_id, system_id):
-        raise ContractError('Package XML DTD and entity declarations are forbidden')
+        raise SecurityContractError('Package XML DTD and entity declarations are forbidden')
 
 
-def _safe_xml(payload: bytes, budget: PackageBudget):
+def _safe_xml(payload: bytes, budget: PackageBudget, *, allow_inert_pi=False, pi_seen=None):
     """Reject DTD/entity/PI and enforce cumulative budgets while parsing."""
-    parser = etree.XMLParser(target=_BudgetTreeBuilder(budget), resolve_entities=False,
+    builder = _BudgetTreeBuilder(budget, allow_inert_pi=allow_inert_pi, pi_seen=pi_seen)
+    parser = etree.XMLParser(target=builder, resolve_entities=False,
                              load_dtd=False, no_network=True, huge_tree=False)
     try:
         return etree.fromstring(payload, parser=parser)
@@ -131,7 +147,7 @@ def is_xml_part(name, payload, content_type=None):
     return prefix.lstrip(b' \t\r\n\x00').startswith(b'<')
 
 
-def _content_types(entries, budget):
+def _content_types(entries, budget, *, office_compat=False, diagnostics=None):
     """Resolve declared XML parts even when their filename extension is opaque."""
     defaults, overrides = {}, {}
     content = next((data for name, data in entries.items() if safe_part_name(name) == '[content_types].xml'), None)
@@ -155,6 +171,10 @@ def _content_types(entries, budget):
                 raise ContractError('Invalid content-type override name')
             key = safe_part_name(part[1:])
             if key in overrides:
+                if office_compat:
+                    if diagnostics is not None:
+                        diagnostics.append({'code': 'duplicate_content_type_override', 'part': key})
+                    continue
                 raise ContractError('Duplicate OPC-equivalent content-type override')
             overrides[key] = mime
         else:
@@ -182,7 +202,7 @@ def _local_attachment_target(target):
     return ':' not in path and all(segment not in ('', '.', '..') for segment in path.split('/'))
 
 
-def _relationships(name, root, names, *, omit_local_hyperlinks=False):
+def _relationships(name, root, names, *, omit_local_hyperlinks=False, diagnostics=None):
     """Verify graph edges, preserving passive links without fetching them."""
     name = safe_part_name(name)
     if name != '_rels/.rels':
@@ -196,28 +216,52 @@ def _relationships(name, root, names, *, omit_local_hyperlinks=False):
         raise ContractError('Invalid OPC relationships root')
     seen = set()
     omitted = []
+    local_omitted = 0
     for relationship in root:
         ident = relationship.get('Id')
         target = relationship.get('Target', '')
+        rel_type = relationship.get('Type', '')
+        rel_short = rel_type.rsplit('/', 1)[-1]
         mode = relationship.get('TargetMode', 'Internal')
         if (relationship.tag != f'{{{REL_NS}}}Relationship' or not ident or ident in seen
-                or not target or not relationship.get('Type') or mode not in {'Internal', 'External'}):
+                or not target or not rel_type or mode not in {'Internal', 'External'}):
             raise ContractError('Invalid or duplicate package relationship')
         seen.add(ident)
         if mode == 'External':
-            if relationship.get('Type') != HYPERLINK_REL_TYPE:
+            if rel_type != HYPERLINK_REL_TYPE:
+                if (omit_local_hyperlinks and rel_short in EXTERNAL_MEDIA_REL_SUFFIXES
+                        and target.lower().startswith(('http://', 'https://'))):
+                    omitted.append(relationship)
+                    if diagnostics is not None:
+                        diagnostics.append({'code': 'external_media_skipped', 'part': name, 'id': ident})
+                    continue
                 raise ContractError('External resource relationship requires explicit local materialization')
             if (omit_local_hyperlinks and len(relationship) == 0
                     and set(relationship.attrib) <= {'Id', 'Type', 'Target', 'TargetMode'}
                     and _local_attachment_target(target)):
                 omitted.append(relationship)
+                local_omitted += 1
             elif parse_hyperlink_target(target).kind != 'external':
+                if omit_local_hyperlinks and target.lower().startswith(('http://', 'https://', 'mailto:')):
+                    omitted.append(relationship)
+                    if diagnostics is not None:
+                        diagnostics.append({'code': 'malformed_external_link_skipped', 'part': name, 'id': ident})
+                    continue
                 raise ContractError('External resource relationship requires explicit local materialization')
-        elif resolve_internal_opc_target(name, target) not in names:
-            raise ContractError('Dangling or unsafe package relationship')
+        else:
+            resolved = resolve_internal_opc_target(name, target)
+            if resolved is None:
+                raise SecurityContractError('Unsafe package relationship target')
+            if resolved not in names:
+                if omit_local_hyperlinks and rel_short not in CORE_REL_SUFFIXES:
+                    omitted.append(relationship)
+                    if diagnostics is not None:
+                        diagnostics.append({'code': 'unresolved_relationship_skipped', 'part': name, 'id': ident})
+                    continue
+                raise ContractError('Dangling or unsafe package relationship')
     for relationship in omitted:
         root.remove(relationship)
-    return len(omitted)
+    return local_omitted, len(omitted)
 
 
 def _preflight_directory(payload, remaining_members):
@@ -272,17 +316,9 @@ def _preflight_directory(payload, remaining_members):
 
 def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentation=True,
                     omit_local_hyperlinks=False):
-    """Read a bounded package into memory and return structural evidence.
-
-    ZIP metadata and actual decompressed length are both checked. Nested ZIPs
-    share the parent budget and are never unpacked onto disk. External images,
-    linked workbooks and other fetchable resources stop preflight rather than
-    being silently removed; supported user-authored hyperlinks remain passive.
-    Only the text inspector opts into dropping local attachment relationships
-    from the outer package's in-memory view.
-    """
+    """Read a bounded package into memory and return structural evidence."""
     if len(payload) > MAX_ARCHIVE_BYTES or depth > 3:
-        raise ContractError('Archive size or nesting budget exceeded')
+        raise SecurityContractError('Archive size or nesting budget exceeded')
     budget = PackageBudget() if budget is None else budget
     budget.archives += 1
     entries = {}
@@ -291,18 +327,19 @@ def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentatio
     directories = set()
     filesystem_names = set()
     filesystem_files = set()
+    diagnostics: list[dict] = []
     try:
         _preflight_directory(payload, MAX_MEMBERS - budget.members)
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             infos = archive.infolist()
             budget.members += len(infos)
             if budget.members > MAX_MEMBERS:
-                raise ContractError('Package member budget exceeded')
+                raise SecurityContractError('Package member budget exceeded')
             for info in infos:
                 key = _member_name(info)
                 filesystem_key = unicodedata.normalize('NFC', key).casefold()
                 if key in names or key in directories or filesystem_key in filesystem_names:
-                    raise ContractError('Duplicate or OPC-equivalent package member')
+                    raise SecurityContractError('Duplicate or OPC-equivalent package member')
                 filesystem_names.add(filesystem_key)
                 if info.is_dir():
                     directories.add(key)
@@ -310,40 +347,66 @@ def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentatio
                 names.add(key)
                 filesystem_files.add(filesystem_key)
                 if info.file_size > MAX_MEMBER_BYTES or info.file_size < 0:
-                    raise ContractError('Package member size budget exceeded')
+                    raise SecurityContractError('Package member size budget exceeded')
                 budget.expanded += info.file_size
                 if budget.expanded > MAX_EXPANDED_BYTES:
-                    raise ContractError('Cumulative decompressed package budget exceeded')
+                    raise SecurityContractError('Cumulative decompressed package budget exceeded')
                 with archive.open(info) as stream:
                     content = stream.read(MAX_MEMBER_BYTES + 1)
                 if len(content) != info.file_size or len(content) > MAX_MEMBER_BYTES:
-                    raise ContractError('Package member length mismatch')
+                    raise SecurityContractError('Package member length mismatch')
                 entries[info.filename] = content
                 if zipfile.is_zipfile(io.BytesIO(content)):
-                    inspect_package(content, budget=budget, depth=depth + 1, require_presentation=False)
+                    try:
+                        inspect_package(content, budget=budget, depth=depth + 1, require_presentation=False)
+                    except SecurityContractError:
+                        raise
+                    except ContractError:
+                        if omit_local_hyperlinks:
+                            diagnostics.append({'code': 'embedded_workbook_skipped', 'part': key})
+                        else:
+                            raise
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError, UnicodeError, struct.error, zlib.error) as exc:
         raise ContractError('Invalid or unsupported ZIP container') from exc
     for name in filesystem_names:
         components = name.split('/')
         if any('/'.join(components[:index]) in filesystem_files for index in range(1, len(components))):
-            raise ContractError('Package file/directory path conflict')
+            raise SecurityContractError('Package file/directory path conflict')
     if require_presentation and ('[content_types].xml' not in names or '_rels/.rels' not in names):
         raise ContractError('Missing OPC root parts')
     if require_presentation and 'ppt/presentation.xml' not in names:
         raise ContractError('Missing presentation part')
-    defaults, overrides = _content_types(entries, budget)
-    if set(overrides) - names:
-        raise ContractError('Dangling content-type override')
+    defaults, overrides = _content_types(entries, budget, office_compat=omit_local_hyperlinks, diagnostics=diagnostics)
+    dangling_overrides = set(overrides) - names
+    if dangling_overrides:
+        if omit_local_hyperlinks:
+            for part in sorted(dangling_overrides):
+                diagnostics.append({'code': 'dangling_content_type_override', 'part': part})
+        else:
+            raise ContractError('Dangling content-type override')
     omitted_count = 0
     for name, content in entries.items():
         key = safe_part_name(name)
         content_type = overrides.get(key, defaults.get(key.rsplit('.', 1)[-1]))
         if is_xml_part(name, content, content_type):
-            root = roots[key] = _safe_xml(content, budget)
+            allow_pi = omit_local_hyperlinks and key.startswith('customxml/')
+            pi_seen: list = []
+            try:
+                root = roots[key] = _safe_xml(content, budget, allow_inert_pi=allow_pi, pi_seen=pi_seen)
+            except SecurityContractError:
+                raise
+            except ContractError:
+                if omit_local_hyperlinks and key not in {'[content_types].xml', '_rels/.rels', 'ppt/presentation.xml'} and not key.endswith('.rels'):
+                    diagnostics.append({'code': 'auxiliary_xml_parse_failed', 'part': key})
+                    continue
+                raise
+            if pi_seen:
+                diagnostics.append({'code': 'custom_xml_pi_skipped', 'part': key})
             if key.endswith('.rels'):
-                count = _relationships(key, root, names, omit_local_hyperlinks=omit_local_hyperlinks)
-                if count:
-                    omitted_count += count
+                local_n, total_n = _relationships(key, root, names, omit_local_hyperlinks=omit_local_hyperlinks, diagnostics=diagnostics)
+                if local_n:
+                    omitted_count += local_n
+                if total_n:
                     entries[name] = etree.tostring(root, encoding='UTF-8')
     presentation = roots.get('ppt/presentation.xml')
     slide_count = None
@@ -351,10 +414,13 @@ def inspect_package(payload: bytes, *, budget=None, depth=0, require_presentatio
         if presentation.tag != f'{{{PML_NS}}}presentation':
             raise ContractError('Invalid presentation XML root')
         slide_count = len(presentation.findall(f'{{{PML_NS}}}sldIdLst/{{{PML_NS}}}sldId'))
+    is_partial = bool(omitted_count or diagnostics)
     result = {'entries': entries, 'part_count': len(entries), 'slide_count': slide_count,
               'expanded_bytes': budget.expanded, 'nested_archives': budget.archives - 1,
-              'xml_nodes': budget.xml_nodes, 'structural_validation': 'partial' if omitted_count else 'passed',
+              'xml_nodes': budget.xml_nodes, 'structural_validation': 'partial' if is_partial else 'passed',
               'visual_validation': 'not_run', 'malware_scan': 'not_run'}
     if omitted_count:
         result['omitted_local_hyperlinks'] = omitted_count
+    if diagnostics:
+        result['diagnostics'] = diagnostics
     return result

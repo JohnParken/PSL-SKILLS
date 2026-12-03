@@ -630,7 +630,9 @@ def main(argv=None):
     inspector.add_argument('--cursor', default=None)
     inspector.add_argument('--within-slide', action='store_true')
     inspector.add_argument('--allow-office-compat', action='store_true',
-                           help='Omit passive local attachment links during read-only inspection')
+                           help='Explicitly enable read-only Office compatibility relaxations (now default for inspect)')
+    inspector.add_argument('--strict', action='store_true',
+                           help='Disable default Office compatibility relaxations during read-only inspection')
     measure = sub.add_parser('text-measure')
     measure.add_argument('text', nargs='?', default=None)
     measure.add_argument('--manifest', default=None)
@@ -680,7 +682,7 @@ def main(argv=None):
                 cursor=args.cursor,
                 within_slide=args.within_slide,
                 auto_fragment=not args.within_slide,
-                allow_office_compat=args.allow_office_compat,
+                allow_office_compat=not args.strict,
             )
             code = 3 if result['status'] == 'partial' else 0
         elif args.command == 'workspace-read':

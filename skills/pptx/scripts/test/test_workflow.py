@@ -271,7 +271,7 @@ class WorkflowTests(unittest.TestCase):
         with zipfile.ZipFile(self.root / 'padded.pptx', 'w') as archive:
             for name, payload in members.items():
                 archive.writestr(name, payload)
-        self.assert_failure('inspect', 'padded.pptx')
+        self.assert_failure('inspect', 'padded.pptx', '--strict')
         self.assert_failure('validate', 'padded.pptx')
         process, result = self.invoke('inspect', 'padded.pptx', '--allow-png-zero-padding')
         self.assertEqual(process.returncode, 3)

@@ -62,7 +62,7 @@ class OfficeMetadataCompatTests(unittest.TestCase):
             add_relation(members, "ppt/_rels/presentation.xml.rels", f"rPrinter{number}", REL_BASE + "printerSettings", part)
         name = self.save(members)
         digest = sha256((self.root / name).read_bytes()).hexdigest()
-        self.assert_failure("inspect", name)
+        self.assert_failure("inspect", name, "--strict")
         self.assert_failure("validate", name)
         proc, result = self.invoke("inspect", name, "--allow-office-compat", "--max-output-bytes", "1100")
         self.assertEqual(proc.returncode, 3, result)
@@ -90,7 +90,7 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         presentation.remove(roster)
         replace_xml(members, "ppt/presentation.xml", presentation)
         name = self.save(members)
-        self.assert_failure("inspect", name, "--notes", "include")
+        self.assert_failure("inspect", name, "--notes", "include", "--strict")
         self.assert_failure("validate", name)
         proc, result = self.invoke("inspect", name, "--notes", "include", "--allow-office-compat")
         self.assertEqual(proc.returncode, 3, result)
@@ -121,7 +121,7 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         for number in range(2):
             members[f"ppt/embeddings/workbook{number}.xlsx"] = zipped(workbook)
         name = self.save(members)
-        self.assert_failure("inspect", name, "--allow-png-zero-padding")
+        self.assert_failure("inspect", name, "--strict", "--allow-png-zero-padding")
         proc, result = self.invoke("inspect", name, "--allow-office-compat")
         self.assertEqual(proc.returncode, 3)
         self.assertEqual(result["slides"][0]["text"], ["季度收入 & Growth"])
@@ -141,7 +141,7 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         add_relation(members, "ppt/_rels/presentation.xml.rels", "rMetadata", REL_BASE + "customXml", "../" + CUSTOM_XML)
         name = self.save(members)
         self.assert_failure("validate", name)
-        self.assert_failure("inspect", name)
+        self.assert_failure("inspect", name, "--strict")
         proc, result = self.invoke("inspect", name, "--allow-office-compat")
         self.assertEqual(proc.returncode, 3)
         self.assertEqual(result["slides"][0]["text"], ["季度收入 & Growth"])
@@ -164,7 +164,7 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         for size in (1025, 5305, 32768):
             with self.subTest(allowed_zero_padding=size):
                 members[THUMBNAIL] = JPEG_BASELINE + b"\0" * size
-                self.assert_failure("inspect", self.save(members))
+                self.assert_failure("inspect", self.save(members), "--strict")
                 proc, result = self.invoke("inspect", self.save(members), "--allow-office-compat")
                 self.assertEqual(proc.returncode, 3)
                 self.assertEqual(result["diagnostics"], [

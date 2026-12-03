@@ -581,7 +581,8 @@ def inspect_pptx(
 
     chosen: list[dict[str, Any]] = []
     omitted_local_hyperlinks = package.get('omitted_local_hyperlinks', 0)
-    incomplete = bool(omitted_local_hyperlinks)
+    pkg_diagnostics = package.get('diagnostics', [])
+    incomplete = bool(omitted_local_hyperlinks or pkg_diagnostics)
     issue_groups = {}
     for num in selected:
         slide = _inspect_slide(entries, slide_parts[num - 1], num, include_notes=notes == 'include')
@@ -632,6 +633,10 @@ def inspect_pptx(
     }
     if omitted_local_hyperlinks:
         issue_groups['local_hyperlink_target_omitted'] = {'count': omitted_local_hyperlinks, 'samples': []}
+    for diag in pkg_diagnostics:
+        code = diag.get('code', 'office_compat_skipped')
+        grp = issue_groups.setdefault(code, {'count': 0, 'samples': []})
+        grp['count'] += 1
     if issue_groups and max_output_bytes >= 1536:
         total = sum(group['count'] for group in issue_groups.values())
         groups = {}

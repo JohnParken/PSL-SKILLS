@@ -36,7 +36,7 @@ class PptxResilienceTests(unittest.TestCase):
         members["[Content_Types].xml"] = ET.tostring(types)
         (self.root / "webp-media.pptx").write_bytes(zipped(members))
 
-        strict = self.assert_failure("inspect", "webp-media.pptx")
+        strict = self.assert_failure("inspect", "webp-media.pptx", "--strict")
         self.assertEqual(strict["error"].get("retry_with"), "--allow-office-compat")
         self.assert_failure("validate", "webp-media.pptx")
 
@@ -60,7 +60,7 @@ class PptxResilienceTests(unittest.TestCase):
         raw = build_presentation([ConvertedSlide(slide_xml(SHAPE + mce))])
         (self.root / "mce-no-fallback.pptx").write_bytes(raw)
 
-        strict = self.assert_failure("inspect", "mce-no-fallback.pptx")
+        strict = self.assert_failure("inspect", "mce-no-fallback.pptx", "--strict")
         self.assertEqual(strict["error"].get("retry_with"), "--allow-office-compat")
         proc, compat = self.invoke("inspect", "mce-no-fallback.pptx", "--allow-office-compat")
         self.assertEqual(proc.returncode, 3, compat)
@@ -89,7 +89,7 @@ class PptxResilienceTests(unittest.TestCase):
         members["ppt/slides/_rels/slide1.xml.rels"] = ET.tostring(rel1)
         (self.root / "bad-smartart.pptx").write_bytes(zipped(members))
 
-        strict = self.assert_failure("inspect", "bad-smartart.pptx")
+        strict = self.assert_failure("inspect", "bad-smartart.pptx", "--strict")
         self.assertEqual(strict["error"].get("retry_with"), "--allow-office-compat")
         proc, compat = self.invoke("inspect", "bad-smartart.pptx", "--allow-office-compat")
         self.assertEqual(proc.returncode, 0, compat)
@@ -109,7 +109,7 @@ class PptxResilienceTests(unittest.TestCase):
         printer["ppt/printerSettings/printerSettings1.bin"] = b"printer-prefs"
         add_default(printer, "bin", "application/vnd.openxmlformats-officedocument.presentationml.printerSettings")
         (self.root / "printer-hint.pptx").write_bytes(zipped(printer))
-        strict_p = self.assert_failure("inspect", "printer-hint.pptx")
+        strict_p = self.assert_failure("inspect", "printer-hint.pptx", "--strict")
         self.assertEqual(strict_p["error"].get("retry_with"), "--allow-office-compat")
 
         # 2. thumbnail.jpeg with bounded trailing padding
@@ -121,7 +121,7 @@ class PptxResilienceTests(unittest.TestCase):
                       Type=REL_NS + "/metadata/thumbnail", Target="docProps/thumbnail.jpeg")
         replace_xml(thumb, "_rels/.rels", rels)
         (self.root / "thumb-hint.pptx").write_bytes(zipped(thumb))
-        strict_t = self.assert_failure("inspect", "thumb-hint.pptx")
+        strict_t = self.assert_failure("inspect", "thumb-hint.pptx", "--strict")
         self.assertEqual(strict_t["error"].get("retry_with"), "--allow-office-compat")
 
         # 3. customXml processing instruction
@@ -132,7 +132,7 @@ class PptxResilienceTests(unittest.TestCase):
                       Type=REL_BASE + "customXml", Target="../customXml/item1.xml")
         replace_xml(cxml, "ppt/_rels/presentation.xml.rels", prels)
         (self.root / "cxml-hint.pptx").write_bytes(zipped(cxml))
-        strict_c = self.assert_failure("inspect", "cxml-hint.pptx")
+        strict_c = self.assert_failure("inspect", "cxml-hint.pptx", "--strict")
         self.assertEqual(strict_c["error"].get("retry_with"), "--allow-office-compat")
         proc, compat = self.invoke("inspect", "cxml-hint.pptx", "--allow-office-compat")
         self.assertEqual(proc.returncode, 3, compat)

@@ -351,7 +351,7 @@ class BoundedInspectionTests(unittest.TestCase):
         name = "ppt/slides/_rels/slide2.xml.rels"
         members[name] = members[name].replace(b'../slideLayouts/slideLayout1.xml', b'../slideLayouts/missing.xml')
         (self.root / "deck.pptx").write_bytes(zipped(members))
-        self.assert_failure("inspect", "deck.pptx", "--slides", "1", "--summary")
+        self.assert_failure("inspect", "deck.pptx", "--slides", "1", "--summary", "--strict")
 
     def test_unselected_media_partial_diagnostics_and_budget(self):
         self.deck(2)
@@ -362,7 +362,7 @@ class BoundedInspectionTests(unittest.TestCase):
         members["[Content_Types].xml"] = ET.tostring(root)
         members["ppt/media/填充.png"] = image_png() + bytes(46)
         (self.root / "deck.pptx").write_bytes(zipped(members))
-        self.assert_failure("inspect", "deck.pptx", "--slides", "1", "--summary")
+        self.assert_failure("inspect", "deck.pptx", "--slides", "1", "--summary", "--strict")
         process, result = self.invoke("inspect", "deck.pptx", "--slides", "1", "--summary",
                                       "--allow-png-zero-padding", "--max-output-bytes", "1300")
         self.assertEqual(process.returncode, 3)
@@ -381,7 +381,7 @@ class BoundedInspectionTests(unittest.TestCase):
         self.assertLessEqual(len(process.stdout.encode("utf-8")), 1300)
         members["ppt/media/填充.png"] = image_png() + b"broken"
         (self.root / "deck.pptx").write_bytes(zipped(members))
-        self.assert_failure("inspect", "deck.pptx", "--slides", "1", "--summary", "--allow-png-zero-padding")
+        self.assert_failure("inspect", "deck.pptx", "--slides", "1", "--summary", "--strict", "--allow-png-zero-padding")
 
     def test_independent_readonly_without_cache(self):
         self.deck()

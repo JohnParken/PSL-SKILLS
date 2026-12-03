@@ -84,7 +84,11 @@ def parser() -> argparse.ArgumentParser:
                                         help="Inspect with bounded non-standard PNG zero padding; report partial")
             command_parser.add_argument(
                 "--allow-office-compat", action="store_true",
-                help="Inspect Office packages with passive media/fonts/actions or narrowly scoped metadata exceptions as partial (exit 3)",
+                help="Explicitly enable read-only Office compatibility relaxations (now default for inspect; returns partial exit 3 when triggered)",
+            )
+            command_parser.add_argument(
+                "--strict", action="store_true",
+                help="Disable default Office compatibility relaxations during read-only inspection",
             )
     return result
 
@@ -136,9 +140,13 @@ def main(argv: list[str] | None = None) -> int:
             value = create(args.config, args.output, dry_run=args.dry_run, readback=args.readback)
         else:
             options = None
+            allow_compat = False
             if command == "inspect":
+                if args.strict and args.allow_office_compat:
+                    raise TaskError("--strict cannot be combined with --allow-office-compat", "invalid_arguments")
                 if args.full and (args.max_output_bytes is not None or args.cursor is not None or args.within_slide):
                     raise TaskError("--full cannot be combined with --max-output-bytes, --cursor or --within-slide", "invalid_arguments")
+                allow_compat = not args.strict
                 effective_budget = (
                     None if args.full
                     else (args.max_output_bytes if args.max_output_bytes is not None else DEFAULT_MAX_OUTPUT_BYTES)
@@ -156,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
                 }
             value = read_presentation(args.input, inspect=command == "inspect",
                                       allow_png_zero_padding=getattr(args, 'allow_png_zero_padding', False),
-                                      allow_office_compat=getattr(args, 'allow_office_compat', False),
+                                      allow_office_compat=allow_compat,
                                       inspection_options=options)
         if command == "create" and not args.verbose and not args.dry_run:
             value = _write_receipt(value)

@@ -346,7 +346,7 @@ class ReadingErgonomicsTests(unittest.TestCase):
         members["[Content_Types].xml"] = ET.tostring(types)
         (self.root / "office.pptx").write_bytes(zipped(members))
 
-        strict_fail = self.assert_failure("inspect", "office.pptx")
+        strict_fail = self.assert_failure("inspect", "office.pptx", "--strict")
         self.assertIn("--allow-office-compat", strict_fail["error"]["message"])
         self.assert_failure("validate", "office.pptx")
 
@@ -387,7 +387,7 @@ class ReadingErgonomicsTests(unittest.TestCase):
         clean_cursor = c_p1["pagination"]["next_cursor"]
         self.assertIsNotNone(clean_cursor)
         self.assertEqual(
-            self.assert_failure("inspect", "clean-six.pptx", "--max-output-bytes", "900", "--cursor", clean_cursor)["error"]["code"],
+            self.assert_failure("inspect", "clean-six.pptx", "--strict", "--max-output-bytes", "900", "--cursor", clean_cursor)["error"]["code"],
             "invalid_cursor",
         )
 
@@ -407,7 +407,7 @@ class ReadingErgonomicsTests(unittest.TestCase):
                       {"Extension": "bin", "ContentType": "application/octet-stream"})
         non_xlsx["[Content_Types].xml"] = ET.tostring(t2)
         (self.root / "ole-embed.pptx").write_bytes(zipped(non_xlsx))
-        self.assert_failure("inspect", "ole-embed.pptx")
+        self.assert_failure("inspect", "ole-embed.pptx", "--strict")
         ole_proc, ole_compat = self.invoke("inspect", "ole-embed.pptx", "--allow-office-compat")
         self.assertEqual(ole_proc.returncode, 3, ole_compat)
         self.assertTrue(any(d["code"] == "embedded_object_skipped" for d in ole_compat["diagnostics"]))
@@ -432,7 +432,7 @@ class ReadingErgonomicsTests(unittest.TestCase):
         path = self.root / "local-links.pptx"
         path.write_bytes(source_data)
 
-        self.assert_failure("inspect", path.name)
+        self.assert_failure("inspect", path.name, "--strict")
         self.assert_failure("validate", path.name)
         proc, result = self.invoke("inspect", path.name, "--allow-office-compat")
         self.assertEqual(proc.returncode, 3, result)
