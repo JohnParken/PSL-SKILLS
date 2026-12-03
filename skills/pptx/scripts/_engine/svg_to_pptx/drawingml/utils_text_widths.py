@@ -264,7 +264,7 @@ _FONT_ADVANCES_CACHE = None
 
 def primary_font_family(font_family: str | None) -> str:
     """Normalize the first family in a font stack."""
-    return str(font_family or '').split(',')[0].strip().strip('\'"').lower()
+    return str(font_family or '').split(',', maxsplit=1)[0].strip().strip('\'"').lower()
 
 
 def get_font_advances(

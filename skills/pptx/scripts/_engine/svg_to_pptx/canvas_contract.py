@@ -225,4 +225,3 @@ def require_consistent_project_viewboxes(
             f"({reference.canonical}):\n{details}"
         )
     return reference
-

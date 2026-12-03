@@ -116,4 +116,3 @@ def _validate_native_gradient(grad_fill: ET.Element) -> None:
 
 def _local_name(name: object) -> str:
     return name.rsplit("}", 1)[-1] if isinstance(name, str) else ""
-

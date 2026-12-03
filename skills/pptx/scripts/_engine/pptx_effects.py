@@ -226,4 +226,3 @@ def _same_source_object(parent: ET.Element, child: ET.Element) -> bool:
         and child.get(attr) == parent.get(attr)
         for attr in _EFFECT_OBJECT_IDENTITY_ATTRS
     )
-

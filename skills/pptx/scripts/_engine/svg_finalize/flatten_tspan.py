@@ -1,4 +1,6 @@
 # Adapted from PPT Master 5e8856b (MIT); see assets/licenses/ppt_master.txt.
+"""Flatten positioned SVG text spans while preserving compatible inline styling."""
+
 import re
 from xml.etree import ElementTree as ET
 

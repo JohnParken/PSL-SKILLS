@@ -233,4 +233,3 @@ __all__ = [
     "merge_formula_run_properties",
     "serialize_styled_formula_omml",
 ]
-

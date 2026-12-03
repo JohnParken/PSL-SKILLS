@@ -206,4 +206,3 @@ def native_marker_release_block_reason(elem: ET.Element) -> str | None:
     if errors:
         return f"invalid-status: {errors[0]}"
     return None
-

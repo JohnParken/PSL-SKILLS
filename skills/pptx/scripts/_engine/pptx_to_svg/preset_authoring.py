@@ -893,4 +893,3 @@ def _element_label(element: ET.Element) -> str:
     if element_id:
         return f'<{tag} id="{element_id}">'
     return f"<{tag}>"
-

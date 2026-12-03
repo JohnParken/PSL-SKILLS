@@ -363,4 +363,3 @@ def _parse_boolean(value: str | None, *, default: bool) -> bool:
 
 def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
-

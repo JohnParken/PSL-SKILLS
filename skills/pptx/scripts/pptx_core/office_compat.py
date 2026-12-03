@@ -19,6 +19,19 @@ OFFICE_EMBEDDED_FONT_TYPES = frozenset({
 OFFICE_PASSIVE_ACTIONS = frozenset({
     "ppaction://hlinksldjump", "ppaction://hlinkshowjump", "ppaction://hlinkpres",
 })
+OFFICE_AV_MEDIA_TYPES = frozenset({
+    "application/vnd.openxmlformats-officedocument.presentationml.media",
+})
+EXTERNAL_MEDIA_REL_TYPES = frozenset({"image", "audio", "video", "media"})
+ISOLATABLE_XML_PREFIXES = (
+    "ppt/slides/", "ppt/notesSlides/", "ppt/charts/", "ppt/diagrams/", "docProps/",
+)
+CORE_REF_TAGS = frozenset({
+    "{http://schemas.openxmlformats.org/presentationml/2006/main}sldId",
+    "{http://schemas.openxmlformats.org/presentationml/2006/main}sldMasterId",
+    "{http://schemas.openxmlformats.org/presentationml/2006/main}notesMasterId",
+})
+COMPAT_HINT = "(inspect may opt in with --allow-office-compat)"
 
 PADDING_LIMIT = 1024
 THUMBNAIL_ZERO_PADDING_LIMIT = 32 * 1024
@@ -29,6 +42,32 @@ PRINTER_PATH = re.compile(r"ppt/printerSettings/printerSettings[1-9][0-9]*\.bin\
 CUSTOM_XML_PATH = re.compile(r"customXml/item[1-9][0-9]*\.xml\Z")
 PROCESSING_INSTRUCTION = re.compile(r"<\?(?!xml(?:\s|\?>))", re.IGNORECASE)
 PI_RESERVED_PREFIX = "xml"
+
+
+def is_passive_av_media(name: str, content_type: str) -> bool:
+    """Recognize passive audio/video payloads under ppt/media/."""
+    return name.startswith("ppt/media/") and (
+        content_type.startswith(("audio/", "video/")) or content_type in OFFICE_AV_MEDIA_TYPES
+    )
+
+
+def is_external_media_rel(kind: str) -> bool:
+    """Recognize external image/audio/video/media relationships."""
+    return kind.rsplit("/", 1)[-1] in EXTERNAL_MEDIA_REL_TYPES
+
+
+def is_isolatable_xml_part(name: str) -> bool:
+    """Only individual slides and non-core auxiliary XML parts may isolate ET.ParseError."""
+    return (
+        not name.endswith(".rels")
+        and any(name.startswith(prefix) for prefix in ISOLATABLE_XML_PREFIXES)
+    )
+
+
+def record_compat_diag(diagnostics: list | None, entry: dict) -> None:
+    """Append a deduplicated compatibility diagnostic entry."""
+    if diagnostics is not None and entry not in diagnostics:
+        diagnostics.append(entry)
 
 
 def _local_attachment_target(target: str) -> bool:

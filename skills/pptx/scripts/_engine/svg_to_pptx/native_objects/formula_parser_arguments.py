@@ -1,4 +1,6 @@
 # Adapted from PPT Master 5e8856b (MIT); see assets/licenses/ppt_master.txt.
+"""Parse formula operands, scripts and function arguments from the current cursor."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -340,7 +342,7 @@ class _ArgumentParserMixin:
             return False
         if any(
             self._at_control_word(command)
-            for command in {"right", "middle", "end"}
+            for command in ("right", "middle", "end")
         ):
             return False
         char = self.source[self.position]

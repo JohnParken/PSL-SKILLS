@@ -548,4 +548,3 @@ def _matches_query(details: dict[str, object], query_tokens: Sequence[str]) -> b
         return True
     haystack = _search_text(details)
     return all(token in haystack for token in query_tokens)
-

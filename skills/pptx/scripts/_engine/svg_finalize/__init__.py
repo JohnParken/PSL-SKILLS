@@ -11,4 +11,3 @@ Deleting any module here is likely to break native pptx output, not just
 svg_final/. See scripts/docs/svg-pipeline.md for the full per-module consumer
 table.
 """
-

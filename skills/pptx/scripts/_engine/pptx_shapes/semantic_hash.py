@@ -455,4 +455,3 @@ def _element_payload(element: ET.Element) -> dict:
 
 def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
-

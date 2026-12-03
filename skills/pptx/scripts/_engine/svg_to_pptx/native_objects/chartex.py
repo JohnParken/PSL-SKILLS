@@ -366,4 +366,3 @@ def _chart_ex_colors_xml(payload: dict[str, Any]) -> bytes:
 {color_entries}
 </cs:colorStyle>'''
     return xml.encode("utf-8")
-

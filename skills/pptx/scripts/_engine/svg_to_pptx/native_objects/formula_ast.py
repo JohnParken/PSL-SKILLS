@@ -591,4 +591,3 @@ __all__ = [
     "is_empty",
     "merge_run_styles",
 ]
-

@@ -83,4 +83,3 @@ def classify_paragraph_block(
 def nested_positional_tspan_errors(root: ET.Element) -> list[str]:
     """Return shared diagnostics for unsupported nested baseline jumps."""
     return _flatten_module().nested_positional_tspan_errors(root)
-

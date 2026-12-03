@@ -29,18 +29,28 @@ class ValidationError(ValueError):
     """Input is corrupt, unsafe to inspect, or outside the supported subset."""
 
 
+class SecurityValidationError(ValidationError):
+    """Hard security boundary violation that must always fail closed."""
+
+
+class XmlParseError(ValidationError):
+    """Malformed XML syntax (ET.ParseError) eligible for part-level isolation in compat mode."""
+
+
 def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Element] | None = None,
-             ignored_pi: set[str] | None = None) -> ET.Element:
+             ignored_pi: set[str] | None = None, compat_hint: bool = False) -> ET.Element:
     """Parse bounded UTF-8 XML and check namespace-dependent MCE attributes."""
     if not isinstance(data, bytes) or not data or len(data) > MAX_XML_BYTES:
-        raise ValidationError(f"{label}: XML must contain 1–{MAX_XML_BYTES} bytes")
+        raise SecurityValidationError(f"{label}: XML must contain 1–{MAX_XML_BYTES} bytes")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise ValidationError(f"{label}: only UTF-8 XML is supported") from error
     if "\x00" in text or "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
-        raise ValidationError(f"{label}: DTD, entity declarations and NUL characters are forbidden")
-    if ignored_pi is None and PROCESSING_INSTRUCTION.search(text):
+        raise SecurityValidationError(f"{label}: DTD, entity declarations and NUL characters are forbidden")
+    strict_pi_rejection = ignored_pi is None and PROCESSING_INSTRUCTION.search(text) is not None
+    # Only suggest the compatibility retry after the same bounded PI checks pass.
+    if strict_pi_rejection and not compat_hint:
         raise ValidationError(f"{label}: processing instructions and external stylesheets are unsupported")
     declaration = re.match(r"<\?xml\b.*?\?>", text, flags=re.DOTALL)
     if declaration is not None:
@@ -53,15 +63,17 @@ def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Elem
     node_count = 0
     root = None
     try:
-        event_types = ("start", "end", "start-ns") + (("pi",) if ignored_pi is not None else ())
+        check_pi = ignored_pi is not None or strict_pi_rejection
+        event_types = ("start", "end", "start-ns") + (("pi",) if check_pi else ())
         for event, item in ET.iterparse(io.BytesIO(data), events=event_types):
             if event == "pi":
                 node_count += 1
                 if node_count > MAX_XML_NODES:
-                    raise ValidationError(f"{label}: XML exceeds the node limit")
+                    raise SecurityValidationError(f"{label}: XML exceeds the node limit")
                 if (item.text or "")[:len(PI_RESERVED_PREFIX)].casefold() == PI_RESERVED_PREFIX:
-                    raise ValidationError(f"{label}: XML stylesheets and reserved instructions are unsupported")
-                ignored_pi.add(CUSTOM_XML)  # Keep one marker; never interpret or return PI payloads.
+                    raise SecurityValidationError(f"{label}: XML stylesheets and reserved instructions are unsupported")
+                if ignored_pi is not None:
+                    ignored_pi.add(CUSTOM_XML)  # Keep one marker without returning PI payloads.
                 continue
             if event == "start-ns":
                 prefix, namespace = item
@@ -74,7 +86,7 @@ def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Elem
                 continue
             node_count += 1
             if node_count > MAX_XML_NODES or len(scopes) >= MAX_XML_DEPTH:
-                raise ValidationError(f"{label}: XML exceeds the node or depth limit")
+                raise SecurityValidationError(f"{label}: XML exceeds the node or depth limit")
             scope = dict(scopes[-1]) if scopes else {"xml": "http://www.w3.org/XML/1998/namespace"}
             scope.update(pending_namespaces)
             pending_namespaces.clear()
@@ -94,11 +106,16 @@ def safe_xml(data: bytes, label: str = "XML", *, understood_choices: set[ET.Elem
     except ET.ParseError as error:
         line, column = getattr(error, "position", (None, None))
         location = f" (line {line}, column {column})" if line is not None else ""
-        raise ValidationError(f"{label}: malformed XML{location}") from error
+        raise XmlParseError(f"{label}: malformed XML{location}") from error
     except (UnicodeError, LookupError) as error:
         raise ValidationError(f"{label}: malformed XML") from error
     if root is None or scopes:
         raise ValidationError(f"{label}: XML has no complete root")
+    if strict_pi_rejection:
+        raise ValidationError(
+            f"{label}: processing instructions and external stylesheets are unsupported "
+            "(inspect may opt in with --allow-office-compat)"
+        )
     return root
 
 

@@ -335,4 +335,3 @@ def _finite_number(value: float, label: str) -> float:
     if not math.isfinite(number):
         raise FormulaEvaluationError(f"{label} must be finite")
     return number
-

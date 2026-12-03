@@ -178,4 +178,3 @@ def _minimal_chart_ex_workbook(chart_data: dict[str, Any]) -> bytes:
             rows.append(row)
         return _minimal_workbook(rows)
     raise RuntimeError(f"Native PPTX {chart_type} chart is outside current basic chart support")
-

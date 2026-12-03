@@ -107,7 +107,10 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         roster.clear()
         presentation.insert(1, roster)
         replace_xml(members, "ppt/presentation.xml", presentation)
-        self.assert_failure("inspect", self.save(members), "--allow-office-compat")
+        proc, empty_roster = self.invoke("inspect", self.save(members), "--allow-office-compat")
+        self.assertEqual(proc.returncode, 3, empty_roster)
+        self.assertTrue(any(d["code"] == "notes_unavailable" for d in empty_roster["diagnostics"]))
+        self.assertEqual(empty_roster["slides"][0].get("notes", []), [])
 
     def test_package_thumbnail_and_embedded_workbook_thumbnail(self):
         members = self.deck()
@@ -128,8 +131,9 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         ])
         workbook["xl/worksheets/sheet1.xml"] = b"<not-a-worksheet/>"
         members["ppt/embeddings/workbook0.xlsx"] = zipped(workbook)
-        error = self.assert_failure("inspect", self.save(members), "--allow-office-compat")
-        self.assertIn("unsupported worksheet root", error["error"]["message"])
+        proc, skipped_wb = self.invoke("inspect", self.save(members), "--allow-office-compat")
+        self.assertEqual(proc.returncode, 3, skipped_wb)
+        self.assertTrue(any(d["code"] == "embedded_workbook_skipped" for d in skipped_wb["diagnostics"]))
 
     def test_custom_xml_ignores_inert_instructions_not_the_xml_checks(self):
         members = self.deck()
@@ -177,7 +181,9 @@ class OfficeMetadataCompatTests(unittest.TestCase):
         add_relation(disguised, "ppt/slides/_rels/slide1.xml.rels", "rMedia", REL_BASE + "image", "../../" + THUMBNAIL)
         self.assert_failure("inspect", self.save(disguised), "--allow-office-compat")
         members["ppt/media/photo.jpeg"] = members[THUMBNAIL]
-        self.assert_failure("inspect", self.save(members), "--allow-office-compat")
+        proc, skipped_img = self.invoke("inspect", self.save(members), "--allow-office-compat")
+        self.assertEqual(proc.returncode, 3, skipped_img)
+        self.assertTrue(any(d["code"] == "invalid_media_skipped" and d["part"] == "ppt/media/photo.jpeg" for d in skipped_img["diagnostics"]))
 
     def test_opaque_metadata_does_not_allow_arbitrary_binary_or_external_data(self):
         members = self.deck()

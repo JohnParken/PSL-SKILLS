@@ -176,4 +176,3 @@ def _native_fallback_is_fresh(
         elem,
         document_root=document_root,
     ) == expected
-

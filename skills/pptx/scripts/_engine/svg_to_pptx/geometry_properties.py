@@ -139,4 +139,3 @@ def materialize_inline_geometry_in_file(svg_path: Path) -> int:
         ET.register_namespace('xlink', XLINK_NS)
         tree.write(str(svg_path), encoding='unicode', xml_declaration=False)
     return count
-

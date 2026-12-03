@@ -197,4 +197,3 @@ def _is_xml_10_character(character: str) -> bool:
         or 0xE000 <= codepoint <= 0xFFFD
         or 0x10000 <= codepoint <= 0x10FFFF
     )
-

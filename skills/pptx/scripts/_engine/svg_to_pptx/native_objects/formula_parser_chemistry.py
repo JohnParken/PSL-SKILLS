@@ -1,4 +1,6 @@
 # Adapted from PPT Master 5e8856b (MIT); see assets/licenses/ppt_master.txt.
+"""Parse the supported chemical equation notation into formula nodes."""
+
 from __future__ import annotations
 
 from .formula_parser_source import (

@@ -21,14 +21,14 @@ from xml.etree import ElementTree as ET
 from .images import ImageValidationError, inspect_image
 from .content import ContentReader
 from .office_compat import (
-    CUSTOM_XML, OFFICE_EMBEDDED_FONT_TYPES, OFFICE_PASSIVE_MEDIA_TYPES,
-    PRINTER, THUMBNAIL,
-    allowed_metadata_target, jpeg_thumbnail_has_bounded_padding, metadata_role, passive_office_hyperlink,
-    png_trailing_zero_padding,
+    COMPAT_HINT, CORE_REF_TAGS, CUSTOM_XML, OFFICE_EMBEDDED_FONT_TYPES, OFFICE_PASSIVE_MEDIA_TYPES,
+    PRINTER, THUMBNAIL, allowed_metadata_target, is_external_media_rel, is_isolatable_xml_part,
+    is_passive_av_media, jpeg_thumbnail_has_bounded_padding, metadata_role, passive_office_hyperlink,
+    png_trailing_zero_padding, record_compat_diag,
 )
 from .xml_validation import (
     A_NS, CHART_NS, CHARTEX_NS, ID_RE, MATH_NS, MC_NS, P_NS,
-    ValidationError, _alternate_content_branch, _semantic_elements, safe_xml,
+    SecurityValidationError, ValidationError, XmlParseError, _alternate_content_branch, _semantic_elements, safe_xml,
 )
 
 
@@ -51,7 +51,7 @@ REL_TYPE = "application/vnd.openxmlformats-package.relationships+xml"
 CORE_REL = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
 XML_REFERENCE_ATTRIBUTES = frozenset("{" + R_NS + "}" + name for name in ("id", "embed", "link"))
 IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpg"}
-UNSUPPORTED_RELATIONSHIPS = frozenset({"vbaProject", "oleObject", "control", "activeXControl", "activeXControlBinary"})
+UNSUPPORTED_RELATIONSHIPS = frozenset({"vbaProject", "control", "activeXControl", "activeXControlBinary"})
 KNOWN_RELATIONSHIP_TARGETS = {
     REL_BASE + "slide": ("{" + P_NS + "}sld", TYPE_BASE + "presentationml.slide+xml"),
     REL_BASE + "slideLayout": ("{" + P_NS + "}sldLayout", TYPE_BASE + "presentationml.slideLayout+xml"),
@@ -76,7 +76,7 @@ class _Budget:
         self.entries += entry_count
         self.uncompressed += byte_count
         if self.entries > MAX_ENTRIES or self.uncompressed > MAX_UNCOMPRESSED_BYTES:
-            raise ValidationError("Package and embedded workbooks exceed the shared resource budget")
+            raise SecurityValidationError("Package and embedded workbooks exceed the shared resource budget")
 
 
 @dataclass(frozen=True)
@@ -95,6 +95,8 @@ class _Package:
     relationships: dict[str, dict[str, _Relationship]] = field(default_factory=dict)
     understood_choices: set[ET.Element] = field(default_factory=set)
     skipped_media: set[str] = field(default_factory=set)
+    skipped_embeddings: set[str] = field(default_factory=set)
+    corrupt_xml_parts: set[str] = field(default_factory=set)
     ignored_metadata: dict[str, str] = field(default_factory=dict)
 
 
@@ -107,7 +109,7 @@ def _member_name(name: str, *, directory: bool = False) -> str:
         or any(ord(character) < 32 or ord(character) == 127 for character in candidate)
         or any(segment in ("", ".", "..") for segment in candidate.split("/"))
     ):
-        raise ValidationError("Package contains an unsafe or ambiguous member name")
+        raise SecurityValidationError("Package contains an unsafe or ambiguous member name")
     return candidate
 
 
@@ -124,23 +126,23 @@ def _read_zip(data: bytes, label: str, budget: _Budget) -> dict[str, bytes]:
                 is_directory = member.is_dir()
                 name = _member_name(member.filename, directory=is_directory)
                 if member.filename != member.orig_filename or name.casefold() in names:
-                    raise ValidationError(f"{label}: duplicate or noncanonical ZIP member")
+                    raise SecurityValidationError(f"{label}: duplicate or noncanonical ZIP member")
                 names.add(name.casefold())
                 if member.flag_bits & (1 | 64):
-                    raise ValidationError(f"{label}: encrypted ZIP members are unsupported")
+                    raise SecurityValidationError(f"{label}: encrypted ZIP members are unsupported")
                 if member.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
                     raise ValidationError(f"{label}: only stored and deflated ZIP members are supported")
                 mode = stat.S_IFMT(member.external_attr >> 16)
                 expected_mode = stat.S_IFDIR if is_directory else stat.S_IFREG
                 if mode not in (0, expected_mode):
-                    raise ValidationError(f"{label}: links and special ZIP members are unsupported")
+                    raise SecurityValidationError(f"{label}: links and special ZIP members are unsupported")
                 if member.file_size > MAX_MEMBER_BYTES or (is_directory and member.file_size):
-                    raise ValidationError(f"{label}: oversized or nonempty directory member")
+                    raise SecurityValidationError(f"{label}: oversized or nonempty directory member")
                 if not 0 <= member.header_offset < len(data):
-                    raise ValidationError(f"{label}: invalid ZIP member offset")
+                    raise SecurityValidationError(f"{label}: invalid ZIP member offset")
                 payload = archive.read(member)
                 if len(payload) != member.file_size:
-                    raise ValidationError(f"{label}: ZIP member size mismatch")
+                    raise SecurityValidationError(f"{label}: ZIP member size mismatch")
                 if not is_directory:
                     parts[name] = payload
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError, RuntimeError, NotImplementedError, zlib.error) as error:
@@ -165,7 +167,7 @@ def _uri_path(value: str, label: str) -> str:
         raise ValidationError(f"{label}: invalid URI encoding") from error
 
 
-def _load_content_types(package: _Package) -> None:
+def _load_content_types(package: _Package, *, allow_office_compat: bool = False, diagnostics: list | None = None) -> None:
     root = safe_xml(package.parts["[Content_Types].xml"], package.label + " content types")
     package.xml["[Content_Types].xml"] = root
     if root.tag != "{" + CT_NS + "}Types":
@@ -177,7 +179,7 @@ def _load_content_types(package: _Package) -> None:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9!#$&^_.+\-/]+", content_type) or "/" not in content_type:
             raise ValidationError(f"{package.label}: invalid content type")
         if "macroenabled" in content_type.casefold() or "vba" in content_type.casefold() or "activex" in content_type.casefold():
-            raise ValidationError(f"{package.label}: macro and ActiveX content is unsupported")
+            raise SecurityValidationError(f"{package.label}: macro and ActiveX content is unsupported")
         if entry.tag == "{" + CT_NS + "}Default":
             extension = entry.get("Extension", "").casefold()
             if not re.fullmatch(r"[a-z0-9]+", extension) or extension in defaults:
@@ -188,8 +190,13 @@ def _load_content_types(package: _Package) -> None:
             if not raw_name.startswith("/"):
                 raise ValidationError(f"{package.label}: content type override needs an absolute part name")
             name = _member_name(_uri_path(raw_name, package.label)[1:])
-            if name in overrides or name not in package.parts or name == "[Content_Types].xml":
-                raise ValidationError(f"{package.label}: duplicate or dangling content type override")
+            if name in overrides or name == "[Content_Types].xml":
+                raise ValidationError(f"{package.label}: duplicate or invalid content type override")
+            if name not in package.parts:
+                if allow_office_compat:
+                    record_compat_diag(diagnostics, {"code": "dangling_content_type_override", "part": name})
+                    continue
+                raise ValidationError(f"{package.label}: dangling content type override ({name}; {COMPAT_HINT})")
             overrides[name] = content_type
         else:
             raise ValidationError(f"{package.label}: unsupported content types element")
@@ -258,16 +265,39 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
             mode = entry.get("TargetMode", "Internal")
             if not ID_RE.fullmatch(identifier) or identifier in entries:
                 raise ValidationError(f"{package.label}: duplicate or invalid relationship ID")
-            if not kind.startswith(("http://", "https://")) or kind.rsplit("/", 1)[-1] in UNSUPPORTED_RELATIONSHIPS:
-                raise ValidationError(f"{package.label}: unsupported relationship type")
+            rel_short = kind.rsplit("/", 1)[-1]
+            if not kind.startswith(("http://", "https://")) or rel_short in UNSUPPORTED_RELATIONSHIPS:
+                raise SecurityValidationError(f"{package.label}: unsupported relationship type")
+            if rel_short == "oleObject" and (not allow_office_compat or mode != "Internal"):
+                hint = f" {COMPAT_HINT}" if mode == "Internal" else ""
+                raise ValidationError(f"{package.label}: unsupported relationship type (oleObject){hint}")
             if not target or any(ord(character) < 32 or ord(character) == 127 for character in target):
                 raise ValidationError(f"{package.label}: invalid relationship target")
             if mode == "External":
-                if allow_office_compat and kind == REL_BASE + "hyperlink":
-                    retained = passive_office_hyperlink(target, owner, diagnostics, metadata_counts)
-                    if retained is not None:
-                        entries[identifier] = _Relationship(kind, retained, True)
+                if kind == REL_BASE + "hyperlink":
+                    if allow_office_compat:
+                        retained = passive_office_hyperlink(target, owner, diagnostics, metadata_counts)
+                        if retained is not None:
+                            entries[identifier] = _Relationship(kind, retained, True)
+                            continue
+                    try:
+                        _external_link(target, kind, package.label)
+                    except ValidationError as error:
+                        if target.lower().startswith(("http://", "https://", "mailto:")):
+                            if allow_office_compat:
+                                record_compat_diag(diagnostics, {"code": "malformed_external_link_skipped", "owner": owner, "id": identifier})
+                                entries[identifier] = _Relationship(kind, "", True)
+                                continue
+                            raise ValidationError(f"{error} {COMPAT_HINT}") from error
+                        raise
+                    entries[identifier] = _Relationship(kind, target, True)
+                    continue
+                if is_external_media_rel(kind) and target.lower().startswith(("http://", "https://")):
+                    if allow_office_compat:
+                        record_compat_diag(diagnostics, {"code": "external_media_skipped", "owner": owner, "id": identifier, "kind": rel_short})
+                        entries[identifier] = _Relationship(kind, "", True)
                         continue
+                    raise ValidationError(f"{package.label}: external media relationship is unsupported ({rel_short}; {COMPAT_HINT})")
                 _external_link(target, kind, package.label)
                 entries[identifier] = _Relationship(kind, target, True)
                 continue
@@ -288,8 +318,9 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
             if expected is not None:
                 expected_root, expected_type = expected
                 target_root = package.xml.get(resolved)
-                if target_root is None or target_root.tag != expected_root or package.types[resolved] != expected_type:
-                    raise ValidationError(f"{package.label}: relationship target root or content type mismatch")
+                if not (allow_office_compat and resolved in package.corrupt_xml_parts and package.types[resolved] == expected_type):
+                    if target_root is None or target_root.tag != expected_root or package.types[resolved] != expected_type:
+                        raise ValidationError(f"{package.label}: relationship target root or content type mismatch")
             if kind == REL_BASE + "image" and package.types[resolved] not in IMAGE_FORMATS:
                 if not (allow_office_compat and resolved in package.skipped_media):
                     raise ValidationError(f"{package.label}: image relationship does not target supported image data")
@@ -300,7 +331,10 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
                 else:
                     raise ValidationError(f"{package.label}: internal hyperlinks must use slide relationships")
             if kind == REL_BASE + "package" and package.types[resolved] != XLSX_TYPE:
-                raise ValidationError(f"{package.label}: only XLSX packages may be embedded")
+                if not (allow_office_compat and resolved in package.skipped_embeddings):
+                    raise ValidationError(f"{package.label}: only XLSX packages may be embedded {COMPAT_HINT}")
+            if rel_short == "oleObject" and resolved not in package.skipped_embeddings and package.types[resolved] != XLSX_TYPE:
+                raise ValidationError(f"{package.label}: OLE object relationship targets non-embedding part")
             entries[identifier] = _Relationship(kind, resolved, False)
     for name, root in package.xml.items():
         if name.endswith(".rels"):
@@ -313,6 +347,11 @@ def _load_relationships(package: _Package, *, allow_office_compat: bool = False,
                             and element.tag == "{" + A_NS + "}hlinkClick"
                             and element.get("action") == "ppaction://noaction"):
                         continue
+                    if element.tag not in CORE_REF_TAGS:
+                        if allow_office_compat:
+                            record_compat_diag(diagnostics, {"code": "unresolved_relationship_skipped", "part": name, "id": identifier})
+                            continue
+                        raise ValidationError(f"{package.label}: XML references an unresolved relationship {COMPAT_HINT}")
                     raise ValidationError(f"{package.label}: XML references an unresolved relationship")
 
 
@@ -320,24 +359,33 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
                   allow_png_zero_padding: bool = False, allow_office_compat: bool = False,
                   diagnostics: list | None = None, metadata_counts: Counter[tuple[str, str]] | None = None) -> _Package:
     package = _Package(label, _read_zip(data, label, budget))
-    _load_content_types(package)
+    _load_content_types(package, allow_office_compat=allow_office_compat and not workbook, diagnostics=diagnostics)
     for name, content_type in package.types.items():
         payload = package.parts[name]
         role = metadata_role(name, content_type, workbook=workbook)
         if "/embeddings/" in name and (content_type != XLSX_TYPE or not name.casefold().endswith(".xlsx")):
-            raise ValidationError(f"{label}: only XLSX chart workbooks may be embedded")
+            if allow_office_compat and not workbook:
+                package.skipped_embeddings.add(name)
+                record_compat_diag(diagnostics, {"code": "embedded_object_skipped", "part": name, "content_type": content_type})
+                continue
+            raise ValidationError(f"{label}: only XLSX chart workbooks may be embedded ({name}: {content_type}; {COMPAT_HINT})")
         if content_type == XLSX_TYPE:
             if workbook or not name.casefold().endswith(".xlsx"):
                 raise ValidationError(f"{label}: nested or non-XLSX embedded packages are unsupported")
-        elif role == PRINTER and allow_office_compat:
-            package.ignored_metadata[name] = role
+        elif role == PRINTER:
+            if allow_office_compat:
+                package.ignored_metadata[name] = role
+            else:
+                raise ValidationError(f"{label}: unsupported binary package content ({name}: {content_type}; {COMPAT_HINT})")
         elif content_type in IMAGE_FORMATS:
             try:
                 inspect_image(payload, IMAGE_FORMATS[content_type])
             except ImageValidationError as error:
-                if role == THUMBNAIL and allow_office_compat and jpeg_thumbnail_has_bounded_padding(payload):
-                    package.ignored_metadata[name] = role
-                    continue
+                if role == THUMBNAIL and jpeg_thumbnail_has_bounded_padding(payload):
+                    if allow_office_compat:
+                        package.ignored_metadata[name] = role
+                        continue
+                    raise ValidationError(f"{label}: invalid PNG/JPEG image in {name} ({error}; {COMPAT_HINT})") from error
                 tail_bytes = png_trailing_zero_padding(payload) if IMAGE_FORMATS[content_type] == 'png' else None
                 if (allow_png_zero_padding or (allow_office_compat and not workbook)) and tail_bytes is not None:
                     if diagnostics is not None:
@@ -347,41 +395,42 @@ def _load_package(data: bytes, label: str, budget: _Budget, *, workbook: bool = 
                         f"{label}: invalid PNG/JPEG image in {name} "
                         f"(PNG has {tail_bytes} trailing zero bytes after IEND; inspect may opt in with --allow-png-zero-padding)"
                     ) from error
+                elif role != THUMBNAIL and allow_office_compat and not workbook:
+                    package.skipped_media.add(name)
+                    record_compat_diag(diagnostics, {"code": "invalid_media_skipped", "part": name, "content_type": content_type})
+                elif role != THUMBNAIL and not workbook:
+                    raise ValidationError(f"{label}: invalid PNG/JPEG image in {name} ({error}; {COMPAT_HINT})") from error
                 else:
                     raise ValidationError(f"{label}: invalid PNG/JPEG image in {name} ({error})") from error
-        elif content_type in OFFICE_PASSIVE_MEDIA_TYPES:
+        elif content_type in OFFICE_PASSIVE_MEDIA_TYPES or content_type.startswith("image/") or is_passive_av_media(name, content_type):
             if allow_office_compat and not workbook:
                 package.skipped_media.add(name)
-                if diagnostics is not None:
-                    diagnostics.append({"code": "unsupported_media_skipped", "part": name, "content_type": content_type})
+                record_compat_diag(diagnostics, {"code": "unsupported_media_skipped", "part": name, "content_type": content_type})
             else:
-                raise ValidationError(
-                    f"{label}: only PNG and JPEG media are supported ({name}: {content_type}; "
-                    "inspect may opt in with --allow-office-compat)"
-                )
-        elif content_type.startswith("image/"):
-            if allow_office_compat and not workbook:
-                package.skipped_media.add(name)
-                if diagnostics is not None:
-                    diagnostics.append({"code": "unsupported_media_skipped", "part": name, "content_type": content_type})
-            else:
-                raise ValidationError(
-                    f"{label}: only PNG and JPEG media are supported ({name}: {content_type}; "
-                    "inspect may opt in with --allow-office-compat)"
-                )
+                raise ValidationError(f"{label}: only PNG and JPEG media are supported ({name}: {content_type}; {COMPAT_HINT})")
         elif content_type in OFFICE_EMBEDDED_FONT_TYPES and name.startswith("ppt/fonts/"):
             if allow_office_compat and not workbook:
-                if diagnostics is not None:
-                    diagnostics.append({"code": "embedded_font_skipped", "part": name, "content_type": content_type})
+                record_compat_diag(diagnostics, {"code": "embedded_font_skipped", "part": name, "content_type": content_type})
             else:
-                raise ValidationError(
-                    f"{label}: unsupported binary package content ({name}: {content_type}; "
-                    "inspect may opt in with --allow-office-compat)"
-                )
+                raise ValidationError(f"{label}: unsupported binary package content ({name}: {content_type}; {COMPAT_HINT})")
         elif content_type.endswith("+xml") or content_type in ("application/xml", "text/xml"):
             ignored_pi = set() if role == CUSTOM_XML and allow_office_compat else None
-            package.xml[name] = safe_xml(payload, f"{label} part {name}", understood_choices=package.understood_choices,
-                                         ignored_pi=ignored_pi)
+            try:
+                package.xml[name] = safe_xml(
+                    payload, f"{label} part {name}",
+                    understood_choices=package.understood_choices,
+                    ignored_pi=ignored_pi,
+                    compat_hint=role == CUSTOM_XML and not allow_office_compat,
+                )
+            except XmlParseError as error:
+                if is_isolatable_xml_part(name) and not workbook:
+                    if allow_office_compat:
+                        package.corrupt_xml_parts.add(name)
+                        if not name.startswith(("ppt/slides/", "ppt/notesSlides/")):
+                            record_compat_diag(diagnostics, {"code": "auxiliary_xml_parse_failed", "part": name})
+                        continue
+                    raise ValidationError(f"{error} {COMPAT_HINT}") from error
+                raise
             if ignored_pi:
                 package.ignored_metadata[name] = CUSTOM_XML
         else:
@@ -458,7 +507,7 @@ def _validate_embedded_workbook(data: bytes, label: str, budget: _Budget, *,
             raise ValidationError(f"{label}: worksheet must contain one sheetData element")
 
 
-def _shape_tree(root: ET.Element, label: str) -> ET.Element:
+def _shape_tree(root: ET.Element, label: str, *, allow_office_compat: bool = False, diagnostics: list | None = None) -> ET.Element:
     common = root.findall("{" + P_NS + "}cSld")
     if len(common) != 1:
         raise ValidationError(f"{label}: expected one common slide element")
@@ -469,16 +518,19 @@ def _shape_tree(root: ET.Element, label: str) -> ET.Element:
     for element in root.iter("{" + P_NS + "}cNvPr"):
         identifier = _integer(element.get("id", ""), 1, 4294967295, label)
         if identifier in identifiers:
-            raise ValidationError(f"{label}: duplicate drawing object IDs")
+            if allow_office_compat:
+                record_compat_diag(diagnostics, {"code": "duplicate_shape_id", "part": label})
+                continue
+            raise ValidationError(f"{label}: duplicate drawing object IDs {COMPAT_HINT}")
         identifiers.add(identifier)
     return trees[0]
 
 
-def _typed_root(package: _Package, name: str, tag: str, type_suffix: str) -> ET.Element:
+def _typed_root(package: _Package, name: str, tag: str, type_suffix: str, *, allow_office_compat: bool = False, diagnostics: list | None = None) -> ET.Element:
     root = package.xml.get(name)
     if root is None or root.tag != "{" + P_NS + "}" + tag or package.types.get(name) != TYPE_BASE + type_suffix:
         raise ValidationError(f"{package.label}: incorrect {tag} root or content type")
-    _shape_tree(root, package.label + " " + name)
+    _shape_tree(root, package.label + " " + name, allow_office_compat=allow_office_compat, diagnostics=diagnostics)
     return root
 
 
@@ -733,8 +785,16 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
                             metadata_counts=metadata_counts)
     for name, content_type in package.types.items():
         if content_type == XLSX_TYPE:
-            _validate_embedded_workbook(package.parts[name], f"Embedded workbook {name}", budget,
-                                        allow_office_compat=allow_office_compat, metadata_counts=metadata_counts)
+            try:
+                _validate_embedded_workbook(package.parts[name], f"Embedded workbook {name}", budget,
+                                            allow_office_compat=allow_office_compat, metadata_counts=metadata_counts)
+            except SecurityValidationError:
+                raise
+            except ValidationError as error:
+                if allow_office_compat:
+                    record_compat_diag(diagnostics, {"code": "embedded_workbook_skipped", "part": name})
+                else:
+                    raise ValidationError(f"{error} {COMPAT_HINT}") from error
     diagnostics.extend({"code": code, "scope": scope, "count": count}
                        for (scope, code), count in sorted(metadata_counts.items()))
     main_name = _root_part(package, PRESENTATION_TYPE, "{" + P_NS + "}presentation")
@@ -748,8 +808,14 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
     width = _integer(sizes[0].get("cx", ""), 914400, 51206400, "slide width")
     height = _integer(sizes[0].get("cy", ""), 914400, 51206400, "slide height")
     rosters = presentation.findall("{" + P_NS + "}sldIdLst")
-    if len(rosters) != 1 or not list(rosters[0]):
-        raise ValidationError("PPTX: presentation must contain a nonempty slide roster")
+    if len(rosters) > 1:
+        raise ValidationError("PPTX: presentation must contain one slide roster")
+    slide_entries = list(rosters[0]) if rosters else []
+    if not slide_entries:
+        if allow_office_compat:
+            record_compat_diag(diagnostics, {"code": "empty_presentation", "scope": "presentation"})
+        else:
+            raise ValidationError(f"PPTX: presentation must contain a nonempty slide roster {COMPAT_HINT}")
     slide_ids: set[int] = set()
     slide_targets: set[str] = set()
     relationships = package.relationships.get(main_name, {})
@@ -757,7 +823,7 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
     def _semantic_walk(node: ET.Element, choices: set[ET.Element]) -> Iterator[ET.Element]:
         return _semantic_elements(node, choices, allow_office_compat=allow_office_compat, diagnostics=diagnostics)
     content_reader = ContentReader(package, _semantic_walk, _alternate_content_branch) if include_content else None
-    for number, entry in enumerate(rosters[0], 1):
+    for number, entry in enumerate(slide_entries, 1):
         if entry.tag != "{" + P_NS + "}sldId":
             raise ValidationError("PPTX: unsupported slide roster entry")
         identifier = _integer(entry.get("id", ""), 256, 2147483647, "slide ID")
@@ -768,30 +834,54 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
         if relation.target in slide_targets:
             raise ValidationError("PPTX: slide roster reuses the same part")
         slide_targets.add(relation.target)
-        root = _typed_root(package, relation.target, "sld", "presentationml.slide+xml")
+        if allow_office_compat and relation.target in package.corrupt_xml_parts:
+            record_compat_diag(diagnostics, {"code": "slide_parse_failed", "slide": number, "part": relation.target})
+            inspected_slides.append({
+                "number": number, "text": [], "notes": [],
+                "objects": {"shapes": 0, "images": 0, "tables": 0, "charts": 0},
+                "content_assessment": {"status": "partial", "scope": "slide_and_notes_before_projection",
+                                       "diagnostics": [{"code": "slide_parse_failed", "part": relation.target}]},
+            })
+            if hints_out is not None:
+                hints_out.append({"title": None, "non_table_text": []})
+            continue
+        root = _typed_root(package, relation.target, "sld", "presentationml.slide+xml",
+                           allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         layout = _find_relationship(package, relation.target, REL_BASE + "slideLayout")
         assert layout is not None
-        _typed_root(package, layout.target, "sldLayout", "presentationml.slideLayout+xml")
+        _typed_root(package, layout.target, "sldLayout", "presentationml.slideLayout+xml",
+                    allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         master = _find_relationship(package, layout.target, REL_BASE + "slideMaster")
         assert master is not None
         if master.target not in master_targets:
             raise ValidationError("PPTX: slide layout uses an unlisted slide master")
-        _typed_root(package, master.target, "sldMaster", "presentationml.slideMaster+xml")
+        _typed_root(package, master.target, "sldMaster", "presentationml.slideMaster+xml",
+                    allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         note_relation = _find_relationship(package, relation.target, REL_BASE + "notesSlide", required=False)
-        notes = []
-        note_root = None
-        notes_math = 0
+        notes, note_root, notes_math = [], None, 0
         if note_relation is not None:
-            note_root = _typed_root(package, note_relation.target, "notes", "presentationml.notesSlide+xml")
-            note_slide = _find_relationship(package, note_relation.target, REL_BASE + "slide")
-            note_master = _find_relationship(package, note_relation.target, REL_BASE + "notesMaster")
-            if note_slide is None or note_slide.target != relation.target or note_master is None:
-                raise ValidationError("PPTX: notes do not point back to their slide and notes master")
-            if note_master.target not in note_master_targets:
-                raise ValidationError("PPTX: notes use an unlisted notes master")
-            _typed_root(package, note_master.target, "notesMaster", "presentationml.notesMaster+xml")
-            notes, notes_math = _notes_text(note_root, package.understood_choices,
-                                            allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+            try:
+                note_root = _typed_root(package, note_relation.target, "notes", "presentationml.notesSlide+xml",
+                                        allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+                note_slide = _find_relationship(package, note_relation.target, REL_BASE + "slide")
+                note_master = _find_relationship(package, note_relation.target, REL_BASE + "notesMaster")
+                if note_slide is None or note_slide.target != relation.target or note_master is None:
+                    raise ValidationError(f"PPTX: notes do not point back to their slide and notes master {COMPAT_HINT}")
+                if note_master.target not in note_master_targets:
+                    raise ValidationError(f"PPTX: notes use an unlisted notes master {COMPAT_HINT}")
+                _typed_root(package, note_master.target, "notesMaster", "presentationml.notesMaster+xml",
+                            allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+                notes, notes_math = _notes_text(note_root, package.understood_choices,
+                                                allow_office_compat=allow_office_compat, diagnostics=diagnostics)
+            except SecurityValidationError:
+                raise
+            except ValidationError as error:
+                if allow_office_compat:
+                    notes, note_root, notes_math = [], None, 0
+                    record_compat_diag(diagnostics, {"code": "notes_unavailable", "slide": number, "part": note_relation.target})
+                else:
+                    msg = str(error) if COMPAT_HINT in str(error) else f"{error} {COMPAT_HINT}"
+                    raise ValidationError(msg) from error
         counts = {"shapes": 0, "images": 0, "tables": 0, "charts": 0}
         for element in _semantic_walk(root, package.understood_choices):
             if element.tag in ("{" + P_NS + "}sp", "{" + P_NS + "}cxnSp"):
@@ -859,7 +949,7 @@ def _inspect(data: bytes, *, allow_png_zero_padding: bool = False, allow_office_
             })
     title = ""
     core = _find_relationship(package, "", CORE_REL, required=False)
-    if core is not None:
+    if core is not None and not (allow_office_compat and core.target in package.corrupt_xml_parts):
         properties = package.xml.get(core.target)
         if properties is None or properties.tag != "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}coreProperties":
             raise ValidationError("PPTX: invalid core document properties")

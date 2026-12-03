@@ -38,4 +38,3 @@ class UnknownGuideError(PresetShapeError):
 
 class UnknownPresetShapeError(KeyError):
     """Raised when a preset name is absent from the locked shape catalog."""
-

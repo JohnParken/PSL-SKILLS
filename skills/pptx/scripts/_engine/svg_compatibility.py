@@ -58,4 +58,3 @@ def normalize_single_child_group_filters(
             'filter': filter_value,
         })
     return normalizations
-

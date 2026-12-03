@@ -257,4 +257,3 @@ def format_canvas_px_from_emu(emu: int) -> str:
         rounded = value.quantize(Decimal("0.00001"), rounding=ROUND_HALF_UP)
     token = format(rounded, "f").rstrip("0").rstrip(".")
     return token or "0"
-

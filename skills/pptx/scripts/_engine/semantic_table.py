@@ -529,4 +529,3 @@ def compact_semantic_table_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     expand_semantic_table_payload(result)
     return result
-

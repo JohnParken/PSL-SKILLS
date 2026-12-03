@@ -200,4 +200,3 @@ def immutable_mapping(values: Mapping[str, float]) -> Mapping[str, float]:
     """Return a detached, read-only copy of a numeric mapping."""
 
     return MappingProxyType(dict(values))
-

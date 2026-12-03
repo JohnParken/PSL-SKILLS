@@ -27,7 +27,8 @@ def read_master_roster(
         if relation.target in master_targets:
             raise ValidationError("PPTX: slide master roster reuses the same part")
         master_targets.add(relation.target)
-        _typed_root(package, relation.target, "sldMaster", "presentationml.slideMaster+xml")
+        _typed_root(package, relation.target, "sldMaster", "presentationml.slideMaster+xml",
+                    allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         _find_relationship(package, relation.target, REL_BASE + "theme")
     note_rosters = root.findall("{" + P_NS + "}notesMasterIdLst")
     if len(note_rosters) > 1:
@@ -46,6 +47,7 @@ def read_master_roster(
             note_targets.add(relation.target)
             diagnostics.append({"code": "notes_master_roster_missing", "scope": "presentation", "count": 1})
     for target in note_targets:
-        _typed_root(package, target, "notesMaster", "presentationml.notesMaster+xml")
+        _typed_root(package, target, "notesMaster", "presentationml.notesMaster+xml",
+                    allow_office_compat=allow_office_compat, diagnostics=diagnostics)
         _find_relationship(package, target, REL_BASE + "theme")
     return master_targets, note_targets

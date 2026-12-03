@@ -215,4 +215,3 @@ def _ellipse_parameter_angle(
         radius_x * math.sin(radians),
         radius_y * math.cos(radians),
     )
-

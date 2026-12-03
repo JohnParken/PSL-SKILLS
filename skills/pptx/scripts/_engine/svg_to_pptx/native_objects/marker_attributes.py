@@ -188,4 +188,3 @@ def native_marker_legacy_warnings(elem: ET.Element) -> list[str]:
             "reconstruction-only route. No change is required for export."
         )
     return warnings
-

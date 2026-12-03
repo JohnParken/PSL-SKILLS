@@ -95,4 +95,3 @@ __all__ = [
     "estimate_inline_formula_vertical_extent",
     "validate_omml_fragment",
 ]
-

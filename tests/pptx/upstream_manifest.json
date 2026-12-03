@@ -19,7 +19,7 @@
   "files": [
     {
       "target": "skills/pptx/scripts/_engine/hyperlink_contract.py",
-      "distributed_sha256": "a3d3bbe6b95f08226ce73b5658a7040d3bb65c1fe4aec7395af6ef310777b88c",
+      "distributed_sha256": "21b58474499a7eef43b90e1116efca1d4eb00ca2aa8cc0eef63f53fe2c033770",
       "upstream_path": "skills/ppt-master/scripts/hyperlink_contract.py",
       "upstream_git_blob": "2400ad0b580459a8ad59f7f97e740c7a5b9a6dd3",
       "upstream_sha256": "03a73fe47de091a6060b428f0430bf5bd8a1ceec1e86fda3c7a91157f0cdfe0c",
@@ -29,7 +29,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/language_tags.py",
-      "distributed_sha256": "d51dcf20efaa471bdac9cd3132a5df19ed6c3c7b73329cce1e1b418ef9d21a4a",
+      "distributed_sha256": "8a7537ee1942555ac02234b2b8bb3b901f0286a77bfc682903ffd053d598ae95",
       "upstream_path": "skills/ppt-master/scripts/language_tags.py",
       "upstream_git_blob": "29c101655bb08543c770726d4e50a1209f393bee",
       "upstream_sha256": "ad3e1a913227b7e056717709fb49e0717d32a3f09aabc12bcf023ecb03702e7a",
@@ -49,7 +49,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_effects.py",
-      "distributed_sha256": "6b2ada85b633f601c43b78395a5d2c966464567e524aea8f68f3c1980209738c",
+      "distributed_sha256": "1eabb8bfe8f9e1d14e909a3fc024a12c1812e91df832d7af64508ccc1509b69d",
       "upstream_path": "skills/ppt-master/scripts/pptx_effects.py",
       "upstream_git_blob": "e9200e2ef1c33f9986de8928df56e91e178cb14c",
       "upstream_sha256": "ec9341c82723d97ed9a583a98ef36ca7e4ebfe0496a845a2981c67d1a479a014",
@@ -59,7 +59,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_gradients.py",
-      "distributed_sha256": "aa4fc3fc37c65e63186ba96d60fafcbfc4eb2870077e4df50bf711f284e490f9",
+      "distributed_sha256": "039a0c9095c1f4ad487c5d38920be319648350b572e87ce3bda1605df67527c5",
       "upstream_path": "skills/ppt-master/scripts/pptx_gradients.py",
       "upstream_git_blob": "abe29a5e6c44f896b6a1862cd863dee5b86fbff4",
       "upstream_sha256": "3b1f2877007994ed60e4b0f77e5029eca624595180fd123dfcaadc3a7274debe",
@@ -85,7 +85,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/__init__.py",
-      "distributed_sha256": "d516127a6af1eef1c0b08d0bd6d86518ccb7fab097d5cb3a24d317520b11db26",
+      "distributed_sha256": "3f674a2f272fa6dd8134e6d22d1631111f159c69c8df57359fb658ebd1eacd9e",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/__init__.py",
       "upstream_git_blob": "52d7ccbefec89d87933019e24b1a8ac49d195d1e",
       "upstream_sha256": "dcb690214811cbcf5174b295391dfd020db654ae358fc83faeef67ec861d228b",
@@ -150,7 +150,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/errors.py",
-      "distributed_sha256": "380c5b54739b46b55600028c6ba1e291f4ce1db87daa3a63db8e8bb920261121",
+      "distributed_sha256": "363804b2022dacdfb0e3c6735f0e3a63e6665e131730a38eded5e5a91d316e7d",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/errors.py",
       "upstream_git_blob": "e0d3199a4f02ed18deccbd44655c501752fd19a7",
       "upstream_sha256": "ee3a22954c6c49eabeb76ae4a26bdea395d8b4318cfde8233758ccd9d28bab6b",
@@ -160,7 +160,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/formula.py",
-      "distributed_sha256": "a27f67424c449be32a07055c1d4d65eac6c94834e716c0f17aa94c808cc7f993",
+      "distributed_sha256": "abcf94fae04bd0912f3443027c5ee89eefa11eea383428d0989151af8644efa7",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/formula.py",
       "upstream_git_blob": "3c07a23f196a72c4d88be0285213c032211ba2ae",
       "upstream_sha256": "4e140cffb5413362746f20abbbdce107f8a4de8a79edcf4843093c662985259f",
@@ -170,7 +170,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/loader.py",
-      "distributed_sha256": "f75366b986e51189e14d401abb839b4ded8e5bdb93e448e9c632cf64d324a231",
+      "distributed_sha256": "39d9ddb371faa93ebc3c801cf10558a578675fe6df8aaf6227d0c58ba3296bfe",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/loader.py",
       "upstream_git_blob": "8089a2a2672a4334f540707c94be903782a50eac",
       "upstream_sha256": "81e04c63f65d39bcbec3b27322ba04e8706d062add4f85c8cfd8730b6104f422",
@@ -180,7 +180,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/models.py",
-      "distributed_sha256": "c3cbd6f078fff13c9f7637d12a550377d552fad56bffb650be77cf6b080bd7ab",
+      "distributed_sha256": "9c6773539283b57ee1f25b293699678f6b8f68f409f98ccdbb2ceb0316aad99c",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/models.py",
       "upstream_git_blob": "0c60151953d9842f00e9cbbf4a831fe287b7553b",
       "upstream_sha256": "6e1a6f38e8dde4f0a40abb3142e748a03e52ccced5e29684cdd69573527e5423",
@@ -190,7 +190,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/registry.py",
-      "distributed_sha256": "fa3f35f4b0cc3022f09072474692deb9703ba634347436fe5250276484837379",
+      "distributed_sha256": "2e9e5222cd8c98059e50e385be68d2162d185b0098f4ad330567b1f7ea2f78c8",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/registry.py",
       "upstream_git_blob": "adb8cc14fc4a1e8af62154f3ddf1d73ef5acdc68",
       "upstream_sha256": "1e2299877aa96f704deacd3216ed3add6d24226d0267941682de755b08dc9155",
@@ -200,7 +200,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/semantic_hash.py",
-      "distributed_sha256": "5497edf6ed78d59e8debf240436e0068ab57ed6c04e32750c98dea10bf3d4403",
+      "distributed_sha256": "f594165440ae2d5f5c760b8990e27dbfe584bc664bc345477543be09e3d467c9",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/semantic_hash.py",
       "upstream_git_blob": "88cea092f8838ffa612b5975ce1bca4b42d37bca",
       "upstream_sha256": "e47096d88923df44e38185ada3b32fd1dc9789c04e20809bbabdb5f2d280a597",
@@ -210,7 +210,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/semantics.py",
-      "distributed_sha256": "800fae64fac772fe74c45b45a25f2a95ee3613c1b832d6eb023f1a82b9995725",
+      "distributed_sha256": "9477f9da628d67bc14c867995174d4b04e2063b8480a00d57af04dc62d093047",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/semantics.py",
       "upstream_git_blob": "e7043a5e27fc21b73693daa5f34160e6af91777d",
       "upstream_sha256": "5d5911a12868982052ad21a74691a91c0ba369ca642f13bf0df66a096210aeff",
@@ -220,7 +220,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_shapes/xml_safety.py",
-      "distributed_sha256": "ab56965ffda6fb1b40c8f9a1d390d36c4f5e2e0fbe97ce45333771cc34ca42ea",
+      "distributed_sha256": "1c1b7d99f0e63e5ecf131519a9312ff489ae572a5e1d2db4b90d6f5d2558b36c",
       "upstream_path": "skills/ppt-master/scripts/pptx_shapes/xml_safety.py",
       "upstream_git_blob": "c0b717e6a7856780ae7382b92f68060a428d7c20",
       "upstream_sha256": "b411dc284fc176bee652de58ca27a93f293b952c8f804b2aaf44394c574dbc3c",
@@ -230,7 +230,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/__init__.py",
-      "distributed_sha256": "31b0836199d3899ea2e4f7a6831d11066f1a4c3fbf668bbd7dea46cf49e7b000",
+      "distributed_sha256": "1f545f16ae1021321e4e60e24d4d01417f4b4e7d26ae527c7bc0e3bc85bba1d1",
       "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/__init__.py",
       "upstream_git_blob": "e23cd0826ed2b3f53a7bc41c86452da9db615a0a",
       "upstream_sha256": "f09490f56d2a10631be6d849503312b9eb244a0db74e3906a284421aa3f65e3a",
@@ -240,7 +240,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/emu_units.py",
-      "distributed_sha256": "4e6ec6b432551a7b17f5c7c1e0dc48ded6311e1dc2a6e269d0d8388899c90614",
+      "distributed_sha256": "07f83d5418170471dd4855aa9e9e5219b4d3dda916a5ebb54d7f137f74e110c1",
       "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/emu_units.py",
       "upstream_git_blob": "ab48120449dd0c184c4f00cfd36420a9a87d9e2a",
       "upstream_sha256": "877ce22705f1cc87ad645ae855d06b4e765b2e29ac9e0489c9a0a45edb0e5bf1",
@@ -250,7 +250,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/preset_authoring.py",
-      "distributed_sha256": "ea9261e815a7a4305fbbfb655754ad90868ffd7fb3a7d1c0fcc6707f984b38da",
+      "distributed_sha256": "e3ff6e6fd6d5a5100e638f6763d074466ac83cbc8023f3e471bc42c3816205e4",
       "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/preset_authoring.py",
       "upstream_git_blob": "04b200e6ae45dfb2be619512a427f63e906eb52f",
       "upstream_sha256": "31d7eb7c2d5e40ce97906d094ef6304d8159ba4edbe8a1b9fee6e1e9bc497b07",
@@ -260,7 +260,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/preset_registry_to_svg.py",
-      "distributed_sha256": "1628a3cf759f55b91ad7842e5275ed2ca016636ef0349188c0dfc552cd7c8f46",
+      "distributed_sha256": "ce836b1baaf75cf5b3c4417776a496697f407ea83207558434c2148fd6b2d063",
       "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/preset_registry_to_svg.py",
       "upstream_git_blob": "db0a7fd25add19f5917a7cd0b031f8ca988a9304",
       "upstream_sha256": "41344cfe2cdcd42c88b2a716b7a56f8245be7a1f2076f6284a5075ed46012825",
@@ -270,7 +270,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/preset_svg_markup.py",
-      "distributed_sha256": "55d762f01cba35a9a0bbbe4ebcc855b18413fc02e022148faf19f1c605800577",
+      "distributed_sha256": "0d42578012cd1034c21b1e1daa00f2e12d5b2ee553ab71d80e7760f7a7d2d95c",
       "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/preset_svg_markup.py",
       "upstream_git_blob": "d64532378569fc189b4b054e9ce2ead65d88be4c",
       "upstream_sha256": "ee5bf97cd129c7623b92551d9a8a43a183e316ae030249f2196b54ee5adc8848",
@@ -280,7 +280,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/resource_paths.py",
-      "distributed_sha256": "84974fdd46e36184356cf46ff3b0f7912953f5a8bbc2c032fae689f58de72fa9",
+      "distributed_sha256": "e64b559d2edc8ede308038a35498f1b0ea5ed3ca49d448fee964b4e34182e2bd",
       "upstream_path": "skills/ppt-master/scripts/resource_paths.py",
       "upstream_git_blob": "00fe7a2659e29608300d3157a37addedbc9aa7b3",
       "upstream_sha256": "c8ee17e1a83e946201e5c2944c3b4ef30b05eddebc4b62995fe7a9b722ccda3e",
@@ -290,7 +290,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/semantic_table.py",
-      "distributed_sha256": "f8b36eb42626c379a5eecd8eca1bd93dadcb6666110d4dd2acd2b9d12aed7de6",
+      "distributed_sha256": "958584c8cf6911bf64a5b4f752af4fb8307cd32ac900a7c8293c4a270dd04db3",
       "upstream_path": "skills/ppt-master/scripts/semantic_table.py",
       "upstream_git_blob": "c4e30986ad64880918bfa160e5fef701d2a49009",
       "upstream_sha256": "b7708ee74d519657b64985f25bd98f6dee2c7b97b42a9d1feea80828bd21e99e",
@@ -310,7 +310,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_compatibility.py",
-      "distributed_sha256": "794371ed2f293349b446d3bfd8d48e4d30cbcb16f647ea9dbc977040db566508",
+      "distributed_sha256": "8b01a7cd399ecd662729abb2e020a9181e206652f218c82ba4f1cc6b0df3d1d1",
       "upstream_path": "skills/ppt-master/scripts/svg_compatibility.py",
       "upstream_git_blob": "8cba0497c8cf45c9e0ae4063734ccdf229163c6c",
       "upstream_sha256": "4d5e886625df473752571b375e40da5e032ca175a9361946b13dc5a182d480f5",
@@ -320,7 +320,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_finalize/__init__.py",
-      "distributed_sha256": "cc4065ee30b2f224597ea13a90eca6b708a160efe1cf3f1922ae095e1e42dbed",
+      "distributed_sha256": "4b395cdcf5c8567e45d78f9063f86bb4aa391c2e8e1449160044caf6cb9f6e4a",
       "upstream_path": "skills/ppt-master/scripts/svg_finalize/__init__.py",
       "upstream_git_blob": "4434081c9df6ad0b62b868f76620db4ba6c97581",
       "upstream_sha256": "7ea7a774c2df7d075e53e792c028953d9c0a9d3e963d6d733df09ce8a177415a",
@@ -330,13 +330,13 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_finalize/flatten_tspan.py",
-      "distributed_sha256": "c2e11214c6821afa08bd54517a57447442f827860f768fbfef05d61aace6ccf4",
+      "distributed_sha256": "8eb006ab38df151046c56a1f9da37b09943977a4a2c83f78a7da23bf1b7a4eb4",
       "upstream_path": "skills/ppt-master/scripts/svg_finalize/flatten_tspan.py",
       "upstream_git_blob": "76c0fcdb582ae18c13e34588f5296cd5e3c2a634",
       "upstream_sha256": "fa4c0fc13285046a6057dbf4916b41d80f07419e95c5b543c1fb204358f41d1c",
       "upstream_changed_since_v650": true,
       "comparison": "adapted",
-      "adaptation": "Keep in-memory finalization; omit file CLI/bootstrap/console handling and uppercase NUM_RE."
+      "adaptation": "Keep in-memory finalization; omit file CLI/bootstrap/console handling and uppercase NUM_RE. Local Pylint cleanup preserves formula and SVG output contracts."
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/__init__.py",
@@ -360,7 +360,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/canvas_contract.py",
-      "distributed_sha256": "f74a952e4516a64c0b80aa0571f789ee4f90ad2c3522b95491c6b4e22cd53b47",
+      "distributed_sha256": "f17c08c79c7109373dd2d6986b94c14c6fb98d11a21630a32de239a75d4e1717",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/canvas_contract.py",
       "upstream_git_blob": "f8e2f5aec82f01200c9861dc1bc19547e75d7fde",
       "upstream_sha256": "0ed1a4e45f8f4d5cd2d4896ac2c64322388a2d3be62ed281f2c8214235d3eabf",
@@ -508,7 +508,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/geometry_properties.py",
-      "distributed_sha256": "c1dd6a233585ac49f039b4ae98c559658b4fd13afcecc20c5b01f781a60335ca",
+      "distributed_sha256": "393174a124163dc004be54236f3aeb8810865c83acc885c62e9b941b4b5cb1e6",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/geometry_properties.py",
       "upstream_git_blob": "b1e26a7bc70d662b1e92b37dadcadd863389a89a",
       "upstream_sha256": "4408dbc0cc6b9b392ef1d97c613595a5f61b3b6107c79ea892b28365b874de0e",
@@ -558,7 +558,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/chartex.py",
-      "distributed_sha256": "6538e2429ffb0c427abfd82f79b1d08735ea242ee8f9daf08da6dd1b743d5563",
+      "distributed_sha256": "50f1bcff663bd75295b2b10a69ecaa449a67b7045cef7ec0bc4f1b09f48e9e9c",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/chartex.py",
       "upstream_git_blob": "36c8fcfd49b9164390b9dceb91d2cff2276689a1",
       "upstream_sha256": "dd1d76cbaa2068adf2e93df6e0840a01cd5361ecee6a4edebef1d89e86a62976",
@@ -568,7 +568,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/fallback_hash.py",
-      "distributed_sha256": "a364b9b68a9bec070d8be0ad1e7128c0f7b77ccec459a9d2ae4fae7c95053747",
+      "distributed_sha256": "fd1b33b43667cd494bb2e2c8deaac6988c4f93857464c00cd0b17c4d247c3412",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/fallback_hash.py",
       "upstream_git_blob": "0bf3a5fba4acce3f7ed046bf948dff24bf036ea4",
       "upstream_sha256": "ffc5f50f2b790ad0a1cb890ba5315745a23fc803b3628b06bf27948dfafbc4ea",
@@ -588,7 +588,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_ast.py",
-      "distributed_sha256": "5cca995231ea41bd08dc66b04d9a88a635e5689237780b17be32b668e6a402ca",
+      "distributed_sha256": "45127799605af1d76d2c27a197d812e9d42fedeca9dcd4b6ae3e5488a4e9e338",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_ast.py",
       "upstream_git_blob": "1d6c9fa1c028cd6b576fed8005b6a7e71485c344",
       "upstream_sha256": "67c65000fdf8682f9542fb03a39a75ccf9352a7a9efb53152dfe3383cbf17878",
@@ -598,7 +598,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_compiler.py",
-      "distributed_sha256": "11f27822b4a3a23afa740f4861d737cd60481d6cd90ee45ae9f7cbee7e6f0f5a",
+      "distributed_sha256": "194497f0260f95bb9953726d7eee34a47c9b07a5c05f45ae22ae9316b4686870",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_compiler.py",
       "upstream_git_blob": "fa4bdaa79655d8ff3a80dbcdd6116e52fbb26d05",
       "upstream_sha256": "4b487806c1350f9f373bef8815206ba37dc02c5db158de72370c26d1b9ad92ba",
@@ -618,17 +618,17 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py",
-      "distributed_sha256": "70194937431e335c8443acc82a097d797b34c33e066b9ac4266cfc5262539c8e",
+      "distributed_sha256": "1b4d676f4572c84e982ddf0bdc5ec7ce71a7b86986faab0199de4edf922b5399",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_parser.py",
       "upstream_git_blob": "30c13539294be6d3affe549ae75fe8e8860fa846",
       "upstream_sha256": "4636546110b62a105f11b0554058ed8ccf6154db0bc631147777f9b3b9384088",
       "upstream_changed_since_v650": false,
       "comparison": "adapted",
-      "adaptation": "Provenance header; formatting-only changes where needed. Split into responsibility modules with compatibility facade."
+      "adaptation": "Provenance header; formatting-only changes where needed. Split into responsibility modules with compatibility facade. Local Pylint cleanup preserves formula and SVG output contracts."
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_profile.py",
-      "distributed_sha256": "ba9ffeb7ecad67e9ec746ecea6e2c1a49da01d6f98144db8b459568ffaaa43da",
+      "distributed_sha256": "060b7dcc4544fa3f0323294179bcf43e07689685d10dcd159d20454eb6c8f6ce",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_profile.py",
       "upstream_git_blob": "604dcd60cab5028d5442adddc1a19ab485c5b5cf",
       "upstream_sha256": "bedc1382bfc5f0c771f0137d75a3df246fd7d896f7610ff519b14c073b27bbd3",
@@ -638,7 +638,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_run_properties.py",
-      "distributed_sha256": "66f56328fa39bebf8b8bf543e9b9537d4d7c68331eba0f5e9f29583bec41b5eb",
+      "distributed_sha256": "b27db0b92637c03544500e7b030b42aa041db4e56bc5b95cdd95e76e854ef682",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_run_properties.py",
       "upstream_git_blob": "5f449d34635019ced673042a9343bd39f0056a8b",
       "upstream_sha256": "eac4cb86857333fce0a84a0d91b7cfb817fca3821d1dd63a28193d977c979ed7",
@@ -658,7 +658,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/marker_attributes.py",
-      "distributed_sha256": "778ad088fe4bc3137a3a7d32dc69d6198f286e504031e25e1633bd8ff3c94037",
+      "distributed_sha256": "238976ffa09d07964e7ceb422115fdf057f3acf5fcf87e89d0ed03f8c77cce54",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/marker_attributes.py",
       "upstream_git_blob": "db7f29a293b090cb133cd82a7d942aaaefa96c69",
       "upstream_sha256": "9511e323278b7bc94179823e8629f71570c64699ec2d6bd2c6f0017993d6c44d",
@@ -678,7 +678,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/marker_status.py",
-      "distributed_sha256": "24f4bb04b262fc681c8017955d17201c7acbdfd924425321b934633f45f0811d",
+      "distributed_sha256": "73db25732a0ac7e7a3202f22f30ec69ff5af33d03c7ae3ea0902c96205f1fdcb",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/marker_status.py",
       "upstream_git_blob": "996e52bc4a51b7b03cc529ac269d1966bf2c5b2f",
       "upstream_sha256": "3b9e5c134d3521d86bf7eb93f66c9eeee81278484090ba53cbacfec70c4aa9a0",
@@ -698,7 +698,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/workbook.py",
-      "distributed_sha256": "01bf0a821f183acd52a62733e85ddff96c0795b209da7a75e0d934c71b30cff4",
+      "distributed_sha256": "2a3a2c5f4fa033f06fb9e92428efeadb1561d2014d1bce79f41468f542a3c65a",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/workbook.py",
       "upstream_git_blob": "29770395b01bcb33958134dbf705fda935eedcb3",
       "upstream_sha256": "f725bb2dc58aadc8ffc293bba994a91cf0477b871829fffbe965acaa36a5b3ea",
@@ -708,7 +708,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/semantic_markers.py",
-      "distributed_sha256": "728a2f8f85d32e7560489f84914d151e30ded5bcee9ab8ecfc1da943b8fcf367",
+      "distributed_sha256": "3f069dff3debc92deeb5c291964592089b26db388eecdce08a7dbc263b1f34f8",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/semantic_markers.py",
       "upstream_git_blob": "f1dbb2e64c186765991a72bbf71a414518b0910e",
       "upstream_sha256": "fd8a59e49b9846c8f13424b1c73f27860c62a92d04b39883e2b2d7663af5d60e",
@@ -718,7 +718,7 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/tspan_flattener.py",
-      "distributed_sha256": "689c090f5744996ab6685ba53ffa71bd05fc914b4194a844782e998a6765df07",
+      "distributed_sha256": "439164fcd7b08d7566be52be43aa1c9e61e9b116dedbf4e861ae39cd71150bbd",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/tspan_flattener.py",
       "upstream_git_blob": "21ab62417c43890bc7f4f1e292b97640cf463d82",
       "upstream_sha256": "3dfa78ef67e42e80b9ac06dba3985212fc5d4e7c56a039091d046e6de66f884d",
@@ -956,13 +956,13 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/drawingml/utils_text_widths.py",
-      "distributed_sha256": "62b89355f5b2aad810dbb7237873bb6d985fbf3db397300ccac1ca6bc4582408",
+      "distributed_sha256": "e1a9536e341bc90d0d0057fa08c14f05a46972c7857c50b1e1855c323f1e4753",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/drawingml/utils.py",
       "upstream_git_blob": "71239bc28862ac305a0b21c908abf42085ef32e4",
       "upstream_sha256": "32628b1383411e3a8ac102833aab784c6d69965989edd30f7ef18607f11e6ebd",
       "upstream_changed_since_v650": true,
       "comparison": "adapted",
-      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/drawingml/utils.py. Split into responsibility modules with explicit compatibility exports and deferred imports; algorithm bodies preserved.",
+      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/drawingml/utils.py. Split into responsibility modules with explicit compatibility exports and deferred imports; algorithm bodies preserved. Local Pylint cleanup preserves formula and SVG output contracts.",
       "derived_from": "skills/pptx/scripts/_engine/svg_to_pptx/drawingml/utils.py"
     },
     {
@@ -1275,13 +1275,13 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_omml_emit.py",
-      "distributed_sha256": "88ac567b87974aa253f7366daf5c7808224b031ad494692ac180c46c979c5aaa",
+      "distributed_sha256": "4c6ced010437d64ea55700830d8608b195761a632a3fd9103e38b57c555a0454",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_omml.py",
       "upstream_git_blob": "2a6fe44086f85a80c3c8184d0d727a5f7dad39d6",
       "upstream_sha256": "07e0db594546646b88772ab772820e959b0efdcc03b51bbaa9df0ce1b990ce6d",
       "upstream_changed_since_v650": false,
       "comparison": "adapted",
-      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_omml.py; original API facade and upstream MIT provenance retained.",
+      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_omml.py; original API facade and upstream MIT provenance retained. Local Pylint cleanup preserves formula and SVG output contracts.",
       "derived_from": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_omml.py"
     },
     {
@@ -1308,46 +1308,46 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser_arguments.py",
-      "distributed_sha256": "8e28cfec18472d890746dc7e23ee20ebd674eb20df0f765ad3b1203cf0554220",
+      "distributed_sha256": "6f2685b3f375a81d524c563dbffde75f4e3c316811edbaedc1065ece5bdb4a40",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_parser.py",
       "upstream_git_blob": "30c13539294be6d3affe549ae75fe8e8860fa846",
       "upstream_sha256": "4636546110b62a105f11b0554058ed8ccf6154db0bc631147777f9b3b9384088",
       "upstream_changed_since_v650": false,
       "comparison": "adapted",
-      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained.",
+      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained. Local Pylint cleanup preserves formula and SVG output contracts. Includes the existing type-only parser depth declaration from 5d195f9.",
       "derived_from": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py"
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser_chemistry.py",
-      "distributed_sha256": "aad4b2f11e79e2c2fa6baa26c002930c4bc455c54852ffa823bf9453a2db2684",
+      "distributed_sha256": "d660e82da995d66a6825303d553cc2261432e8d9059841eb0cac8859a5c6c18f",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_parser.py",
       "upstream_git_blob": "30c13539294be6d3affe549ae75fe8e8860fa846",
       "upstream_sha256": "4636546110b62a105f11b0554058ed8ccf6154db0bc631147777f9b3b9384088",
       "upstream_changed_since_v650": false,
       "comparison": "adapted",
-      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained.",
+      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained. Local Pylint cleanup preserves formula and SVG output contracts.",
       "derived_from": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py"
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser_delimiters.py",
-      "distributed_sha256": "4c8cd4914619fe9dc23a146c3de1fcf027ee17fda69efcbdc4ad4350ff00d978",
+      "distributed_sha256": "b2313d02ed89d36861481d9eaeffae24a956db573b029b39ad4de5bf89dd4c53",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_parser.py",
       "upstream_git_blob": "30c13539294be6d3affe549ae75fe8e8860fa846",
       "upstream_sha256": "4636546110b62a105f11b0554058ed8ccf6154db0bc631147777f9b3b9384088",
       "upstream_changed_since_v650": false,
       "comparison": "adapted",
-      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained.",
+      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained. Local Pylint cleanup preserves formula and SVG output contracts.",
       "derived_from": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py"
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser_environments.py",
-      "distributed_sha256": "a8b067e47468b8da9f5d80334454377dc06fe36dbfd318b9d9701355960cebc2",
+      "distributed_sha256": "b86568b34d4849a8a8f0a315e56e4deff4209b3fa9220ce57c5fcddbb35e69f8",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/native_objects/formula_parser.py",
       "upstream_git_blob": "30c13539294be6d3affe549ae75fe8e8860fa846",
       "upstream_sha256": "4636546110b62a105f11b0554058ed8ccf6154db0bc631147777f9b3b9384088",
       "upstream_changed_since_v650": false,
       "comparison": "adapted",
-      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained.",
+      "adaptation": "Responsibility module extracted from skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py; original API facade and upstream MIT provenance retained. Local Pylint cleanup preserves formula and SVG output contracts.",
       "derived_from": "skills/pptx/scripts/_engine/svg_to_pptx/native_objects/formula_parser.py"
     },
     {

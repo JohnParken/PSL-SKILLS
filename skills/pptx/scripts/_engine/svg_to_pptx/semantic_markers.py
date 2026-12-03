@@ -239,4 +239,3 @@ def validate_semantic_markers(
             "semantic markers require unique ids; duplicate: " + ", ".join(duplicates),
         ))
     return issues
-

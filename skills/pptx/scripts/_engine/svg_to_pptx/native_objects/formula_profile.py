@@ -738,4 +738,3 @@ __all__ = [
     "UNSUPPORTED_COMMANDS",
     "VARIANT_UPPERCASE_GREEK",
 ]
-

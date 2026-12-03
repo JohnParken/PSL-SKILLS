@@ -20,4 +20,3 @@ def has_relationship_attributes(root: ET.Element) -> bool:
         for element in root.iter()
         for attribute in element.attrib
     )
-

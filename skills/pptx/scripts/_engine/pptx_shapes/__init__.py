@@ -129,4 +129,3 @@ __all__ = [
     "validate_ooxml_line_width",
     "validate_ooxml_xfrm",
 ]
-

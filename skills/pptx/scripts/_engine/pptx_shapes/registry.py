@@ -269,4 +269,3 @@ def _path_extent(
         return shape_extent
     resolved = evaluator.evaluate_value(value)
     return shape_extent if resolved == 0 else resolved
-

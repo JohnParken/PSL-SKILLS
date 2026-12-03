@@ -305,4 +305,3 @@ def language_uses_rtl(value: str) -> bool:
     if index < len(parts) and _SCRIPT_RE.fullmatch(parts[index]):
         return parts[index] in _RTL_SCRIPTS
     return parts[0] in _RTL_BASE_LANGUAGES
-

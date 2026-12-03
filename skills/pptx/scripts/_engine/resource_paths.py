@@ -285,4 +285,3 @@ def resolve_external_image_reference(
         project_root=project_root,
     )
     return candidate if candidate is not None and candidate.is_file() else None
-

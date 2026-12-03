@@ -407,7 +407,10 @@ class ReadingErgonomicsTests(unittest.TestCase):
                       {"Extension": "bin", "ContentType": "application/octet-stream"})
         non_xlsx["[Content_Types].xml"] = ET.tostring(t2)
         (self.root / "ole-embed.pptx").write_bytes(zipped(non_xlsx))
-        self.assert_failure("inspect", "ole-embed.pptx", "--allow-office-compat")
+        self.assert_failure("inspect", "ole-embed.pptx")
+        ole_proc, ole_compat = self.invoke("inspect", "ole-embed.pptx", "--allow-office-compat")
+        self.assertEqual(ole_proc.returncode, 3, ole_compat)
+        self.assertTrue(any(d["code"] == "embedded_object_skipped" for d in ole_compat["diagnostics"]))
 
     def test_office_compat_omits_local_link_targets_but_keeps_text(self):
         shape = SHAPE.replace(

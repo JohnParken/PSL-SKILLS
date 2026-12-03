@@ -1,4 +1,6 @@
 # Adapted from PPT Master 5e8856b (MIT); see assets/licenses/ppt_master.txt.
+"""Match paired formula delimiters and parse the enclosed math body."""
+
 from __future__ import annotations
 
 from .formula_parser_source import (
