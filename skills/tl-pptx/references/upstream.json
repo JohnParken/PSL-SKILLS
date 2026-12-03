@@ -20479,13 +20479,13 @@
     {
       "target": "scripts/tl_inspect.py",
       "origin": "psl_adapter",
-      "sha256": "1dce3d986e56fc765b925b4e248d1391d6e9e34aca448a9b632a00b8f93ead93",
-      "bytes": 31077
+      "sha256": "9747ea6be9f5424fb12f5f39e351a64c4d9dd7d95d466eff3dc896aeaed3df93",
+      "bytes": 31338
     },
     {
       "target": "scripts/tl_package_guard.py",
-      "sha256": "5a36a45b9e04d3e0c687261e822427572f7f89273d5c5398af1bc4dcbf6319a0",
-      "bytes": 17268,
+      "sha256": "f0f31ffd34552eeebddf0974878c6aa3297e963b07cc52345585852b76dfd703",
+      "bytes": 20942,
       "classification": "new_local_adapter_or_guard",
       "origin": {
         "kind": "new local",
@@ -20511,8 +20511,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "7195b30a6b24bd81340f7ab4542d809083f9dd6380294e9989ff20432a7b778c",
-      "bytes": 38709,
+      "sha256": "2b4401406c77e6e1c57e4055efcad412a6f4c324b0e0d4b98422c34fb6e3abab",
+      "bytes": 38895,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
