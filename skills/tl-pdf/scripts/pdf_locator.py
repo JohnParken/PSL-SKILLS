@@ -292,19 +292,15 @@ def _visible_lines(page: Any) -> tuple[list[dict[str, Any]], list[str], tuple[fl
     except Exception:
         return [], sorted(issues | {"search_text_unavailable"}), None
     finally:
-        if visible is not None:
+        for opened_page in (visible, base if owned_base else None):
+            if opened_page is None:
+                continue
             try:
-                visible.close()
+                opened_page.close()
             except MemoryError:
                 raise
             except Exception:
-                pass
-        if owned_base:
-            try:
-                base.close()
-            except MemoryError:
-                raise
-            except Exception:
+                # A cleanup error must not replace the page's read result.
                 pass
 
 

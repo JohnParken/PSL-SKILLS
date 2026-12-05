@@ -1,5 +1,6 @@
 """Independent PDF inputs exercise the deployed read command and its envelope."""
 import base64
+from contextlib import ExitStack
 import hashlib
 from io import BytesIO
 import json
@@ -10,6 +11,8 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from PIL import Image
 
 ENTRY = Path(__file__).resolve().parents[1] / 'tl_pdf.py'
 sys.path.insert(0, str(ENTRY.parent))
@@ -68,9 +71,10 @@ class PDFCommandTests(unittest.TestCase):
     """End-to-end CLI tests for PDF reading, pagination, rendering, and input safety."""
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix='tl-pdf-task-')
-        self.addCleanup(temp.cleanup)
-        self.work = Path(temp.name)
+        resources = ExitStack()
+        self.addCleanup(resources.close)
+        work_dir = resources.enter_context(tempfile.TemporaryDirectory(prefix='tl-pdf-task-'))
+        self.work = Path(work_dir)
 
     def run_cli(self, *args, entry=ENTRY):
         """Run the CLI in the isolated task directory and capture its result."""
@@ -145,6 +149,22 @@ pdf_render.check_renderer = unavailable_renderer
         self.assertEqual((ready.returncode, ready.stdout, ready.stderr), (0, b'environment-ok\n', b''))
         missing = self.run_cli('--check-ocr', 'eng')
         self.assertEqual((missing.returncode, missing.stdout, missing.stderr), (2, b'', b'ocr_unavailable\n'))
+
+    def test_base_check_and_read_do_not_load_rendering_modules(self):
+        """Keep base PDF reads available without the renderer or its wrappers."""
+        self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
+        guarded = '''
+class ForbiddenRendering:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.partition('.')[0] in ('pdf_render', 'pdfium_native', 'pypdfium2', 'pypdfium2_raw'):
+            raise SystemExit('Rendering dependency was imported')
+sys.meta_path.insert(0, ForbiddenRendering())
+'''
+        check = self.run_instrumented_cli('', '--check', before_import=guarded)
+        self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b'environment-ok\n', b''))
+        read = self.run_instrumented_cli('', 'sheet.pdf', before_import=guarded)
+        self.assertEqual((read.returncode, read.stderr), (0, b''))
+        self.assertEqual(json.loads(read.stdout)['items'][0]['content'], ['Confirmed text'])
 
     def test_render_and_ocr_preflight_work_without_platform_probe(self):
         """Forbid attempts before imports in the parent and the isolated worker."""
@@ -281,8 +301,6 @@ tl_pdf.subprocess.Popen = denied
         result = self.run_cli('--render', '--pages', '1', '--crop', '0.25,0.25,0.75,0.75', 'picture.pdf')
         self.assertEqual((result.returncode, result.stderr), (0, b''))
         self.assertTrue(result.stdout.startswith(b'\x89PNG\r\n\x1a\n'))
-        from PIL import Image
-
         with Image.open(BytesIO(result.stdout)) as thumbnail:
             self.assertEqual(thumbnail.size, (612, 792))
             self.assertEqual(thumbnail.convert('RGB').getpixel((100, 100)), (255, 0, 0))

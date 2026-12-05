@@ -1,6 +1,6 @@
 # tl-pdf：读取一份或多份 PDF
 
-Skill 版本 `20261203.1020.4689`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
+Skill 版本 `20261203.1349.4953`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
 
 投影修订 7 将内嵌书签切换到基础解析器。渲染在隔离工作进程中加载固定安装包随附的原生 PDFium 库，省去包装层的平台探测。修订 6 及更早的游标需按原范围重新读取。
 
@@ -17,9 +17,13 @@ Skill 版本 `20261203.1020.4689`。部署命令和最短读取流程见 [正式
 
 ## 依赖与部署
 
-使用 `pdfplumber==0.11.9` 和它固定依赖的 `pdfminer.six==20251230` 读取文字、表格、表单、批注和书签。渲染及 OCR 底图通过 CFFI 调用 `pypdfium2==5.7.0` 分发包随附的原生 PDFium 库，使用 Pillow 编码 PNG。CFFI 和 Pillow 已在 CPython 上的 PDF 解析依赖树中，现明确声明为渲染所需组件。`--check` 核对基础读取，`--check-render` 核对原生库，`--check-ocr LANG` 同时核对预装 Tesseract 和所需语言数据。宿主需允许启动隔离 Python 进程。
+使用 `pdfplumber==0.11.9` 和它固定依赖的 `pdfminer.six==20251230` 读取文字、表格、表单、批注和书签。渲染及 OCR 底图通过 CFFI 调用 `pypdfium2==5.7.0` 分发包随附的原生 PDFium 库，使用 Pillow 编码 PNG。CFFI 和 Pillow 已在 CPython 上的 PDF 解析依赖树中，现明确声明为渲染所需组件。`--check` 核对基础读取，`--check-render` 核对原生库，`--check-ocr LANG` 同时核对预装 Tesseract 和所需语言数据。
+
+默认在隔离工作进程中读取。Linux 宿主在创建子进程时返回 `EPERM` 或 `EACCES`，且独立 CLI 已启用内存、硬超时和诊断输出保护时，基础自检和普通读取自动降级到 CLI 进程。正常分页继续使用同一游标，降级进程被硬超时终止时只能使用先前完整回传的批次。图像和 OCR 需要工作进程。 宿主明确禁止创建子进程时，Linux 独立 CLI 的基础自检和每次读取均加 `--no-worker`，保留内存限额、硬超时和输出隔离。
 
 独立 ZIP 通过 [显式清单](../../packaging/runtime-manifests/tl-pdf.json) 构建。部署方预装 Python ≥3.10、上述组件和传递依赖到 Skill 内 `scripts/.venv`，并提供 POSIX 路径安全能力。测试、依赖安装和宿主集成均在运行包外。
+
+只部署文字和表格读取时，在任务目录从预置解释器运行 `tl_pdf.py --check`，确认退出 0 且 stdout 为 `environment-ok`。这个入口只验证基础解析。在 Linux 上，独立 CLI 启用内存和硬超时保护后直接检查，保护不可用时使用隔离工作进程。基础自检可在缺少 `pypdfium2` 时通过。启用单页渲染时使用 `--check-render`，它包含基础检查和原生库加载。部署自检使用 CLI，以免直接导入 `pypdfium2` 触发平台探测。
 
 本地可选回归使用锁定环境：
 

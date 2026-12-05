@@ -94,7 +94,7 @@ def _pdf_fixture(
         font += f" /ToUnicode {cmap_object} 0 R".encode("ascii")
     objects[2] = font + b" >>"
 
-    for index, (page_lines, stream) in enumerate(zip(pages, streams)):
+    for index, (_, stream) in enumerate(zip(pages, streams)):
         page_object = page_objects[index]
         stream_object = page_object + 1
         crop = None if crops is None else crops[index]

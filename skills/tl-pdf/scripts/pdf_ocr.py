@@ -12,9 +12,6 @@ import subprocess
 import time
 import unicodedata
 
-from pdf_render import render_page
-
-
 OCR_TIMEOUT_SECONDS = 12
 OCR_RENDER_DPI = 220
 MAX_OCR_OUTPUT_CHARACTERS = 100_000
@@ -144,8 +141,8 @@ def _layout_word(parts, size):
     left, top, width, height = (int(value) for value in parts[6:10])
     confidence = float(parts[10])
     clean, issue = _clean_output(parts[11].encode('utf-8'))
-    if (min(left, top) < 0 or min(width, height) <= 0 or left + width > size[0] or top + height > size[1]
-            or not 0 <= confidence <= 100 or (issue is not None and issue != 'ocr_empty')):
+    out_of_bounds = min(left, top) < 0 or left + width > size[0] or top + height > size[1]
+    if out_of_bounds or min(width, height) <= 0 or not 0 <= confidence <= 100 or issue not in (None, 'ocr_empty'):
         raise ValueError('Invalid OCR word')
     return key, (left, top, left + width, top + height), confidence, clean
 
@@ -170,6 +167,8 @@ def valid_languages(languages: str) -> bool:
 
 
 def _render_page_png(data, page_number, crop=None):
+    from pdf_render import render_page
+
     rendered, issue = render_page(data, page_number, crop, dpi=OCR_RENDER_DPI, grayscale=True, adaptive=True)
     if rendered is not None:
         return rendered.png, rendered.dpi, None
@@ -298,18 +297,7 @@ def _capture_tesseract(argv, stdin):
     finally:
         if process.poll() is None:
             stop_process()
-        for stream in streams:
-            if selector is not None:
-                try:
-                    selector.unregister(stream)
-                except (KeyError, ValueError):
-                    pass
-            try:
-                stream.close()
-            except (OSError, ValueError):
-                pass
-        if selector is not None:
-            selector.close()
+        _close_capture_streams(selector, streams)
         try:
             process.wait(timeout=1)
         except subprocess.TimeoutExpired:
@@ -322,6 +310,22 @@ def _capture_tesseract(argv, stdin):
     if failure is not None:
         return None, b"", b"", failure
     return process.returncode, bytes(output), bytes(stderr), None
+
+
+def _close_capture_streams(selector, streams):
+    """Release pipes even when the capture loop has already closed some of them."""
+    for stream in streams:
+        if selector is not None:
+            try:
+                selector.unregister(stream)
+            except (KeyError, ValueError):
+                pass
+        try:
+            stream.close()
+        except (OSError, ValueError):
+            pass
+    if selector is not None:
+        selector.close()
 
 
 def _clean_output(output: bytes) -> tuple[str, str | None]:

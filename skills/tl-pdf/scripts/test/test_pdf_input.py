@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import sys
 import tempfile
@@ -43,11 +44,12 @@ class PDFInputBatchBudgetTests(unittest.TestCase):
     """Regression tests for snapshots near and above the batch byte limit."""
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix='tl-pdf-input-')
-        self.addCleanup(temp.cleanup)
+        resources = ExitStack()
+        self.addCleanup(resources.close)
+        work_dir = resources.enter_context(tempfile.TemporaryDirectory(prefix='tl-pdf-input-'))
         original_directory = os.getcwd()
         self.addCleanup(os.chdir, original_directory)
-        os.chdir(temp.name)
+        os.chdir(work_dir)
 
     def write(self, name, size):
         """Create a top-level PDF-like input with the requested byte length."""
@@ -58,7 +60,7 @@ class PDFInputBatchBudgetTests(unittest.TestCase):
     def test_over_budget_file_is_omitted_and_later_file_fills_remaining_budget(self):
         """Verify that over budget file is omitted and later file fills remaining budget."""
         first = self.write('first.pdf', 5)
-        omitted = self.write('omitted.pdf', 12)
+        self.write('omitted.pdf', 12)
         last = self.write('last.pdf', 5)
         trackers = []
         original_fdopen = os.fdopen

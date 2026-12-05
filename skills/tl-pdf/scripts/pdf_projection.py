@@ -422,12 +422,8 @@ def _safe_object_bbox(obj: dict[str, Any], page_bbox: tuple[float, float, float,
     x0, top, x1, bottom = bbox
     px0, ptop, px1, pbottom = page_bbox
     return (
-        x1 >= x0
-        and bottom >= top
-        and x0 >= px0 - 1
-        and top >= ptop - 1
-        and x1 <= px1 + 1
-        and bottom <= pbottom + 1
+        px0 - 1 <= x0 <= x1 <= px1 + 1
+        and ptop - 1 <= top <= bottom <= pbottom + 1
         and max(abs(x0), abs(top), abs(x1), abs(bottom)) <= MAX_PAGE_DIMENSION * 2
     )
 
@@ -853,18 +849,16 @@ def _has_recognizable_vector_graphic(
         bbox = _object_bbox(line)
         width = abs(bbox[2] - bbox[0])
         height = abs(bbox[3] - bbox[1])
-        if width <= 0.5 and height > 0.5:
+        if width <= 0.5 < height:
             vertical += 1
-        elif height <= 0.5 and width > 0.5:
+        elif height <= 0.5 < width:
             horizontal += 1
         else:
             diagonal += 1
-    if len(residual_rects) >= 2 or (
-        residual_count >= 8
-        and (residual_curves or residual_rects or (vertical >= 2 and horizontal >= 2) or diagonal >= 4)
-    ):
-        return True
-    return False
+    enough_lines = min(vertical, horizontal) >= 2 or diagonal >= 4
+    return len(residual_rects) >= 2 or (
+        residual_count >= 8 and bool(residual_curves or residual_rects or enough_lines)
+    )
 
 
 def _object_bbox(obj: dict[str, Any]) -> tuple[float, float, float, float]:

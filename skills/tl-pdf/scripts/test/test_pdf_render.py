@@ -20,6 +20,8 @@ sys.path.insert(0, str(SCRIPTS))
 import pdf_render
 import pdfium_native
 
+_UNCACHED_API_LOADER = pdfium_native._load_api.__wrapped__
+
 
 def _pdf_fixture(
     *,
@@ -97,8 +99,9 @@ class RendererCheckTests(unittest.TestCase):
     """Check renderer preflight reports missing and mismatched packages."""
 
     def test_missing_distribution_keeps_package_not_found_error(self) -> None:
+        """Preserve the package-not-found error from renderer preflight."""
         missing = metadata.PackageNotFoundError("pypdfium2")
-        with mock.patch.object(pdfium_native, "_API", None):
+        with mock.patch.object(pdfium_native, "_load_api", side_effect=_UNCACHED_API_LOADER):
             with mock.patch.object(
                 pdfium_native.metadata, "distribution", side_effect=missing
             ):
@@ -106,8 +109,9 @@ class RendererCheckTests(unittest.TestCase):
                     pdf_render.check_renderer()
 
     def test_version_mismatch_uses_pdfium_version_error(self) -> None:
+        """Map a mismatched distribution version to the renderer version error."""
         distribution = mock.Mock(version="5.6.0")
-        with mock.patch.object(pdfium_native, "_API", None):
+        with mock.patch.object(pdfium_native, "_load_api", side_effect=_UNCACHED_API_LOADER):
             with mock.patch.object(
                 pdfium_native.metadata, "distribution", return_value=distribution
             ):
@@ -339,7 +343,7 @@ class PDFRenderTests(unittest.TestCase):
 
     def test_png_byte_limit_and_memory_error_behavior(self) -> None:
         """Verify PNG byte limits and MemoryError handling."""
-        def oversized_save(image, output, **kwargs):
+        def oversized_save(_image, output, **_kwargs):
             output.write(b"x" * (pdf_render.MAX_PREVIEW_BYTES + 1))
 
         with mock.patch.object(Image.Image, "save", oversized_save):

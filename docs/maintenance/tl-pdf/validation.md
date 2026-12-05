@@ -83,3 +83,72 @@ openEuler 25.09 aarch64 的 Python 3.11.13 通过 2 项标准库输入预算回�
 中国农业银行 2026 年第三季度报告的本地样本，其内嵌书签 `RANGE!A5` 映射到物理第 11 页。该页局部复核生成 951 × 841 像素的 RGB PNG，包含非空内容，原 PDF 的 SHA-256 保持一致。openEuler 25.09 aarch64、Python 3.11.13 通过两项输入预算回归。目标平台的完整解析和渲染验收受固定依赖的离线缓存限制。真实 DeepAgents 宿主和 Tesseract 语言包识别本轮未复验。
 
 macOS PDF 源码回归 97 项、通用打包安全回归 13 项，以及清单和只读独立包两项验收均通过。严格结构检查在排除既有缓存的临时源码副本中通过，Pylint 4.0.4 的 E、F、C0103 定点检查通过。`uv lock --check --offline --no-cache` 验证了现有锁定版本和依赖声明。仓库级文档和入口指纹检查仍有 `dps`、`ofd`、`pptx`、`tl-pptx` 的既有基线差异，`tl-pdf` 当前文档和入口指纹已单独核对。
+
+## Linux 拒绝创建工作进程时的基础读取
+
+源码版本 `20261203.1241.2280`。在 OrbStack 的 openEuler 25.09 aarch64 中以普通用户验证独立 ZIP，部署解释器为 Python 3.12.12，使用锁定的 PDF 解析和渲染依赖。临时验证程序给 CLI 加载 seccomp 过滤器，并独立确认创建子进程收到 `EPERM`。
+
+- 限制生效时，`--check` 返回 `environment-ok`，概况返回 11 页。正文、表格和第 9–11 页续读结果与正常工作进程逐字节一致，两批分别为 793 和 232 字节，均在 4 KiB 预算内。
+- 读取中国工商银行 2026 年半年度报告摘要的物理第 2 页，正常和降级结果逐字节一致。输出为 1,791 字节，含 A 股代码 `601398`，以退出 3 保留 `graphics_unread`，文件 SHA-256 一致。符号链接输入仍被拒绝。
+- seccomp 同时拒绝 `setitimer` 时，自检和正文读取均以退出 2 返回 `pdf_worker_limits_unavailable`。禁止创建工作进程时，渲染、OCR 及其自检以 `pdf_worker_unavailable` 停止。允许创建时，渲染输出为 27,548 字节的 PNG。此验证环境未预置 Tesseract，常规 OCR 自检返回 `ocr_unavailable`。
+- seccomp 单独拒绝 `uname` 时，直接导入 `pypdfium2==5.7.0` 在 `pypdfium2_raw` 的 `platform.system()` 调用处触发 `EPERM`。同一限制下，独立安装包的渲染自检与 PNG 输出通过，OCR 自检能报告 Tesseract 缺失。内核同时拒绝 `uname` 和创建子进程时，安装包的基础自检、正文和表格读取通过，结果与仅禁止 `uname` 时逐字节一致。
+
+源码回归在 openEuler 通过 110 项，跳过 1 项非 Linux 测试。使用 macOS arm64 的依赖环境 Python 3.14.10 通过 104 项，跳过 7 项仅 Linux 测试。openEuler 回归确认预置的更低地址空间限额继续生效、解析器原生输出被隔离、内核 `SIGALRM` 能终止卡住的降级进程。两平台的独立安装回归各通过 1 项。通用打包安全测试 13 项、严格结构检查、项目文档和人工选路指纹检查通过。macOS 默认 Python 3.9.6 的基础自检返回 `unsupported_execution_environment`。
+
+当前真实 DeepAgents 宿主的部署路径、策略与结果回传尚未实测。临时依赖部署和 seccomp 过滤仅用于验收。
+
+## 禁止 uname 且允许子进程的部署自检
+
+源码版本 `20261203.1255.0361`。审查仓库随包入口、打包清单和独立安装验收，部署自检均经公开 CLI 调用。补齐部署和首次渲染所用的完整 `--check-render` 命令。
+
+在 openEuler 25.09 aarch64 的 OrbStack 虚拟机上解包独立 ZIP，在包内 `scripts/.venv` 预置 Python 3.12.12 和锁定依赖，以普通用户在独立任务目录运行。seccomp 只限制 `uname`。对照确认 `os.uname()` 返回 `EPERM`、直接导入 `pypdfium2==5.7.0` 失败，同一限制下带 `start_new_session=True` 的子进程成功启动。另一轮将 `uname` 设为触发即 `SIGSYS`，确认测试路径无此调用。
+
+- `--check` 和 `--check-render` 在两种规则下均退出 0，stdout 为 `environment-ok`。含正文和四行表格的合成 PDF 退出 0，逐项核对内容。
+- 工商银行 2026 年半年度报告摘要物理第 2 页的中文正文、证券资料表和联系人表通过核对，A 股证券代码为 `601398`。两种限制与未加限制时的 1,799 字节 JSON 逐字节一致，退出 3 并保留 `graphics_unread`。原件 SHA-256 一致。
+- `--render --pages 2` 退出 0，输出 1,191 × 1,684 像素的有效非空 PNG。两种限制与未加限制时的 306,931 字节 PNG 逐字节一致。目检标题、表格行列及中文正文和页脚可辨识。
+
+openEuler 与 macOS 的 PDF 独立安装回归各通过 1 项。macOS 另通过平台探测拦截回归、严格结构检查、项目文档检查和人工选路指纹检查。本轮的临时独立安装用于 openEuler 验收。外部生产 DeepAgents 的部署钩子与工具回传未验证。
+
+## 部署 ZIP 与临时 DeepAgents 宿主验收
+
+从源码 `20261203.1255.0361` 构建 `dist/20261202-2202/tl-pdf-runtime-20261203.1255.0361.zip`。ZIP 含 15 个清单成员，大小 60,566 字节，SHA-256 为 `e41db6f0c4b83b663510d02157123be3edfec2ac42bb5b50cb504a1ba7737f54`。独立核对 CRC、清单和源码字节一致性。通用打包安全回归 13 项及 macOS PDF 独立安装回归 1 项通过。
+
+在 openEuler 25.09 aarch64、Python 3.12.12 的临时环境解包该 ZIP，并使用本地源码 `7764f1f8d` 构建的 DeepAgents 0.7.25 执行。真实 `create_deep_agent` 图加载安装包的 Skill，通过 `LocalShellBackend` 运行固定工具调用序列。采用本地确定性驱动，验收范围为 Skill 加载、宿主工具执行和模型输入中的工具回传。运行工具前加装仅针对 `uname` 的继承式 seccomp 规则。对照调用确认 `os.uname()` 返回 `EPERM`，带 `start_new_session=True` 的子进程可启动。
+
+- `execute` 运行部署版 `--check-render`，退出 0 并回传 `environment-ok`。普通合成 PDF 读取退出 0，正文和四行表格逐项核对。
+- 工商银行 2026 年半年度报告摘要物理第 2 页读出标题、证券资料和联系资料两张表，并核对 A 股代码 `601398`。保留 `graphics_unread` 和退出 3。DeepAgents 在完整的 JSON 后附加退出状态，原 PDF 的 SHA-256 一致。
+- 宿主的 `execute` 将 `--render --pages 2` 输出保存到临时任务目录，随后由 DeepAgents 的 `read_file` 把 `image/png` 内容块传到模型输入。内容块解码字节和渲染文件一致，PNG 为 1,191 × 1,684 像素、306,931 字节，已目检。
+
+本轮 7 个宿主工具调用均通过相应断言。以上为临时实例的宿主验收，未使用外部模型或上线服务。
+
+## Pylint 清理与纯读取自检
+
+源码版本 `20261203.1331.0401`。基础 `--check` 和文字、表格读取不加载渲染模块。单页渲染与 OCR 仍按各自子命令加载可选能力。将启动、等待和超时恢复职责分开，保留隔离进程、硬超时、固定诊断及分页行为。裁剪校验明确核对坐标数量，可见文本布局缓存支持清理后重建。
+
+- Pylint 4.1.5 与 Astroid 4.4.0 复查 20 个运行及测试文件。全量按 200 字符行长运行，诊断由 204 条减至 173 条，剩余 Warning 22、Convention 51、Refactor 100，退出 28。E/F、C0103、C0301 和 C0321 专项为 0，退出 0。解析器的脱敏兜底与必要的延迟导入按运行边界保留。
+- macOS arm64 / Python 3.14.10 源码回归 105 项通过、7 项 Linux 专用测试跳过。openEuler 25.09 aarch64 / Python 3.12.12 源码回归 111 项通过、1 项非 Linux 测试跳过。两平台各通过 1 项 PDF 独立安装回归。
+- openEuler 的验证解释器没有 `pypdfium2` 分发包及其 Python 模块。seccomp 禁止 `uname`，允许启动子进程。已交付 ZIP `20261203.1255.0361` 与本轮源码的 `--check` 均退出 0，回传 `environment-ok`。合成正文及表格验证通过。工商银行半年报摘要物理第 2 页两张表和代码 `601398` 核对通过，保留 `graphics_unread`。渲染自检以 `pypdfium2_missing` 退出 2。
+
+宿主回传的通用失败文案无法定位实际失败环节。部署解释器、依赖和工作进程错误按原始 stderr 固定诊断区分。现有历史 ZIP 保留本次修改前的版本。
+
+## 基础自检与工作进程启动解耦
+
+源码版本 `20261203.1339.0816`。Linux 独立 CLI 在启用内存限额和硬超时后直接执行 `--check`。该入口验证基础解析所需的组件，无需启动子进程或加载渲染能力。进程内保护不可用时继续尝试隔离工作进程。
+
+- 在 openEuler 25.09 aarch64 / Python 3.12.12 的独立安装中，验证环境缺少 `pypdfium2`，seccomp 禁止 `uname`，并设置一旦尝试创建子进程就触发 `SIGSYS`。对照命令触发 `SIGSYS`，部署版 `--check` 则退出 0、stdout 为 `environment-ok`。在相同规则下移除 `pdfplumber`，自检退出 2、stderr 为 `pdfplumber_missing`。
+- 仅拒绝设置定时器时，自检通过隔离工作进程完成。同时拒绝设置定时器和创建工作进程时，返回 `pdf_worker_limits_unavailable`。工商银行半年报摘要物理第 2 页的普通工作进程读取与受限降级结果逐字节一致，涵盖正文、两张表及 `graphics_unread`。
+- openEuler 源码回归 113 项通过、1 项非 Linux 测试跳过。macOS 源码回归 105 项通过、9 项 Linux 专用测试跳过。两平台的 PDF 独立安装回归各通过 1 项。Pylint 必查项、严格结构、项目文档、人工选路指纹及差异检查通过。
+
+发布 ZIP 位于 `dist/20261202-2239/tl-pdf-runtime-20261203.1339.0816.zip`，含 15 个运行成员，CRC 与清单核验通过。发布 ZIP 与 openEuler 验证 ZIP 逐字节一致，SHA-256 为 `cd0caece9777bdcccb86c7b3efa2837fb2ee04931c6a906896f61489c7a0de80`。本轮验证范围为 openEuler 独立安装及 macOS 回归。
+
+## 禁止创建子进程的基础读取
+
+源码版本 `20261203.1349.4953`。Linux 独立 CLI 支持 `--no-worker`，基础自检和读取直接在当前 CLI 进程内执行。该入口验证地址空间上限、内核硬超时和输出隔离，沿用文件保护、输出预算和续读游标。
+
+- 在 OrbStack 的 openEuler 25.09 aarch64 和 Python 3.12.12 上以普通用户验证独立 ZIP。安装环境无 `pypdfium2`。seccomp 拒绝 `uname`，并令任何子进程创建尝试触发 `SIGSYS`。对照程序触发 `SIGSYS`，`--no-worker --check` 退出 0 且返回 `environment-ok`。
+- 在相同规则下读取中国工商银行 2026 年半年度报告摘要的物理第 2 页。正文、证券资料表和联系人表与隔离进程结果逐字节一致，核对 A 股证券代码 `601398`，退出 3 并保留 `graphics_unread`。原件 SHA-256 一致。
+- 分别禁用设置内存限额、启动硬超时和复制输出描述符。`--no-worker` 均退出 2，stderr 首行为 `pdf_worker_limits_unavailable`，次行分别为 `memory_limit_unavailable`、`hard_timeout_unavailable`、`output_isolation_unavailable`。组合 `--check-render` 返回 `pdf_worker_required`。
+
+openEuler 源码回归 120 项通过、1 项非 Linux 测试跳过。macOS arm64 / Python 3.14.10 源码回归 107 项通过、14 项 Linux 测试跳过。两平台各通过 1 项 PDF 独立安装回归。改动脚本与回归文件的 Pylint E、F、C0103、C0301 和 C0321 检查通过。
+
+发布 ZIP 位于 `dist/20261202-2249/tl-pdf-runtime-20261203.1349.4953.zip`，含 15 个运行文件。发布 ZIP 与 openEuler 验证 ZIP 逐字节一致，CRC 和清单通过，SHA-256 为 `92c0a88d4114e1ec0183d7ce26abe4c8d3b0caccef59c05879d04811ab5eb4d5`。本轮未连接用户的实际宿主。

@@ -55,10 +55,9 @@ def _normalized_crop(crop: object) -> tuple[float, float, float, float] | None:
             return None
         values.append(number)
 
-    left, top, right, bottom = values
-    if left >= right or top >= bottom:
+    if len(values) != 4 or values[0] >= values[2] or values[1] >= values[3]:
         return None
-    return left, top, right, bottom
+    return values[0], values[1], values[2], values[3]
 
 
 def _pixel_geometry(

@@ -100,10 +100,12 @@ class _FakePage:
 
     def crop(self, bbox, strict=False):
         """Return the page double unchanged for crop operations."""
+        del bbox, strict
         return self
 
     def dedupe_chars(self, **kwargs):
         """Return the page double unchanged during character deduplication."""
+        del kwargs
         return self
 
     def extract_words(self, **kwargs):
@@ -112,6 +114,7 @@ class _FakePage:
 
     def find_tables(self, table_settings):
         """Record table-search use and return the configured table fixtures."""
+        del table_settings
         self.find_called = True
         return self.tables
 

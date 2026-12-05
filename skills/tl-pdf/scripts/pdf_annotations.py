@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import math
 import unicodedata
@@ -47,9 +48,9 @@ class _AnnotationLimit(Exception):
     """A configured annotation extraction bound was reached."""
 
 
+@dataclass
 class _ResolutionBudget:
-    def __init__(self) -> None:
-        self.used = 0
+    used: int = 0
 
 
 def project_annotations(page: Any, *, details: bool = False) -> tuple[list[dict[str, Any]], set[str]]:
@@ -91,44 +92,9 @@ def project_annotations(page: Any, *, details: bool = False) -> tuple[list[dict[
 
     for raw_annot in annots:
         try:
-            annot = _resolve(raw_annot, budget)
-            if not isinstance(annot, dict):
-                raise _MalformedAnnotation
-            subtype = _name(annot.get("Subtype", _MISSING), budget)
-            if subtype == "Link":
-                continue
-            if subtype != "Widget" and subtype not in _COMMENT_TYPES:
-                continue
-
-            flags = _integer(annot.get("F", 0), budget)
-            if flags & _HIDDEN_FLAGS:
-                continue
-
-            visible_bbox = _visible_raw_page_bbox(page)
-            annot_bbox = _annotation_bbox(annot, budget)
-            if not _intersects(visible_bbox, annot_bbox):
-                continue
-
-            if subtype == "Widget":
-                record, form_issue = _project_widget(annot, budget, details=details, issues=issues)
-                if form_issue:
-                    issues.add("forms_unread")
-                if record is not None:
-                    if details:
-                        record = _with_position(record, visible_bbox, annot_bbox, page.rotation, issues)
-                    _append_record(record, blocks, issues, seen_forms)
-                continue
-
-            contents = annot.get("Contents", _MISSING)
-            if contents is _MISSING or contents is None:
-                continue
-            text = _text(contents, budget)
-            if not text or not text.strip():
-                continue
-            record = {"annotation": {"type": _COMMENT_TYPES[subtype], "text": text}}
-            if details:
-                record = _with_position(record, visible_bbox, annot_bbox, page.rotation, issues)
-            _append_record(record, blocks, issues)
+            record = _visible_annotation(raw_annot, page, budget, details=details, issues=issues)
+            if record is not None:
+                _append_record(record, blocks, issues, seen_forms if "form" in record else None)
         except _AnnotationLimit:
             issues.add("annotation_limit")
             if budget.used > MAX_OBJECT_RESOLUTIONS:
@@ -139,6 +105,34 @@ def project_annotations(page: Any, *, details: bool = False) -> tuple[list[dict[
             issues.add("annotations_unread")
 
     return blocks, issues
+
+
+def _visible_annotation(raw_annot, page, budget, *, details, issues):
+    """Project a supported annotation only when it intersects the visible page."""
+    annot = _resolve(raw_annot, budget)
+    if not isinstance(annot, dict):
+        raise _MalformedAnnotation
+    subtype = _name(annot.get("Subtype", _MISSING), budget)
+    if subtype != "Widget" and subtype not in _COMMENT_TYPES:
+        return None
+    if _integer(annot.get("F", 0), budget) & _HIDDEN_FLAGS:
+        return None
+    visible_bbox = _visible_raw_page_bbox(page)
+    annot_bbox = _annotation_bbox(annot, budget)
+    if not _intersects(visible_bbox, annot_bbox):
+        return None
+
+    if subtype == "Widget":
+        record, form_issue = _project_widget(annot, budget, details=details, issues=issues)
+        if form_issue:
+            issues.add("forms_unread")
+    else:
+        contents = annot.get("Contents")
+        text = _text(contents, budget) if contents is not None else ""
+        record = {"annotation": {"type": _COMMENT_TYPES[subtype], "text": text}} if text.strip() else None
+    if details and record is not None:
+        return _with_position(record, visible_bbox, annot_bbox, page.rotation, issues)
+    return record
 
 
 def _has_xfa(page: Any, budget: _ResolutionBudget, issues: set[str]) -> bool:

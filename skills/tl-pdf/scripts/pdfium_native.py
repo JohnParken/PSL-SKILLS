@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from functools import cache
 from importlib import metadata
 from pathlib import Path
 import sys
@@ -36,7 +37,6 @@ void FPDF_RenderPageBitmap(FPDF_BITMAP, FPDF_PAGE, int, int, int, int, int, int)
 """
 
 _API_LOCK = RLock()
-_API: _PdfiumAPI | None = None
 
 
 class PdfiumVersionError(ImportError):
@@ -120,20 +120,16 @@ def _record_library_path(distribution: metadata.Distribution) -> Path:
     return resolved_library
 
 
+@cache
 def _load_api() -> _PdfiumAPI:
-    global _API
-    with _API_LOCK:
-        if _API is not None:
-            return _API
-
-        distribution = metadata.distribution(_DISTRIBUTION)
-        if distribution.version != _EXPECTED_VERSION:
-            raise PdfiumVersionError(
-                f"pypdfium2 {_EXPECTED_VERSION} is required; found "
-                f"{distribution.version}"
-            )
-        _API = _PdfiumAPI(_record_library_path(distribution))
-        return _API
+    """Cache successful initialization while the caller holds the renderer lock."""
+    distribution = metadata.distribution(_DISTRIBUTION)
+    if distribution.version != _EXPECTED_VERSION:
+        raise PdfiumVersionError(
+            f"pypdfium2 {_EXPECTED_VERSION} is required; found "
+            f"{distribution.version}"
+        )
+    return _PdfiumAPI(_record_library_path(distribution))
 
 
 def check_renderer() -> None:

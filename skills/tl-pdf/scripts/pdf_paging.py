@@ -102,11 +102,17 @@ def read_cursor(cursor, fingerprint, documents):
         value = json.loads(base64.b64decode(cursor + '=' * (-len(cursor) % 4), altchars=b'-_', validate=True))
     except (ValueError, binascii.Error) as exc:
         raise RequestError('invalid_cursor') from exc
-    if (not isinstance(value, list) or len(value) not in (5, 6) or not isinstance(value[0], str)
-            or not all(type(number) is int and 0 <= number <= 100000 for number in value[1:5])
-            or (len(value) == 6 and (not isinstance(value[5], str) or not re.fullmatch(r'[a-f0-9]{24}', value[5])))
-            or value[1] >= documents):
+    if not isinstance(value, list) or len(value) not in (5, 6):
         raise RequestError('invalid_cursor')
+    numbers = value[1:5]
+    if any(isinstance(number, bool) or not isinstance(number, int) or not 0 <= number <= 100000 for number in numbers):
+        raise RequestError('invalid_cursor')
+    if not isinstance(value[0], str) or numbers[0] >= documents:
+        raise RequestError('invalid_cursor')
+    if len(value) == 6:
+        result_digest = value[5]
+        if not isinstance(result_digest, str) or not re.fullmatch(r'[a-f0-9]{24}', result_digest):
+            raise RequestError('invalid_cursor')
     if value[0] != fingerprint:
         raise RequestError('cursor_scope_changed')
     position = Position(*value[1:])

@@ -1,7 +1,16 @@
 """Honor the PDF text render modes that never paint a glyph."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from pdfminer.converter import PDFPageAggregator
 from pdfminer.pdfinterp import PDFPageInterpreter
 from pdfplumber.page import Page
+
+if TYPE_CHECKING:
+    from pdfminer.pdfpage import PDFPage
+    from pdfplumber._typing import T_num
+    from pdfplumber.pdf import PDF
 
 
 class TextVisibilityDevice(PDFPageAggregator):
@@ -26,9 +35,19 @@ class ContentPage(Page):
 
     hidden_text = False
 
+    def __init__(
+        self,
+        pdf: PDF,
+        page_obj: PDFPage,
+        page_number: int,
+        initial_doctop: T_num = 0,
+    ):
+        super().__init__(pdf, page_obj, page_number, initial_doctop)
+        self._layout = None
+
     @property
     def layout(self):
-        if not hasattr(self, '_layout'):
+        if getattr(self, '_layout', None) is None:
             device = TextVisibilityDevice(self.pdf.rsrcmgr, pageno=self.page_number)
             PDFPageInterpreter(self.pdf.rsrcmgr, device).process_page(self.page_obj)
             self._layout = device.get_result()

@@ -329,9 +329,7 @@ def read_bookmarks(document: Any) -> tuple[list[dict], list[str]]:
                     if len(title.encode("utf-8")) > MAX_BOOKMARK_TITLE_BYTES:
                         title = _truncate_utf8(title, MAX_BOOKMARK_TITLE_BYTES)
                         issues.add("bookmark_limit")
-                except MemoryError:
-                    raise
-                except Exception:
+                except (UnicodeError, IndexError):
                     title = ""
                     issues.add("bookmark_unreadable")
             else:

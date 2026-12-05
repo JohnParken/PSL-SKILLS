@@ -11,6 +11,7 @@ import sys
 import unittest
 from unittest import mock
 
+from PIL import Image
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -157,8 +158,6 @@ class PDFOCRTests(unittest.TestCase):
 
     def test_render_scale_adapts_within_pixel_caps(self) -> None:
         """Verify OCR rendering adapts scale to stay within pixel limits."""
-        from PIL import Image
-
         data = _pdf_fixture((_text_stream(b'WIDE'),), 3_000, 3_000)
         png, dpi, problem = pdf_ocr._render_page_png(data, 1)
         self.assertIsNone(problem)
