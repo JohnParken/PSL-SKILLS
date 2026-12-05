@@ -74,7 +74,7 @@ class QuickStartTests(unittest.TestCase):
         )
 
     def create(self, spec=None, *, verbose=True):
-        args = ['--create', self.output_name]
+        args = ['--ai-notice', '--create', self.output_name]
         if verbose:
             args.append('--verbose')
         child = self.command('run_xlsx_task.py', *args, stdin=self.spec_text if spec is None else json.dumps(spec, ensure_ascii=False))
@@ -84,7 +84,11 @@ class QuickStartTests(unittest.TestCase):
             self.assertEqual(result['child_execution']['state'], 'exited')
             self.assertEqual(result['child_execution']['exit_code'], child.returncode)
         else:
-            self.assertLess(len(child.stdout.strip()), 650)
+            # Keep the original budget for delivery metadata and bound the required notice separately.
+            base = dict(result)
+            self.assertEqual(base.pop('ai_notice'), {'status': 'applied', 'sheet': 'AI生成声明', 'cell': 'A1'})
+            self.assertLess(len(json.dumps(base, ensure_ascii=False, separators=(',', ':'))), 650)
+            self.assertLess(len(child.stdout.strip()), 712)
         return child.returncode, result
 
     def create_archived(self, spec, question_id):
@@ -146,7 +150,7 @@ class QuickStartTests(unittest.TestCase):
         )
         receipts = []
         for request in requests:
-            child = self.command('run_xlsx_task.py', stdin=json.dumps(request, ensure_ascii=False))
+            child = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(request, ensure_ascii=False))
             self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
             receipt = json.loads(child.stdout)
             self.assertEqual(receipt['status'], 'calculated_subset')
@@ -176,7 +180,7 @@ class QuickStartTests(unittest.TestCase):
         }}], 'appearance': {'preset': 'readable', 'sheets': {
             'Data': {'header_rows': '1:2', 'merges': ['A1:B1']},
         }}}
-        child = self.command('run_xlsx_task.py', '--create', 'appearance.xlsx', stdin=json.dumps(payload))
+        child = self.command('run_xlsx_task.py', '--ai-notice', '--create', 'appearance.xlsx', stdin=json.dumps(payload))
         self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
         receipt = json.loads(child.stdout)
         self.assertTrue(receipt['cleanup_complete'])
@@ -333,7 +337,7 @@ class QuickStartTests(unittest.TestCase):
                     'appearance': {'preset': 'default', 'sheets': {'Manual': sheet_settings}},
                 }
                 child = self.command(
-                    'run_xlsx_task.py', '--create', output_name,
+                    'run_xlsx_task.py', '--ai-notice', '--create', output_name,
                     stdin=json.dumps(payload, ensure_ascii=False),
                 )
                 self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
@@ -345,7 +349,7 @@ class QuickStartTests(unittest.TestCase):
     def test_sheet_layout_keys_outside_appearance_have_a_specific_diagnostic(self):
         payload = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Title'}},
                                'merges': ['A1:B1'], 'orientation': 'landscape'}]}
-        child = self.command('run_xlsx_task.py', '--create', 'invalid-layout.xlsx', stdin=json.dumps(payload))
+        child = self.command('run_xlsx_task.py', '--ai-notice', '--create', 'invalid-layout.xlsx', stdin=json.dumps(payload))
         self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
         result = json.loads(child.stdout)
         self.assertIn('merges/orientation are not supported inside sheets[]', result['message'])
@@ -364,7 +368,7 @@ class QuickStartTests(unittest.TestCase):
         for sheets, path_message in cases:
             with self.subTest(path_message=path_message):
                 child = self.command(
-                    'run_xlsx_task.py', '--create', 'invalid-sheets.xlsx',
+                    'run_xlsx_task.py', '--ai-notice', '--create', 'invalid-sheets.xlsx',
                     stdin=json.dumps({'sheets': sheets}, ensure_ascii=False),
                 )
                 self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
@@ -442,7 +446,7 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(cached_book['汇总']['B1'].value, 24)
         summary = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--summary')
         self.assertEqual(summary.returncode, 0, summary.stderr)
-        self.assertEqual([sheet['name'] for sheet in json.loads(summary.stdout)['sheets']], ['清单', '汇总'])
+        self.assertEqual([sheet['name'] for sheet in json.loads(summary.stdout)['sheets']], ['清单', '汇总', 'AI生成声明'])
         cell_mode = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--sheet', '清单', '--cell-items')
         self.assertEqual(cell_mode.returncode, 0, cell_mode.stderr)
         cell_data = json.loads(cell_mode.stdout)
@@ -505,34 +509,39 @@ class QuickStartTests(unittest.TestCase):
         original = (self.cwd / first['output']).read_bytes()
         code, second = self.create()
         self.assertEqual(code, 0)
-        self.assertNotEqual(first['output'], second['output'])
         self.assertIn('_第2版', second['output'])
-        self.assertEqual((self.cwd / first['output']).read_bytes(), original)
         for result in (first, second):
             self.assertEqual(result['delivery']['archive_status'], 'success')
             self.assertTrue(result['delivery']['files'][0]['archive_verified'])
             self.assertEqual((self.cwd / 'output' / 'quick' / Path(result['output']).name).read_bytes(), (self.cwd / result['output']).read_bytes())
             self.assert_clean(result)
+        self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'quick-q2'}]})
         code, compact = self.create(verbose=False)
         self.assertEqual(code, 0)
+        self.assertIn('_第3版', compact['output'])
+        self.assertEqual((self.cwd / first['output']).read_bytes(), original)
         self.assertTrue(compact['archive_verified'])
         self.assertEqual(compact['archive_status'], 'success')
         self.assertIs(compact['cleanup_complete'], True)
         self.assertNotIn('cleanup', compact)
         self.assertEqual(compact['final_deliverables'], [compact['output']])
+        code, compact_repeat = self.create(verbose=False)
+        self.assertEqual(code, 0)
+        self.assertIn('_第4版', compact_repeat['output'])
 
     def test_compact_success_with_external_spec_reports_no_intermediates(self):
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'external'}]})
         spec_file = self.cwd / 'spec.json'
         spec_file.write_text(self.spec_text, encoding='utf-8')
         request = {'arguments': ['create', 'spec.json', 'report.xlsx']}
-        child = self.command('run_xlsx_task.py', stdin=json.dumps(request))
+        child = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(request))
         self.assertEqual(child.returncode, 0, child.stderr or child.stdout)
         receipt = json.loads(child.stdout)
         self.assertIs(receipt['archive_verified'], True)
         self.assertIs(receipt['cleanup_complete'], True)
         self.assertEqual(spec_file.read_text(encoding='utf-8'), self.spec_text)
-        self.assertEqual(set(path.name for path in self.cwd.iterdir()), {'output', 'report.xlsx', 'spec.json'})
+        self.assertEqual(set(path.name for path in self.cwd.iterdir()),
+                         {'output', 'report.xlsx', 'spec.json'})
 
     def test_compact_standalone_conflict_preserves_per_file_reason(self):
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'conflict'}]})
@@ -560,7 +569,7 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(data['coverage'], 'overview_only_no_cell_values')
         # Source fingerprints can contain the same digits as cell text.
         # Check the parsed worksheet projection, not arbitrary JSON substrings.
-        self.assertEqual([sheet['name'] for sheet in data['sheets']], ['清单', '汇总'])
+        self.assertEqual([sheet['name'] for sheet in data['sheets']], ['清单', '汇总', 'AI生成声明'])
         self.assertEqual(data['sheets'][0]['name'], '清单')
         self.assertEqual(data['sheets'][0]['stored_cells'], 4)
         for sheet in data['sheets']:
@@ -668,7 +677,7 @@ class QuickStartTests(unittest.TestCase):
             'output': 'task.xlsx',
             'configs': {'patch': patch},
         }
-        task = self.command('run_xlsx_task.py', stdin=json.dumps(task_spec))
+        task = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(task_spec))
         self.assertEqual(task.returncode, 2, task.stderr)
         self.assertLessEqual(len(task.stdout.encode('utf-8')), 1500)
         task_result = json.loads(task.stdout)
@@ -686,7 +695,7 @@ class QuickStartTests(unittest.TestCase):
             'arguments': ['edit', 'input.xlsx', 'patch.json', 'no-config.xlsx'],
             'output': 'no-config.xlsx',
         }
-        no_config = self.command('run_xlsx_task.py', stdin=json.dumps(no_config_spec))
+        no_config = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(no_config_spec))
         self.assertEqual(no_config.returncode, 2, no_config.stderr)
         self.assertLessEqual(len(no_config.stdout.encode('utf-8')), 1500)
         no_config_result = json.loads(no_config.stdout)
@@ -699,7 +708,7 @@ class QuickStartTests(unittest.TestCase):
         self.env['ROUTER_CONFIG_VARIABLES'] = ''
         missing_id_spec = dict(task_spec, output='missing-id.xlsx')
         missing_id_spec['arguments'] = ['edit', 'input.xlsx', '@patch', 'missing-id.xlsx']
-        missing_id = self.command('run_xlsx_task.py', stdin=json.dumps(missing_id_spec))
+        missing_id = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(missing_id_spec))
         self.assertEqual(missing_id.returncode, 2, missing_id.stderr)
         self.assertLessEqual(len(missing_id.stdout.encode('utf-8')), 1500)
         missing_id_result = json.loads(missing_id.stdout)
@@ -744,7 +753,7 @@ class QuickStartTests(unittest.TestCase):
         task_cli_verbose_spec = dict(task_spec, output='task-cli-verbose.xlsx')
         task_cli_verbose_spec['arguments'] = ['edit', 'input.xlsx', '@patch', 'task-cli-verbose.xlsx']
         task_cli_verbose = self.command(
-            'run_xlsx_task.py', '--verbose', stdin=json.dumps(task_cli_verbose_spec)
+            'run_xlsx_task.py', '--ai-notice', '--verbose', stdin=json.dumps(task_cli_verbose_spec)
         )
         self.assertEqual(task_cli_verbose.returncode, 2, task_cli_verbose.stderr)
         task_cli_verbose_result = json.loads(task_cli_verbose.stdout)
@@ -755,7 +764,7 @@ class QuickStartTests(unittest.TestCase):
         task_spec_verbose = dict(task_spec, output='task-spec-verbose.xlsx', verbose=True)
         task_spec_verbose['arguments'] = ['edit', 'input.xlsx', '@patch', 'task-spec-verbose.xlsx']
         task_spec_verbose_result = self.command(
-            'run_xlsx_task.py', stdin=json.dumps(task_spec_verbose)
+            'run_xlsx_task.py', '--ai-notice', stdin=json.dumps(task_spec_verbose)
         )
         self.assertEqual(task_spec_verbose_result.returncode, 2, task_spec_verbose_result.stderr)
         full_task_result = json.loads(task_spec_verbose_result.stdout)
@@ -772,7 +781,7 @@ class QuickStartTests(unittest.TestCase):
             'output': self.output_name, 'inputs': ['original.txt'],
             'configs': {'spec': {**json.loads(self.spec_text), 'unknown': True}},
         }
-        child = self.command('run_xlsx_task.py', '--verbose', stdin=json.dumps(spec))
+        child = self.command('run_xlsx_task.py', '--ai-notice', '--verbose', stdin=json.dumps(spec))
         result = json.loads(child.stdout)
         self.assertEqual(child.returncode, 1, child.stderr)
         self.assertEqual(result['status'], 'failed')
@@ -847,7 +856,7 @@ class QuickStartTests(unittest.TestCase):
             'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'task-create.xlsx'],
             'output': 'task-create.xlsx', 'configs': {'spec': spec},
         }
-        task_create = self.command('run_xlsx_task.py', stdin=json.dumps(task_create_spec, ensure_ascii=False))
+        task_create = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(task_create_spec, ensure_ascii=False))
         self.assertEqual(task_create.returncode, 0, task_create.stderr)
         task_create_result = json.loads(task_create.stdout)
         check_warning(task_create_result)
@@ -859,7 +868,7 @@ class QuickStartTests(unittest.TestCase):
         check_warning(json.loads(direct_verbose.stdout))
         task_verbose_spec = dict(task_create_spec, output='task-verbose-create.xlsx', verbose=True)
         task_verbose_spec['arguments'] = ['create', '@spec', 'task-verbose-create.xlsx']
-        task_verbose = self.command('run_xlsx_task.py', stdin=json.dumps(task_verbose_spec, ensure_ascii=False))
+        task_verbose = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(task_verbose_spec, ensure_ascii=False))
         self.assertEqual(task_verbose.returncode, 0, task_verbose.stderr)
         check_warning(json.loads(task_verbose.stdout))
 
@@ -908,7 +917,7 @@ class QuickStartTests(unittest.TestCase):
             'arguments': ['edit', 'task-create.xlsx', '@patch', 'task-edit.xlsx'],
             'output': 'task-edit.xlsx', 'configs': {'patch': patch},
         }
-        task_edit = self.command('run_xlsx_task.py', stdin=json.dumps(task_edit_spec, ensure_ascii=False))
+        task_edit = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(task_edit_spec, ensure_ascii=False))
         self.assertEqual(task_edit.returncode, 0, task_edit.stderr)
         self.assertEqual(json.loads(task_edit.stdout)['input_warnings'], edit_warning)
 
@@ -922,7 +931,7 @@ class QuickStartTests(unittest.TestCase):
             'edit', 'task-create.xlsx', '@patch', 'task-verbose-edit.xlsx'
         ]
         task_verbose_edit = self.command(
-            'run_xlsx_task.py', stdin=json.dumps(task_verbose_edit_spec, ensure_ascii=False)
+            'run_xlsx_task.py', '--ai-notice', stdin=json.dumps(task_verbose_edit_spec, ensure_ascii=False)
         )
         self.assertEqual(task_verbose_edit.returncode, 0, task_verbose_edit.stderr)
         self.assertEqual(json.loads(task_verbose_edit.stdout)['input_warnings'], edit_warning)

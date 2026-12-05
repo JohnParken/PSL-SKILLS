@@ -2,7 +2,7 @@
 
 先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`。本套件面向银行存贷款、客户结构、日均余额、机构层级汇总与经营管理宽表分析，全部基于精确 `Decimal` 计算，严禁脱离显式配置臆测续存率、开销户意图、客户归属或考核政策。所有脚本对应的完整可运行配置与合成样本均位于 `<skill-root>/assets/` 目录（如下表所列 `fictional_*` 文件），编写复杂 `--query` 前可直接读取对应示例核对字段。
 
-仅需 JSON 结果时直接运行对应脚本读取 stdout；需同时输出可读 XLSX 报告时，统一通过 `<skill-root>/scripts/run_xlsx_task.py` 传入 `"--xlsx", "报告名.xlsx"` 以自动完成版本防冲突、归档与临时配置清理。
+仅需 JSON 结果时直接运行对应脚本读取 stdout。Skill 交付最终 XLSX 报告时，白名单内的专项脚本统一通过 `<skill-root>/scripts/run_xlsx_task.py` 并加外层 `--ai-notice` 执行，以完成声明、版本防冲突、归档与临时配置清理。`xlsx_daily.py` 和 `xlsx_maturity.py` 不在该运行器白名单；需要带声明的报告时先读取其 JSON 结果，再将实际结果对象作为 `configs.result` 交给白名单 `xlsx_result_export.py`（`arguments: ["@result", "报告.xlsx"]`）。二者直接使用 `--xlsx` 的输出仅适用于不要求声明的调用方，不作为 Skill 最终文件交付路径。
 
 ## 专项脚本与资产样本速查表
 
@@ -43,7 +43,7 @@
 `xlsx_management.py` 从标准化经营事实表构建多期对比宽表（含时点、期间累计、当期变动、同比/环比、完成率与派生比率指标），并内置可选 `<skill-root>/scripts/xlsx_hierarchy.py` 静态机构树上卷：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_management.py\",\"arguments\":[\"facts.xlsx\",\"--sheet\",\"Facts\",\"--query\",\"@query\",\"--xlsx\",\"经营宽表.xlsx\"],\"output\":\"经营宽表.xlsx\",\"configs\":{\"query\":{\"dimensions\":[\"inst_id\"],\"dimension_labels\":{\"inst_id\":\"机构\"},\"row_dimensions\":[\"inst_id\"],\"fact_grain\":[\"inst_id\",\"period\"],\"metric_column\":\"metric\",\"value_column\":\"val\",\"unit_column\":\"unit\",\"basis_column\":\"basis\",\"record_scope\":{},\"definition_version\":\"v1\",\"period_format\":\"YYYY-MM\",\"metrics\":{},\"missing\":\"reject\",\"precision\":2,\"targets\":[\"2025-03\"]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"script\":\"xlsx_management.py\",\"arguments\":[\"facts.xlsx\",\"--sheet\",\"Facts\",\"--query\",\"@query\",\"--xlsx\",\"经营宽表.xlsx\"],\"output\":\"经营宽表.xlsx\",\"configs\":{\"query\":{\"dimensions\":[\"inst_id\"],\"dimension_labels\":{\"inst_id\":\"机构\"},\"row_dimensions\":[\"inst_id\"],\"fact_grain\":[\"inst_id\",\"period\"],\"metric_column\":\"metric\",\"value_column\":\"val\",\"unit_column\":\"unit\",\"basis_column\":\"basis\",\"record_scope\":{},\"definition_version\":\"v1\",\"period_format\":\"YYYY-MM\",\"metrics\":{},\"missing\":\"reject\",\"precision\":2,\"targets\":[\"2025-03\"]}}}\nJSON\n")
 ```
 
 - **核心约束**：先核对 `<skill-root>/assets/fictional_management_config.json`（含机构层级上卷时核对 `<skill-root>/assets/fictional_hierarchy_config.json` 的 `hierarchy` 字段：`mapping_version`、`valid_from`、`valid_to`、`levels`、`report_levels`、`nodes`）。叶子机构事实向每个祖先节点只上卷一次，拒绝环路、越有效期期间或重复上报节点；不同单位或不同时间基准（时点余额 vs 期间流量）禁止直接加总。

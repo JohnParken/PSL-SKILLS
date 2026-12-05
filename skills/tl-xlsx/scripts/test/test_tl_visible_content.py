@@ -667,7 +667,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                          'output': 'wrapped.xlsx', 'configs': {'spec': {
                              'sheets': [{'name': 'Instructions', 'cells': {'A1': {'value': 'Updated'}}}],
                          }}}
-            wrapped = subprocess.run([sys.executable, '-I', '-B', runner], cwd=tmp,
+            wrapped = subprocess.run([sys.executable, '-I', '-B', runner, '--ai-notice'], cwd=tmp,
                                      input=json.dumps(task_spec), capture_output=True, text=True)
             self.assertEqual(wrapped.returncode, 3, wrapped.stdout + wrapped.stderr)
             wrapped_receipt = json.loads(wrapped.stdout)

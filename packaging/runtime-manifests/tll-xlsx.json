@@ -74,6 +74,7 @@
       "scripts/tl_streaming_read.py",
       "scripts/tl_xlsx_preview_audit.py",
       "scripts/xlsx_advanced.py",
+      "scripts/xlsx_ai_notice.py",
       "scripts/xlsx_analysis.py",
       "scripts/xlsx_appearance.py",
       "scripts/xlsx_cli.py",

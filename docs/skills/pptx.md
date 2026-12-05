@@ -1,8 +1,10 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261203.0802.2220`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261205.0646.3600`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 显式只读兼容模式可通过演示文稿唯一的内部关系定位缺少清单的备注母版，结果保留 partial 和诊断。CustomXML 样式表与其他保留指令直接拒绝，惰性处理指令通过 XML 校验后才提示兼容重试。 [兼容读取条件](../../skills/pptx/references/bounded-reading.md)
+
+交付演示文稿时，`create` 加 `--ai-notice`。声明作为每页可编辑的原生文本写入候选演示文稿，文件验收和归档均使用包含声明的字节。
 
 声明式饼图默认显示底部分类图例与扇区外的百分比，使用主题文字颜色；显式隐藏或自定义设置优先。非饼图的默认图例规则不变。
 
@@ -13,6 +15,8 @@
 Python 模块拆分及文件行数规则见 [行数规范与重构记录](../python-file-limit.md)；该记录保留其验收时的历史基线，不等同于当前版本重测。运行能力和安全边界不因拆分扩大。
 
 宿主返回的 `/large_tool_results/` 是结果引用，仅使用宿主 `read_file` 和实际 schema 补读并核对覆盖；不交给 execute、cat、Shell 或 Python，不猜映射或使用路径掩码。读取工具缺失或结果不完整时报告缺口并停止依赖。普通业务文件和 Skill 资源仍遵循各自路径规则。
+
+新建或导出时使用未占用的文件名。即使在同一轮，也不能用同名的新建操作替换已有主文件。
 
 ## 功能与适用范围
 
@@ -129,7 +133,7 @@ flowchart TD
 
 未知字段、重复键、非法 Unicode、非有限数字和超过 64 层的 JSON 拒绝。每页 SVG 标准命名空间和 `viewBox` 必须与统一画布一致。配置、SVG 及其图片路径都相对任务工作目录，而不是配置或 SVG 所在目录；拒绝绝对路径、父目录、盘符、反斜杠与符号链接。
 
-输出必须是尚不存在的 `.pptx` 裸文件名，固定写任务根目录。脚本不覆盖、不自动改名、不创建父目录；正常创建在内存完成转换和结构验证后，以独占方式写最终文件并读回字节比较。不得把这一过程描述成原文件原位修改或任意时点的原子整文件可见性保证。
+输出必须是 `.pptx` 裸文件名，固定写任务根目录。已占用的输出名会被拒绝，即使同一轮曾成功生成该文件。入口不自动改名或创建父目录。正常创建在内存完成转换和结构验证后写最终文件并读回字节比较。不得把这一过程描述成原文件原位修改或任意时点的原子整文件可见性保证。
 
 ### SVG 与原生对象子集
 

@@ -199,6 +199,40 @@ class FinalDeliveryTests(unittest.TestCase):
         self.assertFalse((self.task / 'final.json').exists())
         self.assertFalse((self.task / 'output').exists())
 
+    def test_explicit_output_collision_is_rejected_same_and_cross_turn(self):
+        first = self.call(['source.et', '--output', 'final.json', '--delivery'], 'et-q1')
+        self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+        first_receipt = json.loads(first.stdout)
+        self.assertTrue(first_receipt['archive_verified'])
+        self.assertTrue(first_receipt['cleanup_complete'])
+        main_bytes = (self.task / 'final.json').read_bytes()
+        arch_bytes = (self.task / 'output/et-q1/final.json').read_bytes()
+        self.assertEqual(main_bytes, arch_bytes)
+        self.assertEqual([p.name for p in (self.task / 'output/et-q1').iterdir()], ['final.json'])
+
+        # A repeated explicit output in the same turn must leave both copies intact.
+        repeated = self.call(['source.et', '--output', 'final.json', '--delivery', '--compact'], 'et-q1')
+        self.assertEqual(repeated.returncode, 1, repeated.stderr + repeated.stdout)
+        self.assertEqual((self.task / 'final.json').read_bytes(), main_bytes)
+        self.assertEqual((self.task / 'output/et-q1/final.json').read_bytes(), arch_bytes)
+
+        # A new explicit name remains available in this turn.
+        fresh = self.call(['source.et', '--output', 'final-v2.json', '--delivery', '--compact'], 'et-q1')
+        self.assertEqual(fresh.returncode, 0, fresh.stderr + fresh.stdout)
+        fresh_receipt = json.loads(fresh.stdout)
+        self.assertTrue(fresh_receipt['archive_verified'])
+        self.assertTrue(fresh_receipt['cleanup_complete'])
+        self.assertEqual((self.task / 'final-v2.json').read_bytes(),
+                         (self.task / 'output/et-q1/final-v2.json').read_bytes())
+        self.assertEqual((self.task / 'final.json').read_bytes(), main_bytes)
+        self.assertEqual((self.task / 'output/et-q1/final.json').read_bytes(), arch_bytes)
+
+        # Cross-turn reuse of the original explicit name must also refuse overwrite.
+        cross = self.call(['source.et', '--output', 'final.json', '--delivery'], 'et-q2')
+        self.assertEqual(cross.returncode, 1, cross.stderr + cross.stdout)
+        self.assertEqual((self.task / 'final.json').read_bytes(), main_bytes)
+        self.assertEqual((self.task / 'output/et-q1/final.json').read_bytes(), arch_bytes)
+
 
 if __name__ == '__main__':
     unittest.main()

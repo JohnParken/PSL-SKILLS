@@ -10,13 +10,13 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 在返回记录中核对目标标题和段落文字。若响应有 `has_more=true`，按 `next_arguments` 续读后再选记录；不要用不完整的片段或相邻的同文段落定位。`edit_locator.paragraph_index` 与 `edit_locator.expected_text` 提供段落索引和精确段落原文；选定的 `runs[]` 项提供 `run_index` 与精确 run `text`，分别填入操作的 `paragraph_index`、`expected_text`、`run_index`、`expected_run_text`。不得改写预期文本、从展示文字推断 run，或增加读取结果中没有的定位字段。`--details` 提供这些字段；`--full` 是独立的原始记录视图，不会附加 `edit_locator` 或 `runs`。
 
-将读取值代入 `edit` 的 `operations` 后再提交。`text` 只填所选 run 的新文字。先把所有保留和替换的 run 按原顺序拼起来，核对空格、单位和标点。有明确整段目标时，在最后一次修改本段的 `replace_run_text` 加 `expected_paragraph_after`，填用户要求的完整成稿段落。例如旧 run 为 `['(     ', '年度', ')']`，目标 `（2026 年度）`，保留中间 `年度`，首 run 改为 `（2026 `，末 run 改为 `）`。末步的 `expected_text` 使用第一步后的中间段落，`expected_paragraph_after` 用完整目标。下例仅示意字段关系。
+用户指定输出名时，按示例同时传输入名、指定输出名及 `--exact-name`。只有用户没有要求另一个名字时才可省略输出名。续改刚发布的文件，从最新回执取 `output` 和 `sha256`，把摘要作为 `--expected-input-sha256` 传入。将读取值代入 `edit` 的 `operations` 后再提交。`text` 只填所选 run 的新文字。先把所有保留和替换的 run 按原顺序拼起来，核对空格、单位和标点。有明确整段目标时，在最后一次修改本段的 `replace_run_text` 加 `expected_paragraph_after`，填用户要求的完整成稿段落。例如旧 run 为 `['(     ', '年度', ')']`，目标 `（2026 年度）`，保留中间 `年度`，首 run 改为 `（2026 `，末 run 改为 `）`。末步的 `expected_text` 使用第一步后的中间段落，`expected_paragraph_after` 用完整目标。下例仅示意字段关系。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" edit \"原报告.docx\" \"修订版.docx\" <<'JSON'\n{\"operations\":[{\"type\":\"replace_run_text\",\"paragraph_index\":5,\"expected_text\":\"第六段原文\",\"run_index\":0,\"expected_run_text\":\"第六段原文\",\"text\":\"替换文字\",\"expected_paragraph_after\":\"替换文字\"},{\"type\":\"add_comment\",\"paragraph_index\":5,\"expected_text\":\"替换文字\",\"run_index\":0,\"expected_run_text\":\"替换文字\",\"text\":\"请核对这处修改。\",\"author\":\"复核人\"}]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" edit \"原报告.docx\" \"续办通知.docx\" --exact-name --ai-notice <<'JSON'\n{\"operations\":[{\"type\":\"replace_run_text\",\"paragraph_index\":5,\"expected_text\":\"第六段原文\",\"run_index\":0,\"expected_run_text\":\"第六段原文\",\"text\":\"替换文字\",\"expected_paragraph_after\":\"替换文字\"},{\"type\":\"add_comment\",\"paragraph_index\":5,\"expected_text\":\"替换文字\",\"run_index\":0,\"expected_run_text\":\"替换文字\",\"text\":\"请核对这处修改。\",\"author\":\"复核人\"}]}\nJSON\n")
 ```
 
-`add_comment` 在此批次中创建经典正文批注，第二步以第一步的替换结果重新核对 `expected_text` 和 `expected_run_text`。写入后可用最小列表请求确认格式、批注文字与定位：
+`add_comment` 在此批次中创建经典正文批注，第二步以第一步的替换结果重新核对 `expected_text` 和 `expected_run_text`。写入后用实际 `output` 替换下例的文件名，确认格式、批注文字与定位：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" comments \"修订版.docx\" <<'JSON'\n{\"action\":\"list\"}\nJSON\n")
@@ -56,8 +56,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 受控编辑支持 DOCX，超出上述边界的复杂单元格、数字签名文档和未支持的对象拒绝修改。线程批注通过 `<skill-root>/references/comments.md` 中的独立入口处理。写回时校验目标部件并逐字节保护其他部件的解压内容。实际页数、行折叠和字体显示由阅读器决定。
 
 
-从默认任务目录执行。输出参数只接收任务根目录下的新裸文件名：`create` 和 `edit` 输出 `.docx`；`replace`、批注写入和 `repack` 保留输入的 `.docx` / `.dotx` 扩展名，不执行类型转换。stdin 是单个 UTF-8 JSON，对象键不得重复，上限 16 MiB。用能够保证原样传输的 JSON 序列化方式提交，不把文档文字拼成命令。示例使用带单引号的 here-document。
-优先采用用户指定的名称。省略时，创建按元数据标题或首个标题块提取文件名，编辑沿用输入主题并追加 `_修订版`，批注写入追加 `_批注版`。标题为空时使用通用名称。有明确主题但文档未包含标题时，按任务主题直接传裸文件名。执行器仅定点检查主路径及本轮归档同名，依次尝试 `_第2版`、`_第3版`，已含版本后缀则递增。输入别名拒绝。用户明确要求保持精确文件名时传 `--exact-name`，任何主目录同名均停止发布，归档冲突按归档失败报告。交付只使用回执的实际 `output`。
+从默认任务目录执行。输出参数只接收任务根目录下的裸文件名：`create` 和 `edit` 输出 `.docx`；`replace`、批注写入和 `repack` 保留输入的 `.docx` / `.dotx` 扩展名，不执行类型转换。stdin 是单个 UTF-8 JSON，对象键不得重复，上限 16 MiB。用能够保证原样传输的 JSON 序列化方式提交，不把文档文字拼成命令。示例使用带单引号的 here-document。
+有宿主归档路由时，跨轮首次编辑保留原件，后续编辑使用本轮副本；仅用户要求独立文件时另给新名称。无宿主归档信息时，省略输出沿用修订版或批注版命名。主文件已发布而归档失败时，先用原回执摘要补归档，再续改。
 
 创建检查 `status=verified` 与 `result.content_verification.status=verified`，编辑和批注写入检查 `status=edited`。创建的输入内容门禁独立核对文字顺序、表格合并、图片、字段和分节页眉页脚，不代表视觉排版、编号标签或字段重算通过。核对 `publication.published`、`cleanup.cleanup_complete`、`cleanup.manifest_removed` 和实际主文件引用。归档独立核对 `archive_status`，只有 `success` 且非空清单全部 copied/already_archived 才显示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。保留 `archive_message`，按实际结果展示 `archive_user_notice`，不向用户显示内部归档位置或诊断。缺少当前宿主归档信息时保留主文件；需重试时仅处理归档。用户回复按 `<skill-root>/references/delivery.md` 列出纯文本文件名和实际归档状态。模型按回执核验实际主文件。
 

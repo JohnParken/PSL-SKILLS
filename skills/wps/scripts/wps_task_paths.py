@@ -306,7 +306,13 @@ class TaskPaths:
             from wps_access import ParseError
             raise ParseError('unsupported', {'stage': 'input'}, 'Task data must be a non-linked regular file')
         if output:
-            raise ValueError('CLI output already exists; choose an unused filename')
+            from _wps_artifact_runtime.archive_delivery import active_edit
+            candidate_path = Path(path)
+            rel = (candidate_path.relative_to(Path.cwd())
+                   if candidate_path.is_absolute() and candidate_path.is_relative_to(Path.cwd())
+                   else candidate_path)
+            if active_edit(rel) is None:
+                raise ValueError('CLI output already exists; choose an unused filename')
 
     def read(self, path, maximum):
         from wps_access import ParseError
@@ -443,9 +449,17 @@ def verify_delivery_output(path, receipt):
 @contextmanager
 def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
     """Own a candidate; preserve publication and cleanup as independent outcomes."""
+    from _wps_artifact_runtime.archive_delivery import active_edit, authorize_stage
+
     access = ACTIVE.get()
     state = {'output_written': False, 'publication_target': str(target), 'publication_outcome': 'not_attempted',
              'publication_verification': 'not_run', 'cleanup_complete': False, 'cleanup_issues': []}
+    target_path = Path(target)
+    rel_target = (target_path.relative_to(Path.cwd())
+                  if target_path.is_absolute() and target_path.is_relative_to(Path.cwd())
+                  else target_path)
+    base = active_edit(rel_target)
+    replace_identity = base[2] if base else None
     if access is None:
         parent_context = nullcontext((None, target))
     else:
@@ -490,7 +504,19 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
                         raise ValueError('Output parent changed; publication stopped')
                 state.update(output_written=None, publication_outcome='publication_uncertain')
                 try:
-                    if current is None:
+                    if replace_identity is not None:
+                        stat_kwargs = {'follow_symlinks': False} if current is None else {'dir_fd': current, 'follow_symlinks': False}
+                        stat_target = target if current is None else current_name
+                        existing = os.stat(stat_target, **stat_kwargs)
+                        if (not stat.S_ISREG(existing.st_mode)
+                                or (existing.st_dev, existing.st_ino) != replace_identity):
+                            raise FileExistsError('Output changed before same-turn replacement')
+                        authorize_stage(base, identity, expected[1])
+                        if current is None:
+                            os.replace(candidate, target)
+                        else:
+                            os.replace(temporary, current_name, src_dir_fd=parent, dst_dir_fd=current)
+                    elif current is None:
                         _plain_publish(candidate, target, exclusive)
                     else:
                         os.link(temporary, current_name, src_dir_fd=parent, dst_dir_fd=current, follow_symlinks=False)

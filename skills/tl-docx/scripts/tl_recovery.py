@@ -86,7 +86,31 @@ def remove_manifest(root, manifest, journal_identity):
     os.unlink(manifest, dir_fd=root)
 
 
-def publish(root, name, data, *, status, finalize, task_id=None):
+def has_router():
+    from output_location import resolve_output_location, read_router_config_from_environment
+    return not resolve_output_location(read_router_config_from_environment()).used_fallback
+
+
+def prepare_same_turn_delivery(name, protected, exact_name, source=None, base=None):
+    from pathlib import Path
+    from archive_delivery import choose_delivery_output, validate_delivery_output, verify_edit
+    same_source = source is not None and source.removeprefix('./') == name
+    if same_source and base is not None:
+        identity = verify_edit(base)
+        others = list(protected)
+        others.remove(source)
+        validate_delivery_output(name, others)
+        return name, others, identity
+    if same_source and not exact_name and has_router():
+        candidate = choose_delivery_output(Path(name))
+        validate_delivery_output(candidate, protected)
+        return str(candidate), protected, None
+    validate_delivery_output(name, protected)
+    candidate = name if exact_name else str(choose_delivery_output(Path(name), protected_inputs=protected))
+    return candidate, protected, None
+
+
+def publish(root, name, data, *, status, finalize, task_id=None, edit_base=None):
     """Publish validated bytes exclusively and retire only positively owned files."""
     if task_id is not None and not re.fullmatch(r'[0-9a-f]{32}', task_id):
         raise ValueError('Task ID must contain 32 lowercase hexadecimal digits')
@@ -119,7 +143,15 @@ def publish(root, name, data, *, status, finalize, task_id=None):
                     raise OSError('Staged output could not be verified')
                 result['stage_identity_verified'] = True
                 checkpoint(journal, {'verified': True})
-                os.link(stage, name, src_dir_fd=root, dst_dir_fd=root, follow_symlinks=False)
+                if edit_base is not None:
+                    from archive_delivery import authorize_stage
+                    authorize_stage(edit_base, stage_id, digest)
+                    existing = entry(root, name)
+                    if not matches(existing, list(edit_base[2])):
+                        raise FileExistsError('Output changed before same-turn replacement')
+                    os.replace(stage, name, src_dir_fd=root, dst_dir_fd=root)
+                else:
+                    os.link(stage, name, src_dir_fd=root, dst_dir_fd=root, follow_symlinks=False)
                 result['published'] = True
                 os.fsync(root)
                 if not matches(entry(root, name), stage_id) or sha256(read_task(root, name)).hexdigest() != digest:
@@ -226,3 +258,38 @@ def resume(root, manifest):
                 'archive_status': archive['archive_status'] if published else 'not_required',
                 'cleanup': {'cleanup_complete': not unresolved, 'manifest_removed': True, 'deliverables_unchanged': published,
                             'archive_cleanup_unresolved': unresolved}}
+
+
+def archive_file(root, args, package_reader, validate, failure):
+    """Retry with the original digest and report failures before the archive call."""
+    from archive_delivery import (ARCHIVE_CONTRACT, ArchiveDigestMismatch, ArchiveEvidenceError, archive_delivery, archive_exit_code,  # pylint: disable=import-outside-toplevel
+                                  archive_failure_code, archive_receipt, valid_publication_sha256)
+    from tl_io import output_name, read_task  # pylint: disable=import-outside-toplevel
+
+    from pathlib import Path
+    from zipfile import BadZipFile
+    names = []
+    fallback = 'archive_invalid_filename'
+    try:
+        name = output_name(args.source, extension=None)
+        names.append(name)
+        suffix = Path(name).suffix.lower()
+        if suffix in ('.docx', '.dotx') and valid_publication_sha256(args.sha256):
+            fallback = 'archive_source_read_failed'
+            data = read_task(root, name)
+            if sha256(data).hexdigest() != args.sha256:
+                raise ArchiveDigestMismatch('Final file differs from verified publication')
+            fallback = 'archive_document_verification_failed'
+            package = package_reader(data)
+            if suffix != package.extension:
+                raise ArchiveEvidenceError('Document extension does not match its package content type', 'archive_document_extension_mismatch')
+            if validate(package)['status'] != 'verified':
+                raise ValueError('Archive retry requires the exact verified published file')
+    except (OSError, ValueError, BadZipFile) as exc:
+        code = 'archive_source_missing' if isinstance(exc, FileNotFoundError) else archive_failure_code(exc, fallback)
+        files = [{'output': entry, 'archive_status': 'failed', 'archive_verified': False, 'reason_code': code} for entry in names]
+        state = {'archive_contract': ARCHIVE_CONTRACT, 'archive_status': 'failed', 'reason_code': code,
+                 'requested_count': len(names), 'completed_count': 0, 'failed_count': len(files), 'files': files}
+        return {**failure(exc, 'archive'), **state, **archive_receipt(state, names, attempted=False, sha256=args.sha256)}, 1
+    result = archive_delivery([name], expected_sha256=args.sha256)
+    return result, archive_exit_code(result)

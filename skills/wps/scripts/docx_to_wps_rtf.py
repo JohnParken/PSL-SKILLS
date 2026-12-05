@@ -471,13 +471,13 @@ def parse_docx_to_rtf_doc(docx_path: str) -> RtfDocument:
     return rtf_doc
 
 
-def convert_docx_to_rtf_wps(docx_path: str, output_path: str) -> Dict[str, Any]:
+def convert_docx_to_rtf_wps(docx_path: str, output_path: str, *, ai_notice=False) -> Dict[str, Any]:
     """Convert DOCX to a bare delivery filename in the task cwd."""
     from wps_task_paths import delivery_filename
-    return _convert_docx_to_rtf_candidate(docx_path, delivery_filename(output_path))
+    return _convert_docx_to_rtf_candidate(docx_path, delivery_filename(output_path), ai_notice=ai_notice)
 
 
-def _convert_docx_to_rtf_candidate(docx_path, output_path):
+def _convert_docx_to_rtf_candidate(docx_path, output_path, *, ai_notice=False):
     """Internal converter for an already-owned staging target or checked delivery."""
     from read_wps import read_bytes
     from wps_access import read_input
@@ -509,9 +509,14 @@ def _convert_docx_to_rtf_candidate(docx_path, output_path):
     source_text = [item['text'] if isinstance(item, dict) else item for item in source['paragraphs']]
     if normalize(source_text) != normalize(expected_text):
         raise ValueError('DOCX readable content differs from conversion plan; original target preserved')
+    if ai_notice:
+        from wps_ai_notice import ensure_rtf_notice, verify_notice
+        ensure_rtf_notice(rtf_doc)
     data = rtf_doc.render().encode('ascii')
     inspection = require_output_bytes(data, out_path, 'rtf')
     candidate = read_bytes(data, reading_mode='standard')
+    if ai_notice:
+        verify_notice(candidate)
     content_validation = validate_content(rtf_doc, candidate, verify_merges=False)
     from wps_content_validation import validate_format
     format_validation = validate_format(rtf_doc, candidate)
@@ -525,6 +530,7 @@ def _convert_docx_to_rtf_candidate(docx_path, output_path):
 
     return {
         "status": "partial" if partial else "success",
+        **({'ai_notice_verified': True} if ai_notice else {}),
         **publish.receipt,
         "partial": partial,
         "content_validation": content_validation,

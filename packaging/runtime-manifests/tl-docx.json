@@ -25,6 +25,7 @@
     "scripts/tl_comment_scan.py",
     "scripts/tl_comments.py",
     "scripts/tl_contract.py",
+    "scripts/tl_ai_notice.py",
     "scripts/tl_create.py",
     "scripts/tl_create_draft.py",
     "scripts/tl_create_layout.py",

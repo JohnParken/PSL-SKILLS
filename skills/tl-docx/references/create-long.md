@@ -23,7 +23,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 3. 确认需要的章节和内容均已提交，用最后一次回执的 `bytes` 执行 `create --draft … --draft-bytes …`。此次调用只有参数。示例第二段完成后累计 156 字节。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" create \"报告.docx\" --exact-name --draft 3b597eab1b9c48b19784df648916e142 --draft-bytes 156")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" create \"报告.docx\" --exact-name --draft 3b597eab1b9c48b19784df648916e142 --draft-bytes 156 --ai-notice")
 ```
 
 `create` 先生成、校验并发布 DOCX，完成归档尝试后再清理草稿。生成失败时，在失败收尾阶段清理。草稿清理失败时，回执保留原退出码、主文件和归档结果，以 `cleanup.draft_removed=false` 和 `cleanup.cleanup_complete=false` 报告残留。归档成功时按 `<skill-root>/references/delivery.md` 的用户回复规则列出纯文本文件名并展示成功提示，另外报告草稿清理未完成。

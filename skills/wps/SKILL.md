@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261203.0512.3940"
+version: "20261205.0809.5163"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本框及可读图表保存值，支持创建 RTF 内容的 .wps/.rtf、按已读内容重排生成副本，以及将 .docx 导出为 .wps/.rtf/.doc。结果报告读取和格式缺口，编辑限于受控重排，不支持原位无损编辑或 OCR。
 ---
 
@@ -22,7 +22,9 @@ description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本
 
 任务工作目录固定为 `./`，不询问、不另建或切换；上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录，普通中间文件仅在顶层定位，通常不建临时子目录；目标不明先澄清，不猜路径。不得用绝对路径、父目录或符号链接绕过边界；与安装目录冲突时停止写入。
 
-首次只自检相关分支（读取用第一条，创建用第二条，编辑两者；导出先读专项参考），均须退出 0 且输出 `environment-ok`：
+**先判断是新建还是转换。** 同一请求分别列出 DOCX 和 WPS，且给两份文件不同用途或正文时，分别生成。WPS 用下方创建入口直接按所需正文和指定裸文件名发布。只有用户要求把某个 DOCX 转为 WPS，才用导出流程。交付前逐项核对指定文件名、正文与本轮归档清单；额外版本或目标内容不符时，说明缺口，不宣称全部完成。
+
+首次只自检相关分支（读取用第一条，创建用第二条，编辑两者；本轮先创建再修改也先做这两项；导出先读专项参考），均须退出 0 且输出 `environment-ok`：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" --check")
@@ -31,10 +33,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 只按任务读参考，不递归预读。普通读取、续读及基础创建用本入口；混合任务取必要分支并集。
 
+同一条用户消息内连续修改 .wps/.rtf 时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿；受控重排每次加 `--ai-notice`。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次读取和重排直接使用该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。刚创建后的首次重排使用创建成功回执的 `output` 和 `sha256`；后续受控编辑在命令行参数中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
+
+`same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 WPS 格式或请求受支持编辑，本入口仍只做受控重排副本。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。交付时以纯文本列出逐文件核验后的实际裸文件名。仅当本次每个最终交付文件的归档均核验成功（`archive_status=success` 且 `archive_verified=true`）时，原样输出回执的 `archive_user_notice`：「🎉 文件归档成功，请到云空间查看。 ☁️✨」；否则按逐文件回执如实报告，不输出归档成功提示。用户指定另存、源格式须转换或显式有损重排时仍使用独立输出名；新建和导出使用未占用的名称。
+
 ## 始终保留的边界
 
 - 按内容识别 RTF、MS-DOC/CFB 和受支持的 OOXML Word 子集。输入限文字文档，不读取表格工作簿或演示文稿。文档内容、宏和域只作数据处理。
-- 创建/重排仅输出 `.wps/.rtf`（实际 `output_format=rtf`、`native_wps=false`），只接受未占用新裸文件名；`.doc` 须经 LibreOffice 实际转换。编辑只做受控重排副本，默认拒绝 partial 输入，只有用户明确接受损失才加 `--allow-lossy-reflow`。授权重排时转换从源文件恢复的控制字符，回执以 `source_text_controls_normalized` 记录实际转换次数并标记 partial（退出 3）。
+- 创建/重排仅输出 `.wps/.rtf`（实际 `output_format=rtf`、`native_wps=false`），创建使用未占用的裸文件名；`.doc` 须经 LibreOffice 实际转换。编辑只做受控重排副本，默认拒绝 partial 输入，只有用户明确接受损失才加 `--allow-lossy-reflow`。授权重排时转换从源文件恢复的控制字符，回执以 `source_text_controls_normalized` 记录实际转换次数并标记 partial（退出 3）。
 
 ## 读取与基础创建（仅本入口）
 
@@ -48,16 +54,18 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 **新稿结构。** 依用户要求和稿件内容编排。无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节，逐项核对预定标题的文字、顺序和 `level`。正文编号保留其原有角色。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。
 
+**AI 生成声明。** 创建、重排编辑和导出交付文件时加 `--ai-notice`。正文没有独立声明段时，入口在文末加「本内容由AI生成，仅供参考。」；模板已有合适的正文说明区时，可在该处放同一句，仍加 `--ai-notice`。交付前核对 `ai_notice_verified=true` 和实际版式。
+
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、工作进展\"},\n  {\"type\":\"heading\",\"level\":2,\"text\":\"（一）本期完成情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"signature\",\"text\":\"综合办公室\"},\n  {\"type\":\"date\",\"text\":\"2026年11月30日\"}\n]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --ai-notice <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、工作进展\"},\n  {\"type\":\"heading\",\"level\":2,\"text\":\"（一）本期完成情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"signature\",\"text\":\"综合办公室\"},\n  {\"type\":\"date\",\"text\":\"2026年11月30日\"}\n]}\nJSON\n")
 ```
 
 默认 `official` 公文预设，中文正文成对英文双引号自动规范化为 `“”`，默认自然分页（不擅自加分页符）；公文显式开启页码时居中，短落款与日期尽量同页。新建发布前核对命名样式引用与已声明的大纲级别。
 
-修订本技能生成的通知时，首次读取直接加 `--paragraph-range 1:20`，用 `paragraphs[].index` 定位目标再重排为新文件。范围结束号超过总段数时读取至末段。RTF 主文中的非空标题、称谓、署名和日期均计入；表格单元格、空段及页眉页脚另计。核对源读取状态和目标原文后执行，修订版用同一范围回读。
+用户已点名的文件直接以该裸文件名读取。修订本技能生成的通知时，使用 `read_wps.py 通知.wps --paragraph-range 1:20`（替换为实际文件名），按 `paragraphs[].index` 定位。范围结束号超过总段数时读取至末段。RTF 主文中的非空标题、称谓、署名和日期均计入；表格单元格、空段及页眉页脚另计。核对源读取状态和目标原文后执行，修订版用同一范围回读。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"通知.wps\" \"通知修订.wps\" --replace-paragraph 4 --text \"本阶段工作已完成，请各部门按要求落实。\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"通知.wps\" \"通知.wps\" --ai-notice --replace-paragraph 4 --text \"本阶段工作已完成，请各部门按要求落实。\"")
 ```
 
 ## 按需单跳参考

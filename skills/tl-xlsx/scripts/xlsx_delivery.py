@@ -1,10 +1,16 @@
 """Additive CLI delivery metadata; never change primary success or calculation status."""
 from collections import defaultdict
+import hashlib
+import os
 from pathlib import Path
+import secrets
+import stat
 from _artifact_runtime.archive_delivery import (
-    archive_delivery, archive_failure_code, archive_receipt, archive_user_message, archive_user_notice,
-    valid_publication_sha256, validate_input_path, validate_output_path, validate_delivery_output,
+    active_edit, authorize_stage, archive_delivery, archive_failure_code, archive_receipt, archive_user_message,
+    archive_user_notice, valid_publication_sha256,
+    validate_input_path, validate_output_path, validate_delivery_output,
 )
+from _artifact_runtime.artifact_files import _paths_alias
 
 MAX_DIAGNOSTIC_SAMPLES = 12
 _MISSING_QUESTION_ID_WARNING = 'Current host questionId is unavailable or invalid; archive not performed'
@@ -72,6 +78,10 @@ def compact_write_receipt(result):
     if not valid_publication_sha256(published_sha256):
         published_sha256 = None
     receipt = {'status': result.get('status'), 'output': result.get('output')}
+    notice = result.get('ai_notice')
+    if (isinstance(notice, dict) and notice.get('status') == 'applied'
+            and isinstance(notice.get('sheet'), str) and isinstance(notice.get('cell'), str)):
+        receipt['ai_notice'] = {'status': notice['status'], 'sheet': notice['sheet'], 'cell': notice['cell']}
     receipt.update(archive_receipt(
         delivery, outputs, attempted=attempted, sha256=published_sha256))
     cleanup = result.get('cleanup')
@@ -161,6 +171,61 @@ def compact_write_receipt(result):
     return receipt
 
 
+def publish_output_bytes(path: Path, serialized: bytes, *, same_turn_identity: tuple[int, int] | None = None) -> None:
+    """Publish serialized bytes exclusively, or atomically replace a verified same-turn output."""
+    path = Path(path)
+    if same_turn_identity is None:
+        created = False
+        try:
+            with path.open("xb") as output:
+                created = True
+                output.write(serialized)
+        except BaseException:
+            if created:
+                path.unlink(missing_ok=True)
+            raise
+        return
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("Safe same-turn replacement requires O_NOFOLLOW")
+    stage = path.with_name(f".xlsx-stage-{secrets.token_hex(12)}.tmp")
+    descriptor = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    tmp_info = os.fstat(descriptor)
+    tmp_id = (tmp_info.st_dev, tmp_info.st_ino)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            stream.write(serialized)
+            stream.flush()
+            os.fsync(stream.fileno())
+        current_stage = stage.lstat()
+        if (current_stage.st_dev, current_stage.st_ino) != tmp_id or not stat.S_ISREG(current_stage.st_mode):
+            raise ValueError("Staged output identity changed before replacement")
+        try:
+            existing = path.lstat()
+        except FileNotFoundError as exc:
+            raise ValueError("Output disappeared before same-turn replacement") from exc
+        if not stat.S_ISREG(existing.st_mode) or (existing.st_dev, existing.st_ino) != same_turn_identity:
+            raise ValueError("Output changed before same-turn replacement")
+        authorize_stage(active_edit(path), tmp_id, hashlib.sha256(serialized).hexdigest())
+        os.replace(stage, path)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        try:
+            rem = stage.lstat()
+            if (rem.st_dev, rem.st_ino) == tmp_id:
+                stage.unlink()
+        except OSError:
+            pass
+
+
+def check_edit_source(filename):
+    """Legacy protected input folders remain valid, archive folders are never working copies."""
+    parts = Path(filename).parts
+    if parts and parts[0].casefold() == 'output':
+        raise ValueError('Edit the top-level workspace file, not an archive path')
+
+
 def validate_cli_paths(arguments):
     """Validate all file arguments of supported write CLIs before reading or writing."""
     inputs = [getattr(arguments, field, None) for field in
@@ -169,8 +234,10 @@ def validate_cli_paths(arguments):
     for field in ('output', 'xlsx'):
         value = getattr(arguments, field, None)
         if value is not None:
-            output = validate_delivery_output(value, protected_inputs=inputs)
-            if output.exists():
+            owned = active_edit(value) is not None
+            effective_inputs = [item for item in inputs if not _paths_alias(Path(value), item)] if owned else inputs
+            output = validate_delivery_output(value, protected_inputs=effective_inputs)
+            if output.exists() and not owned:
                 raise ValueError('Output already exists; choose a new filename')
 
 
@@ -178,6 +245,9 @@ def finish_delivery(result, output, protected_inputs=(), *, expected_sha256=None
     """Archive the exact published bytes; never reconstruct publication identity from disk."""
     try:
         protected = [Path(p) for p in protected_inputs if p is not None]
+        out_path = Path(output)
+        if active_edit(out_path) is not None:
+            protected = [p for p in protected if not _paths_alias(out_path, p)]
         if expected_sha256 is None:
             expected_sha256 = result.get('sha256')
         delivery = archive_delivery([output], protected, expected_sha256=expected_sha256)

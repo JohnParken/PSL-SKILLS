@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261203.0557.5576"
+version: "20261205.2047.4765"
 description: 读取、统计、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，支持预览、公式审计、子集公式计算、图表和文本框提取及原生图表生成；编辑只作用于明确指定的单元格。不读取加密、签名、Strict OOXML、.et/.ett、.wps、.xls 或 .xlsb。
 dependency:
   python:
@@ -24,7 +24,12 @@ dependency:
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run check")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run check --write")
 ```
+
+同一条用户消息内连续修改工作簿时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。跨轮第一步也从 `./` 顶层交接件的裸文件名读取，禁止从 `output/` 反读。用户要求本轮只交一份时，从第二步起用 `run_xlsx_task.py --continue-edit "上笔回执的实际文件名" "上笔sha256"`，同时传相同的外层声明选项，stdin 直接给补丁。该入口固定输入、输出同名；失败先核对原回执，不新起版本。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次编辑在 `arguments` 中直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。创建后的第一次 `edit` 也必须传摘要：使用创建成功回执中的 `output` 和 `sha256`；之后每次使用上一笔写入回执的 `sha256`，作为 `arguments` 中的 `--expected-input-sha256`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
+
+`same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 XLSX 格式或请求受支持编辑。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。交付时以纯文本列出逐文件核验后的实际裸文件名。仅当本次每个最终交付文件的归档均核验成功（`archive_status=success` 且 `archive_verified=true`）时，原样输出回执的 `archive_user_notice`：「🎉 文件归档成功，请到云空间查看。 ☁️✨」；否则按逐文件回执如实报告，不输出归档成功提示。
 
 ## 常用读取与定位
 
@@ -44,29 +49,46 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用创建与编辑
 
-先加 `--write` 自检，再用 `--create` 提交含 `sheets` 的 stdin JSON。每表用 `name` 命名标签页。普通报表可写入有业务含义的列标题，必要时另写表内标题。乘法表、矩阵等直接排列数据，有明确需要时再增加标题或行列标签。
+**先定工作表与声明位置，再写文件。** 每次发布 XLSX/XLSM 都要选择以下一种外层运行器参数。创建、第一次编辑附件、同轮续改和跨轮修订都适用。快捷命令和原生 JSON create/edit 交付都须显式传外层声明参数，省略时在写文件前停止。仅修改一个日期或数字也要核验文件内声明。
+- 用户写明“只建某表”“仅含一张表”、列举了唯一允许的表，或要求固定模板结构时，用 `--ai-notice-cell "实际表名" "可见空格"`。仅建用户要求的工作表。先根据新建规格或回读结果确认该格没有业务值或公式，也未被隐藏；已有可复用声明时沿用同一格。例：只建“交接”表，A:C 为业务区且 E1 空白可见，用 `run_xlsx_task.py --ai-notice-cell "交接" E1 --create "交接清单.xlsx"`。没有可安全使用的位置时停止并说明。
+- 允许新增声明页时，用 `--ai-notice`。单表限制优先于下方普通工作簿示例。每次写后确认回执有 `ai_notice.status=applied` 和实际表名、格位，再用 `read --summary` 核对实际表名，并回读该格的完整声明。缺少证据时不能称声明已核验。
+
+先加 `--write` 自检，再用 `--create` 提交含 `sheets` 的 stdin JSON。每表用 `name` 命名标签页。普通报表可写入有业务含义的列标题，必要时另写表内标题。乘法表、矩阵等直接排列数据，有明确需要时再增加标题或行列标签。对照上方条件选择声明位置；下例允许额外的声明页。
 
 默认采用黑色全网格和 A4 横向一页宽，识别出的表头使用淡蓝底。已知工作表无表头时，可在顶层传入 `"appearance":{"preset":"default","sheets":{"九九乘法表":{"header_rows":null}}}`。顶层 `column_widths` 可调整单表列宽。指定标题行、表头行或核验版式，见 `<skill-root>/references/appearance-and-formats.md`。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"双表清单.xlsx\" <<'JSON'\n{\n  \"sheets\": [\n    {\n      \"name\": \"清单\",\n      \"cells\": {\n        \"A1\": {\"value\": \"编号\"},\n        \"B1\": {\"value\": \"数量\"},\n        \"A2\": {\"value\": \"001\"},\n        \"B2\": {\"value\": 12, \"number_format\": \"0\"}\n      }\n    },\n    {\n      \"name\": \"汇总\",\n      \"cells\": {\n        \"A1\": {\"value\": \"清单数量的两倍\"},\n        \"B1\": {\"formula\": \"='清单'!B2*2\", \"number_format\": \"0\"}\n      }\n    }\n  ]\n}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice --create \"双表清单.xlsx\" <<'JSON'\n{\n  \"sheets\": [\n    {\n      \"name\": \"清单\",\n      \"cells\": {\n        \"A1\": {\"value\": \"编号\"},\n        \"B1\": {\"value\": \"数量\"},\n        \"A2\": {\"value\": \"001\"},\n        \"B2\": {\"value\": 12, \"number_format\": \"0\"}\n      }\n    },\n    {\n      \"name\": \"汇总\",\n      \"cells\": {\n        \"A1\": {\"value\": \"清单数量的两倍\"},\n        \"B1\": {\"formula\": \"='清单'!B2*2\", \"number_format\": \"0\"}\n      }\n    }\n  ]\n}\nJSON\n")
 ```
 
 每格二选一 `value` 或 `formula`。无公式静态表也会返回 `status="calculated_subset"` 并以退出码 0 完成。编号或编码用 `{"value":"001"}` 按文本保存并保留前导零；需要显式文本格式时可选 `{"value":"001","number_format":"@"}`。金额示例 `{"value":1250.5,"number_format":"#,##0.00"}`，比例示例 `{"formula":"=D4/C4","number_format":"0.0%"}`。`style` 只接受已有样式的整数索引，新建可省略以采用默认排版。其他规格与公式范围见 `<skill-root>/references/write-and-edit.md`。
 
 `edit` 的 `configs.patch` 只列既有工作表和目标格。改金额或数量并要求更新汇总时保留普通编辑的重算流程。明确只改标题、说明或普通格格式且要保留其他内容时，在 `arguments` 末尾加 `--preserve-caches`。该模式只写普通格，保留已有公式与缓存，回执报告 `calculation_status=not_run`。改普通格格式时同时传回其原值。共享公式、数组范围内的写入限制见 `<skill-root>/references/write-and-edit.md`。
 
+`--ai-notice` 先复用唯一可见的完整声明格，没有声明时才追加可见的 `AI生成声明` 工作表并写入“本内容由AI生成，仅供参考。”；显式指定与已有声明不同的位置、已有多处声明或声明不可见时停止，工作稿和原归档保留。为保持模板原工作表结构，可传 `--ai-notice-cell 工作表 单元格`，仅接受可见工作表、非隐藏行列上的空单元格、合并区域起始格或已有相同声明；公式和业务值会被拒绝。新建工作簿以声明页作为打开页，已有模板保留原打开页。专项报表也通过受控运行器的 `--ai-notice` 发布；不要绕过它直接调用专项脚本写最终工作簿。CSV/TSV、公开协议内存对象和临时工作簿不写入声明。
+
+首次编辑上传附件或上一轮交接件时，用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --edit "原件.xlsx" --output "续办台账.xlsx"`，stdin 直接给补丁。使用真实业务表名和安全声明格。指定的新文件名被占用时会停止。首次编辑不要用续改入口，附件摘要不能证明本轮归属。
+
+同轮继续编辑，请优先用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --continue-edit "续办台账_第2版.xlsx" "<上一笔写入回执的sha256>"`，文件名和声明位置均替换为回执实际值。stdin 如 `{"sheets":[{"name":"待办","cells":{"B2":{"value":22}}}]}`。此处只有一个文件名参数，不会产生第三版。仅当需要保留缓存时再加外层 `--preserve-caches`。下方展示底层等价的通用编辑参数。
+
+创建后的第一次编辑使用创建回执中的原始 `sha256`；后续编辑使用上一笔写入回执中的 `sha256`。将示例占位摘要替换为对应回执中的摘要：
+
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"arguments\":[\"edit\",\"模板.xlsx\",\"@patch\",\"修订.xlsx\",\"--preserve-caches\"],\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"修订标题\"}}}]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"arguments\":[\"edit\",\"模板.xlsx\",\"@patch\",\"模板.xlsx\",\"--expected-input-sha256\",\"<创建或上一笔写入回执中的sha256>\",\"--preserve-caches\"],\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"修订标题\"}}}]}}}\nJSON\n")
 ```
 
 ## 回读与交付
 
 按回执的实际 `output` 回读目标格，核对数据、公式和所需版式。写入、归档和清理分别判断。退出 2 为已写出但计算不完整，退出 3 可表示已写出但部分公式缓存未验证，或清理未完成。查看实际状态、局部缺口、`archive_verified` 和 `cleanup_complete`。已写出文件在归档失败时保留，用原回执的文件名和发布 `sha256` 单独补归档。`--verbose` 仅供需要逐格或收尾诊断时使用。规则与示例见 `<skill-root>/references/delivery-lifecycle.md`。
 
-**交付回复**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
+**交付回复**　逐件核对最后一次写入回执。全部最终文件归档核验成功时，按下面两行组织交付信息。把实际文件名和回执字段值直接复制到答复；发送前核对提示行直到最后的 ☁️✨ 都与回执相同。
 
-归档状态 `success` 且 `archive_verified=true` 时展示成功提示。纯文本及只读任务不触发归档。
+```text
+〈核验后的实际裸文件名，每个文件一行〉
+🎉 文件归档成功，请到云空间查看。 ☁️✨
+```
+
+提示行取自本轮回执的 `archive_user_notice`。部分成功、失败或状态未知时逐件说明实际结果。文件名使用纯文本，路径、任务 ID、摘要和原始回执仅供内部核验。纯文本及只读任务不触发归档。
 
 归档失败、部分成功或结果未确认时，读取回执中的 `archive_diagnostics`，按受影响文件用自然语言说明工具确认的具体原因。原因无法确认时直接说明，勿推测。
 

@@ -161,7 +161,7 @@ def _prepare_conversion(docx_path, output_path, expected_format):
     return source, target, source_bytes, payload
 
 
-def _publish_conversion(candidate, target, source, source_bytes, source_payload, expected_format, backend):
+def _publish_conversion(candidate, target, source, source_bytes, source_payload, expected_format, backend, *, ai_notice=False):
     from wps_access import read_input
     from wps_output_contract import inspect_output_bytes, readback_summary
     if candidate.is_symlink() or not candidate.is_file():
@@ -184,7 +184,13 @@ def _publish_conversion(candidate, target, source, source_bytes, source_payload,
                     parts.extend('\t'.join(cell['text'] for cell in row) for row in value['tables'][block['index']]['rows'])
             return '\n'.join(parts)
         return value.get('text', '')
-    if ''.join(main_text(source_payload).split()) != ''.join(main_text(payload).split()):
+    expected_text = main_text(source_payload)
+    if ai_notice:
+        from wps_ai_notice import NOTICE, notice_count, verify_notice
+        verify_notice(payload)
+        if not notice_count(source_payload):
+            expected_text += NOTICE
+    if ''.join(expected_text.split()) != ''.join(main_text(payload).split()):
         return {'status': 'content-mismatch', 'error': 'Ordered readable main text differs; target preserved',
                 'comparison_scope': 'main-text-with-whitespace-normalized-not-layout'}
     if read_input(source) != source_bytes:
@@ -195,6 +201,7 @@ def _publish_conversion(candidate, target, source, source_bytes, source_payload,
         write_candidate(temporary, data)
         publish()
     return {'status': 'partial' if partial else 'success', **publish.receipt, 'partial': partial, 'backend': backend,
+            **({'ai_notice_verified': True} if ai_notice else {}),
             'output_file': str(target), 'file_size': len(data), 'output_format': expected_format,
             'binary_doc': expected_format == 'ms_doc_subset', 'native_wps': False,
             'structure_check': inspection, 'readback': inspection['readback'],
@@ -213,7 +220,7 @@ def _conversion_failure(exc, target):
     return {'status': 'error', 'error': str(exc), **publication}
 
 
-def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=None, timeout=120):
+def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=None, timeout=120, *, ai_notice=False):
     """Request actual MS-DOC bytes; validate privately before publishing .doc/.wps."""
     from wps_task_paths import delivery_filename
     try:
@@ -232,7 +239,14 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
             private = workspace.path
             candidate = private / (source.stem + '.doc')
             private_source = private / (source.stem + '.docx')
-            private_source.write_bytes(source_bytes)
+            input_bytes = source_bytes
+            if ai_notice:
+                from wps_ai_notice import mark_private_docx, notice_count, verify_notice
+                from read_wps import read_bytes
+                if not notice_count(source_payload):
+                    input_bytes = mark_private_docx(source_bytes)
+                verify_notice(read_bytes(input_bytes, reading_mode='standard', hidden_text='exclude'))
+            private_source.write_bytes(input_bytes)
             command = [soffice_path, '-env:UserInstallation=' + (private / 'profile').as_uri(), '--headless',
                        '--convert-to', 'doc:MS Word 97', '--outdir', str(private), str(private_source)]
             process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -240,7 +254,8 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
             execution = {'returncode': process.returncode, 'stdout': process.stdout, 'stderr': process.stderr}
             if process.returncode != 0:
                 return {'status': 'conversion-failed', 'error': 'LibreOffice conversion failed', **execution}
-            result = _publish_conversion(candidate, target, source, source_bytes, source_payload, 'ms_doc_subset', 'libreoffice')
+            result = _publish_conversion(candidate, target, source, source_bytes, source_payload,
+                                         'ms_doc_subset', 'libreoffice', ai_notice=ai_notice)
             result.update(execution)
             workspace.retain_for_archive(result)
             return result
@@ -250,17 +265,18 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
         return _conversion_failure(exc, locals().get('target'))
 
 
-def convert_docx_to_wps_rtf(docx_path, output_path=None):
+def convert_docx_to_wps_rtf(docx_path, output_path=None, *, ai_notice=False):
     """Create RTF, never publish it with a binary-DOC suffix."""
     if convert_docx_to_rtf_wps is None:
         return {'status': 'error', 'error': 'docx_to_wps_rtf module failed to import'}
     try:
         source, target, source_bytes, source_payload = _prepare_conversion(docx_path, output_path, 'rtf')
         from wps_task_paths import ACTIVE
+        options = {'ai_notice': True} if ai_notice else {}
         if ACTIVE.get() is not None:
             # The converter already validates text, raw controls and source
             # identity, then publishes through a confined private candidate.
-            result = convert_docx_to_rtf_wps(str(source), target.name)
+            result = convert_docx_to_rtf_wps(str(source), target.name, **options)
             result['backend'] = 'rtf'
             return result
         if ACTIVE.get() is None:
@@ -268,8 +284,9 @@ def convert_docx_to_wps_rtf(docx_path, output_path=None):
         with tempfile.TemporaryDirectory(prefix='.tmp_wps_export_', dir='.' if ACTIVE.get() is not None else target.parent) as directory:
             candidate = Path(directory) / 'candidate.rtf'
             from docx_to_wps_rtf import _convert_docx_to_rtf_candidate
-            conversion = _convert_docx_to_rtf_candidate(str(source), str(candidate))
-            result = _publish_conversion(candidate, target, source, source_bytes, source_payload, 'rtf', 'rtf')
+            conversion = _convert_docx_to_rtf_candidate(str(source), str(candidate), **options)
+            result = _publish_conversion(candidate, target, source, source_bytes, source_payload,
+                                         'rtf', 'rtf', ai_notice=ai_notice)
             if result.get('status') in ('success', 'partial'):
                 for key in ('content_validation', 'conversion_issues', 'format_validation', 'source_format_mapping'):
                     if key in conversion:
@@ -281,7 +298,7 @@ def convert_docx_to_wps_rtf(docx_path, output_path=None):
         return _conversion_failure(exc, locals().get('target'))
 
 
-def convert_docx_to_wps(docx_path, output_path=None, backend="auto", custom_soffice=None, timeout=120):
+def convert_docx_to_wps(docx_path, output_path=None, backend="auto", custom_soffice=None, timeout=120, *, ai_notice=False):
     """Use suffix-constrained backends; a binary request cannot fall back to RTF."""
     if backend not in ('auto', 'rtf', 'libreoffice'):
         return {'status': 'error', 'error': 'Unknown conversion backend'}
@@ -296,17 +313,18 @@ def convert_docx_to_wps(docx_path, output_path=None, backend="auto", custom_soff
     suffix = target.suffix.lower()
     if suffix not in ('.wps', '.rtf', '.doc'):
         return {'status': 'error', 'error': 'Export output must use .wps, .rtf or binary-only .doc'}
+    options = {'ai_notice': True} if ai_notice else {}
     if backend == 'rtf' or (backend == 'auto' and suffix == '.rtf'):
-        return convert_docx_to_wps_rtf(source, target)
+        return convert_docx_to_wps_rtf(source, target, **options)
     if backend == 'libreoffice' or suffix == '.doc':
-        result = convert_docx_to_wps_libreoffice(source, target, custom_soffice, timeout)
+        result = convert_docx_to_wps_libreoffice(source, target, custom_soffice, timeout, **options)
         result.update(backend_requested=backend, fallback_allowed=False)
         return result
-    binary = convert_docx_to_wps_libreoffice(source, target, custom_soffice, timeout)
+    binary = convert_docx_to_wps_libreoffice(source, target, custom_soffice, timeout, **options)
     if binary.get('status') in ('success', 'partial'):
         binary.update(backend_requested='auto', fallback_used=False)
         return binary
-    result = convert_docx_to_wps_rtf(source, target)
+    result = convert_docx_to_wps_rtf(source, target, **options)
     result.update(backend_requested='auto', fallback_used=True,
                   fallback={'from': 'libreoffice', 'to': 'rtf', 'reason': binary})
     if result.get('status') in ('success', 'partial'):
@@ -503,6 +521,7 @@ def main():
     convert_parser.add_argument("--soffice", help="Path to custom soffice executable.")
     convert_parser.add_argument("--timeout", type=int, default=120, help="Conversion timeout in seconds.")
     convert_parser.add_argument("--verify-read", action="store_true", help="Perform readback content verification.")
+    convert_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
     convert_parser.add_argument("--read-wps-script", help="Path to read_wps.py script.")
     convert_parser.add_argument("--verbose", action="store_true", help="Emit full diagnostics and uncompacted write receipt.")
 
@@ -531,6 +550,7 @@ def main():
                 backend=args.backend,
                 custom_soffice=args.soffice,
                 timeout=args.timeout,
+                ai_notice=args.ai_notice,
             )
             if not args.verbose and res.get("conversion_issues"):
                 sampled, summary, omitted = _compact_conversion_issues(res["conversion_issues"])

@@ -1,8 +1,14 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261203.0557.5576。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261205.2047.4765。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 提供工作簿概况、区域预览和创建诊断。主入口包含使用预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
+
+共享写入运行时提供 `--ai-notice`，在可见说明工作表写入声明。只建指定工作表或使用固定模板时，声明落在原表的可见空格。此时可以通过 `--ai-notice-cell` 指定已预留的单元格，声明与工作簿一起验收和归档。
+
+同一条用户消息内连续修改工作簿时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次编辑在 `arguments` 中直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续编辑在 `arguments` 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
+
+`same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 XLSX 格式或请求受支持编辑。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。
 
 ## 适用范围与公开接口
 
@@ -102,3 +108,9 @@ python -I -S -B "<repo-root>/tools/capture_skill_call.py" "<evidence-dir>" -- "<
 ## 项目来源
 
 共享实现的既有来源记录见 [tl-xlsx 生命周期来源记录](../../skills/tl-xlsx/references/lifecycle-upstream.json)。tll-xlsx 使用打包器记录的共享 Skill 名称、版本和成员数追踪来源；不复制或改写共享业务脚本。
+
+同一条消息中第二次及后续编辑同一工作簿，可用 `run_xlsx_task.py --continue-edit 文件名 上次发布摘要`，从标准输入给出补丁并照常选择声明位置。该入口仅接受本轮已核验的顶层工作稿，归属或摘要不符时停止。开启新一轮后先从工作区顶层交接件生成修订副本。
+
+首次编辑附件或上一轮交接件可用 `run_xlsx_task.py --edit 原件.xlsx --output 修订件.xlsx`，从标准输入提交补丁并选择声明位置。目标须为未占用的裸文件名，冲突时保留原件和已有交付。
+
+正式原生新建、编辑和同名续改均须选择外层声明参数。普通模式复用唯一可见的完整声明，显式改位置或原有多处声明时保留原文件并停止。

@@ -1,6 +1,7 @@
 """Archive an explicit list of this turn's completed deliverables, never scan folders."""
 import argparse
-from contextlib import ExitStack
+from contextvars import ContextVar
+from contextlib import ExitStack, contextmanager
 import errno
 import hashlib
 import json
@@ -16,7 +17,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from artifact_files import (ArchiveCleanupError, ArchiveConflictError, ArchiveEvidenceError, _check_delivery_path,
-                            _copy_main_to_archive, _paths_alias)
+                            _copy_main_to_archive, _paths_alias, _question_id_from_location,
+                            _read_archive_ledger, _record_archive_ledger, _replace_main_to_archive, _prepare_delivery_directory, directory_lock)
 from output_location import resolve_output_location, read_router_config_from_environment
 
 
@@ -39,6 +41,8 @@ def validate_output_path(path: Path, protected_inputs=()) -> Path:
     if (len(name.encode('utf-8')) > 255 or name.endswith((' ', '.'))
             or any(c in '/\\<>:"|?*' or unicodedata.category(c).startswith('C') for c in name)):
         raise ValueError('invalid deliverable filename')
+    if name.casefold().startswith('.psl-archive-ledger'):
+        raise ValueError('Archive ledger names are reserved')
     device = name.split('.', 1)[0].upper()
     if device in {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} or re.fullmatch(r'(?:COM|LPT)[1-9¹²³]', device):
         raise ValueError('reserved deliverable filename')
@@ -262,6 +266,9 @@ def archive_receipt(result, outputs, *, attempted, sha256=None):
     receipt = {'final_deliverables': names, 'archive_attempted': attempted, 'archive_verified': verified,
                'archive_status': state, 'archive_message': archive_user_message(notice_result),
                'archive_user_notice': archive_user_notice(notice_result)}
+    # Archive bytes, ownership for another edit and cleanup are independent facts.
+    receipt['same_turn_edit_ready'] = bool(verified and all(
+        item.get('same_turn_edit_ready') is True for item in files))
     if valid_publication_sha256(sha256):
         receipt['sha256'] = sha256
     diagnostics = _archive_diagnostics(result, names, state, receipt_mismatch)
@@ -317,6 +324,158 @@ def _archive_digest(path):
     return _archive_snapshot(path)[1]
 
 
+def _same_turn_ledger_entry(task_dir: Path, location, file_name: str) -> dict | None:
+    question_id = _question_id_from_location(location)
+    if question_id is None:
+        return None
+    ledger = _read_archive_ledger(task_dir, question_id)
+    if ledger is None:
+        return None
+    return ledger.get(file_name)
+
+
+def _matches_ledger_main(path: Path, entry: dict) -> bool:
+    try:
+        _, digest, identity = _archive_snapshot(path)
+    except (OSError, ValueError):
+        return False
+    return digest == entry['main_sha256'] and identity[:2] == (entry['main_dev'], entry['main_ino'])
+
+
+def _matches_ledger_archive(target: Path, entry: dict) -> bool:
+    try:
+        _, digest, identity = _archive_snapshot(target)
+    except (OSError, ValueError):
+        return False
+    return digest == entry['archive_sha256'] and identity[:2] == (entry['archive_dev'], entry['archive_ino'])
+
+
+def same_turn_owned_main_identity(path: str | Path) -> tuple[int, int] | None:
+    """Return (dev, ino) if path is a regular deliverable owned by the current questionId ledger."""
+    try:
+        candidate = validate_delivery_output(path)
+    except ValueError:
+        return None
+    task_dir = Path.cwd()
+    location = resolve_output_location(read_router_config_from_environment())
+    if location.used_fallback:
+        return None
+    entry = _same_turn_ledger_entry(task_dir, location, candidate.name)
+    if entry is None or not _matches_ledger_main(candidate, entry):
+        return None
+    target = location.output_dir / candidate.name
+    if not os.path.lexists(target) or candidate.stat().st_nlink != 1 or target.lstat().st_nlink != 1:
+        return None
+    if os.path.lexists(target):
+        try:
+            _check_delivery_path(task_dir, target)
+        except (OSError, ValueError):
+            return None
+        if not _matches_ledger_archive(target, entry):
+            return None
+    return (entry['main_dev'], entry['main_ino'])
+
+
+def same_turn_owned_output(path: str | Path) -> bool:
+    """Return True only when path is verified as owned by the current questionId ledger."""
+    return same_turn_owned_main_identity(path) is not None
+
+
+def edit_base(source):
+    """Capture a published edit base before reading the document; reject pending copies."""
+    path = validate_delivery_output(source)
+    location = resolve_output_location(read_router_config_from_environment())
+    entry = _same_turn_ledger_entry(Path.cwd(), location, path.name)
+    if entry is None:
+        return None
+    identity = same_turn_owned_main_identity(path)
+    if identity is None:
+        raise ValueError("Edit conflict: published file or archive changed; check archive receipt")
+    return (path.name, entry['main_sha256'], identity, location.output_dir)
+
+
+def refresh_edit_readiness(result):
+    """After a producer releases its temporary links, recheck only the original verified pair."""
+    location = resolve_output_location(read_router_config_from_environment())
+    files = result.get('files', ())
+    if location.used_fallback or not isinstance(files, list) or not files:
+        return
+    for item in files:
+        if (not isinstance(item, dict) or item.get('archive_verified') is not True
+                or item.get('same_turn_edit_ready') is not False):
+            continue
+        try:
+            name = validate_delivery_output(item['output']).name
+            if item['archive_output'] != (location.output_dir / name).as_posix():
+                continue
+            base = edit_base(name)
+            item['same_turn_edit_ready'] = bool(base and base[1] == item['sha256']
+                                                and base[3] == location.output_dir)
+        except (OSError, ValueError, KeyError):
+            continue
+    result['same_turn_edit_ready'] = (result.get('archive_verified') is True and
+        all(isinstance(x, dict) and x.get('same_turn_edit_ready') is True for x in files))
+
+
+def edit_destination(source, requested):
+    """Keep an owned edit name, or select a free derivative for a protected input."""
+    if source != requested:
+        return requested
+    validate_delivery_output(requested)
+    if edit_base(source) is not None:
+        return requested
+    location = resolve_output_location(read_router_config_from_environment())
+    if location.used_fallback:
+        raise ValueError("Input is protected; choose a new output filename")
+    return str(choose_delivery_output(Path(requested)))
+
+
+def verify_edit(base):
+    if base is None or edit_base(base[0]) != base:
+        raise ValueError("Edit conflict: the source version changed before publication")
+    return base[2]
+
+
+def authorize_stage(base, stage_identity, digest):
+    """Bind the archive retry to the exact upcoming publication, before renaming."""
+    verify_edit(base)
+    location = resolve_output_location(read_router_config_from_environment())
+    entry = dict(_same_turn_ledger_entry(Path.cwd(), location, base[0]))
+    entry.pop('pending', None)
+    entry.pop('staged_archive', None)
+    _record_archive_ledger(Path.cwd(), _question_id_from_location(location), base[0],
+                           **entry, pending=[digest, *stage_identity])
+
+
+_ACTIVE_EDIT = ContextVar('active_document_edit', default=None)
+
+
+@contextmanager
+def editing(source, output, expected_input_sha256=None):
+    """Bind a CLI edit to its input, optionally pinning a preceding publication receipt."""
+    if source != output and expected_input_sha256 is None:
+        yield
+        return
+    base = edit_base(source) if source == output else None
+    with directory_lock(Path.cwd()):
+        if source == output:
+            verify_edit(base)
+        if expected_input_sha256 is not None:
+            if not valid_publication_sha256(expected_input_sha256) or expected_input_sha256 != (
+                    base[1] if base else _archive_digest(Path(source))):
+                raise ValueError("Edit conflict: input changed; read the latest workspace file")
+        token = _ACTIVE_EDIT.set(base)
+        try:
+            yield
+        finally:
+            _ACTIVE_EDIT.reset(token)
+
+
+def active_edit(path):
+    base = _ACTIVE_EDIT.get()
+    return base if base and str(path) == base[0] else None
+
+
 def _check_current_location(location):
     """Re-read the current host context, without falling back to a historical ID."""
     current = resolve_output_location(read_router_config_from_environment())
@@ -335,6 +494,7 @@ def _verify_pair(source, target, expected):
         raise ArchiveEvidenceError('Source changed during archive verification', 'archive_source_changed')
     if _identity(target.stat(follow_symlinks=False)) != actual[2]:
         raise ArchiveEvidenceError('Archive target changed during verification', 'archive_target_changed')
+    return actual
 
 
 def _error_code(exc):
@@ -462,6 +622,32 @@ def archive_delivery(outputs, protected_inputs=(), *, expected_sha256=None) -> d
             summary.setdefault('temporary_residuals', []).extend(exc.temporary_residuals)
             summary['warnings'].append(str(exc))
 
+    checked_pairs = []
+
+    def finish_readiness():
+        # Called after candidate cleanup, while the cooperating publishers still hold the lock.
+        # Reuse the verified digests; a future edit independently verifies both files again.
+        ledger = _read_archive_ledger(task_dir, _question_id_from_location(location)) or {}
+        for item, source, target, main_snapshot, archive_snapshot in checked_pairs:
+            entry = ledger.get(source.name)
+            if not entry or entry.get('pending') is not None:
+                continue
+            try:
+                main_info = source.lstat()
+                archive_info = target.lstat()
+                # Exclusive copy publication drops its temporary hard link during cleanup,
+                # which changes archive ctime without changing its bytes or file identity.
+                item['same_turn_edit_ready'] = (
+                    main_info.st_nlink == archive_info.st_nlink == 1
+                    and _identity(main_info) == main_snapshot[2]
+                    and _identity(archive_info)[:5] == archive_snapshot[2][:5]
+                    and (entry['main_dev'], entry['main_ino']) == main_snapshot[2][:2]
+                    and (entry['archive_dev'], entry['archive_ino']) == archive_snapshot[2][:2]
+                    and entry['main_sha256'] == entry['archive_sha256'] == main_snapshot[1])
+            except OSError:
+                continue
+
+    archive_locked = False
     with ExitStack() as pending_cleanup:
         def defer_cleanup(remove):
             pending_cleanup.callback(collect_cleanup, remove)
@@ -477,10 +663,49 @@ def archive_delivery(outputs, protected_inputs=(), *, expected_sha256=None) -> d
                 expected = _archive_snapshot(source)
                 if expected[1] != published_sha256:
                     raise ArchiveDigestMismatch('Final file differs from verified publication')
+                if not archive_locked:
+                    diagnostic_code = 'archive_copy_failed'
+                    _prepare_delivery_directory(task_dir, location.output_dir)
+                    pending_cleanup.enter_context(directory_lock(task_dir / location.output_dir))
+                    pending_cleanup.callback(finish_readiness)
+                    archive_locked = True
                 if os.path.lexists(target):
                     diagnostic_code = 'archive_verification_failed'
-                    _verify_pair(source, target, expected)
-                    action = 'already_archived'
+                    try:
+                        target_snapshot = _verify_pair(source, target, expected)
+                        action = 'already_archived'
+                        item_reason_code = 'existing_copy_verified'
+                    except ArchiveConflictError:
+                        entry = _same_turn_ledger_entry(task_dir, location, source.name)
+                        if (entry is None or entry.get('pending') != [expected[1], *expected[2][:2]]
+                                or not _matches_ledger_archive(target, entry)):
+                            raise
+                        diagnostic_code = 'archive_copy_failed'
+                        protected = protected_inputs + [path for path in sources if path != source]
+                        _check_delivery_path(task_dir, location.output_dir / source.name)
+                        if _paths_alias(source, target) or any(_paths_alias(target, item) for item in protected):
+                            raise ArchiveEvidenceError('Archive target aliases an input or deliverable', 'archive_target_alias')
+
+                        def verify_candidate(candidate, *, source=source, expected=expected, entry=entry, target=target):
+                            candidate_size, candidate_hash, candidate_id = _archive_snapshot(candidate)
+                            if (candidate_size, candidate_hash) != expected[:2]:
+                                raise ArchiveDigestMismatch('Staged archive differs from verified publication', 'archive_candidate_digest_mismatch')
+                            if _identity(source.stat(follow_symlinks=False)) != expected[2]:
+                                raise ArchiveDigestMismatch('Final file changed before archive publication', 'archive_source_changed')
+                            if not _matches_ledger_archive(target, entry):
+                                raise ArchiveConflictError('Archive changed during staging')
+                            fields = dict(entry, staged_archive=list(candidate_id[:2]))
+                            _record_archive_ledger(task_dir, _question_id_from_location(location), source.name, **fields)
+
+                        _replace_main_to_archive(
+                            task_dir, source, location, source.name, source, protected,
+                            expected_target_identity=(entry['archive_dev'], entry['archive_ino']),
+                            verify_candidate=verify_candidate, defer_cleanup=defer_cleanup,
+                        )
+                        diagnostic_code = 'archive_verification_failed'
+                        target_snapshot = _verify_pair(source, target, expected)
+                        action = 'copied'
+                        item_reason_code = 'replaced_same_turn_verified'
                 else:
                     diagnostic_code = 'archive_copy_failed'
                     protected = protected_inputs + [path for path in sources if path != source]
@@ -494,14 +719,43 @@ def archive_delivery(outputs, protected_inputs=(), *, expected_sha256=None) -> d
                         _copy_main_to_archive(task_dir, source, location, source.name, source, protected,
                                               verify_candidate=verify_candidate, defer_cleanup=defer_cleanup)
                         action = 'copied'
+                        item_reason_code = 'copy_verified'
                     except ArchiveConflictError:
                         # A concurrent publisher won. Verify rather than overwrite.
                         action = 'already_archived'
+                        item_reason_code = 'existing_copy_verified'
                     diagnostic_code = 'archive_verification_failed'
-                    _verify_pair(source, target, expected)
+                    target_snapshot = _verify_pair(source, target, expected)
                 _check_current_location(location)
-                item.update(archive_status=action, archive_verified=True,
-                            reason_code='copy_verified' if action == 'copied' else 'existing_copy_verified',
+                should_record_ledger = action == 'copied'
+                if not should_record_ledger:
+                    existing_entry = _same_turn_ledger_entry(task_dir, location, source.name)
+                    # Repeating the old receipt must never retire a newer pending edit.
+                    should_record_ledger = (existing_entry is not None
+                        and existing_entry.get('pending') == [expected[1], *expected[2][:2]]
+                        and (_matches_ledger_archive(target, existing_entry)
+                             or existing_entry.get('staged_archive') == list(_archive_snapshot(target)[2][:2])))
+                if should_record_ledger:
+                    question_id = _question_id_from_location(location)
+                    if question_id is not None:
+                        try:
+                            _record_archive_ledger(
+                                task_dir, question_id, source.name,
+                                main_sha256=expected[1],
+                                main_dev=expected[2][0],
+                                main_ino=expected[2][1],
+                                archive_sha256=target_snapshot[1],
+                                archive_dev=target_snapshot[2][0],
+                                archive_ino=target_snapshot[2][1],
+                            )
+                        except ArchiveCleanupError as ledger_exc:
+                            summary.setdefault('temporary_residuals', []).extend(ledger_exc.temporary_residuals)
+                            summary['warnings'].append(f'{source}: {ledger_exc}')
+                        except (OSError, ValueError) as ledger_exc:
+                            summary['warnings'].append(f'{source}: archive ledger update skipped: {ledger_exc}')
+                checked_pairs.append((item, source, target, expected, target_snapshot))
+                item.update(archive_status=action, archive_verified=True, same_turn_edit_ready=False,
+                            reason_code=item_reason_code,
                             bytes=expected[0], sha256=expected[1])
             except (OSError, ValueError, RuntimeError) as exc:
                 reason = _error_code(exc)

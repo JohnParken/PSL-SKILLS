@@ -337,6 +337,7 @@ def build_parser(doc):
         sub = commands.add_parser(name)
         if name != 'create':
             sub.add_argument('input')
+            sub.add_argument('--expected-input-sha256', help='Require the input digest from the previous write receipt')
         if name != 'calculate':
             sub.add_argument('spec', help='JSON sheet/cell specification')
         sub.add_argument('output')
@@ -345,10 +346,16 @@ def build_parser(doc):
             sub.add_argument('--column-widths', help='Per-sheet column width JSON for the default report layout')
             sub.add_argument('--values-only', action='store_true')
         if name == 'edit':
+            sub.add_argument('--continue-current', action='store_true',
+                             help='Require the exact current-turn working file and previous publication digest')
             sub.add_argument('--allow-shared-formulas', action='store_true',
                              help='Allow editing plain cells on sheets that contain untouched shared/array formulas')
             sub.add_argument('--preserve-caches', action='store_true',
                              help='Edit ordinary cells without recalculating formulas or replacing saved formula values')
+        sub.add_argument('--ai-notice', action='store_true',
+                         help='Append a visible AI notice worksheet to the published workbook')
+        sub.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'),
+                         help='Write the AI notice into an empty cell on a visible sheet; implies --ai-notice')
         sub.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     return parser
 
@@ -365,6 +372,26 @@ def run_cli(core):
 
 
 def _run_cli(core, args, parser, cache):
+    try:
+        if args.command in ('edit', 'calculate'):
+            from _artifact_runtime.archive_delivery import edit_destination, editing
+            from xlsx_delivery import check_edit_source
+            check_edit_source(args.input)
+            if getattr(args, 'continue_current', False):
+                if args.input != args.output or not args.expected_input_sha256:
+                    raise ValueError('Continuation requires the same input/output and prior publication SHA-256')
+                # editing() under the directory lock rejects an unowned or stale source.
+            else:
+                args.output = edit_destination(args.input, args.output)
+            with editing(args.input, args.output, args.expected_input_sha256):
+                return _run_validated(core, args, parser, cache)
+        return _run_validated(core, args, parser, cache)
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(json.dumps({'status': 'failed', 'output_written': False, 'message': str(exc)}), flush=True)
+        return 1
+
+
+def _run_validated(core, args, parser, cache):
     from xlsx_delivery import compact_issues, compact_write_receipt, finish_delivery, is_written_partial_edit, validate_cli_paths
     from tl_read_cache import CacheError
     from xlsx_read_view import WorksheetSelectionError
@@ -442,6 +469,9 @@ def _run_cli(core, args, parser, cache):
             result = check_layout(book, args.sheet, expectations)
             result['source_sha256'] = hashlib.sha256(data).hexdigest()
         else:
+            from xlsx_ai_notice import normalize_options, require_xlsx_output
+            notice_options = normalize_options(args.ai_notice, args.ai_notice_cell)
+            require_xlsx_output(args.output, notice_options)
             spec_data = core.read_spec(args.spec) if args.command in ('create', 'edit') else None
             appearance = core.read_spec(args.appearance, max_bytes=65536) if args.command == 'create' and args.appearance else None
             if args.command == 'create':
@@ -449,6 +479,13 @@ def _run_cli(core, args, parser, cache):
                 if args.column_widths and not isinstance(widths, dict):
                     raise ValueError('column_widths must be a JSON object')
                 book = core.Workbook.create(spec_data, appearance=appearance, column_widths=widths)
+            elif args.input == args.output:
+                from _artifact_runtime.archive_delivery import active_edit
+                from xlsx_read_view import snapshot
+                source_bytes = snapshot(args.input)
+                if hashlib.sha256(source_bytes).hexdigest() != active_edit(args.input)[1]:
+                    raise ValueError('Edit conflict: workbook changed during input read')
+                book = core.Workbook.from_bytes(source_bytes, args.input)
             else:
                 book = core.Workbook.load(args.input)
             preserve_caches = args.command == 'edit' and args.preserve_caches
@@ -467,7 +504,10 @@ def _run_cli(core, args, parser, cache):
             if getattr(book, 'appearance_report', None) is not None:
                 result['appearance'] = book.appearance_report
             if result['status'] != 'failed':
-                result['sha256'] = book.save(args.output)
+                result['sha256'] = book.save(args.output, ai_notice=args.ai_notice,
+                                             ai_notice_cell=args.ai_notice_cell)
+                if getattr(book, 'ai_notice_result', None) is not None:
+                    result['ai_notice'] = book.ai_notice_result
                 result['output_written'] = True
                 result['output'] = args.output
                 if (preserve_special_caches and result['status'] == 'incomplete'

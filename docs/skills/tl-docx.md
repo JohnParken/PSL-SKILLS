@@ -2,17 +2,23 @@
 
 本 Skill 属于允许按需使用第三方组件的 `tl-` 系列，不受“仅 Python 标准库”限制；当前实际依赖仍以下方说明及 `requirements.txt` 为准。本次政策调整未新增组件，不扩大已实现能力，路径、安全与归档清理约束不变。
 
-当前 Skill 版本 `20261202.2022.4980`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261205.0753.2988`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
-普通读、简单新建和编辑副本分别取对应参考。编辑副本已知原句、段号未知时，先用 `read --details` 获取精确定位。已确认正文段号后再缩小范围。长文按已确认的标题和续读游标读取。
+普通读、简单新建和编辑副本分别取对应参考。指定交付名时在 edit 的第二个位置参数传入该名并加 `--exact-name`；收到回执后核对实际名称。编辑副本已知原句、段号未知时，先用 `read --details` 获取精确定位。已确认正文段号后再缩小范围。长文按已确认的标题和续读游标读取。
 
 短稿可在一次 `execute` 中将完整 JSON 送入 `tl_docx.py create` 的 stdin。长稿用 `draft start` 和 `draft append` 分次写入当前任务目录，再用 `create --draft ID --draft-bytes N` 生成、校验和归档。两种方式共用 16 MiB 配置上限。运行入口在归档尝试结束后核对草稿身份并清理，清理失败单独记录在 `cleanup.draft_removed`，保留原退出码和归档结果；生成前取消用 `draft discard ID`。独立不同名的文档可并发准备，发布与归档由任务目录锁串行。精确命名使用 `create "报告.docx" --exact-name`，同名冲突保护已有文件。正文读取回执在 coverage 报告已检查范围内的修订概况。 [分段生成示例](../../skills/tl-docx/references/create-long.md) · [原清单恢复](../../skills/tl-docx/references/writing.md#原清单恢复)
 
 用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 
+交付 Word 文件时在正式写入命令加 `--ai-notice`。没有独立声明段时写入文末，已按封面或预留说明区提供的同句可沿用。回执 `ai_notice_verified=true` 记录发布前文件回读，客户端分页仍按实际样件验收。
+
 创建时把表头放在 `rows` 第一行，并用 `header_rows: 1` 或 `header: true` 标记。检测到表格块的 `headers` 字段时给出改写提示。按报告需要通过 `widths_mm` 和后续标题块的 `format.space_before_pt` 显式调整。见 [简单新建](../../skills/tl-docx/references/create-basic.md) 和 [高级排版](../../skills/tl-docx/references/advanced-layout.md)。
+
+同一条用户消息内连续修改 DOCX 时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次定位和编辑直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续 `edit` 在 arguments 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
+
+`same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 DOCX 格式或请求受支持编辑。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。
 
 ## 与 docx 的能力对照
 

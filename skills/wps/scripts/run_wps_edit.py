@@ -514,6 +514,7 @@ def execute_edit_task(
     operations: List[Dict[str, Any]],
     theme: str = "official",
     allow_lossy_reflow: bool = False,
+    *, ai_notice: bool = False,
 ) -> Dict[str, Any]:
     """Run full edit pipeline: read -> modify -> rebuild -> write atomic -> readback verify."""
     from wps_task_paths import delivery_filename
@@ -524,14 +525,19 @@ def execute_edit_task(
     if not input_path.is_file():
         raise FileNotFoundError(f"Input file not found: {input_path}")
 
-    if input_path.resolve() == output_path.resolve():
+    from _wps_artifact_runtime.archive_delivery import active_edit
+    rel_out = (output_path.relative_to(Path.cwd())
+               if output_path.is_absolute() and output_path.is_relative_to(Path.cwd())
+               else output_path)
+    owned_output = active_edit(rel_out) is not None
+    if input_path.resolve() == output_path.resolve() and not owned_output:
         raise ValueError("Reflow editing requires a new output file; original is protected")
     source_bytes = read_input(input_path)
     original = read_bytes(source_bytes, reading_mode='standard')
     if original.get("status") not in ("ok", "partial"):
         raise ValueError("No reliable content available for reflow")
     order_unknown = bool(original.get("tables") and not original.get("blocks"))
-    if allow_lossy_reflow and output_path.exists():
+    if allow_lossy_reflow and output_path.exists() and not owned_output:
         raise ValueError("Explicit lossy reflow requires an unused output name")
     if original.get("status") == "partial" and not allow_lossy_reflow:
         raise ValueError("Partial input cannot be safely reflow-edited; inspect omissions and prepare an explicit new specification")
@@ -625,6 +631,9 @@ def execute_edit_task(
     if allow_lossy_reflow and (original.get("status") == "partial" or order_unknown or source_control_counts):
         spec["blocks"].insert(0, {"type": "paragraph", "text": "[部分内容重排副本：仅含可读取内容；原格式及未读取内容不保留，表格相对位置可能未知。]"})
     doc = build_document_from_spec(spec, normalize_quotes=False, named_roles=False)
+    if ai_notice:
+        from wps_ai_notice import ensure_rtf_notice, verify_notice
+        ensure_rtf_notice(doc)
     raw_bytes = doc.render().encode("ascii")
     from wps_task_paths import output_candidate, write_candidate
     with output_candidate(output_path, prefix='.tmp_wps_edit_', exclusive=allow_lossy_reflow) as (temp_path, publish):
@@ -635,6 +644,8 @@ def execute_edit_task(
         from wps_content_validation import validate_content, validate_format
         content_validation = validate_content(doc, candidate)
         format_validation = validate_format(doc, candidate)
+        if ai_notice:
+            verify_notice(candidate)
         if read_input(input_path) != source_bytes:
             raise RuntimeError("Source changed during reflow; publication stopped")
         publish()
@@ -646,6 +657,7 @@ def execute_edit_task(
 
     return {
         "status": "success",
+        **({'ai_notice_verified': True} if ai_notice else {}),
         **publish.receipt,
         "content_validation": content_validation,
         "format_validation": format_validation,
@@ -725,6 +737,8 @@ def main(argv=None) -> int:
         command_parser.add_argument("--allow-lossy-reflow", action="store_true", help="explicitly reflow recovered content to a new unused file")
         command_parser.add_argument("--compact-receipt", action="store_true", help="output concise JSON receipt (default)")
         command_parser.add_argument("--verbose", action="store_true", help="output full JSON receipt and diagnostics")
+        command_parser.add_argument("--expected-input-sha256", help="Require the input digest from the previous write receipt")
+        command_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
     args = parser.parse_args(argv)
 
     if not args.command:
@@ -732,6 +746,17 @@ def main(argv=None) -> int:
         return 2
 
     validate_argument(args.input)
+    from _wps_artifact_runtime.archive_delivery import edit_destination, editing
+    from wps_task_paths import delivery_filename
+    delivery_filename(args.output)
+    if args.allow_lossy_reflow and args.input == args.output:
+        raise ValueError('Lossy reflow requires a distinct output')
+    args.output = edit_destination(args.input, args.output)
+    with editing(args.input, args.output, args.expected_input_sha256):
+        return _run_edit(args, parser)
+
+
+def _run_edit(args, parser):
     validate_argument(args.output, output=True)
     input_file = Path(args.input)
     output_file = Path(args.output)
@@ -807,7 +832,8 @@ def main(argv=None) -> int:
         from wps_delivery import apply_deferred_cleanup, finish_delivery, format_write_receipt
         from wps_task_paths import deferred_cleanup_scope
         with deferred_cleanup_scope() as cleanup:
-            res = execute_edit_task(input_file, output_file, operations, theme=theme, allow_lossy_reflow=args.allow_lossy_reflow)
+            res = execute_edit_task(input_file, output_file, operations, theme=theme,
+                                    allow_lossy_reflow=args.allow_lossy_reflow, ai_notice=args.ai_notice)
             inputs = [input_file]
             if args.command == 'batch' and args.spec and Path(args.spec).is_file():
                 inputs.append(args.spec)

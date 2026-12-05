@@ -107,7 +107,8 @@ class ShallowEntryTests(unittest.TestCase):
             document = parse_xml(package.read('word/document.xml'))
         self.assertFalse([node for node in document.iter(qn('w:br')) if node.get(qn('w:type')) == 'page'])
         self.assertFalse([node for node in document.iter(qn('w:pageBreakBefore')) if node.get(qn('w:val'), '1') not in ('0', 'false', 'off')])
-        self.assertEqual({'报告.docx', '报告_详细.docx', 'output'}, {path.name for path in self.task.iterdir()})
+        self.assertEqual({'报告.docx', '报告_详细.docx', 'output'},
+                         {path.name for path in self.task.iterdir()})
 
     def test_default_read_returns_content_and_keeps_full_escape_hatch(self):
         """Bare read exposes useful text/table rows rather than infrastructure."""
@@ -139,7 +140,15 @@ class ShallowEntryTests(unittest.TestCase):
         self.assertEqual(original, (self.task / '报告.docx').read_bytes())
         result = self.invoke('read', '修改后.docx')
         self.assertIn('这是更新后的正文。', [record.get('text') for record in result['records']])
-        self.invoke('edit', '报告.docx', '报告.docx', payload=payload, expected=1)
+        q2_env = {**self.environment, 'ROUTER_CONFIG_VARIABLES': json.dumps(
+            {'commonParam': [{'name': 'questionId', 'value': 'shallow-entry-q2'}]}
+        )}
+        process = subprocess.run(
+            [sys.executable, '-I', '-B', str(CLI), 'edit', '报告.docx', '报告.docx', '--exact-name'],
+            input=json.dumps(payload, ensure_ascii=False).encode(), cwd=self.task, env=q2_env,
+            capture_output=True, timeout=30, check=False,
+        )
+        self.assertEqual(1, process.returncode)
         self.assertEqual(original, (self.task / '报告.docx').read_bytes())
 
     def test_read_does_not_load_creation_or_edit_modules(self):

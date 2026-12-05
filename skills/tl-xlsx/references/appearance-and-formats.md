@@ -75,7 +75,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 需要冻结窗格、分组底色等高级功能时，在 `run_xlsx_task.py --create 输出.xlsx` 的 JSON 中将 `appearance`（`"preset":"readable"`）和 `sheets` 并列提交。快捷入口会将它们登记为 `@spec` 和 `@appearance`。任务封装也可通过 `@appearance` 传入同一配置。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --create \"销售月报.xlsx\" <<'JSON'\n{\n  \"sheets\": [{\n    \"name\": \"Sales\",\n    \"cells\": {\n      \"A1\": {\"value\": \"大区\"},\n      \"B1\": {\"value\": \"金额\"},\n      \"A2\": {\"value\": \"华东\"},\n      \"B2\": {\"value\": 1250000}\n    }\n  }],\n  \"appearance\": {\n    \"preset\": \"readable\",\n    \"sheets\": {\n      \"Sales\": {\n        \"range\": \"A1:B2\",\n        \"header_rows\": \"1\",\n        \"freeze_headers\": true,\n        \"borders\": true,\n        \"column_widths\": {\"A\": 16, \"B\": 18}\n      }\n    }\n  }\n}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice --create \"销售月报.xlsx\" <<'JSON'\n{\n  \"sheets\": [{\n    \"name\": \"Sales\",\n    \"cells\": {\n      \"A1\": {\"value\": \"大区\"},\n      \"B1\": {\"value\": \"金额\"},\n      \"A2\": {\"value\": \"华东\"},\n      \"B2\": {\"value\": 1250000}\n    }\n  }],\n  \"appearance\": {\n    \"preset\": \"readable\",\n    \"sheets\": {\n      \"Sales\": {\n        \"range\": \"A1:B2\",\n        \"header_rows\": \"1\",\n        \"freeze_headers\": true,\n        \"borders\": true,\n        \"column_widths\": {\"A\": 16, \"B\": 18}\n      }\n    }\n  }\n}\nJSON\n")
 ```
 
 - **范围与限制**：`appearance` JSON 上限 64 KiB，仅作用于 `sheets` 中精确列出的工作表，单表样式矩形上限 200,000 格，共享样式总数上限 4096。

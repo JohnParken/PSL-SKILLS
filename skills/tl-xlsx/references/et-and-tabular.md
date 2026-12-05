@@ -1,11 +1,11 @@
 # CSV/TSV 受控互转、分析结果导出与消费 ET/ETT 提取 JSON
 
-写文件导出脚本优先经 `run_xlsx_task.py` 执行以自动完成重名递增、归档与临时配置清理；纯分析消费不修改输入。
+写文件导出脚本优先经 `run_xlsx_task.py` 执行以自动完成重名递增、归档与临时配置清理。Skill 交付的 XLSX 导入表或分析结果报表在运行器外层加 `--ai-notice`；CSV/TSV 固定文本导出不带声明，传入该选项会在子进程启动前拒绝。
 
 ## CSV/TSV 受控互转 `xlsx_tabular.py`
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_tabular.py\",\"arguments\":[\"import\",\"source.csv\",\"导入表.xlsx\",\"--sheet\",\"明细\",\"--numeric-columns\",\"C,D\"],\"output\":\"导入表.xlsx\"}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"script\":\"xlsx_tabular.py\",\"arguments\":[\"import\",\"source.csv\",\"导入表.xlsx\",\"--sheet\",\"明细\",\"--numeric-columns\",\"C,D\"],\"output\":\"导入表.xlsx\"}\nJSON\n")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_tabular.py\",\"arguments\":[\"export\",\"input.xlsx\",\"导出.csv\",\"--sheet\",\"明细\",\"--formulas\",\"cached\"],\"output\":\"导出.csv\"}\nJSON\n")
 ```
 
@@ -15,7 +15,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## 分析结果导出静态 XLSX `xlsx_result_export.py`
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" <<'JSON'\n{\"script\":\"xlsx_result_export.py\",\"arguments\":[\"analysis_result.json\",\"统计结果.xlsx\"],\"output\":\"统计结果.xlsx\"}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"script\":\"xlsx_result_export.py\",\"arguments\":[\"analysis_result.json\",\"统计结果.xlsx\"],\"output\":\"统计结果.xlsx\"}\nJSON\n")
 ```
 
 - 支持导出 `xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py`、`xlsx_maturity.py` 等已知结果 schema；超过 Excel 15 位有效数字精度的数值自动存为精确文本并附带告警（可用 `--plain` 取消默认可读样式）。

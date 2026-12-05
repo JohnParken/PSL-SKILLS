@@ -1,6 +1,6 @@
 ---
 name: et
-version: "20261203.0512.3940"
+version: "20261205.0646.3600"
 description: 只读提取金山 WPS 表格（.et/.ett）及有限兼容的旧版 BIFF8 .xls 的文字、保存值、公式缓存及可读图表，支持预览、筛选、排序、去重、分组与指定区域统计，并报告覆盖范围、partial 与读取缺口。不重算公式、不创建或修改工作簿，也不读取加密文件或原生 .xlsx/.xlsm。
 ---
 
@@ -26,6 +26,8 @@ Python 3.9+，依赖见 `<skill-root>/requirements.txt`。首次读取先跑自�
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/et_cli.py\" run --check")
 ```
+
+新建或导出时使用未占用的文件名。即使在同一轮，也不能用同名的新建操作替换已有主文件。
 
 ## 普通读取：无需其他参考
 

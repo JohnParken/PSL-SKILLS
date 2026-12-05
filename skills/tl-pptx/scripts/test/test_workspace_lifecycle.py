@@ -114,3 +114,54 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIs(receipt['archive_verified'], True)
         self.assertIn('文件归档成功', receipt['archive_user_notice'])
         self.assertIs(archive_receipt(valid_success, ['a', 'b', 'c'], attempted=True)['archive_verified'], False)
+
+    def test_explicit_output_collision_is_rejected_same_and_cross_turn(self):
+        import json
+        previous_env = os.environ.get("ROUTER_CONFIG_VARIABLES")
+        try:
+            os.environ["ROUTER_CONFIG_VARIABLES"] = json.dumps(
+                {"commonParam": [{"name": "questionId", "value": "tl-pptx-q1"}]}
+            )
+            first, first_code = tl_pptx.run_artifact(
+                "deck_meta.json", ".json", (), lambda: (b'{"version": 1}', {"valid": True}),
+            )
+            self.assertEqual((first_code, first["status"], first["archive_status"]),
+                             (0, "verified", "success"))
+            self.assertEqual(first["archive"]["files"][0]["reason_code"], "copy_verified")
+            main_bytes = Path("deck_meta.json").read_bytes()
+            archive_bytes = Path("output/tl-pptx-q1/deck_meta.json").read_bytes()
+            self.assertEqual(main_bytes, b'{"version": 1}')
+            self.assertEqual(archive_bytes, main_bytes)
+
+            # An explicitly repeated create output is rejected within this turn.
+            with self.assertRaises(ContractError):
+                tl_pptx.run_artifact(
+                    "deck_meta.json", ".json", (), lambda: (b'{"version": 2}', {"valid": True}),
+                )
+            self.assertEqual(Path("deck_meta.json").read_bytes(), main_bytes)
+            self.assertEqual(Path("output/tl-pptx-q1/deck_meta.json").read_bytes(), archive_bytes)
+
+            # A new explicit name can be created and archived in the same turn.
+            second, second_code = tl_pptx.run_artifact(
+                "deck_meta_v2.json", ".json", (), lambda: (b'{"version": 2}', {"valid": True}),
+            )
+            self.assertEqual((second_code, second["status"], second["archive_status"]),
+                             (0, "verified", "success"))
+            self.assertEqual(Path("deck_meta_v2.json").read_bytes(), b'{"version": 2}')
+            self.assertEqual(Path("output/tl-pptx-q1/deck_meta_v2.json").read_bytes(), b'{"version": 2}')
+            self.assertEqual(Path("deck_meta.json").read_bytes(), main_bytes)
+            self.assertEqual(Path("output/tl-pptx-q1/deck_meta.json").read_bytes(), archive_bytes)
+
+            # Cross-turn reuse of the original explicit name also refuses overwrite.
+            os.environ["ROUTER_CONFIG_VARIABLES"] = json.dumps(
+                {"commonParam": [{"name": "questionId", "value": "tl-pptx-q2"}]}
+            )
+            with self.assertRaises(ContractError):
+                tl_pptx.run_artifact("deck_meta.json", ".json", (), lambda: (b'{"version": 4}', {"valid": True}))
+            self.assertEqual(Path("deck_meta.json").read_bytes(), main_bytes)
+            self.assertEqual(Path("output/tl-pptx-q1/deck_meta.json").read_bytes(), archive_bytes)
+        finally:
+            if previous_env is None:
+                os.environ.pop("ROUTER_CONFIG_VARIABLES", None)
+            else:
+                os.environ["ROUTER_CONFIG_VARIABLES"] = previous_env

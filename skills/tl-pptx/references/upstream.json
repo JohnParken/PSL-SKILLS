@@ -3117,8 +3117,8 @@
     },
     {
       "target": "scripts/archive_delivery.py",
-      "sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
-      "bytes": 34765,
+      "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f",
+      "bytes": 48040,
       "stage1_record": {
         "target": "scripts/archive_delivery.py",
         "sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
@@ -3131,16 +3131,16 @@
       },
       "origin": {
         "path": "tools/artifact_lifecycle/scripts/archive_delivery.py",
-        "skill_version": "20261202.1959.2647",
-        "sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
+        "skill_version": "20261205.0646.3600",
+        "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f",
         "change": "Exact repository-maintained lifecycle copy"
       },
       "classification": "shared_lifecycle_unchanged"
     },
     {
       "target": "scripts/artifact_files.py",
-      "sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
-      "bytes": 7633,
+      "sha256": "75e0b400e65a8deeee8d7f9695f24d9f8b07489a4909641ebd78a63ae9bfccc5",
+      "bytes": 17305,
       "stage1_record": {
         "target": "scripts/artifact_files.py",
         "sha256": "21fd6ec9d5995f0544b63ef897cf0ee0a74f94c8d702b6fd307b0717cd85e098",
@@ -3153,8 +3153,8 @@
       },
       "origin": {
         "path": "tools/artifact_lifecycle/scripts/artifact_files.py",
-        "skill_version": "20261202.1959.2647",
-        "sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
+        "skill_version": "20261205.0646.3600",
+        "sha256": "75e0b400e65a8deeee8d7f9695f24d9f8b07489a4909641ebd78a63ae9bfccc5",
         "change": "Exact repository-maintained lifecycle copy"
       },
       "classification": "shared_lifecycle_unchanged"
@@ -20511,8 +20511,8 @@
     },
     {
       "target": "scripts/tl_pptx.py",
-      "sha256": "2b4401406c77e6e1c57e4055efcad412a6f4c324b0e0d4b98422c34fb6e3abab",
-      "bytes": 38895,
+      "sha256": "c8312836c1f79e532d62654bd532dc6cb726912489c5d271a887bf77849986fa",
+      "bytes": 40758,
       "stage1_record": {
         "target": "scripts/tl_pptx.py",
         "sha256": "678b412208ab85b91f8afa0480a6cd1a784efc04e76b8387c22cfc9310090209",
@@ -20536,6 +20536,27 @@
         "Share native conversion with quick authoring and report archive residuals in cleanup.",
         "Use the verified publication digest and the shared delivery receipt for final outputs.",
         "Defer final producer workspace cleanup until after archive verification, with independent receipts."
+      ]
+    },
+    {
+      "target": "scripts/pptx_ai_notice.py",
+      "sha256": "2f94d0ac0a4bc7f8b020bcceb46124a5d3683a1e20fa33db0d091591bc690eac",
+      "bytes": 18829,
+      "stage1_record": {
+        "target": "scripts/pptx_ai_notice.py",
+        "sha256": "2f94d0ac0a4bc7f8b020bcceb46124a5d3683a1e20fa33db0d091591bc690eac",
+        "origin": {
+          "kind": "new standalone adapter or security guard"
+        }
+      },
+      "classification": "new_local_adapter_or_guard",
+      "origin": {
+        "kind": "new local",
+        "description": "Standalone byte-identical copy of the canonical helper at skills/pptx/scripts/pptx_ai_notice.py; inserts and verifies the visible AI notice before publication."
+      },
+      "changes": [
+        "Add one selectable, high-contrast notice shape to each declared slide in memory.",
+        "Preserve source XML bytes and verify exact notice text and package contents before publication."
       ]
     },
     {

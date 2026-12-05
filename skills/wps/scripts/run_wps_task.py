@@ -73,6 +73,7 @@ def create_document(
     output_path: Path,
     compact_receipt: bool = False,
     theme_override: Optional[str] = None,
+    *, ai_notice: bool = False,
 ) -> Dict[str, Any]:
     """Build, write atomically, and readback-verify a WPS document."""
     from wps_task_paths import delivery_filename
@@ -83,6 +84,9 @@ def create_document(
 
     validate_spec(spec)
     doc = build_document_from_spec(spec)
+    if ai_notice:
+        from wps_ai_notice import ensure_rtf_notice, verify_notice
+        ensure_rtf_notice(doc)
     raw_bytes = doc.render().encode("ascii")
     if not raw_bytes.startswith(b"{\\rtf"):
         raise RuntimeError("Generated document does not have a valid RTF stream header")
@@ -101,6 +105,8 @@ def create_document(
         from wps_content_validation import validate_content, validate_format
         content_validation = validate_content(doc, candidate)
         format_validation = validate_format(doc, candidate)
+        if ai_notice:
+            verify_notice(candidate)
         publish()
 
     # Readback validation
@@ -119,6 +125,7 @@ def create_document(
     if compact_receipt:
         return {
             "status": "success",
+            **({'ai_notice_verified': True} if ai_notice else {}),
             **publish.receipt,
             "content_validation": content_validation,
             "format_validation": format_validation,
@@ -142,6 +149,7 @@ def create_document(
 
     return {
         "status": "success",
+        **({'ai_notice_verified': True} if ai_notice else {}),
         **publish.receipt,
         "content_validation": content_validation,
         "format_validation": format_validation,
@@ -180,6 +188,7 @@ def main(argv=None) -> int:
     create_parser.add_argument("--compact-receipt", action="store_true", help="output concise JSON receipt")
     create_parser.add_argument("--verbose", action="store_true", help="output full JSON receipt and diagnostics")
     create_parser.add_argument("--theme", choices=("official", "business", "general"), help="override theme")
+    create_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
 
     args = parser.parse_args(argv)
 
@@ -241,6 +250,7 @@ def main(argv=None) -> int:
                     output_path=output_file,
                     compact_receipt=args.compact_receipt,
                     theme_override=args.theme,
+                    ai_notice=args.ai_notice,
                 )
                 inputs = [args.spec] if args.spec and Path(args.spec).is_file() else []
                 finish_delivery(result, output_file, inputs)

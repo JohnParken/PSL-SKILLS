@@ -171,6 +171,11 @@ class SkillRuntimePackages(unittest.TestCase):
         self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'spec.json', output, site_packages=True)
         return spec
 
+    def test_presentation_notice_runtime_copies_match(self):
+        relative = Path('scripts/pptx_ai_notice.py')
+        self.assertEqual((self.installs['pptx'] / relative).read_bytes(),
+                         (self.installs['tl-pptx'] / relative).read_bytes())
+
     def test_all_packages_exact_untransformed_and_readonly(self):
         """Verify manifest bytes, test exclusion and enforced read-only installations."""
         for name, skill in self.installs.items():
@@ -643,7 +648,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertEqual(checked['dependencies'], {'openpyxl': '3.0.7', 'pandas': '2.3.3'})
         self.assertEqual(checked['task_write_check'], 'passed')
         legacy_cells = {f'A{row}': {'value': 'data中' * 70} for row in range(1, 80)}
-        call('tl-xlsx', 'run_xlsx_task.py', '--create', 'long-legacy.xlsx',
+        call('tl-xlsx', 'run_xlsx_task.py', '--ai-notice', '--create', 'long-legacy.xlsx',
              payload={'sheets': [{'name': 'Data', 'cells': legacy_cells}]})
         legacy_view = self.invoke('tll-xlsx', entry, 'run', 'read', 'long-legacy.xlsx', '--legacy-view',
                                   site_packages=True, interpreter=legacy_python)
@@ -661,7 +666,7 @@ class SkillRuntimePackages(unittest.TestCase):
         results = {}
         for name in ('tl-xlsx', 'tll-xlsx'):
             output = name + '.xlsx'
-            receipt = call(name, 'run_xlsx_task.py', '--create', output, payload=spec)
+            receipt = call(name, 'run_xlsx_task.py', '--ai-notice', '--create', output, payload=spec)
             self.assertEqual(receipt['archive_status'], 'success')
             self.assertTrue(receipt['archive_verified'])
             self.assertTrue(receipt['cleanup_complete'])
@@ -680,7 +685,7 @@ class SkillRuntimePackages(unittest.TestCase):
 
         patch_payload = {'arguments': ['edit', 'tll-xlsx.xlsx', '@patch', 'tll-edited.xlsx'],
                          'configs': {'patch': {'sheets': [{'name': 'Data', 'cells': {'B2': {'value': 81}}}]}}}
-        edited = call('tll-xlsx', 'run_xlsx_task.py', payload=patch_payload)
+        edited = call('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', payload=patch_payload)
         self.assertTrue(edited['archive_verified'])
         page = call('tll-xlsx', entry, 'run', 'read', 'tll-edited.xlsx')
         changed = next(item['cells']['D'] for item in page['items'] if item['kind'] == 'row' and item['row'] == 2)
@@ -726,7 +731,7 @@ class SkillRuntimePackages(unittest.TestCase):
 
                 baseline, output = f'{name}-default.xlsx', f'{name}-wider.xlsx'
                 for filename, create in ((baseline, spec), (output, explicit)):
-                    receipt = json.loads(run('run_xlsx_task.py', '--create', filename, payload=create).stdout)
+                    receipt = json.loads(run('run_xlsx_task.py', '--ai-notice-cell', '附表', 'C1', '--create', filename, payload=create).stdout)
                     self.assertIs(receipt['archive_verified'], True)
                     self.assertIs(receipt['cleanup_complete'], True)
                 default = load_workbook(self.work / baseline)
@@ -748,7 +753,7 @@ class SkillRuntimePackages(unittest.TestCase):
                 self.assertEqual((self.work / output).read_bytes(), raw_before)
                 invalid = {**spec, 'column_widths': {'进度': {'F': 24}}}
                 rejected_name = f'{name}-invalid-width.xlsx'
-                failure = json.loads(run('run_xlsx_task.py', '--create', rejected_name,
+                failure = json.loads(run('run_xlsx_task.py', '--ai-notice', '--create', rejected_name,
                                          payload=invalid, expected=1).stdout)
                 self.assertIn('within populated worksheet columns', failure['message'])
                 self.assertIs(failure['cleanup']['cleanup_complete'], True)

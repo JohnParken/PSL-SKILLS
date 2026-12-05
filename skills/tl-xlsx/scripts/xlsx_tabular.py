@@ -141,17 +141,10 @@ def export_table(source, output, sheet, cell_range=None, formula_mode='reject', 
                 escaped += 1
             values.append('' if value is None else 'TRUE' if value is True else 'FALSE' if value is False else str(value))
         writer.writerow(values)
-    # Encode and validate everything before exclusive output creation.
+    # Encode and validate everything before exclusive or same-turn-verified output publication.
     payload = buffer.getvalue().encode('utf-8-sig')
-    created = False
-    try:
-        with open(output, 'xb') as handle:
-            created = True
-            handle.write(payload)
-    except BaseException:
-        if created:
-            Path(output).unlink(missing_ok=True)
-        raise
+    from xlsx_delivery import publish_output_bytes
+    publish_output_bytes(Path(output), payload)
     return {'status': 'exported', 'rows': r2-r1+1, 'columns': c2-c1+1,
             'output_written': True, 'sha256': hashlib.sha256(payload).hexdigest(),
             'unverified_formula_caches': cached,

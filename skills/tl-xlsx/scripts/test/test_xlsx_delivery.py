@@ -47,6 +47,54 @@ class DeliveryTests(unittest.TestCase):
     def task(self, filename='report.xlsx', spec=None):
         return run_task({'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', filename], 'output': filename, 'configs': {'spec': SPEC if spec is None else spec}})
 
+    def test_first_edit_copy_exact_and_protected(self):
+        self.task()
+        patch = json.dumps({'sheets': [{'name': 'Data', 'cells': {'B1': {'value': 77}}}]})
+        def execute(source, target):
+            return subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py'),
+                                   '--ai-notice-cell', 'Data', 'D1', '--edit', source, '--output', target],
+                                  input=patch, capture_output=True, text=True)
+        no_notice = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py'),
+                                    '--edit', 'report.xlsx', '--output', 'unmarked.xlsx'],
+                                   input=patch, capture_output=True, text=True)
+        self.assertNotEqual(no_notice.returncode, 0)
+        self.assertIn('--ai-notice-cell', no_notice.stdout)
+        self.assertFalse(Path('unmarked.xlsx').exists())
+        before = Path('report.xlsx').read_bytes()
+        self.assertEqual(execute('report.xlsx', 'named.xlsx').returncode, 0)
+        created = Path('named.xlsx').read_bytes()
+        self.assertNotEqual(execute('report.xlsx', 'named.xlsx').returncode, 0)
+        self.assertNotEqual(execute('report.xlsx', 'report.xlsx').returncode, 0)
+        self.assertEqual(Path('report.xlsx').read_bytes(), before)
+        self.assertEqual(Path('named.xlsx').read_bytes(), created)
+        self.assertEqual(len(list(Path().glob('*.xlsx'))), 2)
+
+    def test_continue_edit_binds_filename_digest_and_current_turn(self):
+        _, created = self.task()
+        patch_spec = json.dumps({'sheets': [{'name': 'Data', 'cells': {'B1': {'value': 77}}}]})
+        def call(name, digest):
+            proc = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py'),
+                                   '--ai-notice-cell', 'Data', 'D1', '--continue-edit', name, digest],
+                                  input=patch_spec, capture_output=True, text=True)
+            return proc.returncode, json.loads(proc.stdout)
+
+        self.assertNotEqual(call('output/test/report.xlsx', created['sha256'])[0], 0)
+        rc, updated = call('report.xlsx', created['sha256'])
+        self.assertEqual(rc, 0, updated)
+        self.assert_archived(updated, 'report.xlsx')
+        self.assertEqual(updated['ai_notice']['status'], 'applied')
+        self.assertNotEqual(updated['sha256'], created['sha256'])
+        self.assertNotEqual(call('report.xlsx', created['sha256'])[0], 0)
+        with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': '{"commonParam":[{"name":"questionId","value":"next"}]}'}):
+            self.assertNotEqual(call('report.xlsx', updated['sha256'])[0], 0)
+            spec = {'arguments': ['edit', 'output/test/report.xlsx', '@patch', 'another.xlsx'],
+                    'configs': {'patch': json.loads(patch_spec)}}
+            with self.assertRaisesRegex(ValueError, 'top-level'):
+                run_task(spec)
+        self.assertEqual(sorted(p.name for p in Path().glob('*.xlsx')), ['report.xlsx'])
+        self.assertFalse(Path('output/next').exists())
+        self.assertEqual(hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest(), updated['sha256'])
+
     def assert_archived(self, result, filename):
         digest = hashlib.sha256(Path(filename).read_bytes()).hexdigest()
         self.assertTrue(result['archive_attempted'])
@@ -283,6 +331,54 @@ class DeliveryTests(unittest.TestCase):
         self.assertNotIn('delivery', result)
         self.assertEqual(set(Path('.').iterdir()), before)
 
+    def test_external_workbook_edits_across_turns_keep_prior_content(self):
+        from openpyxl import Workbook as External, load_workbook
+        book = External()
+        book.active.title = 'Data'
+        book.active['A1'] = 'source'
+        book.save('report.xlsx')
+        original = Path('report.xlsx').read_bytes()
+        def update(source, ref, expected=None):
+            spec = {'sheets': [{'name': 'Data', 'cells': {ref: {'value': ref}}}]}
+            args = ['edit', source, '@spec', source]
+            if expected is not None:
+                args.extend(['--expected-input-sha256', expected])
+            code, result = run_task({'arguments': args,
+                                     'configs': {'spec': spec}}, ai_notice=True)
+            self.assertEqual(code, 0, result)
+            self.assertTrue(result['archive_verified'])
+            self.assertTrue(result['same_turn_edit_ready'])
+            return result['output']
+        current = update('report.xlsx', 'B2')
+        self.assertEqual(current, 'report_第2版.xlsx')
+        from hashlib import sha256
+        previous = sha256(Path(current).read_bytes()).hexdigest()
+        self.assertEqual(update(current, 'C3', previous), current)
+        for destination in (current, 'separate.xlsx'):
+            before = Path(current).read_bytes()
+            args = ['edit', current, '@spec', destination, '--expected-input-sha256', previous]
+            code, _ = run_task({'arguments': args, 'configs': {'spec': {'sheets': [
+                {'name': 'Data', 'cells': {'C3': {'value': 'stale'}}}]}}}, ai_notice=True)
+            self.assertNotEqual(code, 0)
+            self.assertEqual(Path(current).read_bytes(), before)
+            self.assertEqual((Path('output/test') / current).read_bytes(), before)
+            self.assertFalse(Path('separate.xlsx').exists())
+        q1 = Path(current).read_bytes()
+        self.assertEqual(q1, (Path('output/test') / current).read_bytes())
+        os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'next'}]})
+        final = update(current, 'D4')
+        self.assertEqual(final, 'report_第3版.xlsx')
+        self.assertEqual(update(final, 'E5'), final)
+        self.assertEqual(Path('report.xlsx').read_bytes(), original)
+        self.assertEqual(Path(current).read_bytes(), q1)
+        self.assertEqual(Path(final).read_bytes(), (Path('output/next') / final).read_bytes())
+        with Path(final).open('rb') as stream:
+            reopened = load_workbook(stream)
+            self.assertEqual([reopened['Data'][ref].value for ref in ('A1', 'B2', 'C3', 'D4', 'E5')],
+                             ['source', 'B2', 'C3', 'D4', 'E5'])
+            self.assertEqual(reopened['AI生成声明']['A1'].value, '本内容由AI生成，仅供参考。')
+            reopened.close()
+
     def test_no_config_task_does_not_create_cleanup_manifest(self):
         Workbook.create(SPEC).save('source.xlsx')
         source_bytes = Path('source.xlsx').read_bytes()
@@ -292,6 +388,22 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(result['output'], expected)
             self.assertEqual(result['task_status'], 'no_intermediates')
             self.assert_archived(result, expected)
+        previous_env = os.environ.get('ROUTER_CONFIG_VARIABLES')
+        try:
+            os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'delivery-q2'}]})
+            code, result = run_task({'script': 'stdlib_xlsx.py', 'arguments': ['calculate', 'source.xlsx', 'calculated.xlsx'], 'output': 'calculated.xlsx'})
+            self.assertEqual(code, 0)
+            self.assertEqual(result['output'], 'calculated_第3版.xlsx')
+            self.assertEqual(result['task_status'], 'no_intermediates')
+            self.assertEqual(result['archive_status'], 'success')
+            self.assertTrue(result['archive_verified'])
+            self.assertEqual(Path('calculated_第3版.xlsx').read_bytes(),
+                             Path('output/delivery-q2/calculated_第3版.xlsx').read_bytes())
+        finally:
+            if previous_env is None:
+                os.environ.pop('ROUTER_CONFIG_VARIABLES', None)
+            else:
+                os.environ['ROUTER_CONFIG_VARIABLES'] = previous_env
         self.assertEqual(Path('source.xlsx').read_bytes(), source_bytes)
         self.assertFalse(list(Path('.').glob('*.cleanup.json')))
 
@@ -423,7 +535,7 @@ class DeliveryTests(unittest.TestCase):
         spec = {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'same.xlsx'], 'output': 'same.xlsx', 'configs': {'spec': SPEC}}
         payload = json.dumps(spec)
         def run():
-            p = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py'), '--verbose'], input=payload, text=True, capture_output=True)
+            p = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'run_xlsx_task.py'), '--ai-notice', '--verbose'], input=payload, text=True, capture_output=True)
             return p.returncode, json.loads(p.stdout)
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: run(), range(2)))

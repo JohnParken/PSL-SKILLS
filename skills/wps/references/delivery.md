@@ -6,13 +6,15 @@
 
 ## 统一归档契约
 
-归档只使用本轮宿主环境提供的最新 questionId；缺失或无效返回 failed 并保留已验收主文件，不猜测、不复用历史回执中的 ID。宿主必须保证配置新鲜，脚本只能校验本次值是否合法，不能证明宿主未传旧值。归档清单仅列已验收的最终交付物，不包含中间文件。禁止覆盖既存归档；同一任务同名且内容、身份核验一致时返回 already_archived，异内容返回 archive_conflict。重试只重试归档，不重新生成主文件。归档目录及子目录禁止临时文件；暂存只在任务根目录。
+归档只使用本轮宿主环境提供的最新 questionId；缺失或无效返回 failed 并保留已验收主文件，不猜测、不复用历史回执中的 ID。宿主必须保证配置新鲜，脚本只能校验本次值是否合法，不能证明宿主未传旧值。归档清单仅列已验收的最终交付物，不包含中间文件。重复归档且内容一致时返回 already_archived。只有同轮编辑已登记的新主文件，且旧归档身份和摘要仍匹配时，才更新原归档；其他同名冲突保留旧件。重试只重试归档，不重新生成主文件。归档目录及子目录禁止临时文件；暂存只在任务根目录。
 
 批次 archive_status 为 success、partial、failed、not_required，单项为 copied、already_archived、failed。success 必须具有非空完整清单且全部条目核验成功；partial 表示部分成功，不能套用全量成功提示。not_required 仅用于明确无交付归档需求，不用于缺失配置或失败。统一归档 CLI 退出码为 0（成功或明确无需）、3（部分）、1（失败）、2（参数错误）；业务入口自身退出码仍按其契约解释。
 
 归档在逐文件发布前校验内容，发布后复核主文件与归档副本。发布后的复核失败时报告失败，目标副本可能已经存在。多文件逐个处理，允许部分成功。
 
 ## 默认交付
+
+创建、重排和导出交付文件时加 `--ai-notice`，核对 `ai_notice_verified=true`。声明在文件发布和归档前写入及回读。带声明的 binary MS-DOC 导出仍需 LibreOffice，转换用本次私有输入副本，归档重试继续使用原发布摘要。
 
 普通成功时列出实际文件名并给出归档成功提示。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`final_deliverables`、`archive_attempted`、`archive_status`、`archive_message`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code` 和 `fallback_reason`；`archive_failures` 按文件仅列 `output` 与 `reason_code`；可选 `archive_temp_residual_count` 表示归档临时残留数）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`。业务失败、partial 与收尾异常保留原完整诊断边界；需要完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
 
@@ -57,10 +59,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 示例：由job在创建前登记自己的配置文件，子进程结束且取得归档结果后清理配置及清单：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_job.py\" <<'JSON'\n{\"script\":\"run_wps_task.py\",\"arguments\":[\"create\",\"工作汇报.wps\",\"--spec\",\"@spec\"],\"output\":\"工作汇报.wps\",\"configs\":{\"spec\":{\"blocks\":[{\"type\":\"paragraph\",\"text\":\"已确认的正文。\"}]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_job.py\" <<'JSON'\n{\"script\":\"run_wps_task.py\",\"arguments\":[\"create\",\"工作汇报.wps\",\"--ai-notice\",\"--spec\",\"@spec\"],\"output\":\"工作汇报.wps\",\"configs\":{\"spec\":{\"blocks\":[{\"type\":\"paragraph\",\"text\":\"已确认的正文。\"}]}}}\nJSON\n")
 ```
 
-编辑可使用script=run_wps_edit.py及batch参数，将--spec对应值设为@ops，configs.ops给出操作列表；源文件自动保护。导出script=export_wps.py只接受convert并要求单独且唯一的--output参数，纯标准库任务使用--backend rtf；导出不需要配置时直接用CLI即可，不为归档套job。inputs可补充需保护的任务文件。output与子命令实际输出必须为完全一致的裸文件名，不带 `./` 或任何目录；输入路径仍相对任务目录；configs只允许最多8个命名JSON，@引用须与configs完全一致。
+使用受控 job 交付时，将 `--ai-notice` 放入子命令的 `arguments`。编辑可使用script=run_wps_edit.py及batch参数，将--spec对应值设为@ops，configs.ops给出操作列表；源文件自动保护。导出script=export_wps.py只接受convert并要求单独且唯一的--output参数，纯标准库任务使用--backend rtf；导出不需要配置时直接用CLI即可，不为归档套job。inputs可补充需保护的任务文件。output与子命令实际输出必须为完全一致的裸文件名，不带 `./` 或任何目录；输入路径仍相对任务目录；configs只允许最多8个命名JSON，@引用须与configs完全一致。
 
 创建前plan登记尚不存在的根目录文件，独占写入；已有文件不认领，不按扩展名扫描。创建后记录实际文件身份与内容指纹，启动worker前封存原始指纹；文件在计划后由他者创建、归属不明或指纹变化时保留并报cleanup_incomplete，不能仅凭“计划时不存在”就认领。主文件和用户输入不清理。成功或已停止的业务失败均关闭本轮配置，不因可能重试而保留。`job_cleanup`只针对登记项；`cleanup_complete`覆盖业务内部候选及存在时的归档临时文件，`archive_temp_residual_count`（若返回）报告归档临时残留数；`delivery`表示归档结果。不要将这些状态混为目录零残留。无configs不建清单。
 

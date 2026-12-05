@@ -155,6 +155,7 @@
     "scripts/artifact_files.py",
     "scripts/output_location.py",
     "scripts/pptx.py",
+    "scripts/pptx_ai_notice.py",
     "scripts/pptx_core/__init__.py",
     "scripts/pptx_core/content.py",
     "scripts/pptx_core/images.py",

@@ -19,6 +19,7 @@ sys.path.insert(0, str(SCRIPT_ROOT))
 
 from tl_guard import (ContractError, MAX_SLIDES, MAX_TOTAL_BYTES, bare_name,
                       publish_exclusive, read_local, validate_svg)
+from pptx_ai_notice import AiNoticeError, add_ai_notice
 
 API_VERSION = '1.0'
 CLI_INSPECT_OUTPUT_LIMIT = 32 * 1024
@@ -178,39 +179,46 @@ def _assemble_conversion_sources(sources, notes=None):
     return payload, verification
 
 
-def convert(inputs, output, notes=None):
+def convert(inputs, output, notes=None, *, ai_notice=False):
     """Validate inputs, snapshot privately, assemble, publish and archive without overwrites."""
+    if not isinstance(ai_notice, bool):
+        raise ArgumentError('ai_notice must be a boolean')
     from tl_workspace import check_task_root
     check_task_root()
     bare_name(output, '.pptx')
     if not 1 <= len(inputs) <= MAX_SLIDES or len(set(inputs)) != len(inputs):
         raise ContractError('Provide one to fifty distinct SVG files in slide order')
     if os.path.lexists(output):
-        raise ContractError('Output already exists; choose a new filename')
+        raise ContractError("Output already exists; choose a new filename")
     sources = [read_local(name, '.svg') for name in inputs]
     _validate_conversion_sources(sources)
     result, code = _produce_artifact(output, '.pptx', inputs,
-                                     lambda: _assemble_conversion_sources(sources, notes))
+                                     lambda: _assemble_conversion_sources(sources, notes),
+                                     ai_notice=ai_notice)
     if result['status'] == 'verified':
         result['source_count'] = len(inputs)
     return result, code
 
 
-def run_artifact(output, suffix, protected, producer, *, cleanup_manifest=None):
+def run_artifact(output, suffix, protected, producer, *, cleanup_manifest=None, ai_notice=False):
     """Publish one fully validated artifact, preserving archive failure state."""
+    if not isinstance(ai_notice, bool):
+        raise ArgumentError('ai_notice must be a boolean')
+    if ai_notice and suffix.lower() != '.pptx':
+        raise ArgumentError('--ai-notice is only supported for PPTX outputs')
     bare_name(output, suffix)
     if os.path.lexists(output):
-        raise ContractError('Output already exists; choose a new filename')
+        raise ContractError("Output already exists; choose a new filename")
     if cleanup_manifest is not None:
         from tl_roundtrip import require_planned_output
         require_planned_output(output, suffix, cleanup_manifest)
     from tl_workspace import check_task_root
     check_task_root()
     return _produce_artifact(output, suffix, protected, producer,
-                             is_intermediate=cleanup_manifest is not None)
+                             is_intermediate=cleanup_manifest is not None, ai_notice=ai_notice)
 
 
-def _produce_artifact(output, suffix, protected, producer, *, is_intermediate=False):
+def _produce_artifact(output, suffix, protected, producer, *, is_intermediate=False, ai_notice=False):
     """Publish, archive final outputs, and report the cleanup after retiring the workspaces."""
     from archive_delivery import archive_delivery, archive_failure_code, archive_receipt
     from tl_workspace import lifecycle, receipt
@@ -219,6 +227,15 @@ def _produce_artifact(output, suffix, protected, producer, *, is_intermediate=Fa
             diagnostic_stream = io.StringIO()
             with redirect_stdout(diagnostic_stream):
                 payload, verification = producer()
+            if ai_notice:
+                if suffix.lower() != '.pptx':
+                    raise ArgumentError('--ai-notice is only supported for PPTX outputs')
+                try:
+                    payload, notice_result = add_ai_notice(payload)
+                except AiNoticeError as exc:
+                    raise ContractError(f'AI notice insertion or verification failed: {exc}') from exc
+                verification = dict(verification)
+                verification['ai_notice'] = notice_result
             publication = publish_exclusive(output, payload, suffix=suffix)
             result = {'status': 'verified', 'api_version': API_VERSION,
                       'publication': publication, 'validation': verification,
@@ -248,31 +265,38 @@ def _produce_artifact(output, suffix, protected, producer, *, is_intermediate=Fa
     return result, 0 if complete else 3
 
 
-def build(manifest_name, output):
+def build(manifest_name, output, *, ai_notice=False):
     """Build through complete upstream core using explicit frozen inputs."""
+    if not isinstance(ai_notice, bool):
+        raise ArgumentError('ai_notice must be a boolean')
     from tl_build import build_package, load_manifest, prepare_build
     prepared = prepare_build(load_manifest(manifest_name))
     return run_artifact(output, '.pptx', [manifest_name, *prepared['snapshots']],
-                        lambda: build_package(prepared))
+                        lambda: build_package(prepared), ai_notice=ai_notice)
 
 
-def quick(output, stream):
+def quick(output, stream, *, ai_notice=False):
     """Compose a small deck from stdin and use the normal native artifact pipeline."""
+    if not isinstance(ai_notice, bool):
+        raise ArgumentError('ai_notice must be a boolean')
     from tl_quick import LayoutOverflow, compose, read_spec
     bare_name(output, '.pptx')
     if os.path.lexists(output):
-        raise ContractError('Output already exists; choose a new filename')
+        raise ContractError("Output already exists; choose a new filename")
     try:
         sources = compose(read_spec(stream))
     except LayoutOverflow as exc:
         return {'status': 'error', 'error_type': type(exc).__name__, 'message': str(exc),
                 'layout_warnings': [exc.warning], 'api_version': API_VERSION}, 1
     _validate_conversion_sources(sources)
-    return run_artifact(output, '.pptx', (), lambda: _assemble_conversion_sources(sources))
+    return run_artifact(output, '.pptx', (), lambda: _assemble_conversion_sources(sources),
+                        ai_notice=ai_notice)
 
 
-def rebuild(manifest_name, output):
+def rebuild(manifest_name, output, *, ai_notice=False):
     """Restore a native workspace with explicit edits and page plan."""
+    if not isinstance(ai_notice, bool):
+        raise ArgumentError('ai_notice must be a boolean')
     from tl_build import load_manifest
     from tl_roundtrip import rebuild_workspace
     manifest = load_manifest(manifest_name)
@@ -289,7 +313,8 @@ def rebuild(manifest_name, output):
     return run_artifact(output, '.pptx', protected,
                         lambda: rebuild_workspace(workspace, edits=edits, page_plan=manifest.get('page_plan'),
                                                   notes=manifest.get('notes'),
-                                                  animation_config=manifest.get('animation_config')))
+                                                  animation_config=manifest.get('animation_config')),
+                        ai_notice=ai_notice)
 
 
 def template_operation(args):
@@ -621,6 +646,11 @@ def main(argv=None):
     svg_check.add_argument('--quick', action='store_true')
     for name in (*COMPACT_WRITE_COMMANDS, 'svg-check'):
         sub.choices[name].add_argument('--verbose', action='store_true')
+    for name in ('convert', 'build', 'quick', 'rebuild'):
+        sub.choices[name].add_argument(
+            '--ai-notice', action='store_true',
+            help='Add and verify one visible AI notice text shape on every slide before publication',
+        )
     inspector = sub.add_parser('inspect')
     inspector.add_argument('input')
     inspector.add_argument('--summary', action='store_true')
@@ -702,11 +732,11 @@ def main(argv=None):
             elif args.command == 'asset-select':
                 result, code = select_assets(args.manifest, args.output)
             elif args.command == 'build':
-                result, code = build(args.manifest, args.output)
+                result, code = build(args.manifest, args.output, ai_notice=args.ai_notice)
             elif args.command == 'quick':
-                result, code = quick(args.output, sys.stdin.buffer)
+                result, code = quick(args.output, sys.stdin.buffer, ai_notice=args.ai_notice)
             elif args.command == 'rebuild':
-                result, code = rebuild(args.manifest, args.output)
+                result, code = rebuild(args.manifest, args.output, ai_notice=args.ai_notice)
             elif args.command == 'workspace-copy':
                 from tl_roundtrip import copy_authoring_member
                 result, code = copy_authoring_member(args.workspace, args.member, args.output, args.cleanup_manifest)
@@ -720,7 +750,7 @@ def main(argv=None):
                 result, code = run_artifact(args.output, suffix, [args.input], lambda: operation(args.input),
                                             cleanup_manifest=args.cleanup_manifest)
             else:
-                result, code = convert(args.inputs, args.output)
+                result, code = convert(args.inputs, args.output, ai_notice=args.ai_notice)
     except ArgumentError as exc:
         result, code = {'status': 'error', 'error_type': 'ArgumentError',
                         'message': str(exc)[:1000], 'api_version': API_VERSION}, 2
@@ -733,7 +763,7 @@ def main(argv=None):
         cleanup = result.pop('cleanup')
         checks = result['validation']
         result['validation'] = {key: checks[key] for key in
-                                ('structural_validation', 'visual_validation')
+                                ('structural_validation', 'visual_validation', 'ai_notice')
                                 if key in checks and not (key == 'visual_validation' and checks[key] == 'not_run')}
         if args.command == 'quick':
             result['validation']['slide_count'] = checks['slide_count']

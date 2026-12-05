@@ -27,7 +27,7 @@ class PreserveCachesTests(unittest.TestCase):
         self.task = Path(self.workspace.name)
         self.env = os.environ | {'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [
             {'name': 'questionId', 'value': 'test-preserve-caches'}]})}
-        code, result = self.call('run_xlsx_task.py', '--create', 'source.xlsx', data={'sheets': [
+        code, result = self.call('run_xlsx_task.py', '--ai-notice', '--create', 'source.xlsx', data={'sheets': [
             {'name': 'Sheet1', 'cells': {'A1': {'value': 'Before'}, 'A2': {'value': 2},
                                         'B2': {'formula': 'A2*3'}}},
             {'name': 'Sheet2', 'cells': {'A1': {'formula': 'Sheet1!B2+1'}}},
@@ -47,7 +47,7 @@ class PreserveCachesTests(unittest.TestCase):
 
     def test_preserve_caches_uses_normal_archive_and_keeps_all_other_parts(self):
         original = self.source.read_bytes()
-        rc, result = self.call('run_xlsx_task.py', data=self.request(
+        rc, result = self.call('run_xlsx_task.py', '--ai-notice', data=self.request(
             'A1', {'value': 'After'}, 'edited.xlsx', '--preserve-caches'))
         self.assertEqual(rc, 0, result)
         self.assertEqual(result['status'], 'edited')
@@ -74,13 +74,13 @@ class PreserveCachesTests(unittest.TestCase):
     def test_formula_targets_are_rejected_and_default_edit_recalculates(self):
         for ref, item in [('A1', {'formula': '2+2'}), ('B2', {'value': 3})]:
             with self.subTest(ref=ref):
-                code, receipt = self.call('run_xlsx_task.py', data=self.request(
+                code, receipt = self.call('run_xlsx_task.py', '--ai-notice', data=self.request(
                     ref, item, 'rejected.xlsx', '--preserve-caches'))
                 self.assertEqual(code, 1, receipt)
                 self.assertIn('only edits ordinary cells', receipt['message'])
                 self.assertFalse((self.task / 'rejected.xlsx').exists())
 
-        code, output = self.call('run_xlsx_task.py', data=self.request('A2', {'value': 4}, 'recalculated.xlsx'))
+        code, output = self.call('run_xlsx_task.py', '--ai-notice', data=self.request('A2', {'value': 4}, 'recalculated.xlsx'))
         self.assertEqual(code, 0, output)
         self.assertEqual(output['status'], 'calculated_subset')
         parts = read_parts(self.task / 'recalculated.xlsx')

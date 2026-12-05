@@ -684,6 +684,54 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(inspected["slides"][0]["text"], ["研发 & 增长 <Q1> \"核心\" '指标' 补充"])
         self.assertEqual(inspected["slides"][1]["notes"], ["利润率 > 12% & 同比 +3% 附注"])
 
+    def test_explicit_output_collision_is_rejected_same_and_cross_turn(self) -> None:
+        self.environment["ROUTER_CONFIG_VARIABLES"] = json.dumps(
+            {"commonParam": [{"name": "questionId", "value": "pptx-q1"}]}
+        )
+        first_svg = (
+            f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720">'
+            '<text x="80" y="100" font-size="30">第1版</text></svg>'
+        )
+        process, result = self.invoke("create", "-", "deck.pptx", "--verbose", payload=config(first_svg))
+        self.assertEqual(process.returncode, 0, result)
+        self.assertEqual(result["archive_status"], "success")
+        self.assertIs(result["archive_verified"], True)
+        self.assertIs(result["cleanup_complete"], True)
+        self.assertEqual(result["files"][0]["reason_code"], "copy_verified")
+        main_bytes = (self.root / "deck.pptx").read_bytes()
+        arch_bytes = (self.root / "output/pptx-q1/deck.pptx").read_bytes()
+        self.assertEqual(main_bytes, arch_bytes)
+        self.assertEqual([p.name for p in (self.root / "output/pptx-q1").iterdir()], ["deck.pptx"])
+        process, inspected = self.invoke("inspect", "deck.pptx")
+        self.assertEqual(process.returncode, 0, inspected)
+        self.assertEqual(inspected["slides"][0]["text"], ["第1版"])
+
+        second_svg = (
+            f'<svg xmlns="{SVG_NS}" viewBox="0 0 1280 720">'
+            '<text x="80" y="100" font-size="30">第2版</text></svg>'
+        )
+        repeated = self.assert_failure("create", "-", "deck.pptx", payload=config(second_svg))
+        self.assertEqual(repeated["error"]["code"], "output_exists")
+        self.assertEqual((self.root / "deck.pptx").read_bytes(), main_bytes)
+        self.assertEqual((self.root / "output/pptx-q1/deck.pptx").read_bytes(), arch_bytes)
+
+        process, created = self.invoke("create", "-", "deck-v2.pptx", payload=config(second_svg))
+        self.assertEqual(process.returncode, 0, created)
+        self.assertEqual(created["archive_status"], "success")
+        self.assertIs(created["archive_verified"], True)
+        self.assertEqual((self.root / "deck-v2.pptx").read_bytes(),
+                         (self.root / "output/pptx-q1/deck-v2.pptx").read_bytes())
+        self.assertEqual((self.root / "deck.pptx").read_bytes(), main_bytes)
+        self.assertEqual((self.root / "output/pptx-q1/deck.pptx").read_bytes(), arch_bytes)
+
+        # Cross-turn reuse of the explicitly occupied name also refuses overwrite.
+        self.environment["ROUTER_CONFIG_VARIABLES"] = json.dumps(
+            {"commonParam": [{"name": "questionId", "value": "pptx-q2"}]}
+        )
+        cross_turn = self.assert_failure("create", "-", "deck.pptx", payload=config())
+        self.assertEqual(cross_turn["error"]["code"], "output_exists")
+        self.assertEqual((self.root / "deck.pptx").read_bytes(), main_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()

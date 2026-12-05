@@ -24,6 +24,7 @@ from .package import ConvertedSlide, build_presentation
 from .slide_composer import SUPPORTED_THEMES, compose_layout_slide
 from .svg_limits import check_expansion_budget
 from .validation import inspect_presentation, safe_xml, validate_presentation
+from pptx_ai_notice import AiNoticeError, add_ai_notice
 
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
@@ -691,9 +692,12 @@ def _compact_readback(inspected: dict, expected_sha256: str) -> dict:
     return payload
 
 
-def create(config: str, output: str, *, dry_run: bool = False, readback: bool = False) -> dict:
+def create(config: str, output: str, *, dry_run: bool = False, readback: bool = False,
+           ai_notice: bool = False) -> dict:
     if dry_run and readback:
         raise TaskError("--dry-run and --readback cannot be combined", "invalid_arguments")
+    if not isinstance(ai_notice, bool):
+        raise TaskError("ai_notice must be a boolean", "invalid_arguments")
     # Check the original string before Path can normalize away './'.
     if (not isinstance(output, str) or not output or output in (".", "..")
             or any(character in output for character in ("/", "\\", ":", "\x00"))):
@@ -701,15 +705,23 @@ def create(config: str, output: str, *, dry_run: bool = False, readback: bool = 
     destination = task_path(output, must_exist=False)
     if destination.suffix.lower() != ".pptx":
         raise TaskError("The output filename must end in .pptx")
-    if destination.exists():
+    if os.path.lexists(destination):
         raise TaskError("Output already exists; choose a new filename", "output_exists")
     deck = load_deck(config)
     data = render_deck(deck)
+    notice_result = None
+    if ai_notice:
+        try:
+            data, notice_result = add_ai_notice(data)
+        except AiNoticeError as exc:
+            raise TaskError(f"AI notice insertion or verification failed: {exc}", "ai_notice_failed") from exc
     inspected_in_memory = inspect_presentation(data) if readback else None
     if inspected_in_memory is not None:
         summary = {k: v for k, v in inspected_in_memory.items() if k not in ("title", "slides")}
     else:
-        summary = validate_presentation(data)
+        summary = dict(validate_presentation(data))
+    if notice_result is not None:
+        summary["ai_notice"] = notice_result
     output_name = destination.relative_to(task_directory()).as_posix()
     digest = hashlib.sha256(data).hexdigest()
     if dry_run:

@@ -10,12 +10,20 @@ import secrets
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _artifact_runtime.controlled_cleanup import TaskFiles, plan_cleanup, seal_cleanup, cleanup_task, finalize_failed_cleanup, _unique_object, _normalize_protected_path
-from _artifact_runtime.archive_delivery import validate_output_path, validate_delivery_output, choose_delivery_output
-from xlsx_delivery import compact_issues, compact_write_receipt, is_written_partial_edit
+from _artifact_runtime.archive_delivery import (edit_destination, validate_output_path,
+                                                validate_delivery_output, choose_delivery_output)
+from xlsx_delivery import check_edit_source, compact_issues, compact_write_receipt, is_written_partial_edit
+from xlsx_ai_notice import (RUNNER_OPTIONS_ENV, RUNNER_TARGET_ENV, normalize_options,
+                            require_xlsx_output, verify_file_notice)
 
 SCRIPTS = {'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
            'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
            'xlsx_customers.py', 'xlsx_reconcile.py', 'xlsx_management_policy.py'}
+NOTICE_CAPABLE_SCRIPTS = {
+    'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
+    'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
+    'xlsx_customers.py', 'xlsx_reconcile.py', 'xlsx_management_policy.py',
+}
 MAX_SPEC_BYTES = 2 * 1024 * 1024
 
 
@@ -29,12 +37,20 @@ def _stream_evidence(value, *, structured=False):
             'reason': 'structured_result_returned' if structured else 'sensitive_child_output'}
 
 
-def _run_child(script, arguments):
+def _run_child(script, arguments, *, output=None, notice_options=None):
     """Preserve process outcome and explicit stream evidence without raw log leakage."""
     invocation = secrets.token_hex(16)
+    environment = os.environ.copy()
+    environment.pop(RUNNER_OPTIONS_ENV, None)
+    environment.pop(RUNNER_TARGET_ENV, None)
+    if notice_options is not None:
+        if output is None:
+            raise ValueError('AI notice runner context requires the final output path')
+        environment[RUNNER_OPTIONS_ENV] = json.dumps(notice_options, ensure_ascii=False, separators=(',', ':'))
+        environment[RUNNER_TARGET_ENV] = str(Path(output).resolve(strict=False))
     try:
         child = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).with_name(script)), *arguments],
-                               capture_output=True, text=True, timeout=120)
+                               capture_output=True, text=True, timeout=120, env=environment)
     except subprocess.TimeoutExpired as exc:
         return 1, {'status': 'failed', 'task_status': 'recovery_pending',
                    'error_code': 'child_timeout', 'child_execution': {
@@ -61,7 +77,16 @@ def _run_child(script, arguments):
         'signal': -child.returncode if child.returncode < 0 else None,
         'stdout': _stream_evidence(child.stdout, structured=valid),
         'stderr': _stream_evidence(child.stderr)}
-    return (child.returncode if child.returncode > 0 else 0 if valid and child.returncode == 0 else 1), result
+    code = child.returncode if child.returncode > 0 else 0 if valid and child.returncode == 0 else 1
+    if notice_options is not None and result.get('output_written') is True:
+        try:
+            result['ai_notice'] = verify_file_notice(output, notice_options)
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+            result.update(status='failed', output_written=False, output_may_exist=Path(output).exists(),
+                          error_code='ai_notice_verification_failed',
+                          message='The published workbook is missing the requested AI notice')
+            code = code or 1
+    return code, result
 
 
 def output_argument_index(script, arguments):
@@ -85,7 +110,7 @@ def final_argument(script, arguments):
     return arguments[output_argument_index(script, arguments)]
 
 
-def _run_task(specification):
+def _run_task(specification, *, notice_options=None, exact_copy=False):
     if (not isinstance(specification, dict) or set(specification) - {'script', 'arguments', 'configs', 'output', 'inputs', 'verbose'}
             or 'arguments' not in specification):
         raise ValueError('Expected arguments and optional script, output, configs/inputs')
@@ -107,6 +132,16 @@ def _run_task(specification):
     except IndexError as exc:
         raise ValueError('Missing command arguments') from exc
     command_output = validate_delivery_output(command_output)
+    if script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate'):
+        check_edit_source(arguments[1])
+    if notice_options is not None:
+        require_xlsx_output(command_output, notice_options)
+        if script not in NOTICE_CAPABLE_SCRIPTS:
+            raise ValueError('AI notice requires a report command that publishes through the native Workbook writer')
+        if script == 'xlsx_tabular.py' and arguments[0] != 'import':
+            raise ValueError('AI notice cannot be applied to CSV/TSV export')
+        if script == 'stdlib_xlsx.py' and any(item in ('--ai-notice', '--ai-notice-cell') for item in arguments):
+            raise ValueError('Use the outer --ai-notice option or child CLI notice options, not both')
     if 'output' in specification:
         if not isinstance(specification['output'], str):
             raise ValueError('Declared output must be a bare filename string')
@@ -117,6 +152,8 @@ def _run_task(specification):
         if script != 'stdlib_xlsx.py':
             raise ValueError('Only stdlib_xlsx.py tasks may omit output')
         output = command_output
+    if exact_copy and (script != 'stdlib_xlsx.py' or arguments[0] != 'edit' or arguments[1] == str(output)):
+        raise ValueError('A new edit copy requires a separate exact output filename')
     # Existing CLI arguments are inputs, never inferred disposable files.
     protected = list(inputs)
     output_index = output_argument_index(script, arguments)
@@ -129,7 +166,18 @@ def _run_task(specification):
     for item in protected:
         _normalize_protected_path(item)  # Validate raw spelling before Path normalizes it.
         validate_output_path(Path(item))
-    output = choose_delivery_output(output, protected_inputs=protected)
+    if script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate') and arguments[1] == str(output):
+        source = arguments[1]
+        if '--continue-current' not in arguments:
+            output = Path(edit_destination(source, str(output)))
+        if output == Path(source):
+            protected = [item for item in protected if item != source]
+        validate_delivery_output(output, protected)
+    else:
+        chosen = choose_delivery_output(output, protected_inputs=protected)
+        if exact_copy and chosen != output:
+            raise ValueError('Requested edit copy name is already occupied; no copy was created')
+        output = chosen
     arguments = list(arguments)
     arguments[output_index] = output.as_posix()
     workspace = 'tl-xlsx-task-' + secrets.token_hex(16)
@@ -148,7 +196,10 @@ def _run_task(specification):
     if set(paths) - {item[1:] for item in arguments if item.startswith('@')}:
         raise ValueError('Unused task config')
     if not paths:
-        code, result = _run_child(script, resolved)
+        if notice_options is None:
+            code, result = _run_child(script, resolved)
+        else:
+            code, result = _run_child(script, resolved, output=output, notice_options=notice_options)
         result.setdefault('task_status', 'no_intermediates')
         result['output_may_exist'] = output.exists()
         return code, result
@@ -166,7 +217,10 @@ def _run_task(specification):
                         handle.write(payload)
                         handle.flush()
                         os.fsync(handle.fileno())
-        code, result = _run_child(script, resolved)
+        if notice_options is None:
+            code, result = _run_child(script, resolved)
+        else:
+            code, result = _run_child(script, resolved, output=output, notice_options=notice_options)
         if result.get('task_status') == 'recovery_pending':
             result.update(manifest=manifest, output_may_exist=output.exists())
             return code, result
@@ -222,8 +276,9 @@ def _run_task(specification):
                    'message': str(exc), 'output_may_exist': output.exists()}
 
 
-def run_task(spec):
-    code, result = _run_task(spec)
+def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False):
+    notice_options = normalize_options(ai_notice, ai_notice_cell)
+    code, result = _run_task(spec, notice_options=notice_options, exact_copy=exact_copy)
     manifest = result.get('manifest')
     delivery = result.get('delivery')
     residuals = delivery.get('temporary_residuals') if isinstance(delivery, dict) else None
@@ -253,8 +308,18 @@ def run_task(spec):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--create', metavar='OUTPUT.xlsx',
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--edit', metavar='SOURCE', help='Apply stdin patch to a protected input, creating an exact named copy')
+    parser.add_argument('--output', metavar='COPY', help='Required unused exact output filename with --edit')
+    mode.add_argument('--continue-edit', nargs=2, metavar=('WORKBOOK', 'SHA256'),
+                      help='Apply the stdin patch to the exact verified workbook from this turn')
+    parser.add_argument('--preserve-caches', action='store_true', help='Keep saved formula caches with --edit or --continue-edit')
+    mode.add_argument('--create', metavar='OUTPUT.xlsx',
                         help='Read sheets and optional appearance or column_widths from stdin')
+    parser.add_argument('--ai-notice', action='store_true',
+                        help='Add the fixed AI notice to the published XLSX/XLSM workbook')
+    parser.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'),
+                        help='Use an empty visible cell for the AI notice; implies --ai-notice')
     parser.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     args = parser.parse_args()
     verbose = args.verbose
@@ -264,6 +329,25 @@ def main():
             raise ValueError('Task specification exceeds 2 MiB')
         spec = json.loads(raw, object_pairs_hook=_unique_object,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+        if (args.output is None) != (args.edit is None):
+            raise ValueError('Specify --edit SOURCE and --output COPY together')
+        if args.edit is not None:
+            validate_delivery_output(args.edit)
+            arguments = ['edit', args.edit, '@patch', args.output]
+            if args.preserve_caches:
+                arguments.append('--preserve-caches')
+            spec = {'arguments': arguments, 'configs': {'patch': spec}}
+        if args.preserve_caches and args.continue_edit is None and args.edit is None:
+            raise ValueError('Outer --preserve-caches requires --edit or --continue-edit')
+        if args.continue_edit is not None:
+            name, digest = args.continue_edit
+            validate_delivery_output(name)
+            if not re.fullmatch('[a-f0-9]{64}', digest):
+                raise ValueError('--continue-edit requires the SHA-256 from the previous write receipt')
+            arguments = ['edit', name, '@patch', name, '--continue-current', '--expected-input-sha256', digest]
+            if args.preserve_caches:
+                arguments.append('--preserve-caches')
+            spec = {'arguments': arguments, 'configs': {'patch': spec}}
         if args.create is not None:
             if not isinstance(spec, dict) or 'sheets' not in spec or spec.keys() - {'sheets', 'appearance', 'column_widths'}:
                 raise ValueError('--create requires a JSON object with sheets and optional appearance or column_widths')
@@ -278,9 +362,14 @@ def main():
                     arguments.extend(['--' + field.replace('_', '-'), '@' + field])
                     configs[field] = spec[field]
             spec = {'arguments': arguments, 'configs': configs}
+        if isinstance(spec, dict) and spec.get('script', 'stdlib_xlsx.py') == 'stdlib_xlsx.py':
+            operation = spec.get('arguments')
+            if (isinstance(operation, list) and operation[:1] in (['create'], ['edit'])
+                    and not (args.ai_notice or args.ai_notice_cell)):
+                raise ValueError('Formal workbook delivery requires outer --ai-notice-cell SHEET CELL or --ai-notice')
         if isinstance(spec, dict) and spec.get('verbose') is True:
             verbose = True
-        code, result = run_task(spec)
+        code, result = run_task(spec, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell, exact_copy=args.edit is not None)
     except json.JSONDecodeError as exc:
         code, result = 1, {
             'status': 'failed', 'reason_code': 'invalid_json', 'line': exc.lineno, 'column': exc.colno,

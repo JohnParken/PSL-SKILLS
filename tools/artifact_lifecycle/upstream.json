@@ -15,7 +15,7 @@
     {
       "file": "artifact_files.py",
       "mode": "exact",
-      "sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81"
+      "sha256": "75e0b400e65a8deeee8d7f9695f24d9f8b07489a4909641ebd78a63ae9bfccc5"
     },
     {
       "file": "controlled_cleanup.py",
@@ -30,9 +30,9 @@
     {
       "file": "archive_delivery.py",
       "mode": "exact",
-      "sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051"
+      "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f"
     }
   ],
-  "maintenance_version": "20261202.1936.4910",
-  "archive_change": "Verify the complete archive batch against the original publication SHA-256 before owned temporary cleanup. Report archive verification and cleanup independently."
+  "maintenance_version": "20261205.0646.3600",
+  "archive_change": "Source-bound same-turn edit, guarded archive replacement and per-question publication ledger."
 }

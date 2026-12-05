@@ -1,5 +1,5 @@
 {
-  "source": "artifact-lifecycle repository baseline 20261202.1959.2647",
+  "source": "artifact-lifecycle repository baseline 20261205.0646.3600",
   "transform": "Insert future annotations after the original module docstring and use package-relative sibling imports. The two copied CLI parsers retain the original package help text without a description. No runtime cross-skill dependency.",
   "files": [
     {
@@ -14,8 +14,8 @@
     },
     {
       "file": "artifact_files.py",
-      "source_sha256": "7bd4280aa38c29efbbc28c1f84c24c95ec3cce97c308d8f942f9ff2d8d492a81",
-      "installed_sha256": "4f80a7f912ab7781e87bfec076ab9189c6e6f26b3dcf5a5648f9b282291fed2e"
+      "source_sha256": "75e0b400e65a8deeee8d7f9695f24d9f8b07489a4909641ebd78a63ae9bfccc5",
+      "installed_sha256": "3afd7da3fb2a78e76d8f89437eef308e4bfed46c8666e34259e4d85387ba5f11"
     },
     {
       "file": "controlled_cleanup.py",
@@ -29,8 +29,9 @@
     },
     {
       "file": "archive_delivery.py",
-      "source_sha256": "6813f71c6e1cf4a9ec3bd029aba13d8ff795d342f606a4e8984c838bbd0e6051",
-      "installed_sha256": "6d4cd04ad0865cc57786cd57f136c9f4ab055e5738f229041aeac1c470cb03b2"
+      "source_sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f",
+      "installed_sha256": "e84a4f850f6415248e15d3e04857ce6914fb875ff5de55d000e9c3d9f8a791d9"
     }
-  ]
+  ],
+  "archive_revision_version": "20261204.2011.2756"
 }

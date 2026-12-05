@@ -8,25 +8,25 @@
 
 ### 1. 定点文字查找替换（Text Replacement）
 
-在全篇段落、标题与表格中执行精准文字替换：
+对同一份 .wps/.rtf 逐次修改时，两处文件名都使用上一步成功回执的实际文件名（精简回执 `output`，详细回执 `publication_target`）。首次从用户指定的文件开始；跨轮交接的原件由入口保留。例如在全篇段落、标题与表格中执行精准文字替换：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" text \"原文档.wps\" \"修订后.wps\" \\\n  --find \"旧项目组\" --replace \"新综合运营中心\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" text \"原文档.wps\" \"原文档.wps\" --ai-notice --find \"旧项目组\" --replace \"新综合运营中心\"")
 ```
 
 ### 2. 段落结构修改与追加（Structure Modification）
 
 - **替换指定段落**：对生成的 RTF 型 `.wps`，用 `read_wps.py 输入.wps --paragraph-range 1:20` 先核对 `paragraphs[].index` 和对应原文。编辑序号从 1 起，计入非空标题、称谓、署名和日期，跳过空段、表格单元格及页眉页脚。按确认的序号替换段落内容：
   ```python
-  execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"修订后.wps\" \\\n  --replace-paragraph 2 --text \"第二段修改后的全新正文内容。\"")
+  execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"原文档.wps\" --ai-notice --replace-paragraph 2 --text \"第二段修改后的全新正文内容。\"")
   ```
 - **删除指定段落**：按 1-based 序号移除过时段落：
   ```python
-  execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"修订后.wps\" \\\n  --delete-paragraph 3")
+  execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"原文档.wps\" --ai-notice --delete-paragraph 3")
   ```
 - **末尾追加段落**：
   ```python
-  execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"修订后.wps\" \\\n  --text \"补充说明：本通知自发布之日起施行。\"")
+  execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"原文档.wps\" \"原文档.wps\" --ai-notice --text \"补充说明：本通知自发布之日起施行。\"")
   ```
 
 ### 3. 表格单元格修改（Table Cell Update）
@@ -34,7 +34,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 按表格索引、行号与列号（均为 0-based）更新特定单元格数据：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" table \"原文档.wps\" \"修订后.wps\" \\\n  --table-index 0 --row 1 --col 2 --text \"已完成\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" table \"原文档.wps\" \"原文档.wps\" --ai-notice --table-index 0 --row 1 --col 2 --text \"已完成\"")
 ```
 
 ### 4. 批量操作（Batch Editing）
@@ -42,13 +42,13 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 通过 JSON 规范一次性执行多个复合修改操作：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原文档.wps\" \"修订后.wps\" <<'JSON'\n{\n  \"operations\": [\n    {\"operation\": \"replace_text\", \"find\": \"旧计划\", \"replace\": \"新战略\"},\n    {\"operation\": \"update_cell\", \"table_index\": 0, \"row\": 1, \"col\": 1, \"text\": \"通过\"},\n    {\"operation\": \"append_blocks\", \"blocks\": [{\"type\": \"paragraph\", \"text\": \"附件：推进时间表\"}]}\n  ]\n}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原文档.wps\" \"原文档.wps\" --ai-notice <<'JSON'\n{\n  \"operations\": [\n    {\"operation\": \"replace_text\", \"find\": \"旧计划\", \"replace\": \"新战略\"},\n    {\"operation\": \"update_cell\", \"table_index\": 0, \"row\": 1, \"col\": 1, \"text\": \"通过\"},\n    {\"operation\": \"append_blocks\", \"blocks\": [{\"type\": \"paragraph\", \"text\": \"附件：推进时间表\"}]}\n  ]\n}\nJSON\n")
 ```
 
 ## 质量与安全性保障
 
 1. **输入解析与解耦**：基于只读引擎完整读取目标文件，避免直接文本正则替换导致的二进制或转义符损坏。
-2. **原子写入与回滚**：编辑产物使用 `.tmp_wps_edit_` 前缀临时写入，经检验有效后发布到未占用的新文件，CLI 不覆盖已有目标。
+2. **原子写入与回滚**：编辑产物使用 `.tmp_wps_edit_` 前缀临时写入，通过内容校验后发布。本轮同名续改须先核对当前主文件和旧归档，其他已有文件受保护。
 3. **回读核验**：发布前完成 `read_bytes` 结构核对及内容账本比较，不保证客户端打开、原版式或视觉分页。
 
 ## 发布前内容账本

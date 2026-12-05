@@ -185,8 +185,13 @@ def exercise_docx_package(case, fingerprints):
         case.assertEqual(['word/document.xml'], [name for name in source.namelist() if source.read(name) != target.read(name)])
     comment = {'action': 'add', 'paragraph_index': 0, 'expected_text': '月报原文', 'anchor_text': '月报原文',
                'text': '请核对', 'author': '复核人'}
-    annotated = call('comments', 'source.docx', payload=comment)
+    annotated = call('comments', 'source.docx', 'source_批注版.docx', payload=comment)
     case.assertEqual('source_批注版.docx', annotated['output'])
+    continued = call('edit', 'result.docx', payload={'operations': [
+        {'type': 'replace_run_text', 'paragraph_index': 0, 'run_index': 0,
+         'expected_text': '月报修订', 'expected_run_text': '月报修订', 'text': '月报定稿'}]})
+    case.assertEqual(('result.docx', True), (continued['output'], continued['archive_verified']))
+    case.assertEqual((case.work / 'result.docx').read_bytes(), (case.work / 'output/package-test/result.docx').read_bytes())
     listed = call('comments', annotated['output'], payload={'action': 'list'})
     case.assertEqual('modern', listed['mode'])
     case.assertEqual('请核对', listed['comments'][0]['text'])

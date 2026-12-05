@@ -207,8 +207,8 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(Path('output').exists())
 
     def test_conflict_requires_explicit_replacement_and_preserves_inputs(self):
-        Path('report.txt').write_bytes(b'first')
-        self.assertEqual(self.call('archive', 'report.txt', *self.publication_digest(b'first'))[0], 0)
+        Path('output/case').mkdir(parents=True)
+        Path('output/case/report.txt').write_bytes(b'first')
         Path('report.txt').write_bytes(b'second')
         code, result = self.call('archive', 'report.txt', *self.publication_digest(b'second'))
         self.assertEqual(code, 1)
@@ -303,8 +303,9 @@ class LifecycleTests(unittest.TestCase):
         unlink = os.unlink
 
         def record_verification(source, target, snapshot):
-            verify_pair(source, target, snapshot)
+            verified = verify_pair(source, target, snapshot)
             trace.append(source.name)
+            return verified
 
         def deny_first_cleanup(path, *args, **kwargs):
             if Path(path).name.startswith('.archive-'):
@@ -367,3 +368,143 @@ class LifecycleTests(unittest.TestCase):
         result = subprocess.run([sys.executable, '-I', '-S', '-B', str((Path(__file__).parents[1] / 'lifecycle.py')), 'check'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['status'], 'environment-ok')
+
+    def test_revision_conflict_and_digest_bound_archive_retry(self):
+        path = Path('report.txt')
+        path.write_bytes(b'v1')
+        self.assertEqual(self.call('archive', str(path), *self.publication_digest(b'v1'))[0], 0)
+        base = archive_delivery.edit_base(str(path))
+        stage = Path('stage.tmp')
+        stage.write_bytes(b'v2')
+        info = stage.stat()
+        digest = hashlib.sha256(b'v2').hexdigest()
+        archive_delivery.authorize_stage(base, (info.st_dev, info.st_ino), digest)
+        # An idempotent retry of the old receipt must preserve the pending revision.
+        self.assertEqual(self.call('archive', str(path), *self.publication_digest(b'v1'))[0], 0)
+        stage.replace(path)
+        with self.assertRaisesRegex(ValueError, 'conflict'):
+            archive_delivery.verify_edit(base)
+        with patch.object(archive_delivery, '_replace_main_to_archive', side_effect=OSError('injected')):
+            self.assertEqual(self.call('archive', str(path), '--sha256', digest)[0], 1)
+        self.assertEqual(path.read_bytes(), b'v2')
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'v1')
+        record = archive_delivery._record_archive_ledger
+        def interrupt_completion(*args, **fields):
+            if fields.get('staged_archive') is None:
+                raise OSError('simulated ledger write failure after archive replacement')
+            return record(*args, **fields)
+        with patch.object(archive_delivery, '_record_archive_ledger', side_effect=interrupt_completion):
+            code, receipt = self.call('archive', str(path), '--sha256', digest)
+        self.assertEqual(code, 0)
+        self.assertTrue(receipt['warnings'])
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'v2')
+        self.assertEqual(self.call('archive', str(path), '--sha256', digest)[0], 0)
+        self.assertIsNotNone(archive_delivery.edit_base(str(path)))
+        self.assertEqual(self.call('archive', str(path), '--sha256', digest)[1]['files'][0]['archive_status'], 'already_archived')
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'v2')
+        with self.assertRaisesRegex(ValueError, 'conflict'):
+            archive_delivery.verify_edit(base)
+        path.write_bytes(b'unrelated')
+        self.assertEqual(self.call('archive', str(path), *self.publication_digest(b'unrelated'))[0], 1)
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'v2')
+
+    def test_new_receipt_separates_verified_bytes_from_edit_ownership(self):
+        name = 'first.txt'
+        Path(name).write_bytes(b'first')
+        args = ('archive', name, *self.publication_digest(b'first'))
+        with patch.object(archive_delivery, '_record_archive_ledger', side_effect=OSError('ledger offline')):
+            code, first = self.call(*args)
+        code_retry, retry = self.call(*args)
+        for rc, report in ((code, first), (code_retry, retry)):
+            self.assertEqual(rc, 0)
+            self.assertTrue(report['archive_verified'])
+            self.assertFalse(report['same_turn_edit_ready'])
+            self.assertTrue(report['cleanup_complete'])
+        self.assertEqual(retry['files'][0]['archive_status'], 'already_archived')
+        self.assertIsNone(archive_delivery.edit_base(name))
+
+    def test_ledger_cleanup_residual_is_not_clean_success(self):
+        Path('notice.txt').write_bytes(b'content')
+        original = Path.unlink
+        def refuse(path, *args, **kwargs):
+            if path.name.startswith('.psl-archive-ledger-') and path.suffix == '.tmp':
+                raise PermissionError('ledger temporary file busy')
+            return original(path, *args, **kwargs)
+        with patch.object(Path, 'unlink', refuse):
+            code, receipt = self.call('archive', 'notice.txt', *self.publication_digest(b'content'))
+        self.assertEqual(code, 0)
+        self.assertTrue(receipt['archive_verified'])
+        self.assertFalse(receipt['cleanup_complete'])
+        self.assertFalse(receipt['same_turn_edit_ready'])
+        self.assertEqual(len(receipt['temporary_residuals']), 1)
+        self.assertTrue(Path(receipt['temporary_residuals'][0]).is_file())
+        self.assertEqual(Path('output/case/notice.txt').read_bytes(), b'content')
+
+    def test_expected_working_digest_rejects_stale_edit_before_body(self):
+        path = Path('report.txt')
+        path.write_bytes(b'latest')
+        _, receipt = self.call('archive', str(path), *self.publication_digest(b'latest'))
+        self.assertTrue(receipt['same_turn_edit_ready'])
+        for name in (str(path), 'separate.txt'):
+            with self.assertRaisesRegex(ValueError, 'input changed'):
+                with archive_delivery.editing(str(path), name, hashlib.sha256(b'old').hexdigest()):
+                    self.fail('stale candidate reached business editing')
+            with archive_delivery.editing(str(path), name, receipt['sha256']):
+                self.assertEqual(path.read_bytes(), b'latest')
+
+    def test_parallel_archives_preserve_both_entries(self):
+        script = Path(archive_delivery.__file__)
+        processes = []
+        for name in ('a.txt', 'b.txt'):
+            Path(name).write_bytes(name.encode())
+            processes.append(subprocess.Popen([sys.executable, '-I', '-S', '-B', str(script),
+                name, *self.publication_digest(name.encode())], stdout=subprocess.PIPE))
+        for process in processes:
+            output, _ = process.communicate(timeout=20)
+            self.assertEqual(process.returncode, 0, output)
+        for name in ('a.txt', 'b.txt'):
+            self.assertIsNotNone(archive_delivery.edit_base(name))
+
+    def test_unrecognized_ledger_survives_first_archive(self):
+        from artifact_files import _ledger_path
+        path = _ledger_path(Path.cwd(), 'case')
+        path.parent.mkdir(exist_ok=True)
+        path.write_text('user file')
+        Path('report.txt').write_bytes(b'v1')
+        code, receipt = self.call('archive', 'report.txt', *self.publication_digest(b'v1'))
+        self.assertEqual(code, 0)
+        self.assertTrue(receipt['warnings'])
+        self.assertEqual(path.read_text(), 'user file')
+        self.assertIsNone(archive_delivery.edit_base('report.txt'))
+
+    def test_tampered_archive_corrupt_ledger_and_symlinks_fail_closed(self):
+        Path('report.txt').write_bytes(b'v1')
+        self.assertEqual(self.call('archive', 'report.txt', *self.publication_digest(b'v1'))[0], 0)
+
+        # Tamper archive file externally -> must fail closed with archive_conflict
+        Path('output/case/report.txt').write_bytes(b'external tamper')
+        Path('report.txt').write_bytes(b'v2')
+        code, tampered = self.call('archive', 'report.txt', *self.publication_digest(b'v2'))
+        self.assertEqual((code, tampered['files'][0]['error_code']), (1, 'archive_conflict'))
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'external tamper')
+
+        from artifact_files import _ledger_path
+        # Corrupt ledger -> must fail closed and refuse replacement
+        Path('output/case/report.txt').unlink()
+        Path('report.txt').write_bytes(b'v1')
+        self.assertEqual(self.call('archive', 'report.txt', *self.publication_digest(b'v1'))[0], 0)
+        _ledger_path(Path.cwd(), 'case').write_text('{corrupt', encoding='utf-8')
+        self.assertIsNone(archive_delivery.same_turn_owned_main_identity('report.txt'))
+        Path('report.txt').write_bytes(b'v2')
+        code, corrupt = self.call('archive', 'report.txt', *self.publication_digest(b'v2'))
+        self.assertEqual((code, corrupt['files'][0]['error_code']), (1, 'archive_conflict'))
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'v1')
+
+        # Symlink at ledger or target -> fail closed
+        _ledger_path(Path.cwd(), 'case').unlink()
+        Path('evil.json').write_text('{}', encoding='utf-8')
+        _ledger_path(Path.cwd(), 'case').symlink_to('evil.json')
+        self.assertIsNone(archive_delivery.same_turn_owned_main_identity('report.txt'))
+        code, sym_ledger = self.call('archive', 'report.txt', *self.publication_digest(b'v2'))
+        self.assertEqual((code, sym_ledger['files'][0]['error_code']), (1, 'archive_conflict'))
+        self.assertEqual(Path('output/case/report.txt').read_bytes(), b'v1')

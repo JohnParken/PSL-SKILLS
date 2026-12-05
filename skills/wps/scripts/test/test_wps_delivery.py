@@ -66,6 +66,62 @@ class DeliveryTests(unittest.TestCase):
             notice = result['archive_user_notice']
         self.assertEqual((self.root / name).read_bytes(), (self.root / 'output/wps-test' / Path(name).name).read_bytes())
         self.assertIn('云空间', notice)
+
+    def test_ai_notice_create_edit_and_rtf_export_are_verified_before_archiving(self):
+        from read_wps import read_bytes
+
+        notice = '本内容由AI生成，仅供参考。'
+        source = package('<w:p><w:r><w:t>Original report</w:t></w:r></w:p>')
+        (self.root / 'input.docx').write_bytes(source)
+        calls = [
+            ('run_wps_task.py', ['create', 'created.wps', '--ai-notice'], 'created.wps', json.dumps(SPEC)),
+            ('run_wps_edit.py', ['text', 'created.wps', 'updated.wps', '--find', 'Reliable', '--replace',
+                                 'Updated', '--ai-notice'], 'updated.wps', None),
+            ('export_wps.py', ['convert', 'input.docx', '-o', 'export.rtf', '--backend', 'rtf', '--ai-notice'],
+             'export.rtf', None),
+        ]
+        for script, arguments, output, stdin in calls:
+            with self.subTest(output=output):
+                process = self.cli(script, *arguments, stdin=stdin)
+                self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
+                result = json.loads(process.stdout)
+                self.assertTrue(result['ai_notice_verified'])
+                self.archived(result, output)
+                payload = read_bytes((self.root / output).read_bytes(), reading_mode='standard')
+                paragraphs = [item['text'] if isinstance(item, dict) else item for item in payload['paragraphs']]
+                self.assertEqual(paragraphs.count(notice), 1)
+                self.assertEqual(paragraphs[-1], notice)
+        self.assertEqual((self.root / 'input.docx').read_bytes(), source)
+
+    def test_binary_notice_checks_a_private_input_and_candidate(self):
+        from read_wps import read_bytes
+        from test_wps import document, synthetic_cfb
+
+        notice = '本内容由AI生成，仅供参考。'
+        original = package('<w:p><w:r><w:t>正文</w:t></w:r></w:p>')
+        (self.root / 'input.docx').write_bytes(original)
+
+        def fake_converter(command, **_options):
+            private_source = Path(command[-1])
+            private = read_bytes(private_source.read_bytes(), reading_mode='standard')
+            self.assertEqual([item['text'] if isinstance(item, dict) else item for item in private['paragraphs']],
+                             ['正文', notice])
+            streams = document(parts=[(('正文\r' + notice + '\r').encode('utf-16le'), False)])
+            private_source.with_suffix('.doc').write_bytes(synthetic_cfb({name[0]: data for name, data in streams.items()}))
+            return MagicMock(returncode=0, stdout='converted', stderr='')
+
+        stdout = io.StringIO()
+        with (self.working(), patch('export_wps.find_soffice', return_value='/usr/bin/soffice'),
+              patch('export_wps.subprocess.run', side_effect=fake_converter),
+              patch.object(sys, 'argv', ['export_wps.py', 'convert', 'input.docx', '--backend', 'libreoffice',
+                                         '--output', 'marked.doc', '--ai-notice']),
+              contextlib.redirect_stdout(stdout), self.assertRaises(SystemExit) as exit_status):
+            export_cli()
+        self.assertEqual(exit_status.exception.code, 0, stdout.getvalue())
+        result = json.loads(stdout.getvalue())
+        self.assertTrue(result['ai_notice_verified'])
+        self.archived(result, 'marked.doc')
+        self.assertEqual((self.root / 'input.docx').read_bytes(), original)
         self.assertNotIn('wps-test', notice)
         self.assertNotIn('output/', notice)
 
@@ -730,6 +786,56 @@ class DeliveryTests(unittest.TestCase):
             installed.chmod(0o700)
             for path in installed.rglob('*'):
                 path.chmod(0o700 if path.is_dir() else 0o600)
+
+    def test_same_turn_safe_replacement_and_cross_turn_protection(self):
+        previous_env = os.environ.get('ROUTER_CONFIG_VARIABLES')
+        try:
+            os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'wps-q1'}]})
+            create = self.cli('run_wps_task.py', 'create', 'report.wps', stdin=json.dumps(SPEC))
+            self.assertEqual(create.returncode, 0, create.stderr)
+            latest = json.loads(create.stdout)
+            self.assertTrue(latest['same_turn_edit_ready'])
+            for old, new in [('Reliable', 'Updated'), ('Updated', 'Final')]:
+                previous = latest['sha256']
+                process = self.cli('run_wps_edit.py', 'text', 'report.wps', 'report.wps',
+                                   '--find', old, '--replace', new, '--expected-input-sha256', previous)
+                self.assertEqual(process.returncode, 0, process.stderr)
+                latest = json.loads(process.stdout)
+                self.assertTrue(latest['archive_verified'])
+                self.assertTrue(latest['same_turn_edit_ready'])
+            before = (self.root / 'report.wps').read_bytes()
+            stale = self.cli('run_wps_edit.py', 'text', 'report.wps', 'report.wps',
+                             '--find', 'Final', '--replace', 'Stale', '--expected-input-sha256', previous)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertEqual(before, (self.root / 'report.wps').read_bytes())
+            self.assertEqual(before, (self.root / 'output/wps-q1/report.wps').read_bytes())
+            from read_wps import read_bytes
+            self.assertIn('Final text', str(read_bytes((self.root / 'report.wps').read_bytes())))
+            repeat = self.cli('run_wps_task.py', 'create', 'report.wps', stdin=json.dumps(SPEC))
+            self.assertNotEqual(repeat.returncode, 0)
+            main_bytes = (self.root / 'report.wps').read_bytes()
+            arch_bytes = (self.root / 'output/wps-q1/report.wps').read_bytes()
+            self.assertEqual(main_bytes, arch_bytes)
+            self.assertEqual([p.name for p in (self.root / 'output/wps-q1').iterdir()], ['report.wps'])
+
+            # Mid-edit failure preserves v3
+            bad = self.cli('run_wps_task.py', 'create', 'report.wps', stdin='{bad json')
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertEqual((self.root / 'report.wps').read_bytes(), main_bytes)
+            self.assertEqual((self.root / 'output/wps-q1/report.wps').read_bytes(), arch_bytes)
+
+            # Cross-turn switch to q2 refuses overwrite via run_wps_job.py
+            os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'wps-q2'}]})
+            job = {'script': 'run_wps_task.py', 'arguments': ['create', 'report.wps', '--spec', '@spec'],
+                   'output': 'report.wps', 'configs': {'spec': SPEC}}
+            cross = self.cli('run_wps_job.py', stdin=json.dumps(job))
+            self.assertNotEqual(cross.returncode, 0)
+            self.assertEqual((self.root / 'report.wps').read_bytes(), main_bytes)
+        finally:
+            if previous_env is None:
+                os.environ.pop('ROUTER_CONFIG_VARIABLES', None)
+            else:
+                os.environ['ROUTER_CONFIG_VARIABLES'] = previous_env
 
 
 if __name__ == '__main__':

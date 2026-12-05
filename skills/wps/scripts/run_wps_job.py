@@ -98,8 +98,20 @@ def _command(spec):
     for item in protected:
         _normalize_protected_path(item)  # Validate raw spelling before Path normalizes it.
         validate_input_path(Path(item))
-    output = validate_output_path(Path(spec['output']), protected_inputs=protected)
-    if output.exists():
+    from _wps_artifact_runtime.archive_delivery import edit_destination
+    output = Path(spec['output'])
+    same_source = script == SCRIPTS[1] and arguments[input_index] == spec['output']
+    if same_source:
+        if '--allow-lossy-reflow' in arguments:
+            raise ValueError('Lossy reflow requires a distinct output')
+        output = Path(edit_destination(arguments[input_index], spec['output']))
+        arguments = list(arguments)
+        arguments[output_index] = str(output)
+    owned = same_source and str(output) == spec['output']
+    if owned:
+        protected = [item for item in protected if item != str(output)]
+    validate_output_path(output, protected_inputs=protected)
+    if output.exists() and not owned:
         raise ValueError('Output already exists; choose a new filename')
     configs = spec.get('configs', {})
     if (not isinstance(configs, dict) or len(configs) > 8

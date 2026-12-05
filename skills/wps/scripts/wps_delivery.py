@@ -3,8 +3,10 @@ from collections import defaultdict
 from pathlib import Path
 import re
 from _wps_artifact_runtime.archive_delivery import (
-    ARCHIVE_CONTRACT, ArchiveEvidenceError, archive_delivery, archive_failure_code, archive_receipt, validate_delivery_output,
+    ARCHIVE_CONTRACT, ArchiveEvidenceError, active_edit, archive_delivery, archive_failure_code,
+    archive_receipt, validate_delivery_output,
 )
+from _wps_artifact_runtime.artifact_files import _paths_alias
 from wps_task_paths import verify_delivery_output
 
 MAX_DIAGNOSTIC_SAMPLES = 12
@@ -129,6 +131,8 @@ def format_write_receipt(result, *, output, verbose=False):
         **archive,
         'cleanup_complete': result.get('cleanup_complete') is True and residual_count == 0,
     }
+    if result.get('ai_notice_verified') is True:
+        receipt['ai_notice_verified'] = True
     if 'reason_code' in delivery and delivery.get('reason_code') is not None:
         reason_code = _stable_contract_value(delivery.get('reason_code'))
         if reason_code is not None:
@@ -198,6 +202,10 @@ def apply_deferred_cleanup(result, scope):
         issue = {'reason': 'Archive temporary cleanup incomplete'}
         if issue not in issues:
             issues.append(issue)
+    if complete and delivery:
+        from _wps_artifact_runtime.archive_delivery import refresh_edit_readiness
+        refresh_edit_readiness(delivery)
+        result['same_turn_edit_ready'] = delivery.get('same_turn_edit_ready') is True
     result.update(business_cleanup_complete=business_complete, cleanup_complete=complete, cleanup_issues=issues)
     return result
 
@@ -234,6 +242,8 @@ def finish_delivery(result, output, protected_inputs=()):
             if value is not None:
                 item = Path(value)
                 protected.append(item.relative_to(task) if item.is_absolute() else item)
+        if active_edit(path) is not None:
+            protected = [item for item in protected if not _paths_alias(path, item)]
         attempted = True
         diagnostic_code = 'archive_exception'
         delivery = archive_delivery([path], protected, expected_sha256=result['published_sha256'])

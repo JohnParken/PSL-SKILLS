@@ -708,7 +708,7 @@ class Workbook:
         self.parts["[Content_Types].xml"] = types.toxml(encoding="utf-8")
         self.changed.update(removed | {path, "[Content_Types].xml"})
 
-    def save(self, path):
+    def save(self, path, *, ai_notice=False, ai_notice_cell=None):
         from xlsx_delivery import validate_delivery_output
         path = validate_delivery_output(path)
         self.flush()
@@ -720,13 +720,22 @@ class Workbook:
                     data = re.sub(br'^<\?xml\s+[^?]*\?>\s*', b'', data, count=1)
                     self.parts[name] = b'<?xml version="1.0" encoding="UTF-8"?>\n' + data
         path = Path(path)
-        if path.exists():
+        from xlsx_delivery import publish_output_bytes, active_edit
+        base = active_edit(path)
+        replace_identity = base[2] if base else None
+        if path.exists() and replace_identity is None:
             raise ValueError("Output already exists; choose a new filename")
         if path.suffix.lower() not in (".xlsx", ".xlsm"):
             raise ValueError("Output must be .xlsx or .xlsm")
         macro = b"macroEnabled" in self.parts["[Content_Types].xml"]
         if macro != (path.suffix.lower() == ".xlsm"):
             raise ValueError("Output extension must match workbook macro content type")
+        from xlsx_ai_notice import apply_notice, options_for_save, require_xlsx_output, verify_serialized_notice
+        notice_options = options_for_save(path, ai_notice, ai_notice_cell)
+        require_xlsx_output(path, notice_options)
+        notice_receipt = apply_notice(self, notice_options) if notice_options is not None else None
+        if notice_receipt is not None:
+            self.flush()
         for name, data in self.parts.items():
             if name.endswith((".xml", ".rels")):
                 xml(data)
@@ -735,15 +744,14 @@ class Workbook:
         with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in self.parts.items():
                 archive.writestr(self.infos.get(name, name), data)
-        created = False
-        try:
-            with path.open("xb") as output:
-                created = True
-                output.write(payload.getvalue())
-        except BaseException:
-            if created:
-                path.unlink(missing_ok=True)
-            raise
+        serialized = payload.getvalue()
+        if notice_receipt is not None:
+            verify_serialized_notice(serialized, notice_receipt)
+        publish_output_bytes(path, serialized, same_turn_identity=replace_identity)
+        if notice_receipt is not None:
+            self.ai_notice_result = notice_receipt
+        elif hasattr(self, "ai_notice_result"):
+            del self.ai_notice_result
         return hashlib.sha256(payload.getbuffer()).hexdigest()
 
     def inspect(self):

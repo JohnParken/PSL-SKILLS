@@ -55,7 +55,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 按最终页序列出互异 SVG；每页相同零原点 viewBox。convert 仅接受文档内 `#id` 或内嵌 PNG/JPEG/SVG 资源，不自动访问外部 URL、本地图片、data-icon 或外置 native payload。build 的显式资源映射例外见下方。原生对象示例见 `<skill-root>/references/native-objects.md`。图片不会自动变为可编辑图表。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"简版.pptx\" \"page_01.svg\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"简版.pptx\" \"page_01.svg\" --ai-notice")
 ```
 
 完整 builder 的 `build.json` 最小例子：
@@ -68,7 +68,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" build \"汇报.pptx\" \"build.json\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" build \"汇报.pptx\" \"build.json\" --ai-notice")
 ```
 
 `slides` 每项为 `svg` 与可选字符串 `notes`。notes 是普通演讲者备注，不是旁白音轨。`audio`、`transition_sound`、旁白时间及动画声音配置不再支持，输入须明确失败，不能静默忽略。`layouts` 为明确列出的布局定义 SVG 名单，不根据外观自动升级 Master/Layout。`options` 接受受控 builder 参数，例如 transition、auto_advance、animation、animation_duration、animation_trigger、animation_config、doc_metadata、image_quality、text_flow、primary_language。结构/动画仍须满足上游契约；未知键、类型错误和 filesystem-valued 参数拒绝，不能传 cache_dir、resource_root、危险兼容开关或任意 source_package。
@@ -113,7 +113,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" rebuild \"重建.pptx\" \"rebuild.json\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" rebuild \"重建.pptx\" \"rebuild.json\" --ai-notice")
 ```
 
 修改某页时，先按 `<skill-root>/references/workflows.md#临时输入清理` 一次登记本轮工作区 ZIP、全部编辑 SVG、重建 JSON 和需要的页序 JSON。用 `import 工作区.zip 原稿.pptx --cleanup-manifest 清单.json` 创建临时工作区，再用 `tl_pptx.py workspace-copy 工作区.zip 实际页面.svg edited_01.svg --cleanup-manifest 清单.json` 取得每页副本。后者回执 `status=copied`、`archive_status=not_required`；确认回执和实物后只改授权内容。将 `edits` 写为 `{"实际页面.svg":"edited_01.svg"}`，键取自真实导入回执。保留已有身份和原生引用属性，不新增未经登记的外部引用。完成重建与归档核验后，按原清单清理草稿。
@@ -142,7 +142,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" text-outline \"轮廓.svg\" \"轮廓.json\"")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"轮廓.pptx\" \"轮廓.svg\"")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_pptx.py\" convert \"轮廓.pptx\" \"轮廓.svg\" --ai-notice")
 ```
 
 `轮廓.json` 示例（字体必须由用户提供并授权，示例名称不是随包字体）：

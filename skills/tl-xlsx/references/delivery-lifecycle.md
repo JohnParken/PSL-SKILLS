@@ -1,22 +1,28 @@
 # 文件交付生命周期、复杂 JSON 调用模板与故障恢复
 
+用户限定只有指定工作表时，每次写入均使用外层 `--ai-notice-cell 表名 单元格`，选已核实可见、无业务值及公式的空格或已有同句的位置。创建和编辑都不能额外加表。以下 `--ai-notice` 默认页示例仅适用于允许增加声明页的任务。
+
 面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
 
 ## 受控运行器 `run_xlsx_task.py` 与自动归档覆盖
 
-所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出及专项报表在原有自动收尾触发点归档，并在顶层回执保留发布 SHA-256。该摘要必须来自本次 `Workbook.save()` 返回值，或来自实际写入的 UTF-8 CSV/TSV 字节；禁止在归档时从磁盘重算摘要来重建发布身份。白名单覆盖全部 12 个写文件 CLI：
+所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出及专项报表在原有自动收尾触发点归档，并在顶层回执保留发布 SHA-256。该摘要必须来自本次 `Workbook.save()` 返回值，或来自实际写入的 UTF-8 CSV/TSV 字节；禁止在归档时从磁盘重算摘要来重建发布身份。当前白名单包含 10 个写文件 CLI：
 - `stdlib_xlsx.py`（`create` / `edit` / `calculate`）
 - `xlsx_tabular.py`（`import` / `export`）
 - `xlsx_result_export.py`
-- 含 `--xlsx` 报告导出的专项脚本：`xlsx_management.py`、`xlsx_dashboard.py`、`xlsx_deposits.py`、`xlsx_deposit_structure.py`、`xlsx_customers.py`、`xlsx_maturity.py`、`xlsx_daily.py`、`xlsx_reconcile.py`、`xlsx_management_policy.py`
+- 含 `--xlsx` 报告导出的专项脚本：`xlsx_management.py`、`xlsx_dashboard.py`、`xlsx_deposits.py`、`xlsx_deposit_structure.py`、`xlsx_customers.py`、`xlsx_reconcile.py`、`xlsx_management_policy.py`
 
-普通创建用 `--create 输出.xlsx`，stdin 直接传含 `sheets` 的工作簿 JSON；仅在显式选择可读预设时，可在同一对象中并列可选的 `appearance`。默认报表布局不需要该字段。快捷入口将 `sheets` 与 `appearance` 注册到和任务封装 `@spec`、`@appearance` 相同的配置机制；封装仍支持 `@appearance`。需要其他显式子命令选项、编辑或写入操作时，用下面的任务封装。stdin JSON 语法错误退出 1，回执返回 `reason_code=invalid_json` 和一基 `line`、`column`，在配置落盘之前停止。
+Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明参数。它在最终 `Workbook.save()` 前写入固定文本“本内容由AI生成，仅供参考。”，发布摘要随后覆盖含声明的实际字节；运行器只把私有标记上下文绑定到最终输出路径，不影响子进程的临时构建。没有已有声明时默认新增可见 `AI生成声明` 页；需要保留原工作表结构时传 `--ai-notice-cell 工作表 单元格`，仅接受可见工作表上非隐藏行列的空单元格、合并区域起始格或已有同一文本，公式、业务值、隐藏位置及合并区非起始格均拒绝。回执含 `ai_notice.status/sheet/cell`。CSV/TSV 固定文本输出在启动子进程前拒绝此选项。
+
+`xlsx_daily.py` 与 `xlsx_maturity.py` 不在受控运行器白名单，其直连 `--xlsx` 输出不会应用声明。需要声明的报告应先取得 JSON 结果，再通过运行器调用 `xlsx_result_export.py`；它支持 `daily_summary_v1` 和 `management_wide_v1`，可将结果对象作为 `configs.result`，参数写为 `arguments: ["@result", "报告.xlsx"]` 并在外层加 `--ai-notice`。如果结果 schema 不符合导出器支持范围，则停止并报告，不直接生成一个未标记的 Skill 交付文件。
+
+普通 Skill 交付创建用 `--ai-notice --create 输出.xlsx`，stdin 直接传含 `sheets` 的工作簿 JSON；仅在显式选择可读预设时，可在同一对象中并列可选的 `appearance`。默认报表布局不需要该字段。快捷入口将 `sheets` 与 `appearance` 注册到和任务封装 `@spec`、`@appearance` 相同的配置机制；封装仍支持 `@appearance`。需要其他显式子命令选项、编辑或写入操作时，用下面的任务封装。stdin JSON 语法错误退出 1，回执返回 `reason_code=invalid_json` 和一基 `line`、`column`，在配置落盘之前停止。
 
 任务封装必须提供 `arguments`。对 `stdlib_xlsx.py` 的 `create`、`edit`、`calculate`，`script` 可省略并默认使用该脚本，顶层 `output` 可省略并从对应命令位置取得。显式提供的 `script` 或 `output` 不会被当作缺省值；`output` 必须是安全裸文件名并与命令输出完全一致。其他白名单脚本仍须显式提供 `script` 和 `output`。
 
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用）。快捷 `--create` 将输入 `sheets` 和可选顶层 `appearance` 映射为这些已登记配置。创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
-2. **输出防覆盖与自动版本递增**：显式提供时，`output` 与 `arguments` 中的输出文件名必须完全一致；两者均须通过任务根 `./` 下裸文件名校验。仅对 `stdlib_xlsx.py` 写入命令省略 `output` 时，使用命令已有的输出参数并执行同一校验。若主目录或本轮归档目录已存在同名文件，自动递增为 `报告_第2版.xlsx`、`报告_第3版.xlsx`（最多尝试 1000 个候选），绝不覆盖旧文件；后续回读验收与交付均以回执返回的实际 `output` 为准。
+2. **输出防覆盖与自动版本递增**：显式提供时，`output` 与 `arguments` 中的输出文件名必须完全一致；两者均须通过任务根 `./` 下裸文件名校验。仅对 `stdlib_xlsx.py` 写入命令省略 `output` 时，使用命令已有的输出参数并执行同一校验。连续编辑须从上次回执的实际文件名读取。有效 questionId 下，只有编辑本轮已发布且主文件、归档仍与记录一致的同一文件，才更新原名；跨轮接收的文件保留为输入，第一次同名编辑另存可用版本。发布成功而归档失败时保留主文件，使用该次发布摘要补归档后再继续同名编辑。 运行器为独立新建的重名成果自动选用下一版本。
 3. **自动收尾与精简回执**：子进程退出后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
 
 主文件已写入且收尾状态确定时，公式 `incomplete` 和已保留特殊公式缓存的 `partial` 编辑均默认输出精简回执，分别退出 2 和 3。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。`--preserve-caches` 的精简回执报告 `calculation_status="not_run"`。逐格诊断和清理明细使用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果。归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。清理异常或发布结果不明时检查原回执和原清理清单。
@@ -31,7 +37,7 @@
 
 先按原发布摘要核验归档副本，再清理归档暂存及本轮登记的配置。归档暂存有残留时继续清理可确认归属的业务配置。已核验归档保留 `archive_status=success` 和 `archive_verified=true`，清理结果另报 `cleanup_complete=false`。
 
-归档读取本轮环境 `ROUTER_CONFIG_VARIABLES` 中的 `questionId`，核对源与目标 SHA-256。保留回执中的机器字段 `archive_message` 供内部核验，面向用户仅按完整核验后的状态采用 `archive_user_notice` 或等义话术：
+归档读取本轮环境 `ROUTER_CONFIG_VARIABLES` 中的 `questionId`，核对源与目标 SHA-256。保留回执中的机器字段 `archive_message` 供内部核验，面向用户仅按完整核验后的状态逐字采用最新回执的 `archive_user_notice`（多件交付只有全部通过才显示完整成功提示）：
 - 默认回执 `archive_status="success"` 且 `archive_verified=true` 表示非空完整清单的每项均已复制或为已核验同内容副本。完整回执在 `delivery.files` 中逐项核对。此时采用“🎉 文件归档成功，请到云空间查看。 ☁️✨”。
 - 汇总 `partial`（部分文件成功、部分未完成）：“部分文件归档成功，请到云空间查看已归档文件；其余文件归档未完成。”
 - 汇总 `failed`：“🥺 本次归档未完成，请先核对文件结果。 📄”（保留已生成主文件，绝不回滚或重跑业务生成）。
@@ -43,7 +49,7 @@
 当创建规格或分析配置包含大段批量单元格、多层嵌套结构、双引号或反斜杠时，禁止手拼长 JSON 字符串；使用同一部署解释器通过 stdin 运行内联 Python 构造 `dict/list` 并以 `json.dumps(..., ensure_ascii=False, allow_nan=False)` 字节流交给 `run_xlsx_task.py`（零临时 `.py`/`.json` 落盘，注意生产保留 `-I -B` 而绝不加 `-S`）：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root>\" \"报告.xlsx\" <<'PY_SPEC'\nimport json\nfrom pathlib import Path\nimport subprocess\nimport sys\n\nroot = Path(sys.argv[1])\noutput = sys.argv[2]\nspec = {\n    \"sheets\": [{\"name\": \"Data\", \"cells\": {\n        \"A1\": {\"value\": '说明：客户说\"已确认\"；字面文本 C:\\\\资料 与 $(echo 未执行)。'},\n        \"B1\": {\"value\": 42, \"number_format\": \"#,##0\"}\n    }}]\n}\nrequest = {\n    \"script\": \"stdlib_xlsx.py\",\n    \"arguments\": [\"create\", \"@spec\", output],\n    \"output\": output,\n    \"configs\": {\"spec\": spec}\n}\ncommand = [sys.executable, \"-I\", \"-B\", str(root / \"scripts/run_xlsx_task.py\")]\ntry:\n    payload = json.dumps(request, ensure_ascii=False, allow_nan=False).encode(\"utf-8\")\nexcept (TypeError, ValueError, OverflowError):\n    print(\"spec_serialization_failed: correct the Python data structure\", file=sys.stderr)\n    raise SystemExit(2)\ntry:\n    result = subprocess.run(command, input=payload, check=False)\nexcept OSError:\n    print(\"runner_not_started: check the confirmed interpreter and Skill path\", file=sys.stderr)\n    raise SystemExit(1)\nraise SystemExit(result.returncode)\nPY_SPEC\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root>\" \"报告.xlsx\" <<'PY_SPEC'\nimport json\nfrom pathlib import Path\nimport subprocess\nimport sys\n\nroot = Path(sys.argv[1])\noutput = sys.argv[2]\nspec = {\n    \"sheets\": [{\"name\": \"Data\", \"cells\": {\n        \"A1\": {\"value\": '说明：客户说\"已确认\"；字面文本 C:\\\\资料 与 $(echo 未执行)。'},\n        \"B1\": {\"value\": 42, \"number_format\": \"#,##0\"}\n    }}]\n}\nrequest = {\n    \"script\": \"stdlib_xlsx.py\",\n    \"arguments\": [\"create\", \"@spec\", output],\n    \"output\": output,\n    \"configs\": {\"spec\": spec}\n}\ncommand = [sys.executable, \"-I\", \"-B\", str(root / \"scripts/run_xlsx_task.py\"), \"--ai-notice\"]\ntry:\n    payload = json.dumps(request, ensure_ascii=False, allow_nan=False).encode(\"utf-8\")\nexcept (TypeError, ValueError, OverflowError):\n    print(\"spec_serialization_failed: correct the Python data structure\", file=sys.stderr)\n    raise SystemExit(2)\ntry:\n    result = subprocess.run(command, input=payload, check=False)\nexcept OSError:\n    print(\"runner_not_started: check the confirmed interpreter and Skill path\", file=sys.stderr)\n    raise SystemExit(1)\nraise SystemExit(result.returncode)\nPY_SPEC\n")
 ```
 
 ## 自定义临时文件登记 `xlsx_lifecycle.py` 与单独归档重试
@@ -66,3 +72,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - **工具回传与子进程诊断**：核对宿主工具真实退出码、截断标记与 `child_execution`（`exited` / `signaled` / `timeout` / `not_started`）。若子进程超时、被信号终止或 `output_may_exist=true`，先在 `./` 顶层核实已生成文件与原清单状态，禁止盲目重跑有写入副作用的命令。宿主转存 `/large_tool_results/` 时仅用宿主 `read_file` 分段核对全文。
 - **受控生命周期副本**。来源版本、转换后 SHA-256 及 TL-XLSX 的摘要绑定差异记录于 `<skill-root>/references/lifecycle-upstream.json`，由仓库一致性测试核对。运行时使用本包自带实现，要求 `dir_fd`、`O_NOFOLLOW`、`O_DIRECTORY` 安全目录操作。
+
+原生 create/edit 请求（含旧 JSON 命令）必须显式选择外层声明参数。已有唯一可见声明时，普通模式沿用其位置；显式目标与已有位置不同、已有多份或无法确认可见时拒绝发布。

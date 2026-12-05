@@ -424,6 +424,10 @@ def compact_write_receipt(receipt):
     """Return a concise write receipt on clean completion."""
     from archive_delivery import archive_receipt  # pylint: disable=import-outside-toplevel
     out = {'status': receipt.get('status'), 'output': receipt.get('output')}
+    if (receipt.get('result') or {}).get('ai_notice_verified') is True:
+        out['ai_notice_verified'] = True
+    if 'cleanup_complete' in receipt:
+        out['cleanup_complete'] = receipt['cleanup_complete']
     out.update(archive_receipt(receipt, receipt.get('final_deliverables', []),
                                attempted=receipt.get('archive_attempted'), sha256=receipt.get('sha256')))
     for field in ('reason_code', 'fallback_reason'):
@@ -457,11 +461,10 @@ def compact_write_receipt(receipt):
     return out
 
 
-def finish(root, data, summary, *, name, protected, status, exact_name, task_id=None, archive_requested=True):
+def finish(root, data, summary, *, name, protected, status, exact_name, task_id=None, archive_requested=True, edit_source=None, base=None):
     """Publish a verified file and archive it with a separate result state."""
-    from archive_delivery import (archive_receipt, choose_delivery_output, finalize_delivery,  # pylint: disable=import-outside-toplevel
-                                  validate_delivery_output)
-    from tl_recovery import publish, task_lock  # pylint: disable=import-outside-toplevel
+    from archive_delivery import archive_receipt, finalize_delivery, refresh_edit_readiness  # pylint: disable=import-outside-toplevel
+    from tl_recovery import prepare_same_turn_delivery, publish, task_lock  # pylint: disable=import-outside-toplevel
 
     warnings = summary.get('layout', {}).get('pagination_warnings', [])
     layout_warnings = [f"layout-warning: {item['code']} {item['location']} {item['message']}" for item in warnings[:100]]
@@ -485,10 +488,9 @@ def finish(root, data, summary, *, name, protected, status, exact_name, task_id=
         return result
 
     with task_lock(root, wait=True):
-        validate_delivery_output(name, protected)
         for _ in range(4):
-            candidate = name if exact_name else str(choose_delivery_output(Path(name), protected_inputs=protected))
-            receipt, result = publish(root, candidate, data, status=status, finalize=archive, task_id=task_id)
+            candidate, protected, replace_identity = prepare_same_turn_delivery(name, protected, exact_name, edit_source, base)
+            receipt, result = publish(root, candidate, data, status=status, finalize=archive, task_id=task_id, edit_base=base if replace_identity else None)
             if exact_name or not receipt.get('output_collision') or not receipt['cleanup_complete']:
                 break
     cleanup = {key: receipt[key] for key in ('cleanup_complete', 'manifest_removed')}
@@ -515,6 +517,8 @@ def finish(root, data, summary, *, name, protected, status, exact_name, task_id=
     if result.get('temporary_residuals'):
         cleanup['cleanup_complete'] = False
         cleanup['archive_cleanup_unresolved'] = True
+    if cleanup['cleanup_complete']:
+        refresh_edit_readiness(result)
     result.update(task_state, **archive_receipt(result, final_deliverables, attempted=archive_attempted, sha256=digest),
                   task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete')
     return result, 0 if cleanup['cleanup_complete'] else 3
@@ -578,10 +582,25 @@ def execute(args, cache_delivery=None):
                 return {'status': 'error', 'task_status': 'recovery_pending', 'task_manifest': args.manifest,
                         'cleanup': {'cleanup_complete': False, 'manifest_removed': False}, 'error': str(exc)}, 1
         if args.action == 'archive':
-            return archive_file(root, args, Package)
+            from tl_recovery import archive_file
+            return archive_file(root, args, Package, validate, failure)
         package = None
         if args.action not in ('create', 'verify-format'):
-            package = Package(read_task(root, args.source))
+            source_name = args.source.removeprefix('./')
+            if (args.action in ('edit', 'replace', 'comments', 'repack') and '/' not in source_name
+                    and args.output in (None, source_name)):
+                from archive_delivery import edit_base
+                # Listing comments is read-only even while this document awaits archive recovery.
+                try:
+                    args.edit_base = edit_base(source_name)
+                except ValueError as exc:
+                    args.edit_conflict = exc
+            source_bytes = read_task(root, args.source)
+            expected_input = getattr(args, 'expected_input_sha256', None)
+            if expected_input is not None and sha256(source_bytes).hexdigest() != expected_input:
+                raise ValueError('Edit conflict: input changed; read the latest workspace file')
+            package = Package(source_bytes)
+            del source_bytes
             if not args.source.lower().endswith(package.extension):
                 raise ValueError('Document extension does not match its package content type')
         if args.action == 'verify-format':
@@ -634,39 +653,6 @@ def execute(args, cache_delivery=None):
         return write_document(root, args, package)
 
 
-def archive_file(root, args, package_reader):
-    """Retry with the original digest and report failures before the archive call."""
-    from archive_delivery import (ARCHIVE_CONTRACT, ArchiveDigestMismatch, ArchiveEvidenceError, archive_delivery, archive_exit_code,  # pylint: disable=import-outside-toplevel
-                                  archive_failure_code, archive_receipt, valid_publication_sha256)
-    from tl_io import output_name, read_task  # pylint: disable=import-outside-toplevel
-
-    names = []
-    fallback = 'archive_invalid_filename'
-    try:
-        name = output_name(args.source, extension=None)
-        names.append(name)
-        suffix = Path(name).suffix.lower()
-        if suffix in ('.docx', '.dotx') and valid_publication_sha256(args.sha256):
-            fallback = 'archive_source_read_failed'
-            data = read_task(root, name)
-            if sha256(data).hexdigest() != args.sha256:
-                raise ArchiveDigestMismatch('Final file differs from verified publication')
-            fallback = 'archive_document_verification_failed'
-            package = package_reader(data)
-            if suffix != package.extension:
-                raise ArchiveEvidenceError('Document extension does not match its package content type', 'archive_document_extension_mismatch')
-            if validate(package)['status'] != 'verified':
-                raise ValueError('Archive retry requires the exact verified published file')
-    except (OSError, ValueError, BadZipFile) as exc:
-        code = 'archive_source_missing' if isinstance(exc, FileNotFoundError) else archive_failure_code(exc, fallback)
-        files = [{'output': entry, 'archive_status': 'failed', 'archive_verified': False, 'reason_code': code} for entry in names]
-        state = {'archive_contract': ARCHIVE_CONTRACT, 'archive_status': 'failed', 'reason_code': code,
-                 'requested_count': len(names), 'completed_count': 0, 'failed_count': len(files), 'files': files}
-        return {**failure(exc, 'archive'), **state, **archive_receipt(state, names, attempted=False, sha256=args.sha256)}, 1
-    result = archive_delivery([name], expected_sha256=args.sha256)
-    return result, archive_exit_code(result)
-
-
 def create_verified_bytes(specification, read_image):
     """Snapshot input independently, generate, then verify content before publish."""
     from tl_create import _validate_spec, build_document  # pylint: disable=import-outside-toplevel
@@ -698,6 +684,7 @@ def create_verified_bytes(specification, read_image):
 
 def write_document(root, args, package, *, payload=None):
     """Prepare and validate a document before creating any publication files."""
+    from tl_recovery import has_router
     from tl_io import output_name, read_task, suggested_name  # pylint: disable=import-outside-toplevel
     from tl_package import Package  # pylint: disable=import-outside-toplevel
 
@@ -742,21 +729,34 @@ def write_document(root, args, package, *, payload=None):
             return {'status': 'partial' if details['diagnostics'] else 'ok', **details}, 0
     else:
         data, details = create_verified_bytes(specification, read_image)
+    if hasattr(args, 'edit_conflict'):
+        raise args.edit_conflict
+    base = getattr(args, 'edit_base', None)
+    if base and base[1] != package.sha256:
+        raise ValueError('Edit conflict: document changed during input read')
     if name is None:
         if package is None:
             title = specification.get('metadata', {}).get('title') or next(
                 (block.get('text') or ''.join(run.get('text', '') for run in block.get('runs', []))
                  for block in specification['blocks'] if block['type'] == 'title'), '')
             name = suggested_name(title, '', '文档', extension)
+        elif ('/' not in args.source.removeprefix('./') and Path(args.source).suffix.lower() == extension
+              and (base or has_router())):
+            name = args.source.removeprefix('./')
         else:
             name = suggested_name(Path(args.source).stem, '_批注版' if args.action == 'comments' else '_修订版', '文档副本', extension)
+    if getattr(args, 'ai_notice', False):
+        from tl_ai_notice import apply_ai_notice  # pylint: disable=import-outside-toplevel
+        data = apply_ai_notice(data)
+        details['ai_notice_verified'] = True
     verification = validate(Package(data))
     if verification['status'] != 'verified':
         if not getattr(args, 'verbose', False):
             _compact_validation_result(verification)
         return {'status': 'error', 'verification': verification, 'archive_status': 'not_required'}, 1
     receipt, status = finish(root, data, {**details, **verification}, name=name, protected=protected,
-                             status='verified' if args.action == 'create' else 'edited', exact_name=args.exact_name, task_id=args.task_id)
+                             status='verified' if args.action == 'create' else 'edited', exact_name=args.exact_name,
+                             task_id=args.task_id, edit_source=getattr(args, 'source', None), base=base)
     if status == 0 and isinstance(receipt, dict) and receipt.get('task_status') == 'completed' and not getattr(args, 'verbose', False):
         return compact_write_receipt(receipt), status
     return receipt, status
@@ -851,7 +851,9 @@ def arguments(argv):
             writer.add_argument('--draft-bytes', type=int, help='expected final draft byte count')
         else:
             writer.add_argument('source')
+            writer.add_argument('--expected-input-sha256', help='Require the input digest from the previous write receipt')
         writer.add_argument('output', nargs='?')
+        writer.add_argument('--ai-notice', action='store_true', help='Ensure the final Word file has a visible AI generation notice')
         writer.add_argument('--exact-name', action='store_true')
         writer.add_argument('--task-id', help='optional unique 32-digit lowercase hexadecimal recovery identifier')
         writer.add_argument('--verbose', action='store_true')

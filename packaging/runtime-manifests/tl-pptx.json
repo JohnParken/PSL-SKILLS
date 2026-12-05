@@ -525,6 +525,7 @@
     "scripts/tl_package_guard.py",
     "scripts/tl_payload_guard.py",
     "scripts/tl_pptx.py",
+    "scripts/pptx_ai_notice.py",
     "scripts/tl_quick.py",
     "scripts/tl_rect_boolean.py",
     "scripts/tl_release_integrity.py",

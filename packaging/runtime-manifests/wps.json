@@ -65,6 +65,7 @@
     "scripts/wps_cfb.py",
     "scripts/wps_chart_presentation.py",
     "scripts/wps_chart_workbook.py",
+    "scripts/wps_ai_notice.py",
     "scripts/wps_content_validation.py",
     "scripts/wps_content_view.py",
     "scripts/wps_delivery.py",

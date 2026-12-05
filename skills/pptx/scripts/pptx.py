@@ -48,6 +48,8 @@ def parser() -> argparse.ArgumentParser:
     create_parser.add_argument("output", help="New bare .pptx filename in the task root; never overwritten")
     create_parser.add_argument("--dry-run", action="store_true",
                                help="Validate config, SVGs, conversion and OOXML in memory without writing or archiving")
+    create_parser.add_argument("--ai-notice", action="store_true",
+                               help="Add and verify one visible AI notice text shape on every slide before publication")
     create_parser.add_argument("--verbose", action="store_true", help="Keep full write and archive diagnostics")
     create_parser.add_argument("--readback", action="store_true",
                                help="Inspect the published .pptx from disk, verify SHA-256, and attach a compact readback summary")
@@ -113,7 +115,7 @@ def _write_receipt(value: dict) -> dict:
         "output", "slide_count", "sha256", "structural_validation", "visual_validation",
         "archive_status", "archive_attempted", "final_deliverables", "archive_verified",
         "archive_message", "cleanup_complete", "archive_user_notice", "archive_diagnostics", "reason_code", "readback",
-        "layout_warnings", "sanitized_control_chars", "diagnostics",
+        "layout_warnings", "sanitized_control_chars", "diagnostics", "ai_notice",
     )
     if missing_host:
         fields += ("temporary_files",)
@@ -137,7 +139,8 @@ def main(argv: list[str] | None = None) -> int:
         if command == "check":
             value = check(write_probe=args.write_probe)
         elif command == "create":
-            value = create(args.config, args.output, dry_run=args.dry_run, readback=args.readback)
+            value = create(args.config, args.output, dry_run=args.dry_run, readback=args.readback,
+                           ai_notice=args.ai_notice)
         else:
             options = None
             allow_compat = False

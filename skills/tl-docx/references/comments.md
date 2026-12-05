@@ -17,7 +17,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | `delete` | `id`、`expected_text`。删除单项及其对应锚点，父批注有回复时先逐条处理回复。 |
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" comments \"报告.docx\" \"报告批注.docx\" <<'JSON'\n{\"action\":\"add\",\"paragraph_index\":0,\"expected_text\":\"需核实费用上限\",\"anchor_text\":\"需核实费用上限\",\"text\":\"请补充依据。\",\"author\":\"复核人\"}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" comments \"报告.docx\" \"报告批注.docx\" --ai-notice <<'JSON'\n{\"action\":\"add\",\"paragraph_index\":0,\"expected_text\":\"需核实费用上限\",\"anchor_text\":\"需核实费用上限\",\"text\":\"请补充依据。\",\"author\":\"复核人\"}\nJSON\n")
 ```
 
 范围为正文中的简单单段批注和最多一级回复。经典简单批注可查询、新建、更新和删除，不支持回复或解决状态。已有经典部件保持原格式；复杂内容、活动范围、未知线程元数据或签名文档拒绝写入。不涉及人员/提及、云端同步或真实 Word/WPS 显示。写后重新执行 `list` 核对目标及父子关系，并确认主业务回执。
