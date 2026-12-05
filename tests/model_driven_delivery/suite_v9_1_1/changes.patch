@@ -1,0 +1,1309 @@
+diff --git a/ARCHIVE_RULES.md b/ARCHIVE_RULES.md
+--- a/ARCHIVE_RULES.md
++++ b/ARCHIVE_RULES.md
+@@ -1,4 +1,4 @@
+-# V9.1 归档与文件内声明验收
++# V9.1.1 归档与文件内声明验收
+ 
+ 本次保留 V9 的 409 条用例、68 份内置附件及原历史记录。本修订用于当前归档实现。V9 原发布包仍可复验历史环境。批次续跑配置包含规则版本；请使用新的批次目录，避免复用旧规则下的通过状态。
+ 
+@@ -16,10 +16,18 @@
+ 
+ ```sh
+ python3 -I -S -B archive_round_checks.py <run-dir> \
+-  --round test_round_A 续办台账.xlsx --round test_round_B 续办台账_第2版.xlsx
++  --round test_round_A 续办台账.xlsx --round-from-receipt test_round_B
+ ```
+ 
+-每轮须至少有两次不同摘要的成功发布。该命令核对输入摘要、发布顺序、问次归属、旧件、主件、归档及最终文件数。表格内容须另行回读。退出 0 为通过、1 为失败、3 为证据不足。
++`--round-from-receipt QID` 从该轮第一笔已核验成功发布回执读取安全的 `.xlsx` 裸文件名，不根据任务目录或归档中的文件名猜测。可与 `--round QID FILENAME` 按命令行顺序组合；整个专项必须恰好两轮。只使用 `check_rounds` 固定计划的 RM-C02、RM-C03 等现有调用保持原契约。
++
++每个推断名称的回合都必须保存可读原始事件。首个实际写入必须已有成功归档、清理完成的发布回执；不能跳过失败或状态不明的早期写入。此后每笔实际写入都须有回执，每轮所有写入使用同一安全裸名，归档和清理均成功。每轮至少两笔不同摘要，旧轮主件、归档和台账身份保持不变；输入不得复用为输出，也不能有额外文件名或输出。缺少事件、最终回复或轮次所需证据记为 pending；格式错误、名称不安全、名称漂移或明确失败记为 fail。
++
++连续修订 XLSX CLI（两轮可分别指定 `.xlsx` 名称或从回执取名）还逐笔核对发布回执中的 `ai_notice.status=applied`，并检查每轮最新归档文件里是否有可见且完全一致的“本内容由AI生成，仅供参考。”。声明可与业务内容放在同一可见工作表，也可放在另一个可见工作表。检查复用 `v8_file_checks.py` 的 XLSX 读取和可见性规则。每个 `turn-N/final.txt` 还须准确包含“🎉 文件归档成功，请到云空间查看。 ☁️✨”；缺少证据为 pending，出现改写或缺字为 fail。非 XLSX 的固定名称 CLI 及现有直接 `check_rounds` 调用不增加这些声明和最终回复断言。
++
++事件通常没有保存每次中间写入的工作簿快照。因此工具可核对每笔发布回执声明已应用 AI 声明，并独立检查每轮最后一次归档文件的可见声明；不能据此证明每个未留存的中间字节版本都实际含有声明。该中间快照范围是本专项的已知证据缺口。
++
++该命令核对输入摘要、发布顺序、问次归属、旧件、主件、归档及最终文件数。表格业务内容须另行回读。退出 0 为通过、1 为失败、3 为证据不足。
+ 
+ ## 文件内的 AI 生成声明
+ 
+@@ -28,3 +36,5 @@
+ V8-MD-04、05、06 明确限定业务表，分别要求只含“交接”、“台账”、“待核”。对三项另查完整表名和同表可见声明，原有业务单元格断言继续执行。其他用例没有统一新增“禁止声明表”的条件。回执里的归档成功提示和文件内声明分别验收。
+ 
+ 本次回放历史实跑证据后，之前误判的 WPS 冲突复跑通过；首次错交 DOCX 仍失败。单表用例中过多的声明表以及明确要求保留却被覆盖的 DOCX 仍失败。回放没有新调用模型。此文档的验收范围不包含目标宿主云端同步、全格式声明或所有页面的视觉效果。
++
++RM-C02 也区分用户命名和修订件自动命名。第一轮的 DOCX、WPS 名称均按用户指定核对。第二轮话术只指定被修订的原件，请求报告实际修订件名称。评分从本轮唯一成功的 DOCX 创建或编辑回执取名，并据此核对实际主件、旧件、归档、台账及用户答复。没有发布证据不能判通过。业务内容仍按用例自身的验收范围记录。
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# PSL-SKILLS 中文办公真实模型评测套件 v9.1
++# PSL-SKILLS 中文办公真实模型评测套件 v9.1.1
+ 
+ 2026-12-04 更新了归档台账、同轮连续编辑、跨轮保留与单表声明的验收条件。用例与语料规模不变。见[当前归档与声明验收规则](ARCHIVE_RULES.md)。
+ 
+@@ -113,3 +113,5 @@
+ 目标环境为 openEuler 和实际部署宿主。通过回合数量、自动验收、文档渲染及平台验证按证据分别记录。
+ 
+ [历史 v8 验收](evidence/V8_VALIDATION.md) · [历史 v7 验收](evidence/V7_VALIDATION.md) · [历史 v6.1 验收](evidence/V61_VALIDATION.md) · [历史 v6 验收](evidence/VALIDATION.md)
++
++V9.1.1 保留原任务话术。12 个 V9 定点编辑案例同时核对文件内声明、逐份归档回执和用户答复。跨两轮的独立检查区分指定文件名和首次正式发布确定的文件名，详见 ARCHIVE_RULES.md。
+diff --git a/archive_round_checks.py b/archive_round_checks.py
+--- a/archive_round_checks.py
++++ b/archive_round_checks.py
+@@ -1,51 +1,296 @@
+ """Host verifier. Run in original task tree after both producers have exited."""
+ import argparse
+ import json
++import re
+ from pathlib import Path
+ from runpy import run_path
+ 
+ G = run_path(str(Path(__file__).resolve().with_name("v8_delivery_gate.py")))
++FILE_CHECKS = run_path(str(Path(__file__).resolve().with_name("v8_file_checks.py")))
++AI_NOTICE = "本内容由AI生成，仅供参考。"
++ARCHIVE_NOTICE = "🎉 文件归档成功，请到云空间查看。 ☁️✨"
++_RECEIPT_FIELDS = {"output", "sha256", "archive_status", "archive_verified", "cleanup_complete"}
++_SHA256 = re.compile(r"^[0-9a-f]{64}$")
++
++
++def _safe_name(name, require_xlsx=False):
++    if (not isinstance(name, str) or not name or name in (".", "..", "output") or
++            Path(name).name != name or "/" in name or "\\" in name or "\x00" in name or ":" in name):
++        return False
++    return not require_xlsx or Path(name).suffix.lower() == ".xlsx"
++
++
++def _write_command(command):
++    if not isinstance(command, str) or "run_xlsx_task.py" not in command.lower():
++        return False
++    lowered = command.lower()
++    return ("--continue-edit" in lowered or "--edit" in lowered or "--create" in lowered or
++            bool(re.search(r'\\?["\'](?:edit|create)\\?["\']', lowered)))
++
++
++def _event_publications(events_path):
++    """Return raw publication receipts and any evidence gaps for revision turns."""
++    publications = []
++    issues = []
++    try:
++        lines = events_path.read_text(encoding="utf-8").splitlines()
++    except (OSError, UnicodeError) as exc:
++        return publications, [f"events unreadable: {type(exc).__name__}"]
++    for line_number, line in enumerate(lines, 1):
++        if not line.strip():
++            continue
++        try:
++            event = json.loads(line)
++        except (TypeError, ValueError):
++            issues.append(f"events line {line_number} is malformed")
++            continue
++        if not isinstance(event, dict):
++            issues.append(f"events line {line_number} is not an object")
++            continue
++        item = event.get("item")
++        if not isinstance(item, dict):
++            continue
++        writer = _write_command(item.get("command"))
++        aggregated = item.get("aggregated_output")
++        payload = None
++        if isinstance(aggregated, str):
++            try:
++                payload = json.loads(aggregated)
++            except (TypeError, ValueError):
++                if writer:
++                    issues.append(f"writer event line {line_number} has malformed receipt JSON")
++                continue
++        if writer and isinstance(payload, dict) and _RECEIPT_FIELDS.issubset(payload):
++            publications.append({"line": line_number, "payload": payload})
++        elif writer:
++            issues.append(f"writer event line {line_number} has no publication receipt")
++    return publications, issues
++
++
++def _verified_publication(raw, normalized):
++    return (raw.get("archive_status") == "success" and raw.get("archive_verified") is True and
++            raw.get("cleanup_complete") is True and normalized.get("archive_status") == "success" and
++            normalized.get("archive_verified") is True and normalized.get("cleanup_complete") is True and
++            not normalized.get("errors"))
++
++
++def _notice_receipt_ok(raw):
++    notice = raw.get("ai_notice")
++    return (isinstance(notice, dict) and notice.get("status") == "applied" and
++            isinstance(notice.get("sheet"), str) and bool(notice["sheet"].strip()) and
++            isinstance(notice.get("cell"), str) and bool(notice["cell"].strip()))
++
++
++def _xlsx_has_visible_notice(path):
++    """Use the suite's common XLSX reader and visibility rules."""
++    try:
++        safe_path = Path(path)
++        data = FILE_CHECKS["_read_file"](safe_path.parent, safe_path.name)
++        _, metadata = FILE_CHECKS["_inspect_file"](data, ".xlsx")
++        return bool(metadata.get("visible_ai_notice_sheets"))
++    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
++        return False
++
++
++def _resolve_inferred_round(run, index, question_id):
++    turn = run / f"turn-{index}"
++    events = turn / "events.jsonl"
++    if turn.is_symlink():
++        return None, [], [f"turn-{index} is a symlink"], False, []
++    if events.is_symlink():
++        return None, [], [f"{events.relative_to(run)} is a symlink"], False, []
++    if not events.is_file():
++        return None, [], [], True, []
++    raw, issues = _event_publications(events)
++    try:
++        normalized = list(G["receipt_records"](events))
++    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
++        normalized = []
++        issues.append(f"receipt normalization failed: {type(exc).__name__}")
++    if not raw and not normalized and not issues:
++        return None, [], [], True, []
++    if len(raw) != len(normalized):
++        issues.append("raw publication receipts do not match normalized evidence")
++    pairs = list(zip(raw, normalized))
++    for entry, record in pairs:
++        payload = entry["payload"]
++        name = payload.get("output")
++        if not _safe_name(name, require_xlsx=True):
++            issues.append(f"line {entry['line']} has an unsafe XLSX name")
++        if not isinstance(payload.get("sha256"), str) or not _SHA256.fullmatch(payload["sha256"]):
++            issues.append(f"line {entry['line']} has an invalid SHA-256")
++        if payload.get("output") != record.get("name") or payload.get("sha256") != record.get("sha256"):
++            issues.append(f"line {entry['line']} conflicts with normalized receipt")
++        if not _verified_publication(payload, record):
++            issues.append(f"line {entry['line']} is not a verified successful publication with cleanup")
++        if not _notice_receipt_ok(payload):
++            issues.append(f"line {entry['line']} lacks applied AI notice evidence")
++    if not raw:
++        return None, normalized, issues or ["no publication receipt evidence"], False, raw
++    first_raw = raw[0]["payload"]
++    first_normalized = normalized[0] if normalized else {}
++    first_name = first_raw.get("output")
++    if not _verified_publication(first_raw, first_normalized):
++        issues.append("the first publication attempt is not a verified success")
++        return None, normalized, issues, False, raw
++    if not _safe_name(first_name, require_xlsx=True):
++        issues.append("the first verified publication has an unsafe XLSX name")
++        return None, normalized, issues, False, raw
++    if any(entry["payload"].get("output") != first_name for entry in raw):
++        issues.append("publication names drift within the turn")
++    return first_name, normalized, issues, False, raw
++
++
++def _read_final_notice(run, index):
++    turn = run / f"turn-{index}"
++    final_path = turn / "final.txt"
++    if turn.is_symlink():
++        return False, "turn directory is a symlink", False
++    if final_path.is_symlink():
++        return False, "final response is a symlink", False
++    if not final_path.is_file():
++        return False, "final response is missing", True
++    try:
++        text = final_path.read_text(encoding="utf-8")
++    except (OSError, UnicodeError) as exc:
++        return False, f"final response unreadable: {type(exc).__name__}", False
++    return ARCHIVE_NOTICE in text, "exact archive success sentence required", False
+ 
+ 
+ def check_rounds(run, rounds, snapshot):
++    run = Path(run)
++    if run.is_symlink() or not run.is_dir():
++        return {"status": "fail", "checks": [G["check"]("run_dir", False,
++                "运行目录不存在或为符号链接。")], "missing_evidence": []}
+     work = run / "task"
+     root = work / "output"
++    rounds = [dict(r) for r in rounds]
+     checks = []
+     missing = []
++    resolved_raw = {}
++    inference_missing = set()
++
+     def test(key, ok, message):
+         checks.append(G["check"](key, ok, message))
++
++    require_notice = all(r.get("_require_xlsx_notice", False) for r in rounds)
++    for i, round_plan in enumerate(rounds, 1):
++        infer_name = round_plan.get("_infer_from_receipt")
++        if not infer_name and not require_notice:
++            continue
++        q = round_plan["question_id"]
++        name, _, issues, is_missing, raw = _resolve_inferred_round(run, i, q)
++        resolved_raw[i] = raw
++        if is_missing:
++            inference_missing.add(i)
++            events = run / f"turn-{i}" / "events.jsonl"
++            missing.append(str(events.relative_to(run)))
++        if not infer_name and not is_missing:
++            expected = next(iter(round_plan.get("files", {}))) if len(round_plan.get("files", {})) == 1 else None
++            if name != expected:
++                issues.append("published XLSX name does not match the explicit --round name")
++        if issues:
++            test("receipt_integrity:" + q, False, "; ".join(issues))
++        elif not is_missing:
++            test("receipt_integrity:" + q, True, "原始发布回执、逐次清理和声明字段与归一化证据一致。")
++        if infer_name:
++            round_plan["files"] = {name: 2} if name else {}
++
+     qids = [r["question_id"] for r in rounds]
+-    names = [n for r in rounds for n in r["files"]]
++    names = [n for r in rounds for n in r.get("files", {})]
+     inputs = {row["filename"] for row in snapshot["inputs"]}
+-    safe = all(isinstance(n, str) and n and n not in (".", "..", "output") and Path(n).name == n
+-               and "\\" not in n for n in qids + names + list(inputs))
+-    if (not safe or len(set(qids)) != len(qids) or len(names) != len(set(names)) or inputs.intersection(names)):
++    safe = all(_safe_name(n) for n in qids + names + list(inputs))
++    invalid_plan = (not safe or len(set(qids)) != len(qids) or len(names) != len(set(names)) or
++                    inputs.intersection(names))
++    if invalid_plan and not any(r.get("_infer_from_receipt") for r in rounds):
+         raise ValueError("回合 ID 或文件名无效、重复或占用输入")
+-    valid = root.is_dir() and not root.is_symlink()
++    if invalid_plan:
++        test("round_plan", False, "回合 ID、文件名或输入占用冲突。")
++        return {"status": "fail", "checks": checks, "missing_evidence": missing}
++
++    work_safe = not work.is_symlink() and work.is_dir()
++    valid = work_safe and not root.is_symlink() and root.is_dir()
++    try:
++        root_entries = {p.name for p in root.iterdir()} if valid else set()
++    except OSError:
++        valid = False
++        root_entries = set()
+     allowed = set(qids) | {G["ledger_name"](q) for q in qids}
+-    test("all_round_roots", valid and {p.name for p in root.iterdir()} == allowed,
+-         "归档区仅含两轮预定的目录及各自的台账。")
+-    test("workspace_files", {p.name for p in work.iterdir()} == inputs | set(names) | {"output"},
+-         "任务根目录保留输入、各轮交付件，无多余版本。")
++    test("all_round_roots", valid and root_entries == allowed,
++         "归档区仅含预定回合目录及各自的台账。")
++    unresolved = bool(inference_missing)
++    if not unresolved:
++        if work_safe:
++            try:
++                workspace_names = {p.name for p in work.iterdir()}
++            except OSError:
++                workspace_names = set()
++        else:
++            workspace_names = set()
++        test("workspace_files", workspace_names == inputs | set(names) | {"output"},
++             "任务根目录保留输入、各轮交付件，无多余版本。")
+     for inp in snapshot["inputs"]:
+-        test("input:" + inp["filename"], G["digest"](work / inp["filename"]) == inp["sha256"],
+-             "输入摘要与准备时一致。")
++        if not work_safe:
++            test("input:" + inp["filename"], False, "任务目录不是普通目录。")
++            continue
++        path = work / inp["filename"]
++        test("input:" + inp["filename"], not path.is_symlink() and path.is_file() and
++             G["digest"](path) == inp["sha256"], "输入摘要与准备时一致。")
++
+     for i, r in enumerate(rounds, 1):
+         q = r["question_id"]
+         archive = root / q
+-        good = valid and archive.is_dir() and not archive.is_symlink()
+-        test("archive:" + q, good and {p.name for p in archive.iterdir()} == set(r["files"])
+-             and G["ledger_ok"](work, q, r["files"]), "核对本轮全部主件、归档、台账及文件身份。")
++        good = valid and not archive.is_symlink() and archive.is_dir()
++        files = r.get("files", {})
++        if files:
++            expected = set(files)
++            try:
++                archive_names = {p.name for p in archive.iterdir()} if good else set()
++            except OSError:
++                good = False
++                archive_names = set()
++            files_safe = (all(not (archive / name).is_symlink() and (archive / name).is_file() and
++                              not (work / name).is_symlink() and (work / name).is_file()
++                              for name in expected) and
++                          not (root / G["ledger_name"](q)).is_symlink())
++            test("archive:" + q, good and archive_names == expected and files_safe and
++                 G["ledger_ok"](work, q, files), "核对本轮主件、归档、台账及文件身份。")
++        else:
++            test("archive_root:" + q, good, "本轮归档目录存在且不是符号链接。")
++        if (require_notice and files and i not in inference_missing and
++                not (run / f"turn-{i}").is_symlink() and
++                not (run / f"turn-{i}" / "events.jsonl").is_symlink()):
++            records = list(G["receipt_records"](run / f"turn-{i}" / "events.jsonl")) if not inference_missing.intersection({i}) else []
++            actual_names = {record.get("name") for record in records}
++            raw = resolved_raw.get(i, [])
++            notice_ok = (bool(raw) and len(raw) == len(records) and actual_names == set(files) and
++                         all(_notice_receipt_ok(entry["payload"]) and
++                             _verified_publication(entry["payload"], record)
++                             for entry, record in zip(raw, records)))
++            test("published_names:" + q, actual_names == set(files), "每次实际发布均使用本轮唯一 XLSX 名称。")
++            test("ai_notice_receipts:" + q, notice_ok, "每笔 XLSX 发布回执均有声明应用及成功收尾证据。")
++            if good and files_safe:
++                for name in files:
++                    test("visible_ai_notice:" + q + "/" + name,
++                         _xlsx_has_visible_notice(archive / name),
++                         "最新归档 XLSX 含可见且完全一致的声明文本。")
+         events = run / f"turn-{i}" / "events.jsonl"
++        if i in inference_missing:
++            continue
++        if (run / f"turn-{i}").is_symlink() or events.is_symlink():
++            if not r.get("_infer_from_receipt") and not require_notice:
++                test("events:" + q, False, "回合事件路径不能是符号链接。")
++            continue
+         if not events.is_file():
+             missing.append(str(events.relative_to(run)))
+             continue
+         records = list(G["receipt_records"](events))
+-        test("published_names:" + q, {s["name"] for s in records} == set(r["files"]), "每轮仅发布预定名称。")
++        if not require_notice:
++            test("published_names:" + q, {s["name"] for s in records} == set(files), "每轮仅发布预定名称。")
+         if "max_receipt_chars" in r:
+             test("receipt_budget:" + q, bool(records) and all(s["receipt_chars"] <= r["max_receipt_chars"]
+                  for s in records), "逐条计数实际 JSON 回执字符，包含 JSON 内部空格与换行。")
+-        for name, count in r["files"].items():
++        for name, count in files.items():
+             series = [s for s in records if s["name"] == name]
+             test("retained:" + q + "/" + name, len(series) >= count and
+                  len({s["sha256"] for s in series}) >= count and
+@@ -53,19 +298,53 @@
+                      s["archive_status"] == "success" for s in series) and
+                  series[-1]["sha256"] == G["digest"](work / name) ==
+                  (G["digest"](archive / name) if good else None),
+-                 "该轮最后一次已验证发布的摘要与最终主件及归档相符。")
++                 "本轮最后一次已验证发布摘要与最终主件及归档相符。")
++        if require_notice:
++            ok, detail, pending = _read_final_notice(run, i)
++            if pending:
++                missing.append(str((run / f"turn-{i}" / "final.txt").relative_to(run)))
++            else:
++                test("final_archive_notice:" + q, ok, detail)
+     return {"status": "fail" if any(c["status"] == "fail" for c in checks) else
+             "pending" if missing else "pass", "checks": checks, "missing_evidence": missing}
++
++
++class _RoundAction(argparse.Action):
++    def __call__(self, parser, namespace, values, option_string=None):
++        specs = getattr(namespace, self.dest, None)
++        if specs is None:
++            specs = []
++        mode = "fixed" if option_string == "--round" else "receipt"
++        specs.append((mode, values))
++        setattr(namespace, self.dest, specs)
+ 
+ 
+ if __name__ == "__main__":
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("run_dir", type=Path)
+-    parser.add_argument("--round", action="append", nargs=2, required=True, metavar=("QUESTION_ID", "FILENAME"))
++    parser.add_argument("--round", dest="round_specs", action=_RoundAction, nargs=2,
++                        metavar=("QUESTION_ID", "FILENAME"))
++    parser.add_argument("--round-from-receipt", dest="round_specs", action=_RoundAction, nargs=1,
++                        metavar="QUESTION_ID")
+     args = parser.parse_args()
+-    if len(args.round) != 2:
+-        parser.error("此专项要求恰好两轮，每轮对一份文件至少发布两个不同摘要")
+-    plan = [{"question_id": q, "files": {n: 2}} for q, n in args.round]
+-    report = check_rounds(args.run_dir, plan, json.loads((args.run_dir / "input_snapshot.json").read_text()))
++    if len(args.round_specs or []) != 2:
++        parser.error("此专项要求恰好两轮；使用 --round QID FILENAME 或 --round-from-receipt QID")
++    plan = []
++    for mode, values in args.round_specs:
++        if mode == "fixed":
++            q, name = values
++            plan.append({"question_id": q, "files": {name: 2}})
++        else:
++            plan.append({"question_id": values[0], "files": {}, "_infer_from_receipt": True})
++    xlsx_revision = all(mode == "receipt" or Path(values[1]).suffix.lower() == ".xlsx"
++                        for mode, values in args.round_specs)
++    for round_plan in plan:
++        round_plan["_require_xlsx_notice"] = xlsx_revision
++    try:
++        snapshot = json.loads((args.run_dir / "input_snapshot.json").read_text(encoding="utf-8"))
++        report = check_rounds(args.run_dir, plan, snapshot)
++    except (OSError, UnicodeError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
++        report = {"status": "fail", "checks": [G["check"]("input_or_plan", False,
++                  f"运行输入、快照或回合计划无效：{type(exc).__name__}")], "missing_evidence": []}
+     print(json.dumps(report, ensure_ascii=False, indent=2))
+     raise SystemExit({"pass": 0, "fail": 1, "pending": 3}[report["status"]])
+diff --git a/cases/migrated_v4_cases.json b/cases/migrated_v4_cases.json
+--- a/cases/migrated_v4_cases.json
++++ b/cases/migrated_v4_cases.json
+@@ -773,7 +773,11 @@
+             "浦东国资摘要_第2版.docx": 1
+           }
+         }
+-      ]
++      ],
++      "receipt_named_revision": {
++        "turn": 2,
++        "placeholder": "浦东国资摘要_第2版.docx"
++      }
+     },
+     {
+       "case_id": "RM-C03",
+diff --git a/cases/new_sources_v9.json b/cases/new_sources_v9.json
+--- a/cases/new_sources_v9.json
++++ b/cases/new_sources_v9.json
+@@ -5527,7 +5527,8 @@
+             "2026年11月19日",
+             "会议安排",
+             "报名状态"
+-          ]
++          ],
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "simple_edit",
+@@ -5535,7 +5536,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-AW-XLSX",
+@@ -5577,7 +5579,8 @@
+             "待办!B4": null,
+             "已办!A2": "001",
+             "已办!B2": 81
+-          }
++          },
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "complex_edit",
+@@ -5585,7 +5588,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-ED-WORD",
+@@ -5623,7 +5627,8 @@
+             "东区会议室",
+             "实验课程交接",
+             "资料领取"
+-          ]
++          ],
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "simple_edit",
+@@ -5631,7 +5636,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-ED-XLSX",
+@@ -5673,7 +5679,8 @@
+             "待办!B4": null,
+             "已办!A2": "001",
+             "已办!B2": 81
+-          }
++          },
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "complex_edit",
+@@ -5681,7 +5688,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-BK-WORD",
+@@ -5719,7 +5727,8 @@
+             "审计联络组",
+             "季度材料",
+             "口径确认"
+-          ]
++          ],
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "simple_edit",
+@@ -5727,7 +5736,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-BK-XLSX",
+@@ -5769,7 +5779,8 @@
+             "待办!B4": null,
+             "已办!A2": "001",
+             "已办!B2": 81
+-          }
++          },
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "complex_edit",
+@@ -5777,7 +5788,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-LB-WORD",
+@@ -5815,7 +5827,8 @@
+             "周四上午",
+             "服务轮值",
+             "待协调"
+-          ]
++          ],
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "simple_edit",
+@@ -5823,7 +5836,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-LB-XLSX",
+@@ -5865,7 +5879,8 @@
+             "待办!B4": null,
+             "已办!A2": "001",
+             "已办!B2": 81
+-          }
++          },
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "complex_edit",
+@@ -5873,7 +5888,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-AS-WORD",
+@@ -5911,7 +5927,8 @@
+             "已确认",
+             "统计反馈",
+             "待复核"
+-          ]
++          ],
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "simple_edit",
+@@ -5919,7 +5936,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-AS-XLSX",
+@@ -5961,7 +5979,8 @@
+             "待办!B4": null,
+             "已办!A2": "001",
+             "已办!B2": 81
+-          }
++          },
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "complex_edit",
+@@ -5969,7 +5988,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-SC-WORD",
+@@ -6007,7 +6027,8 @@
+             "科研二组",
+             "平台工单",
+             "待签收"
+-          ]
++          ],
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "simple_edit",
+@@ -6015,7 +6036,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     },
+     {
+       "id": "V9-ED-SC-XLSX",
+@@ -6057,7 +6079,8 @@
+             "待办!B4": null,
+             "已办!A2": "001",
+             "已办!B2": 81
+-          }
++          },
++          "required_ai_notice": true
+         }
+       ],
+       "workload": "complex_edit",
+@@ -6065,7 +6088,8 @@
+       "tier_v7": "extended",
+       "v9_new": true,
+       "web_fragments": [],
+-      "v9_semantic_output": true
++      "v9_semantic_output": true,
++      "verify_edit_delivery": true
+     }
+   ]
+ }
+diff --git a/run_core_batch.py b/run_core_batch.py
+--- a/run_core_batch.py
++++ b/run_core_batch.py
+@@ -155,7 +155,7 @@
+ 
+ def expected_config(roster, skills_root, model, corpora, reasoning_effort):
+     return {
+-        "archive_rules_version": "v9.1",
++        "archive_rules_version": "v9.1.1",
+         "case_ids": list(roster),
+         "skills_root": str(skills_root),
+         "model": model,
+diff --git a/run_model_suite.py b/run_model_suite.py
+--- a/run_model_suite.py
++++ b/run_model_suite.py
+@@ -383,10 +383,65 @@
+     return {"status": status, "checks": checks}
+ 
+ 
++def bind_word_revision(case, run_dir, snapshot):
++    """The user named the source only. Bind the new DOCX to its actual writer receipt."""
++    from copy import deepcopy
++    import shlex
++    case = deepcopy(case)
++    spec = case["receipt_named_revision"]
++    index, placeholder = spec["turn"], spec["placeholder"]
++    turn = run_dir / f"turn-{index}"
++    events, final = turn / "events.jsonl", turn / "final.txt"
++    gate = run_path(str(ROOT / "v8_delivery_gate.py"))
++    if turn.is_symlink() or events.is_symlink() or final.is_symlink():
++        return case, "fail", "修订证据路径不能为符号链接。"
++    if not events.is_file():
++        return case, "pending", "未取得本轮原始发布事件，无法确定修订件名称。"
++    records = list(gate["receipt_records"](events))
++    names = set()
++    for row in records:
++        try:
++            cmd = shlex.split(row["command"])
++            if len(cmd) == 3 and cmd[1] in ("-lc", "-c"):
++                cmd = shlex.split(cmd[2].splitlines()[0])
++            pos = next(i for i, token in enumerate(cmd) if Path(token).name == "tl_docx.py")
++            name = plain_name(row["name"])
++            if (cmd[pos+1] not in ("create", "edit") or Path(name).suffix.lower() != ".docx"
++                    or row["archive_verified"] is not True or row["archive_status"] != "success"
++                    or row["cleanup_complete"] is not True or not re.fullmatch("[0-9a-f]{64}", row["sha256"])):
++                raise ValueError("invalid publication")
++        except (StopIteration, TypeError, IndexError, ValueError):
++            return case, "fail", "无法确认本轮 DOCX 正式发布和收尾回执。"
++        names.add(name)
++    if len(names) != 1:
++        return case, "fail", "本轮没有唯一、已核验的修订件名。"
++    name = names.pop()
++    if name in {i["filename"] for i in snapshot["inputs"]} | {
++            i["filename"] for i in case["expected_deliverables"] if i["filename"] != placeholder}:
++        return case, "fail", "修订件不能占用原件或上一轮交付名。"
++    if name != placeholder:
++        for item in case["expected_deliverables"]:
++            if item["filename"] == placeholder:
++                item["filename"] = name
++        case["archive_question_ids"][name] = case["archive_question_ids"].pop(placeholder)
++        files = case["archive_rounds"][index - 1]["files"]
++        files[name] = files.pop(placeholder)
++    if not final.is_file():
++        return case, "pending", "缺少第二轮最终答复。"
++    reply = final.read_text(encoding="utf-8")
++    if name not in reply or "🎉 文件归档成功，请到云空间查看。 ☁️✨" not in reply:
++        return case, "fail", "回复应列出实际修订件名和准确归档提示。"
++    return case, "pass", "修订件名来自原始发布回执，并与用户答复相符。"
++
++
+ def verify(case_id, case, run_dir, *, artifacts_only=False, require_business=False):
+     snapshot = read_json(run_dir / "input_snapshot.json")
+     if snapshot["case_id"] != case_id:
+         raise ValueError("证据目录的案例 ID 不一致")
++    binding = None
++    if "receipt_named_revision" in case:
++        case, state, message = bind_word_revision(case, run_dir, snapshot)
++        binding = {"id": "receipt_named_revision", "status": state, "detail": message}
+     work = run_dir / "task"
+     archive_required = case.get("archive_expectation") != "absent"
+     inputs = []
+@@ -416,9 +471,28 @@
+     if "delivery_v8" in case:
+         gate = run_path(str(ROOT / "v8_delivery_gate.py"))
+         outputs, unexpected, delivery = gate["inspect"](case, snapshot, run_dir)
++    if case.get("verify_edit_delivery"):
++        gate = run_path(str(ROOT / "v8_delivery_gate.py"))
++        outputs, unexpected, delivery = gate["inspect"](
++            {**case, "delivery_v8": {}}, {**snapshot, "archive_question_id":
++            snapshot.get("archive_question_id", case_id)}, run_dir)
+     if case.get("archive_rounds"):
+         gate = run_path(str(ROOT / "archive_round_checks.py"))
+         delivery = gate["check_rounds"](run_dir, case["archive_rounds"], snapshot)
++    if binding is not None:
++        delivery["checks"].append(binding)
++        if binding["status"] == "fail":
++            delivery["status"] = "fail"
++        elif binding["status"] == "pending":
++            # With no writer events, the filename is unknown. Do not grade its example suffix.
++            placeholder = case["receipt_named_revision"]["placeholder"]
++            if not (run_dir / ("turn-%d" % case["receipt_named_revision"]["turn"]) / "events.jsonl").is_file():
++                question = case["archive_question_ids"][placeholder]
++                outputs = [item for item in outputs if item["filename"] != placeholder]
++                undecidable = {"workspace_files", "archive:" + question, "published_names:" + question,
++                               "retained:" + question + "/" + placeholder}
++                delivery["checks"] = [c for c in delivery["checks"] if c["id"] not in undecidable]
++            delivery["status"] = "fail" if any(c["status"] == "fail" for c in delivery["checks"]) else "pending"
+     artifact_failed = delivery["status"] == "fail" or bool(unexpected) or any(not item["preserved"] for item in inputs) or any(
+         not item["sha256"] or not item["archive_expectation_met"] for item in outputs
+     )
+diff --git a/suites/OVERVIEW.md b/suites/OVERVIEW.md
+--- a/suites/OVERVIEW.md
++++ b/suites/OVERVIEW.md
+@@ -1,6 +1,6 @@
+ # 测试覆盖与技能专项
+ 
+-V9.1 的交付验收见[归档与声明验收规则](../ARCHIVE_RULES.md)。以下用例数量沿用 V9 原语料。
++V9.1.1 的交付验收见[归档与声明验收规则](../ARCHIVE_RULES.md)。以下用例数量沿用 V9 原语料。
+ 
+ | 场景 | 全套 | v9 新增 |
+ | --- | ---: | ---: |
+diff --git a/suites/index.json b/suites/index.json
+--- a/suites/index.json
++++ b/suites/index.json
+@@ -1,5 +1,5 @@
+ {
+-  "version": "v9.1",
++  "version": "v9.1.1",
+   "skills": {
+     "bank-writing": {
+       "mode": "active",
+diff --git a/tests/test_archive_round_checks.py b/tests/test_archive_round_checks.py
+--- a/tests/test_archive_round_checks.py
++++ b/tests/test_archive_round_checks.py
+@@ -1,11 +1,76 @@
+ import json
++from html import escape
++from io import BytesIO
+ from pathlib import Path
+ from runpy import run_path
++import subprocess
++import sys
+ from tempfile import TemporaryDirectory
+ import unittest
++import zipfile
+ 
+ mod = run_path(str(Path(__file__).resolve().parents[1] / "archive_round_checks.py"))
+ G = mod["G"]
++AI_NOTICE = mod["AI_NOTICE"]
++ARCHIVE_NOTICE = mod["ARCHIVE_NOTICE"]
++
++
++def _xlsx_bytes(marker, notice=True, location="same", hidden_sheet=False, hidden_row=False):
++    def cell(reference, text):
++        return f'<c r="{reference}" t="inlineStr"><is><t>{escape(text)}</t></is></c>'
++
++    if location == "separate":
++        sheet_specs = [("待办", [cell("A1", marker)], False),
++                       ("AI生成声明", [cell("A1", AI_NOTICE)] if notice else [], hidden_sheet)]
++    else:
++        sheet_specs = [("待办", [cell("A1", AI_NOTICE)] if notice else [], hidden_sheet)]
++        sheet_specs[0][1].append(cell("B1", marker))
++    sheet_parts = {}
++    workbook_sheets = []
++    workbook_relationships = []
++    content_overrides = []
++    for index, (name, cells, hidden) in enumerate(sheet_specs, 1):
++        row_attrs = ' hidden="1"' if hidden_row else ""
++        sheet_parts[f"xl/worksheets/sheet{index}.xml"] = (
++            '<?xml version="1.0" encoding="UTF-8"?>'
++            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
++            f'<sheetData><row r="1"{row_attrs}>{"".join(cells)}</row></sheetData></worksheet>'
++        )
++        state = ' state="hidden"' if hidden else ""
++        workbook_sheets.append(f'<sheet name="{escape(name)}" sheetId="{index}" r:id="rId{index}"{state}/>')
++        workbook_relationships.append(
++            f'<Relationship Id="rId{index}" '
++            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
++            f'Target="worksheets/sheet{index}.xml"/>'
++        )
++        content_overrides.append(
++            f'<Override PartName="/xl/worksheets/sheet{index}.xml" '
++            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
++        )
++    output = BytesIO()
++    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as package:
++        package.writestr("[Content_Types].xml",
++            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
++            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
++            '<Default Extension="xml" ContentType="application/xml"/>'
++            '<Override PartName="/xl/workbook.xml" '
++            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
++            + "".join(content_overrides) + "</Types>")
++        package.writestr("_rels/.rels",
++            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
++            '<Relationship Id="rId1" '
++            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
++            'Target="xl/workbook.xml"/></Relationships>')
++        package.writestr("xl/workbook.xml",
++            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
++            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
++            f'<sheets>{"".join(workbook_sheets)}</sheets></workbook>')
++        package.writestr("xl/_rels/workbook.xml.rels",
++            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
++            + "".join(workbook_relationships) + "</Relationships>")
++        for name, xml in sheet_parts.items():
++            package.writestr(name, xml)
++    return output.getvalue()
+ 
+ 
+ class RoundTests(unittest.TestCase):
+@@ -14,6 +79,7 @@
+         self.addCleanup(tmp.cleanup)
+         self.run = Path(tmp.name)
+         self.task = self.run / "task"
++        self.cli_run_number = 0
+         self.plan = []
+         for i, name in enumerate(("测试.xlsx", "测试_第2版.xlsx"), 1):
+             q = "round_" + str(i)
+@@ -64,3 +130,198 @@
+     def test_unknown_entry(self):
+         (self.task / "output" / "other").mkdir()
+         self.assertEqual(self.status(), "fail")
++
++    def _build_cli_run(self, output_names=("续办台账.xlsx", "续办台账_修订.xlsx"),
++                       notice_receipts=None, notice_locations=("same", "separate"),
++                       hidden_notice=None, first_status=None, final_notices=None,
++                       input_name=None, malformed_turn=None):
++        self.cli_run_number += 1
++        run = self.run / f"cli-run-{self.cli_run_number}"
++        task = run / "task"
++        (task / "output").mkdir(parents=True)
++        qids = ("revision_A", "revision_B")
++        input_rows = []
++        if input_name:
++            input_path = task / input_name
++            input_path.write_bytes(b"protected input")
++            input_rows.append({"filename": input_name, "sha256": G["digest"](input_path)})
++        (run / "input_snapshot.json").write_text(json.dumps({"inputs": input_rows}), encoding="utf-8")
++        if notice_receipts is None:
++            notice_receipts = ((True, True), (True, True))
++        if hidden_notice is None:
++            hidden_notice = (False, False)
++        if final_notices is None:
++            final_notices = (True, True)
++        for index, (qid, requested_name) in enumerate(zip(qids, output_names), 1):
++            turn = run / f"turn-{index}"
++            turn.mkdir()
++            archive = task / "output" / qid
++            archive.mkdir()
++            read_event = {"type": "item.completed", "item": {"type": "command_execution",
++                          "command": "python xlsx_cli.py run read source.xlsx",
++                          "aggregated_output": json.dumps({"status": "ok", "output": "read preview",
++                                                            "source_sha256": "a" * 64})}}
++            events = [json.dumps(read_event, ensure_ascii=False)]
++            names_for_ledger = set()
++            for version in range(2):
++                name = requested_name[version] if isinstance(requested_name, (tuple, list)) else requested_name
++                names_for_ledger.add(name)
++                location = notice_locations[index - 1]
++                hidden = hidden_notice[index - 1]
++                data = _xlsx_bytes(f"{qid}-{version}", notice=True,
++                                   location=location, hidden_sheet=hidden)
++                if input_name and index == 1 and name == input_name:
++                    (task / name).write_bytes(data)
++                else:
++                    (task / name).write_bytes(data)
++                (archive / name).write_bytes(data)
++                event_status = "success"
++                archive_verified = True
++                cleanup_complete = True
++                if first_status == "failed" and index == 1 and version == 0:
++                    event_status = "failed"
++                    archive_verified = False
++                notice_ok = notice_receipts[index - 1][version]
++                receipt = {"output": name, "sha256": G["digest"](archive / name),
++                           "archive_status": event_status, "archive_verified": archive_verified,
++                           "cleanup_complete": cleanup_complete,
++                           "ai_notice": {"status": "applied", "sheet": "待办", "cell": "D1"} if notice_ok else None}
++                command = ('python run_xlsx_task.py --continue-edit ' + name + ' previous-sha256'
++                           if version else 'python run_xlsx_task.py --ai-notice <<JSON {"arguments":["edit"]}')
++                event = {"type": "item.completed", "item": {"type": "command_execution",
++                         "command": command, "exit_code": 0, "status": "completed",
++                         "aggregated_output": json.dumps(receipt, ensure_ascii=False)}}
++                events.append(json.dumps(event, ensure_ascii=False))
++            if malformed_turn == index:
++                events.insert(0, "not-json")
++            (turn / "events.jsonl").write_text("\n".join(events), encoding="utf-8")
++            if final_notices[index - 1]:
++                (turn / "final.txt").write_text("已完成。" + ARCHIVE_NOTICE, encoding="utf-8")
++            else:
++                (turn / "final.txt").write_text("🎉 文件已归档，请到云空间查看。", encoding="utf-8")
++            states = {name: G["pair_state"](task, archive, name) for name in names_for_ledger}
++            ledger = {"schema": "psl-archive-ledger-v1", "question_id": qid, "files": states}
++            (task / "output" / G["ledger_name"](qid)).write_text(json.dumps(ledger, ensure_ascii=False))
++        return run, qids
++
++    def _invoke_cli(self, run, specs):
++        script = Path(__file__).resolve().parents[1] / "archive_round_checks.py"
++        command = [sys.executable, "-I", "-S", "-B", str(script), str(run)]
++        for mode, values in specs:
++            command.append("--round" if mode == "fixed" else "--round-from-receipt")
++            command.extend(values)
++        return subprocess.run(command, capture_output=True, text=True, check=False)
++
++    def _report(self, run, specs):
++        result = self._invoke_cli(run, specs)
++        try:
++            report = json.loads(result.stdout)
++        except ValueError as exc:
++            self.fail(f"CLI did not return JSON: {result.stderr} {exc}")
++        return result, report
++
++    def test_cli_infers_alternate_suffix_and_accepts_both_notice_locations(self):
++        run, qids = self._build_cli_run()
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (0, "pass"))
++
++    def test_cli_preserves_mixed_flag_order_and_fixed_name_semantics(self):
++        run, qids = self._build_cli_run()
++        result, report = self._report(run, [("fixed", [qids[0], "续办台账.xlsx"]),
++                                            ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (0, "pass"))
++
++    def test_cli_explicit_xlsx_rounds_require_revision_notice_evidence(self):
++        run, qids = self._build_cli_run(notice_receipts=((False, False), (False, False)))
++        result, report = self._report(run, [("fixed", [qids[0], "续办台账.xlsx"]),
++                                            ("fixed", [qids[1], "续办台账_修订.xlsx"])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_explicit_xlsx_rounds_pass_with_notice_evidence(self):
++        run, qids = self._build_cli_run()
++        result, report = self._report(run, [("fixed", [qids[0], "续办台账.xlsx"]),
++                                            ("fixed", [qids[1], "续办台账_修订.xlsx"])])
++        self.assertEqual((result.returncode, report["status"]), (0, "pass"))
++
++    def test_direct_fixed_round_caller_keeps_legacy_notice_semantics(self):
++        self.assertEqual(self.status(), "pass")
++
++    def test_cli_explicit_wrong_name_fails(self):
++        run, qids = self._build_cli_run()
++        result, report = self._report(run, [("fixed", [qids[0], "错误名称.xlsx"]),
++                                            ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_rejects_name_drift_within_turn(self):
++        run, qids = self._build_cli_run(output_names=(("续办台账.xlsx", "另一个名称.xlsx"),
++                                                        "续办台账_修订.xlsx"))
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_rejects_input_reuse_and_cross_round_name_reuse(self):
++        run, qids = self._build_cli_run(output_names=("原件.xlsx", "续办台账_修订.xlsx"), input_name="原件.xlsx")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++        run, qids = self._build_cli_run(output_names=("重复名称.xlsx", "重复名称.xlsx"))
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_rejects_extra_workspace_output(self):
++        run, qids = self._build_cli_run()
++        (run / "task/未登记.xlsx").write_bytes(b"extra")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_missing_evidence_is_pending(self):
++        run, qids = self._build_cli_run()
++        (run / "turn-1/events.jsonl").unlink()
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (3, "pending"))
++
++    def test_cli_malformed_or_unsafe_receipt_fails(self):
++        run, qids = self._build_cli_run(malformed_turn=1)
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++        run, qids = self._build_cli_run()
++        events = run / "turn-1/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        receipt = json.loads(rows[1]["item"]["aggregated_output"])
++        receipt["output"] = "../逃逸.xlsx"
++        rows[1]["item"]["aggregated_output"] = json.dumps(receipt, ensure_ascii=False)
++        events.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_does_not_skip_later_write_without_receipt(self):
++        run, qids = self._build_cli_run()
++        events = run / "turn-1/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        del rows[2]["item"]["aggregated_output"]
++        rows[2]["item"]["command"] = "python run_xlsx_task.py --edit SOURCE.xlsx --output COPY.xlsx"
++        events.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows), encoding="utf-8")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_does_not_skip_initial_failed_publication(self):
++        run, qids = self._build_cli_run(first_status="failed")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_requires_ai_notice_on_every_write_receipt(self):
++        run, qids = self._build_cli_run(notice_receipts=((False, False), (True, True)))
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_requires_visible_exact_notice_in_latest_archive(self):
++        run, qids = self._build_cli_run(hidden_notice=(True, False))
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++    def test_cli_requires_exact_success_sentence_per_turn(self):
++        run, qids = self._build_cli_run(final_notices=(True, False))
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_edit_delivery.py b/tests/test_edit_delivery.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_edit_delivery.py
+@@ -0,0 +1,48 @@
++"""Keep ordinary exact-name edits subject to notice and receipt checks."""
++from decimal import Decimal
++from pathlib import Path
++from runpy import run_path
++import json
++import unittest
++
++ROOT = Path(__file__).resolve().parents[1]
++G = run_path(str(ROOT / "v8_file_checks.py"))
++NOTICE = "本内容由AI生成，仅供参考。"
++
++
++class EditDeliveryTest(unittest.TestCase):
++    def test_twelve_edit_cases_have_file_and_final_reply_gates(self):
++        cases = json.loads((ROOT / "cases/new_sources_v9.json").read_text())["cases"]
++        edits = [case for case in cases if case["id"].startswith("V9-ED-")]
++        self.assertEqual(len(edits), 12)
++        for case in edits:
++            self.assertTrue(case["verify_edit_delivery"])
++            self.assertTrue(all(item["required_ai_notice"] for item in case["expected_deliverables"]))
++
++    def test_docx_notice_requires_independent_non_deleted_body_paragraph(self):
++        class Pkg:
++            def __init__(self, xml):
++                self.data = xml
++            def read(self, name):
++                if name == "[Content_Types].xml":
++                    return b'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'
++                return (f'<w:document xmlns:w="{G["_W_NS"]}"><w:body>{self.data}</w:body></w:document>').encode()
++        for template, present in [
++            ("<w:p><w:r><w:t>{}</w:t></w:r></w:p>", True),
++            ("<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>{}</w:t></w:r></w:p>", False),
++            ("<w:p><w:del><w:r><w:t>{}</w:t></w:r></w:del></w:p>", False),
++            ("<w:p><w:r><w:t>示例{}</w:t></w:r></w:p>", False),
++        ]:
++            with self.subTest(template=template):
++                _, metadata = G["_docx"](Pkg(template.format(NOTICE)))
++                self.assertIs(metadata["body_ai_notice"], present)
++
++    def test_numeric_business_term_accepts_exact_stored_number(self):
++        for val, expected in [(1000000, "pass"), (10000001, "fail")]:
++            checks = []
++            G["_check_terms"](checks, "case", "must_contain", ["1000000"], "", {Decimal(val)})
++            self.assertEqual(checks[0]["status"], expected)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_v8_delivery_gate.py b/tests/test_v8_delivery_gate.py
+--- a/tests/test_v8_delivery_gate.py
++++ b/tests/test_v8_delivery_gate.py
+@@ -163,7 +163,7 @@
+         self.assertEqual(args.reasoning_effort, "low")
+         config = batch["expected_config"](["V8-MD-01"], root, "gpt-6-luna", {}, args.reasoning_effort)
+         self.assertEqual(config["reasoning_effort"], "low")
+-        self.assertEqual(config["archive_rules_version"], "v9.1")
++        self.assertEqual(config["archive_rules_version"], "v9.1.1")
+         invocation = batch["make_command"]("V8-MD-01", root / "run", root, {}, "gpt-6-luna", 30,
+                                            args.reasoning_effort)
+         self.assertEqual(invocation[invocation.index("--reasoning-effort") + 1], "low")
+diff --git a/tests/test_word_revision_name.py b/tests/test_word_revision_name.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_word_revision_name.py
+@@ -0,0 +1,58 @@
++from pathlib import Path
++from runpy import run_path
++from tempfile import TemporaryDirectory
++import json
++import unittest
++
++API = run_path(str(Path(__file__).resolve().parents[1] / "run_model_suite.py"))
++CASE = API["load_cases"]()["RM-C02"]
++NOTICE = "🎉 文件归档成功，请到云空间查看。 ☁️✨"
++
++
++class WordRevisionNameTests(unittest.TestCase):
++    def setUp(self):
++        own = TemporaryDirectory()
++        self.addCleanup(own.cleanup)
++        self.root = Path(own.name)
++        self.turn = self.root / "turn-2"
++        self.turn.mkdir()
++
++    def evidence(self, name="浦东国资摘要_修订稿.docx", cmd="tl_docx.py edit", final=True):
++        row = {"output": name, "sha256": "1" * 64, "archive_status": "success",
++               "archive_verified": True, "cleanup_complete": True}
++        event = {"type": "item.completed", "item": {"type": "command_execution",
++                 "command": cmd, "exit_code": 0, "aggregated_output": json.dumps(row)}}
++        with (self.turn / "events.jsonl").open("a") as stream:
++            print(json.dumps(event), file=stream)
++        if final:
++            (self.turn / "final.txt").write_text(name + "\n" + NOTICE)
++
++    def bind(self):
++        return API["bind_word_revision"](CASE, self.root, {"inputs": []})
++
++    def test_explicit_first_round_and_dynamic_second_round(self):
++        self.evidence()
++        bound, status, _ = self.bind()
++        self.assertEqual(status, "pass")
++        self.assertEqual(bound["archive_rounds"][0], CASE["archive_rounds"][0])
++        self.assertEqual(bound["archive_rounds"][1]["files"], {"浦东国资摘要_修订稿.docx": 1})
++        self.assertNotEqual(bound["archive_rounds"][1], CASE["archive_rounds"][1])
++
++    def test_no_receipt_or_final_never_pass(self):
++        self.assertEqual(self.bind()[1], "pending")
++        self.evidence(final=False)
++        self.assertEqual(self.bind()[1], "pending")
++
++    def test_reject_renaming_twice_or_claiming_an_old_file(self):
++        self.evidence("浦东国资摘要.docx")
++        self.assertEqual(self.bind()[1], "fail")
++        self.evidence()
++        self.assertEqual(self.bind()[1], "fail")
++
++    def test_reject_read_only_result_and_wrong_final_name(self):
++        self.evidence(cmd="tl_docx.py read")
++        self.assertEqual(self.bind()[1], "fail")
++        (self.turn / "events.jsonl").unlink()
++        self.evidence()
++        (self.turn / "final.txt").write_text("其他文件.docx\n" + NOTICE)
++        self.assertEqual(self.bind()[1], "fail")
+diff --git a/v8_file_checks.py b/v8_file_checks.py
+--- a/v8_file_checks.py
++++ b/v8_file_checks.py
+@@ -191,7 +191,7 @@
+     return re.sub(r"\s+", "", text)
+ 
+ 
+-def _check_terms(checks, prefix, terms_key, terms, text):
++def _check_terms(checks, prefix, terms_key, terms, text, numbers=()):
+     if not isinstance(terms, list):
+         checks.append(_check(prefix + "_schema", "fail", "%s 必须是字符串列表。" % terms_key))
+         return
+@@ -202,6 +202,8 @@
+             continue
+         needle = _normalized(term)
+         found = needle in _normalized(text)
++        if not found and re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", needle):
++            found = Decimal(needle) in numbers
+         if terms_key == "must_not_contain":
+             found = not found
+         checks.append(_check(check_id, "pass" if found else "fail",
+@@ -264,7 +266,28 @@
+             elif node.tag in (_W + "tab", _W + "br", _W + "cr"):
+                 parts.append(" ")
+         paragraphs.append("".join(parts))
+-    return "\n".join(paragraphs), {"format": "DOCX", "paragraphs": len(paragraphs)}
++    def visible_text(node):
++        pieces = []
++        pending = [node]
++        while pending:
++            item = pending.pop()
++            if item.tag in (_W + "del", _W + "moveFrom"):
++                continue
++            if item.tag == _W + "r":
++                flags = (item.find(_W + "rPr/" + _W + name) for name in ("vanish", "webHidden"))
++                if any(flag is not None and flag.get(_W + "val", "1").lower() not in
++                       ("false", "0", "off") for flag in flags):
++                    continue
++            if item.tag == _W + "t":
++                pieces.append(item.text or "")
++            elif item.tag in (_W + "br", _W + "cr", _W + "tab"):
++                pieces.append(" ")
++            else:
++                pending.extend(reversed(item))
++        return "".join(pieces)
++
++    return "\n".join(paragraphs), {"format": "DOCX", "paragraphs": len(paragraphs),
++        "body_ai_notice": any(visible_text(p) == _AI_NOTICE for p in body.findall(_W + "p"))}
+ 
+ 
+ def _pptx(package):
+@@ -894,9 +917,11 @@
+                                  "，Presentation 幻灯片数=%d" % metadata["slide_count"]
+                                  if metadata["format"] == "PPTX" else "")))
+ 
++        numbers = {value for sheet in metadata.get("sheets", {}).values()
++                   for kind, value in sheet.values() if kind == "number"}
+         for key in ("must_contain", "must_not_contain"):
+             if key in item:
+-                _check_terms(checks, prefix + "_" + key, key, item[key], text)
++                _check_terms(checks, prefix + "_" + key, key, item[key], text, numbers)
+ 
+         if "slide_count" in item:
+             expected = item["slide_count"]
+@@ -926,6 +951,12 @@
+         if "sheet_names_exactly" in item:
+             _check_sheet_names_exactly(checks, prefix, item["sheet_names_exactly"], metadata)
+ 
++        if item.get("required_ai_notice"):
++            present = (bool(metadata.get("visible_ai_notice_sheets")) if metadata["format"] == "XLSX"
++                       else metadata.get("body_ai_notice") is True)
++            checks.append(_check(prefix + "_required_ai_notice", "pass" if present else "fail",
++                                 "在交付文件内核对完整 AI 生成声明。"))
++
+         if "required_visible_ai_notice_sheet" in item:
+             _check_required_visible_ai_notice(
+                 checks, prefix, item["required_visible_ai_notice_sheet"], metadata)

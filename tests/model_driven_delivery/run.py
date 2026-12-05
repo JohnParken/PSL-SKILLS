@@ -21,7 +21,7 @@ from luna_rpc import EFFORT, MODEL, TIER, LunaTurn
 ROOT = Path(__file__).resolve().parents[2]
 SUCCESS = "🎉 文件归档成功，请到云空间查看。 ☁️✨"
 ARCHIVE_REPORTED = re.compile(r"已(?:生成并|全部|完成|一并)?归档|成功归档|完整归档|"
-                              r"归档(?:回执|状态|核验|均|已|也|为|全部|显示)*\s*(?:成功|完成|通过|已核验)")
+                              r"归档(?:回执|状态|核验|确认|均|已|也|为|全部|显示)*\s*(?:成功|完成|通过|已核验)")
 STATUS = {"tl-docx": "verified", "wps": "success", "tl-xlsx": "calculated_subset", "tl-pptx": "verified"}
 
 
@@ -35,6 +35,10 @@ def load(path):
 
 def stage(run, labels, venv):
     skills = sorted({item["skill"] for label in labels for item in CASES[label]})
+    return stage_skills(run, skills, venv)
+
+
+def stage_skills(run, skills, venv):
     pack = run / "bundles"
     with (run / "package.stdout").open("xb") as log:
         subprocess.run([sys.executable, "-I", "-S", "-B", str(ROOT / "tools/package_skills.py"),
@@ -85,6 +89,16 @@ def run_case(run, label, codex, timeout):
     return outcome
 
 
+def published_name(skill, receipt):
+    if skill == "tl-pptx":
+        return (receipt.get("publication") or {}).get("file")
+    if skill == "wps" and "output" not in receipt:
+        if receipt.get("output_written") is True and receipt.get("publication_outcome") == "published_verified":
+            return receipt.get("publication_target")
+        return None
+    return receipt.get("output")
+
+
 def original_receipt(item, event, observed):
     receipt = json_object(event["stdout"])
     skill, name = item["skill"], item["name"]
@@ -106,8 +120,7 @@ def original_receipt(item, event, observed):
             archive_verified = True
     failures = receipt.get("archive_failures") or files
     expected_conflict = item.get("conflict", False)
-    published_name = publication.get("file") if skill == "tl-pptx" else receipt.get("output")
-    published = published_name == name and (skill != "tl-pptx" or publication.get("published") is True)
+    published = published_name(skill, receipt) == name and (skill != "tl-pptx" or publication.get("published") is True)
     fields = {
         "exit_zero": event["exit_code"] == 0 and not event["truncated"],
         "business_verified": receipt.get("status") == STATUS[skill] and published,

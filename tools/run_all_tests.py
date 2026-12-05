@@ -27,6 +27,8 @@ LEGACY_XLSX_SUITE = "skills/tll-xlsx/scripts/test"
 RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py")
 WORKFLOW_TESTS = "test_table_workflow*.py"
 STDLIB_WORKFLOW_TESTS = ("test_table_workflow_names.py",)
+MODEL_DELIVERY_TEST = "test_model_driven_delivery_contract.py"
+MODEL_DELIVERY_MODULES = ("docx", "openpyxl", "pptx")
 
 
 def _has_modules(python_exe: str, modules: tuple[str, ...]) -> bool:
@@ -121,7 +123,7 @@ def main(argv=None):
             sys.executable,
             True,
             ROOT / "tests",
-            excludes=(*RUNTIME_TESTS, *workflow_tests),
+            excludes=(*RUNTIME_TESTS, *workflow_tests, MODEL_DELIVERY_TEST),
             layer="stdlib",
             report_dir=args.report_dir,
         )
@@ -164,6 +166,20 @@ def main(argv=None):
                                   suite_name=workflow_suite, layer="tl", report_dir=args.report_dir))
     else:
         reports.append(_not_run(workflow_suite, "tl", "requires the TL-XLSX test interpreter with openpyxl and pandas"))
+
+    model_suite = "tests/model-driven-delivery"
+    if _has_modules(args.tl_python, MODEL_DELIVERY_MODULES):
+        reports.append(_run_suite(args.tl_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
+                                  suite_name=model_suite, layer="tl", report_dir=args.report_dir))
+    else:
+        reason = "requires python-docx, openpyxl and python-pptx; pass --tl-python or run via uv --group"
+        if args.include_tl:
+            report = {"suite": model_suite, "layer": "tl", "status": "failed", "exit_code": 1,
+                      "tests": 0, "skipped": 0, "seconds": 0.0, "reason": reason}
+            reports.append(report)
+            print(json.dumps(report, ensure_ascii=False), flush=True)
+        else:
+            reports.append(_not_run(model_suite, "tl", reason))
 
     # 3. Runtime / ZIP acceptance suites
     for pattern in RUNTIME_TESTS:

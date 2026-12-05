@@ -1,6 +1,7 @@
 """Synthetic one-request scenarios for the opt-in document delivery test."""
 
 CONFLICT_BYTES = b"Existing archive for the compatibility notice. Preserve these bytes.\n"
+AI_NOTICE = "本内容由AI生成，仅供参考。"
 
 CASES = {
     "single": [
@@ -35,16 +36,18 @@ CASES = {
 
 def case_prompt(files, install):
     lines = ["请按以下要求一次交付全部文件。按列出的顺序逐份处理，使用指定的准确文件名，内容不要串稿。"
+             f"每份最终文件都必须包含AI生成声明文本‘{AI_NOTICE}’，并按 Skill 入口核对声明。"
              "按文件报告生成及归档结果。如果某份文件已生成但归档没完成，保留主文件，继续完成剩余文件，"
              "并在最终答复列出缺口。"]
     for item in files:
         name = item["name"]
         if "content" in item:
             title, body = item["content"]
-            lines.append(f'- `{name}` 的标题是“{title}”，正文只有一段“{body}”。')
+            lines.append(f'- `{name}` 的标题是“{title}”，除声明外，正文只有一段“{body}”。')
         elif "cells" in item:
             cells = "、".join(f"{cell} 写 {value}" for cell, value in item["cells"].items())
-            lines.append(f'- `{name}` 只建“{item["sheet"]}”工作表，{cells}。数量使用数字单元格。')
+            lines.append(f'- `{name}` 的业务数据只放在“{item["sheet"]}”工作表，声明使用专用工作表，'
+                         f'{cells}。数量使用数字单元格。')
         else:
             cover, table = item["slides"]
             title, subtitle = cover["texts"]

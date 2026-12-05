@@ -15,8 +15,8 @@ TOOL_SPECS = [
     }}
     for name, field, description in (
         ("read_file", "file_path", "Read an installed Skill's SKILL.md or a referenced text document."),
-        ("execute", "command", "Run one documented public Skill CLI in the task directory. "
-         "Use the required interpreter, flags, and a quoted heredoc for JSON stdin."),
+        ("execute", "command", "Run one documented public Skill CLI in the task directory or exact `ls -la` "
+         "for top-level attachment discovery. Use the required interpreter, flags, and a quoted heredoc for JSON stdin."),
     )
 ]
 SCRIPTS = {
@@ -72,15 +72,42 @@ def check_passed(skill, result):
             and (skill != "tl-docx" or receipt.get("xml_resource_budget_available") is True))
 
 
+def workbook_read_options(args):
+    """Allow bounded, read-only workbook views; let the public CLI check combinations."""
+    values = {"--sheet", "--range", "--preview-rows", "--max-output-bytes", "--max-output-chars", "--page-size"}
+    remaining = iter(args)
+    for token in remaining:
+        if token in {"--summary", "--visible-only", "--cell-items"}:
+            continue
+        flag, equal, inline = token.partition("=")
+        if flag not in values:
+            return False
+        value = inline if equal else next(remaining, "")
+        if not value or value.startswith("-"):
+            return False
+        if flag == "--range" and not re.fullmatch(r"[A-Z]+\d+:[A-Z]+\d+", value):
+            return False
+        if flag == "--preview-rows" and value not in {"1", "2", "3", "4", "5"}:
+            return False
+        if flag not in {"--sheet", "--range", "--preview-rows"} and not re.fullmatch(r"[1-9]\d{0,4}", value):
+            return False
+    return True
+
+
 def classify(entry, args, stdin, names):
+    if stdin is None and args == ["--help"]:
+        return "read", None
     if (entry, *args) in CHECKS and stdin is None:
         return "check", None
-    clean = [arg for arg in args if arg not in {"--verbose", "--exact-name"}]
+    clean = [arg for arg in args if arg not in {"--verbose", "--exact-name", "--ai-notice"}]
     if (len(clean) == 2 and (entry, clean[0]) in WRITES and clean[1] in names and stdin is not None
+            and args.count("--ai-notice") <= 1
             and ("--exact-name" not in args or entry == "tl_docx.py")):
         return "write", clean[1]
     if stdin is not None:
         raise ValueError("Only the case's create command accepts stdin")
+    if entry == "xlsx_cli.py" and args == ["run", "check"]:
+        return "read", None
     if entry == "read_wps.py" and args == ["--check"]:
         return "read", None
     if len(args) == 3 and entry == "archive_delivery.py" and args[0] in names and args[1] == "--sha256" \
@@ -96,14 +123,14 @@ def classify(entry, args, stdin, names):
                                and re.fullmatch(r"\d+:\d+", args[2]))):
         return "read", args[0]
     if entry == "xlsx_cli.py" and len(args) >= 3 and args[:2] == ["run", "read"] and args[2] in names:
-        tail = args[3:]
-        if tail in ([], ["--summary"]) or (len(tail) == 4 and tail[0] == "--sheet" and not tail[1].startswith("-")
-                                         and tail[2] == "--range" and re.fullmatch(r"[A-Z]+\d+:[A-Z]+\d+", tail[3])):
+        if workbook_read_options(args[3:]):
             return "read", args[2]
     raise ValueError("Invocation is outside this case's public CLI and file allowlist")
 
 
 class DeliveryBridge:
+    classify = staticmethod(classify)
+
     def __init__(self, install, task, evidence, question_id, files):
         self.install, self.task, self.evidence = install, task, evidence
         self.events = []
@@ -143,22 +170,30 @@ class DeliveryBridge:
             self.record({"tool": "read_file", "skill": skill, "file": str(relative),
                          "sha256": hashlib.sha256(data).hexdigest()})
             return f"file_path: {path}\n\n{data.decode('utf-8')}"
-        raise ValueError("Read a listed installed SKILL.md before its references")
+        entries = [str(self.install / skill / "SKILL.md") for skill in self.names]
+        raise ValueError("Copy the exact installed SKILL.md path from this case, then read only its references: "
+                         + ", ".join(entries))
 
     def execute(self, command):
         argv, stdin = invocation(command)
-        if len(argv) < 4:
-            raise ValueError("Use the documented interpreter and public CLI")
-        index = next((i for i, item in enumerate(argv[1:], 1) if not item.startswith("-")), 0)
-        if not index or argv[index] not in self.scripts:
-            raise ValueError("Use a listed installed public CLI")
-        skill, entry = self.scripts[argv[index]]
-        flags = ["-I", "-B"] + (["-S"] if skill == "wps" else [])
-        interpreter = self.install / skill / "scripts/.venv/bin/python"
-        if skill not in self.read_entries or argv[0] != str(interpreter) or sorted(argv[1:index]) != sorted(flags):
-            raise ValueError("Read the installed SKILL.md and use its interpreter path and isolation flags")
-        args = argv[index + 1:]
-        kind, name = classify(entry, args, stdin, self.names[skill])
+        if argv == ["ls", "-la"] and stdin is None:
+            skill, entry, args = None, "ls", ["-la"]
+            kind, name = "read", None
+        else:
+            if len(argv) < 4:
+                raise ValueError("Use the documented interpreter and public CLI")
+            index = next((i for i, item in enumerate(argv[1:], 1) if not item.startswith("-")), 0)
+            if not index or argv[index] not in self.scripts:
+                entries = [str(self.install / skill / "SKILL.md") for skill in self.names]
+                raise ValueError("Unknown CLI path. Copy the exact skill root from the listed entries: "
+                                 + ", ".join(entries))
+            skill, entry = self.scripts[argv[index]]
+            flags = ["-I", "-B"] + (["-S"] if skill == "wps" else [])
+            interpreter = self.install / skill / "scripts/.venv/bin/python"
+            if skill not in self.read_entries or argv[0] != str(interpreter) or sorted(argv[1:index]) != sorted(flags):
+                raise ValueError("Read the installed SKILL.md and use its interpreter path and isolation flags")
+            args = argv[index + 1:]
+            kind, name = self.classify(entry, args, stdin, self.names[skill])
         if kind in {"write", "archive"} and skill not in self.ready:
             raise ValueError("The documented write self-check must pass first")
         try:

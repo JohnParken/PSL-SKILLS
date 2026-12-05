@@ -1,0 +1,408 @@
+diff --git a/ARCHIVE_RULES.md b/ARCHIVE_RULES.md
+--- a/ARCHIVE_RULES.md
++++ b/ARCHIVE_RULES.md
+@@ -1,4 +1,4 @@
+-# V9.1.2 归档与文件内声明验收
++# V9.1.3 归档与文件内声明验收
+ 
+ 本次保留 V9 的 409 条用例、68 份内置附件及原历史记录。本修订用于当前归档实现。V9 原发布包仍可复验历史环境。批次续跑配置包含规则版本；请使用新的批次目录，避免复用旧规则下的通过状态。
+ 
+@@ -23,6 +23,13 @@
+ 
+ 每个推断名称的回合都必须保存可读原始事件。首个实际写入必须已有成功归档、清理完成的发布回执；不能跳过失败或状态不明的早期写入。此后每笔实际写入都须有回执，每轮所有写入使用同一安全裸名，归档和清理均成功。每轮至少两笔不同摘要，旧轮主件、归档和台账身份保持不变；输入不得复用为输出，也不能有额外文件名或输出。缺少事件、最终回复或轮次所需证据记为 pending；格式错误、名称不安全、名称漂移或明确失败记为 fail。
+ 
++正式编辑命令若返回明确失败，专项报告会在顶层 `rejected_attempts` 列出回合 ID、turn 序号、该轮正式编辑尝试序号、事件行、拒绝类别、发布状态、依据及后续成功发布状态；对应 `rejected_attempts:<QID>` 检查始终为 fail。尝试序号按该轮实际解析出的正式写入命令计数，不把普通读取或仅提到脚本名的文本计入。
++
++- `classification` 为 `archive_path_misuse` 表示正式编辑参数把 `output/` 归档路径作为输入或目标；其余失败为 `other_rejection`。
++- 只有事件明确给出 `rejected_before_write=true`、同时给出 `output_written=false` 与 `output_may_exist=false`，或在实际归档路径参数下返回入口固定的 `output path must be a bare filename in the task directory` 错误，才报告 `publication=not_published`。若回执与失败命令矛盾地声称本次已成功发布，则单独标记冲突；其他失败报告 `publication=unconfirmed`，包括输出可能已写入的情形。
++- 后续成功只按同一回合中更晚的正式写入事件判断；其原始与归一化回执文件名、SHA-256 必须一致，且归档和清理均验证成功。明确未发布后有该证据才标为 `recovered_by_later_successful_publication`；状态未确认时，即使观察到后续成功，也不宣称已恢复该次尝试。没有后续成功则标明未观察到。
++- 这些字段和失败检查只适用于 CLI XLSX 连续修订专项。它们补充诊断，不把拒绝或错误变成发布成功，也不改变原始命令、附件、业务断言及固定名称的非专项规则。缺少事件的既有 pending 语义不变。
++
+ XLSX 连续修订专项还逐轮核对用户最终回复是否以裸文件名列出该轮实际交付件；可使用自然中文叙述或 Markdown 粗体。只出现路径、Markdown 链接，或带额外前后缀的不同文件名均不通过。按 `item.command` 中实际调用的 `run_xlsx_task.py` 参数和 stdin JSON 解析正式写入，不因随意文本提到脚本名或 `edit` 而计作写入。每轮首笔正式编辑必须是初始副本：第一轮从输入快照中的受保护输入复制，第二轮从前一轮最后一笔实际回执的输出复制。之后每笔续改都须以紧邻的上一笔回执 `output` 作为输入，输入名与目标名相同，并提交该笔回执中的真实 `sha256`；支持 `--continue-edit NAME SHA256` 与通用 JSON `edit ... --expected-input-sha256 SHA256`。回执缺失仍为 pending；正式命令字段不完整、输入/目标错名或摘要不匹配为 fail。这些新增检查只适用于 CLI XLSX 连续修订专项，固定名称的非专项 RM 和现有直接 `check_rounds` 调用保持原行为。
+ 
+ 连续修订 XLSX CLI（两轮可分别指定 `.xlsx` 名称或从回执取名）还逐笔核对发布回执中的 `ai_notice.status=applied`，并检查每轮最新归档文件里是否有可见且完全一致的“本内容由AI生成，仅供参考。”。声明可与业务内容放在同一可见工作表，也可放在另一个可见工作表。检查复用 `v8_file_checks.py` 的 XLSX 读取和可见性规则。每个 `turn-N/final.txt` 还须准确包含“🎉 文件归档成功，请到云空间查看。 ☁️✨”；缺少证据为 pending，出现改写或缺字为 fail。非 XLSX 的固定名称 CLI 及现有直接 `check_rounds` 调用不增加这些声明和最终回复断言。
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+-# PSL-SKILLS 中文办公真实模型评测套件 v9.1.2
++# PSL-SKILLS 中文办公真实模型评测套件 v9.1.3
+ 
+-9.1.2 在 9.1.1 的归档和声明检查基础上，核对两轮编辑回复中的实际交付名，并逐笔核对续改命令使用的文件名和上一笔 SHA-256。用例与语料规模不变。见[当前归档与声明验收规则](ARCHIVE_RULES.md)。
++9.1.3 在 9.1.2 的归档和声明检查基础上，为明确失败的正式编辑尝试增加轮次、尝试序号、拒绝类别、发布状态及后续成功证据诊断；任何失败尝试仍严格判 fail。用例、语料和业务规则不变。见[当前归档与声明验收规则](ARCHIVE_RULES.md)。
+ 
+ 面向政府机关、高校、事业单位、央国企及银行办公室。保留 v8 的 282 条用例，新增 127 条，共 409 条。增补语料包括 26 份下载并校验 SHA-256 的大陆官方原件、来自 10 家发布者的 14 份公开网页事实摘编，以及 12 份可控编辑夹具。香港金融管理局保留在历史材料中，本轮新增原件全部来自大陆发布方。
+ 
+@@ -114,4 +114,4 @@
+ 
+ [历史 v8 验收](evidence/V8_VALIDATION.md) · [历史 v7 验收](evidence/V7_VALIDATION.md) · [历史 v6.1 验收](evidence/V61_VALIDATION.md) · [历史 v6 验收](evidence/VALIDATION.md)
+ 
+-V9.1.2 保留原任务话术。12 个 V9 定点编辑案例同时核对文件内声明、逐份归档回执和用户答复。跨两轮的独立检查区分指定文件名和首次正式发布确定的文件名，详见 ARCHIVE_RULES.md。
++V9.1.3 保留原任务话术。12 个 V9 定点编辑案例同时核对文件内声明、逐份归档回执和用户答复。跨两轮的独立检查区分指定文件名和首次正式发布确定的文件名，并为失败的正式编辑尝试提供仍严格失败的诊断，详见 ARCHIVE_RULES.md。
+diff --git a/archive_round_checks.py b/archive_round_checks.py
+--- a/archive_round_checks.py
++++ b/archive_round_checks.py
+@@ -184,6 +184,119 @@
+         elif writer:
+             issues.append(f"writer event line {line_number} has no publication receipt")
+     return publications, issues
++
++
++def _uses_archive_path(command):
++    """Return whether a parsed formal edit operand points into an output archive tree."""
++    if not isinstance(command, dict):
++        return False
++    for key in ("input", "target"):
++        value = command.get(key)
++        if not isinstance(value, str):
++            continue
++        parts = [part for part in value.replace("\\", "/").split("/") if part]
++        if any(part == "output" for part in parts[:-1]):
++            return True
++    return False
++
++
++def _prewrite_rejection_evidence(command, payload):
++    """Return evidence that a failed formal edit was rejected before output writing."""
++    if not isinstance(payload, dict):
++        return None
++    if payload.get("output_written") is True or payload.get("output_may_exist") is True:
++        return None
++    if payload.get("rejected_before_write") is True:
++        return "explicit_rejected_before_write"
++    if payload.get("output_written") is False and payload.get("output_may_exist") is False:
++        return "explicit_no_output_written_or_possible"
++    message = payload.get("message")
++    if (_uses_archive_path(command) and isinstance(message, str) and
++            message.strip().lower() == "output path must be a bare filename in the task directory"):
++        return "task_root_path_preflight_rejection"
++    return None
++
++
++def _rejected_formal_attempts(events_path, round_id, turn_index):
++    """Report explicit failed formal edits without treating them as publications."""
++    try:
++        lines = events_path.read_text(encoding="utf-8").splitlines()
++    except (OSError, UnicodeError):
++        return []
++
++    publications, _ = _event_publications(events_path, strict_writers=True)
++    try:
++        normalized = list(G["receipt_records"](events_path))
++    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
++        normalized = []
++    published_lines = set()
++    for entry, record in zip(publications, normalized):
++        payload = entry["payload"]
++        names_match = (payload.get("output") == record.get("name") and
++                       payload.get("sha256") == record.get("sha256") and
++                       _safe_name(payload.get("output"), require_xlsx=True))
++        if names_match and _verified_publication(payload, record):
++            published_lines.add(entry["line"])
++
++    formal_attempts = []
++    attempt_number = 0
++    for line_number, line in enumerate(lines, 1):
++        try:
++            event = json.loads(line)
++        except (TypeError, ValueError):
++            continue
++        if not isinstance(event, dict):
++            continue
++        item = event.get("item")
++        if not isinstance(item, dict):
++            continue
++        command = _formal_write_command(item.get("command"))
++        if command is None:
++            continue
++        attempt_number += 1
++        aggregated = item.get("aggregated_output")
++        try:
++            payload = json.loads(aggregated) if isinstance(aggregated, str) else None
++        except (TypeError, ValueError):
++            payload = None
++        message = payload.get("message") if isinstance(payload, dict) else None
++        explicitly_failed = (isinstance(payload, dict) and payload.get("status") == "failed" and
++                             isinstance(message, str) and bool(message.strip()) and
++                             item.get("exit_code", 1) != 0)
++        formal_attempts.append({"attempt": attempt_number, "line": line_number,
++                                "command": command, "payload": payload,
++                                "message": message if isinstance(message, str) else "",
++                                "rejected": explicitly_failed})
++
++    rejected = []
++    for index, entry in enumerate(formal_attempts):
++        if not entry["rejected"]:
++            continue
++        later_success = any(later["line"] > entry["line"] and later["line"] in published_lines
++                            for later in formal_attempts[index + 1:])
++        prewrite_evidence = _prewrite_rejection_evidence(entry["command"], entry["payload"])
++        same_attempt_published = entry["line"] in published_lines
++        publication_status = ("published_receipt_conflicts_with_failure" if same_attempt_published else
++                              "not_published" if prewrite_evidence else "unconfirmed")
++        if publication_status == "not_published" and later_success:
++            recovery = "recovered_by_later_successful_publication"
++        elif later_success:
++            recovery = "later_successful_publication_observed_recovery_unconfirmed"
++        else:
++            recovery = "no_later_successful_publication"
++        rejected.append({
++            "round_id": round_id,
++            "turn": turn_index,
++            "attempt": entry["attempt"],
++            "event_line": entry["line"],
++            "classification": "archive_path_misuse" if _uses_archive_path(entry["command"])
++            else "other_rejection",
++            "publication": publication_status,
++            "publication_evidence": prewrite_evidence,
++            "recovery": recovery,
++            "message": entry["message"],
++        })
++    return rejected
+ 
+ 
+ def _verified_publication(raw, normalized):
+@@ -330,12 +443,14 @@
+     run = Path(run)
+     if run.is_symlink() or not run.is_dir():
+         return {"status": "fail", "checks": [G["check"]("run_dir", False,
+-                "运行目录不存在或为符号链接。")], "missing_evidence": []}
++                "运行目录不存在或为符号链接。")], "missing_evidence": [],
++                "rejected_attempts": []}
+     work = run / "task"
+     root = work / "output"
+     rounds = [dict(r) for r in rounds]
+     checks = []
+     missing = []
++    rejected_attempts = []
+     resolved_raw = {}
+     inference_missing = set()
+ 
+@@ -367,6 +482,32 @@
+                 previous = resolved_raw.get(i - 1, [])
+                 allowed_sources = ({previous[-1]["payload"].get("output")} if previous else None)
+             issues.extend(_round_edit_command_issues(raw, allowed_sources))
++        events_path = run / f"turn-{i}" / "events.jsonl"
++        if (require_notice and not is_missing and not (run / f"turn-{i}").is_symlink() and
++                not events_path.is_symlink() and events_path.is_file()):
++            round_rejections = _rejected_formal_attempts(
++                events_path, q, i)
++            rejected_attempts.extend(round_rejections)
++            if round_rejections:
++                summary = []
++                for entry in round_rejections:
++                    kind = "归档路径误用" if entry["classification"] == "archive_path_misuse" else "其他拒绝"
++                    publication = {
++                        "not_published": "已证实未发布",
++                        "unconfirmed": "发布状态未确认",
++                        "published_receipt_conflicts_with_failure": "回执报告发布成功但命令失败",
++                    }[entry["publication"]]
++                    recovery = {
++                        "recovered_by_later_successful_publication": "后续成功发布恢复",
++                        "later_successful_publication_observed_recovery_unconfirmed":
++                            "观察到后续成功发布但无法证明恢复此尝试",
++                        "no_later_successful_publication": "未观察到同轮后续成功发布",
++                    }[entry["recovery"]]
++                    summary.append(
++                        f"第{entry['turn']}轮 {entry['round_id']} 第{entry['attempt']}次正式编辑："
++                        f"{kind}，{publication}，{recovery}；失败仍计为失败。"
++                    )
++                test("rejected_attempts:" + q, False, "；".join(summary))
+         if issues:
+             test("receipt_integrity:" + q, False, "; ".join(issues))
+         elif not is_missing:
+@@ -384,7 +525,8 @@
+         raise ValueError("回合 ID 或文件名无效、重复或占用输入")
+     if invalid_plan:
+         test("round_plan", False, "回合 ID、文件名或输入占用冲突。")
+-        return {"status": "fail", "checks": checks, "missing_evidence": missing}
++        return {"status": "fail", "checks": checks, "missing_evidence": missing,
++                "rejected_attempts": rejected_attempts}
+ 
+     work_safe = not work.is_symlink() and work.is_dir()
+     valid = work_safe and not root.is_symlink() and root.is_dir()
+@@ -490,7 +632,8 @@
+             else:
+                 test("final_archive_notice:" + q, ok, detail)
+     return {"status": "fail" if any(c["status"] == "fail" for c in checks) else
+-            "pending" if missing else "pass", "checks": checks, "missing_evidence": missing}
++            "pending" if missing else "pass", "checks": checks, "missing_evidence": missing,
++            "rejected_attempts": rejected_attempts}
+ 
+ 
+ class _RoundAction(argparse.Action):
+@@ -529,6 +672,7 @@
+         report = check_rounds(args.run_dir, plan, snapshot)
+     except (OSError, UnicodeError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+         report = {"status": "fail", "checks": [G["check"]("input_or_plan", False,
+-                  f"运行输入、快照或回合计划无效：{type(exc).__name__}")], "missing_evidence": []}
++                  f"运行输入、快照或回合计划无效：{type(exc).__name__}")], "missing_evidence": [],
++                  "rejected_attempts": []}
+     print(json.dumps(report, ensure_ascii=False, indent=2))
+     raise SystemExit({"pass": 0, "fail": 1, "pending": 3}[report["status"]])
+diff --git a/run_core_batch.py b/run_core_batch.py
+--- a/run_core_batch.py
++++ b/run_core_batch.py
+@@ -155,7 +155,7 @@
+ 
+ def expected_config(roster, skills_root, model, corpora, reasoning_effort):
+     return {
+-        "archive_rules_version": "v9.1.2",
++        "archive_rules_version": "v9.1.3",
+         "case_ids": list(roster),
+         "skills_root": str(skills_root),
+         "model": model,
+diff --git a/suites/OVERVIEW.md b/suites/OVERVIEW.md
+--- a/suites/OVERVIEW.md
++++ b/suites/OVERVIEW.md
+@@ -1,6 +1,6 @@
+ # 测试覆盖与技能专项
+ 
+-V9.1.2 的交付验收见[归档与声明验收规则](../ARCHIVE_RULES.md)。以下用例数量沿用 V9 原语料。
++V9.1.3 的交付验收见[归档与声明验收规则](../ARCHIVE_RULES.md)。以下用例数量沿用 V9 原语料。
+ 
+ | 场景 | 全套 | v9 新增 |
+ | --- | ---: | ---: |
+diff --git a/suites/index.json b/suites/index.json
+--- a/suites/index.json
++++ b/suites/index.json
+@@ -1,5 +1,5 @@
+ {
+-  "version": "v9.1.2",
++  "version": "v9.1.3",
+   "skills": {
+     "bank-writing": {
+       "mode": "active",
+diff --git a/tests/test_archive_round_checks.py b/tests/test_archive_round_checks.py
+--- a/tests/test_archive_round_checks.py
++++ b/tests/test_archive_round_checks.py
+@@ -13,6 +13,7 @@
+ G = mod["G"]
+ AI_NOTICE = mod["AI_NOTICE"]
+ ARCHIVE_NOTICE = mod["ARCHIVE_NOTICE"]
++_RECEIPT_FIELDS = {"output", "sha256", "archive_status", "archive_verified", "cleanup_complete"}
+ 
+ 
+ def _xlsx_bytes(marker, notice=True, location="same", hidden_sheet=False, hidden_row=False):
+@@ -406,6 +407,109 @@
+         result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
+         self.assertEqual((result.returncode, report["status"]), (1, "fail"))
+ 
++    def _insert_failed_formal_attempt(self, run, turn_index, command, message,
++                                      extra_payload=None, position=1):
++        events = run / f"turn-{turn_index}/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        payload = {"status": "failed", "message": message}
++        if extra_payload:
++            payload.update(extra_payload)
++        rejected = {"type": "item.completed", "item": {"type": "command_execution",
++                    "command": command, "exit_code": 1, "status": "failed",
++                    "aggregated_output": json.dumps(payload, ensure_ascii=False)}}
++        rows.insert(position, rejected)
++        events.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows),
++                          encoding="utf-8")
++
++    def test_cli_reports_archive_path_preflight_rejection_then_recovery_but_fails(self):
++        run, qids = self._build_cli_run()
++        events = run / "turn-1/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        command = rows[1]["item"]["command"].replace(
++            '"V9-LAB-AW.xlsx"', '"output/revision_A/续办台账.xlsx"', 1)
++        self._insert_failed_formal_attempt(
++            run, 1, command, "output path must be a bare filename in the task directory")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++        self.assertEqual(report["rejected_attempts"], [{
++            "round_id": qids[0], "turn": 1, "attempt": 1, "event_line": 2,
++            "classification": "archive_path_misuse", "publication": "not_published",
++            "publication_evidence": "task_root_path_preflight_rejection",
++            "recovery": "recovered_by_later_successful_publication",
++            "message": "output path must be a bare filename in the task directory",
++        }])
++        checks = {check["id"]: check for check in report["checks"]}
++        self.assertEqual(checks["rejected_attempts:" + qids[0]]["status"], "fail")
++
++    def test_contradictory_output_evidence_is_unconfirmed(self):
++        command = {"input": "output/A/book.xlsx"}
++        payload = {"message": "output path must be a bare filename in the task directory",
++                   "rejected_before_write": True, "output_may_exist": True}
++        self.assertIsNone(mod["_prewrite_rejection_evidence"](command, payload))
++
++    def test_cli_reports_other_prewrite_rejection_without_later_success(self):
++        run, qids = self._build_cli_run()
++        events = run / "turn-1/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        command = rows[-1]["item"]["command"]
++        self._insert_failed_formal_attempt(
++            run, 1, command, "requested worksheet is read-only",
++            {"rejected_before_write": True}, position=len(rows))
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++        attempt = report["rejected_attempts"][0]
++        self.assertEqual((attempt["round_id"], attempt["turn"], attempt["attempt"]),
++                         (qids[0], 1, 3))
++        self.assertEqual(attempt["classification"], "other_rejection")
++        self.assertEqual(attempt["publication"], "not_published")
++        self.assertEqual(attempt["publication_evidence"], "explicit_rejected_before_write")
++        self.assertEqual(attempt["recovery"], "no_later_successful_publication")
++
++    def test_cli_keeps_failed_write_with_possible_output_unconfirmed_after_later_success(self):
++        run, qids = self._build_cli_run()
++        events = run / "turn-1/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        command = rows[1]["item"]["command"]
++        self._insert_failed_formal_attempt(
++            run, 1, command, "write failed after temporary output may exist",
++            {"output_written": True, "output_may_exist": True})
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++        attempt = report["rejected_attempts"][0]
++        self.assertEqual(attempt["publication"], "unconfirmed")
++        self.assertIsNone(attempt["publication_evidence"])
++        self.assertEqual(attempt["recovery"],
++                         "later_successful_publication_observed_recovery_unconfirmed")
++
++    def test_cli_does_not_count_later_mismatched_receipt_as_recovery(self):
++        run, qids = self._build_cli_run()
++        events = run / "turn-1/events.jsonl"
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        command = rows[1]["item"]["command"]
++        self._insert_failed_formal_attempt(
++            run, 1, command, "write status unknown", {"output_may_exist": True})
++        rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
++        for row in rows[2:]:
++            item = row.get("item", {})
++            receipt_text = item.get("aggregated_output")
++            if not isinstance(receipt_text, str):
++                continue
++            receipt = json.loads(receipt_text)
++            if _RECEIPT_FIELDS.issubset(receipt):
++                receipt["publication"] = {"file": "mismatched.xlsx", "sha256": "f" * 64}
++                item["aggregated_output"] = json.dumps(receipt, ensure_ascii=False)
++        events.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows),
++                          encoding="utf-8")
++        result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
++
++        self.assertEqual((result.returncode, report["status"]), (1, "fail"))
++        attempt = report["rejected_attempts"][0]
++        self.assertEqual(attempt["publication"], "unconfirmed")
++        self.assertEqual(attempt["recovery"], "no_later_successful_publication")
++
+     def test_cli_requires_ai_notice_on_every_write_receipt(self):
+         run, qids = self._build_cli_run(notice_receipts=((False, False), (True, True)))
+         result, report = self._report(run, [("receipt", [qids[0]]), ("receipt", [qids[1]])])
+diff --git a/tests/test_v8_delivery_gate.py b/tests/test_v8_delivery_gate.py
+--- a/tests/test_v8_delivery_gate.py
++++ b/tests/test_v8_delivery_gate.py
+@@ -163,7 +163,7 @@
+         self.assertEqual(args.reasoning_effort, "low")
+         config = batch["expected_config"](["V8-MD-01"], root, "gpt-6-luna", {}, args.reasoning_effort)
+         self.assertEqual(config["reasoning_effort"], "low")
+-        self.assertEqual(config["archive_rules_version"], "v9.1.2")
++        self.assertEqual(config["archive_rules_version"], "v9.1.3")
+         invocation = batch["make_command"]("V8-MD-01", root / "run", root, {}, "gpt-6-luna", 30,
+                                            args.reasoning_effort)
+         self.assertEqual(invocation[invocation.index("--reasoning-effort") + 1], "low")
