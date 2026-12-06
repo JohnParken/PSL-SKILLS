@@ -9,7 +9,7 @@ import stat
 import sys
 from zipfile import BadZipFile
 
-from tabular_compute import LookupMissingError, compute, operation_capabilities
+from tabular_compute import LookupDiagnosticError, compute, operation_capabilities
 from tabular_compute_query import QUERY_SCHEMA, require
 from tabular_result_input import MAX_RESULT_BYTES, RESULT_SCHEMA, bare_name, unique_object
 
@@ -144,7 +144,7 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
     except (ValueError, OSError, OverflowError, TypeError, ImportError, KeyError, AttributeError, RecursionError,
             DecimalException, RuntimeError, BadZipFile) as exc:
         error = {'status': 'error', 'error': str(exc)[:1000]}
-        if isinstance(exc, LookupMissingError):
+        if isinstance(exc, LookupDiagnosticError):
             error['diagnostics'] = exc.diagnostics
         sys.stdout.buffer.write(encode(error, MAX_STDOUT_BYTES))
         print('compute failed', file=sys.stderr)

@@ -130,7 +130,11 @@ class TestComputeCli(unittest.TestCase):
         error = self.invoke(query, '--output-temp', 'result.json', expected=1)
         evidence = error['diagnostics']
         self.assertEqual(error['status'], 'error')
-        self.assertIn('on_missing="blank"', error['error'])
+        self.assertEqual(error['error'], 'No dimension row for a fact key. Check the dimension and key types, '
+                         'or use on_missing="blank" to inspect the unmatched row count')
+        self.assertEqual(set(evidence), {
+            'lookup_source', 'lookup_index', 'unmatched_row_count', 'sample_unmatched_keys', 'sample_unmatched_row_numbers', 'sample_truncated',
+        })
         self.assertEqual((evidence['lookup_source'], evidence['lookup_index'], evidence['unmatched_row_count']), ('dim', 0, 15))
         self.assertEqual(evidence['sample_unmatched_keys'], [['0001'], ['<redacted>'], *[[f'{n:04}'] for n in range(2, 10)]])
         self.assertEqual(evidence['sample_unmatched_row_numbers'], [7, 9, *range(10, 18)])
@@ -141,6 +145,78 @@ class TestComputeCli(unittest.TestCase):
         query['lookups'][0]['on_missing'] = 'blank'
         result = self.invoke(query)
         self.assertEqual(result['lookups'][0]['unmatched_rows'], evidence['unmatched_row_count'])
+
+    def lookup_query(self, fact_keys, dimension_keys, *, dimension_alias='dim', cardinality='many_to_one'):
+        book = Workbook()
+        fact = book.active
+        fact.title = 'Fact'
+        dimension = book.create_sheet('Dimension')
+        for sheet, header, codes in ((fact, 5, fact_keys), (dimension, 8, dimension_keys)):
+            sheet.cell(header, 1, 'Code')
+            sheet.cell(header, 2, 'Value')
+            for row, code in enumerate(codes, header + 1):
+                if code is not None:
+                    sheet.cell(row, 1, code)
+                sheet.cell(row, 2, 1)
+        book.save(self.task / 'keys.xlsx')
+        return {
+            'schema_version': 'tabular_compute_v1', 'from': 'fact', 'aggregates': {'rows': {'op': 'count'}},
+            'sources': {'fact': {**source('keys.xlsx', 'Fact', f'A5:B{5 + len(fact_keys)}'), 'header_rows': 5},
+                        dimension_alias: {**source('keys.xlsx', 'Dimension', f'A8:B{8 + len(dimension_keys)}'), 'header_rows': 8}},
+            'lookups': [{'source': dimension_alias, 'on': [{'left': 'Code', 'right': 'Code'}],
+                         'cardinality': cardinality, 'select': {'Group': 'Value'}, 'on_missing': 'blank'}],
+        }
+
+    def test_right_duplicate_diagnostics_bound_keys_rows_and_sensitive_values(self):
+        secret_path = '/private/host/dimension-key'
+        long_key = '会被遮蔽' * 80
+        alias = '/private/host/dimension'
+        keys = ['0000'] + [secret_path] * 7 + [long_key] * 2 + [
+            f'{number:04}' for number in range(1, 11) for _ in range(2)
+        ]
+        query = self.lookup_query(['0000'], keys, dimension_alias=alias)
+        error = self.invoke(query, '--output-temp', 'result.json', expected=1)
+        self.assertIn('Duplicate right-side lookup key. Deduplicate the dimension', error['error'])
+        self.assertEqual(error['diagnostics'], {
+            'lookup_index': 0, 'lookup_source': '<redacted>', 'side': 'right',
+            'duplicate_key_count': 12, 'duplicate_row_count': 29,
+            'sample_duplicate_keys': [['<redacted>'], ['<redacted>'], *[[f'{n:04}'] for n in range(1, 9)]],
+            'sample_duplicate_row_numbers': [[10, 11, 12, 13, 14], *[[row, row + 1] for row in range(17, 35, 2)]],
+            'sample_truncated': True,
+        })
+        for sensitive in (secret_path, long_key, alias, str(self.task)):
+            self.assertNotIn(sensitive, json.dumps(error, ensure_ascii=False))
+        self.assertFalse((self.task / 'result.json').exists())
+
+    def test_one_to_one_left_duplicate_samples_bound_each_key(self):
+        query = self.lookup_query(['0001'] * 6 + ['0002'], ['0001', '0002'], cardinality='one_to_one')
+        error = self.invoke(query, expected=1)
+        self.assertIn('Duplicate left-side lookup key', error['error'])
+        self.assertIn('cardinality="many_to_one"', error['error'])
+        self.assertEqual(error['diagnostics'], {
+            'lookup_index': 0, 'lookup_source': 'dim', 'side': 'left',
+            'duplicate_key_count': 1, 'duplicate_row_count': 6, 'sample_duplicate_keys': [['0001']],
+            'sample_duplicate_row_numbers': [[6, 7, 8, 9, 10]], 'sample_truncated': True,
+        })
+        query['lookups'][0]['cardinality'] = 'many_to_one'
+        self.assertEqual(self.invoke(query)['matched_rows'], 7)
+
+    def test_blank_lookup_keys_report_physical_rows_on_both_sides(self):
+        blank_keys = ['0001'] + [None, ''] * 6
+        for side, start in (('left', 7), ('right', 10)):
+            with self.subTest(side=side):
+                fact = blank_keys if side == 'left' else ['0001']
+                dimension = blank_keys if side == 'right' else ['0001']
+                query = self.lookup_query(fact, dimension)
+                query['where'] = {'column': 'Code', 'op': 'not_blank'}
+                error = self.invoke(query, expected=1)
+                self.assertIn(f'Lookup keys may not be blank on the {side} side', error['error'])
+                if side == 'left':
+                    self.assertIn('where runs after lookups', error['error'])
+                self.assertEqual(error['diagnostics'], {
+                    'lookup_index': 0, 'lookup_source': 'dim', 'side': side, 'blank_row_count': 12,
+                    'sample_blank_row_numbers': list(range(start, start + 10)), 'sample_truncated': True,
+                })
 
     def test_large_conditioned_group_and_pivot(self):
         book = Workbook()

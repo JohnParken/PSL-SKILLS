@@ -19,6 +19,7 @@ DATE_BUCKET_UNITS = ('year', 'quarter', 'month')
 ON_MISSING_POLICIES = ('reject', 'blank')
 OUTPUT_LAYOUTS = ('groups', 'keyed')
 MAX_LOOKUP_SAMPLES = 10
+MAX_LOOKUP_ROWS_PER_KEY = 5
 
 
 def operation_capabilities():
@@ -33,13 +34,20 @@ def operation_capabilities():
     }
 
 
-class LookupMissingError(ValueError):
-    """A rejected lookup with bounded diagnostic data."""
+class LookupDiagnosticError(ValueError):
+    """A lookup refusal with safe, bounded diagnostic data."""
+
+    def __init__(self, message, diagnostics):
+        super().__init__(message)
+        self.diagnostics = diagnostics
+
+
+class LookupMissingError(LookupDiagnosticError):
+    """A rejected lookup with unmatched fact rows."""
 
     def __init__(self, diagnostics):
         super().__init__('No dimension row for a fact key. Check the dimension and key types, '
-                         'or use on_missing="blank" to inspect the unmatched row count')
-        self.diagnostics = diagnostics
+                         'or use on_missing="blank" to inspect the unmatched row count', diagnostics)
 
 
 def sample_key_component(value):
@@ -58,16 +66,66 @@ def typed_key(row, names):
     return tuple((type(row[name]), row[name]) for name in names)
 
 
-def group_rows(rows, names, *, reject_blank=False):
+def group_rows(rows, names):
     """Group in source order and cap the result cardinality."""
     groups = {(): []} if not names else {}
     for row in rows:
         key = typed_key(row, names)
-        if reject_blank:
-            require(not any(blank(value) for _, value in key), 'Lookup keys may not be blank')
         groups.setdefault(key, []).append(row)
         require(len(groups) <= MAX_GROUPS, 'Group count exceeds 10000')
     return groups
+
+
+def validated_lookup_index(rows, physical_rows, keys, context, side, *, unique=True):
+    """Check all physical rows and index unique sides without collecting unbounded samples."""
+    indexed, duplicate_keys, duplicate_samples = {}, set(), {}
+    blank_count, duplicate_rows = 0, 0
+    blank_samples = []
+    truncated = False
+    for physical, row in zip(physical_rows, rows):
+        key = typed_key(row, keys)
+        if any(blank(value) for _, value in key):
+            blank_count += 1
+            if len(blank_samples) < MAX_LOOKUP_SAMPLES:
+                blank_samples.append(int(physical))
+            continue
+        if not unique:
+            continue
+        first = indexed.get(key)
+        if first is None:
+            indexed[key] = (row, int(physical))
+            require(len(indexed) <= MAX_GROUPS, 'Group count exceeds 10000')
+            continue
+        if key not in duplicate_keys:
+            duplicate_keys.add(key)
+            duplicate_rows += 1  # Count the original row once per conflicting key.
+            if len(duplicate_samples) < MAX_LOOKUP_SAMPLES:
+                duplicate_samples[key] = [first[1]]
+        duplicate_rows += 1
+        numbers = duplicate_samples.get(key)
+        if numbers is not None and len(numbers) < MAX_LOOKUP_ROWS_PER_KEY:
+            numbers.append(int(physical))
+        else:
+            truncated = True
+
+    if blank_count:
+        instruction = ('Fill or exclude the reported dimension rows before looking up'
+                       if side == 'right' else
+                       'Fill or exclude the reported fact rows in the source before computing; where runs after lookups')
+        raise LookupDiagnosticError(f'Lookup keys may not be blank on the {side} side. {instruction}', {
+            **context, 'side': side, 'blank_row_count': blank_count, 'sample_blank_row_numbers': blank_samples,
+            'sample_truncated': blank_count > len(blank_samples),
+        })
+    if duplicate_keys:
+        instruction = ('Deduplicate the dimension or correct its key conflicts before looking up'
+                       if side == 'right' else
+                       'Check fact key uniqueness or use cardinality="many_to_one" if repeats are valid')
+        raise LookupDiagnosticError(f'Duplicate {side}-side lookup key. {instruction}', {
+            **context, 'side': side, 'duplicate_key_count': len(duplicate_keys), 'duplicate_row_count': duplicate_rows,
+            'sample_duplicate_keys': [[sample_key_component(value) for _, value in key] for key in duplicate_samples],
+            'sample_duplicate_row_numbers': list(duplicate_samples.values()), 'sample_truncated': truncated,
+        })
+    return indexed
 
 
 def apply_lookup(rows, physical_rows, names, specs, sources):
@@ -79,7 +137,8 @@ def apply_lookup(rows, physical_rows, names, specs, sources):
                 'Invalid lookup source or cardinality')
         policy = spec.get('on_missing', 'reject')
         require(policy in ON_MISSING_POLICIES, 'Invalid lookup missing-key policy')
-        right, right_names = sources[spec['source']]
+        source = spec['source']
+        right, right_names, right_physical_rows = sources[source]
         on = spec['on']
         require(isinstance(on, list) and on, 'Lookup requires explicit key mappings')
         for item in on:
@@ -90,17 +149,14 @@ def apply_lookup(rows, physical_rows, names, specs, sources):
         require(isinstance(select, dict) and select, 'Lookup requires at least one selected dimension column')
         labels(list(select.values()), right_names)
         require(all(alias and alias not in names for alias in select), 'Lookup column collides with an existing column')
-        indexed = group_rows(right, right_keys, reject_blank=True)
-        require(all(len(group) == 1 for group in indexed.values()), 'Duplicate right-side lookup key')
-        if spec['cardinality'] == 'one_to_one':
-            require(all(len(group) == 1 for group in group_rows(rows, left_keys, reject_blank=True).values()),
-                    'Duplicate left-side lookup key')
+        context = {'lookup_index': lookup_index, 'lookup_source': source if diagnostic_name(source) != '<redacted>' else '<redacted>'}
+        indexed = validated_lookup_index(right, right_physical_rows, right_keys, context, 'right')
+        validated_lookup_index(rows, physical_rows, left_keys, context, 'left', unique=spec['cardinality'] == 'one_to_one')
         missing = 0
         samples = {}
         truncated = False
         for physical_row, row in zip(physical_rows, rows):
             identity = typed_key(row, left_keys)
-            require(not any(blank(value) for _, value in identity), 'Lookup keys may not be blank')
             match = indexed.get(identity)
             if match is None:
                 missing += 1
@@ -113,10 +169,8 @@ def apply_lookup(rows, physical_rows, names, specs, sources):
                     continue
             row.update({alias: match[0][column] if match else None for alias, column in select.items()})
         if missing and policy == 'reject':
-            source = spec['source']
             raise LookupMissingError({
-                'lookup_index': lookup_index,
-                'lookup_source': source if diagnostic_name(source) != '<redacted>' else '<redacted>',
+                **context,
                 'unmatched_row_count': missing,
                 'sample_unmatched_keys': [[sample_key_component(value) for _, value in key] for key in samples],
                 'sample_unmatched_row_numbers': list(samples.values()),
@@ -425,17 +479,14 @@ def compute(query, load):
     require(isinstance(related, list) and len(related) <= 16 and isinstance(bucket_specs, list) and len(bucket_specs) <= 16,
             'Too many lookups or date buckets')
     diagnostics, frames, positions = {}, {}, 0
-    physical_rows = []
     for alias, spec in sources.items():
         read_source_spec(spec)
         frame, evidence = load(spec)
         positions += frame.size
         require(positions <= MAX_POSITIONS, 'Overall selection exceeds 400000 positions')
-        frames[alias] = frame.to_dict('records'), set(frame.columns)
-        if alias == query['from']:
-            physical_rows = frame.index
+        frames[alias] = frame.to_dict('records'), set(frame.columns), frame.index
         diagnostics[alias] = evidence
-    rows, columns = frames[query['from']]
+    rows, columns, physical_rows = frames[query['from']]
     rows = [row.copy() for row in rows]
     columns = set(columns)
     lookup_evidence = apply_lookup(rows, physical_rows, columns, related, frames)
