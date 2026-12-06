@@ -13,13 +13,14 @@ jobs:
       - name: Install current and legacy dependencies separately
         run: |
           python -m venv "$RUNNER_TEMP/current"
-          "$RUNNER_TEMP/current/bin/python" -m pip install -r skills/tl-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt
+          "$RUNNER_TEMP/current/bin/python" -m pip install -r skills/tl-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
           python -m venv "$RUNNER_TEMP/legacy"
           "$RUNNER_TEMP/legacy/bin/python" -m pip install -r skills/tll-xlsx/requirements.txt
       - name: Restricted host and focused regressions
         env:
           TLL_XLSX_TEST_PYTHON: ${{ runner.temp }}/legacy/bin/python
         run: |
+          "$RUNNER_TEMP/current/bin/python" -I -B skills/tl-pptx/scripts/attribution_guard.py
           "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py tests -p test_restricted_skill_runtime.py
           "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-pdf/scripts/test -p test_pdf_cli_process.py
           "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-pptx/scripts/test -p test_host_execution_paths.py
@@ -28,7 +29,8 @@ jobs:
           python -I -S -B tools/check_project_docs.py
       - name: Build runtime packages and smoke test assembled skills
         run: |
-          python -I -S -B tools/package_skills.py et tl-xlsx tll-xlsx wps tl-pdf tl-pptx --output-dir "$RUNNER_TEMP/packages"
+          python -I -S -B tools/package_skills.py et tl-xlsx tll-xlsx wps tl-pdf tl-pptx tl-docx --output-dir "$RUNNER_TEMP/packages"
           mkdir "$RUNNER_TEMP/installed"
           for archive in "$RUNNER_TEMP"/packages/*.zip; do unzip -q "$archive" -d "$RUNNER_TEMP/installed"; done
+          python -I -B "$RUNNER_TEMP/installed/tl-pptx/scripts/attribution_guard.py"
           "$RUNNER_TEMP/legacy/bin/python" -I -B tests/restricted_package_smoke.py "$RUNNER_TEMP/installed"

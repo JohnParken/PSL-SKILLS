@@ -1,10 +1,10 @@
 """Run production entry points with both host restrictions armed before imports."""
 
 import concurrent.futures
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from decimal import Decimal
 import hashlib
-from io import BytesIO
+from io import BytesIO, TextIOWrapper
 import json
 import os
 from pathlib import Path
@@ -38,27 +38,69 @@ FACT = {
 }
 
 
-def restricted_entry(marker, entry, arguments):
+def invoke_entry(entry, arguments):
+    """Invoke the CLI with fresh arguments and preserve its exit status."""
+    with patch.object(sys, 'argv', [entry, *arguments]):
+        try:
+            namespace = runpy.run_path(entry, run_name='__main__')
+            if Path(entry).name == 'apply_template.py':
+                # The template adapter exposes main() to its callers.
+                return namespace['main'](arguments)
+        except SystemExit as exc:
+            return exc.code
+    return 0
+
+
+def docx_workflow(entry):
+    """Run DOCX creation, bounded reading, editing and readback in one restricted interpreter."""
+    budget = 4096
+
+    def call(*args, payload=None):
+        with BytesIO() as raw_output:
+            with (
+                TextIOWrapper(BytesIO(json.dumps(payload).encode('utf-8')), encoding='utf-8') as stdin,
+                TextIOWrapper(raw_output, encoding='utf-8', write_through=True) as stdout,
+                patch.object(sys, 'stdin', stdin),
+                redirect_stdout(stdout),
+            ):
+                code = invoke_entry(entry, args)
+                output = raw_output.getvalue()
+        if code not in (None, 0):
+            raise AssertionError((args[0], code, output[:1800]))
+        if {'numpy', 'pandas'}.intersection(sys.modules):
+            raise AssertionError(f'Unexpected NumPy or pandas import during DOCX {args[0]}')
+        if args[0] == 'read' and len(output) > budget:
+            raise AssertionError(f'DOCX read exceeded its {budget}-byte budget')
+        return json.loads(output)
+
+    spec = {'blocks': [{'type': 'paragraph', 'text': 'Initial'},
+                       {'type': 'table', 'rows': [['Code', 'Amount'], ['001', '12']]}]}
+    created = call('create', 'created.docx', '--ai-notice', payload=spec)
+    table = call('read', created['output'], '--tables-only', '--table-index', '0', '--max-output-bytes', str(budget))
+    operation = {'type': 'replace_run_text', 'paragraph_index': 0, 'run_index': 0, 'expected_text': 'Initial',
+                 'expected_run_text': 'Initial', 'text': 'Updated', 'expected_paragraph_after': 'Updated'}
+    edited = call('edit', created['output'], 'edited.docx', '--exact-name', '--ai-notice',
+                  '--expected-input-sha256', created['sha256'], payload={'operations': [operation]})
+    readback = call('read', edited['output'], '--max-output-bytes', str(budget))
+    return {'created': created, 'table': table, 'edited': edited, 'readback': readback}
+
+
+def restricted_entry(marker, entry, arguments, *, run_docx_workflow=False):
     """Fresh interpreter with a durable marker for even a caught forbidden call."""
     def forbidden(*_args, **_kwargs):
         Path(marker).touch()
         raise PermissionError('Forbidden by host policy')
 
     sys.path.insert(0, str(Path(entry).parent))
-    sys.argv = [entry, *arguments]
     with ExitStack() as stack:
-        for module, attr in ((os, 'uname'), (os, 'fork'), (subprocess, 'Popen'), (subprocess, 'run'),
-                             (concurrent.futures, 'ProcessPoolExecutor')):
+        for module, attr in ((os, 'uname'), (os, 'fork'), (os, 'system'), (os, 'popen'),
+                             (subprocess, 'Popen'), (subprocess, 'run'), (concurrent.futures, 'ProcessPoolExecutor')):
             if hasattr(module, attr):
                 stack.enter_context(patch.object(module, attr, side_effect=forbidden))
-        exit_code = 0
-        try:
-            namespace = runpy.run_path(entry, run_name='__main__')
-            if Path(entry).name == 'apply_template.py':
-                # The template adapter exposes main() to its callers.
-                exit_code = namespace['main'](arguments)
-        except SystemExit as exc:
-            exit_code = exc.code
+        if run_docx_workflow:
+            print(json.dumps(docx_workflow(entry)))
+            return 0
+        exit_code = invoke_entry(entry, arguments)
         if Path(entry).name in {'et_cli.py', 'xlsx_cli.py', 'run_xlsx_task.py', 'xlsx_workflow.py'} and 'pandas-profile' not in arguments:
             if 'numpy' in sys.modules or 'pandas' in sys.modules:
                 raise AssertionError('Unexpected NumPy or pandas import in core command')
@@ -119,11 +161,12 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': QUESTION}]})
 
-    def run_entry(self, skill, script, *args, payload=None, python=sys.executable, code=0, expect_forbidden=False):
+    def run_entry(self, skill, script, *args, payload=None, python=sys.executable, code=0, expect_forbidden=False,
+                  entry_mode='--restricted-entry'):
         scripts = (SKILLS / skill if isinstance(skill, str) else skill) / 'scripts'
         option = ['-S'] if skill == 'wps' else []
         data = json.dumps(payload).encode() if payload is not None else None
-        result = subprocess.run([python, '-I', '-B', *option, str(THIS_FILE), '--restricted-entry',
+        result = subprocess.run([python, '-I', '-B', *option, str(THIS_FILE), entry_mode,
                                  str(self.guard), str(scripts / script), *args],
                                 cwd=self.work, env=self.env, input=data, capture_output=True, check=False, timeout=60)
         self.assertEqual(self.guard.exists(), expect_forbidden, (script, args, result.stdout[:1000], result.stderr[:1000]))
@@ -331,6 +374,28 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.assertEqual(content.count(provenance), 1)
         self.assertEqual(content.replace(provenance, b'', 1), fixture.read_bytes())
 
+    def test_docx_creates_reads_and_edits_in_one_restricted_interpreter(self):
+        result = json.loads(self.run_entry('tl-docx', 'tl_docx.py', entry_mode='--restricted-docx'))
+        for name, receipt, status in (('created.docx', result['created'], 'verified'), ('edited.docx', result['edited'], 'edited')):
+            self.assertEqual(receipt['status'], status)
+            self.assertEqual(receipt['final_deliverables'], [name])
+            self.assertEqual(receipt['archive_status'], 'success')
+            self.assertTrue(receipt['ai_notice_verified'])
+            self.assertTrue(receipt['same_turn_edit_ready'])
+            self.assert_delivery(name, receipt)
+            self.assertEqual(hashlib.sha256((self.work / name).read_bytes()).hexdigest(), receipt['sha256'])
+
+        table, = result['table']['records']
+        self.assertEqual(result['table']['view'], 'tables')
+        self.assertFalse(result['table']['has_more'])
+        self.assertEqual(table['table_index'], 0)
+        self.assertEqual([[cell['text'] for cell in row['cells']] for row in table['rows']],
+                         [['Code', 'Amount'], ['001', '12']])
+        self.assertFalse(result['readback']['has_more'])
+        paragraphs = [record['text'] for record in result['readback']['records'] if record['type'] == 'paragraph']
+        self.assertEqual(paragraphs, ['Updated', '本内容由AI生成，仅供参考。'])
+        self.assertEqual({item.name for item in self.work.iterdir()}, {'created.docx', 'edited.docx', 'output'})
+
     def test_pdf_check_read_summary_and_render_without_worker_flag(self):
         path = self.work / 'single.pdf'
         content = pdf_fixture()
@@ -347,6 +412,6 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:2] == ['--restricted-entry']:
-        raise SystemExit(restricted_entry(sys.argv[2], sys.argv[3], sys.argv[4:]))
+    if len(sys.argv) > 1 and sys.argv[1] in ('--restricted-entry', '--restricted-docx'):
+        raise SystemExit(restricted_entry(sys.argv[2], sys.argv[3], sys.argv[4:], run_docx_workflow=sys.argv[1] == '--restricted-docx'))
     unittest.main()
