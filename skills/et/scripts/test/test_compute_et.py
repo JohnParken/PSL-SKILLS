@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 from test_wps_ooxml_sheet import T, package
 from tabular_compute import operation_capabilities
+from tabular_compute_query import TypeConversionDiagnosticError, prepare_frame
 from wps_ooxml_lxml import optional_etree
 from wps_ooxml_stream import worksheet_rows
 
@@ -26,6 +27,19 @@ def sheet_bytes(count=2, *, suffix='</sheetData></worksheet>'):
     rows = [f'<row r="{idx}"><c r="A{idx}" t="inlineStr"><is><t>001</t></is></c>'
             f'<c r="B{idx}"><v>0.1</v></c></row>' for idx in range(2, count + 2)]
     return f'<worksheet xmlns="{T}"><sheetData>{header}{"".join(rows)}{suffix}'.encode()
+
+
+class TestPhysicalTypeErrors(unittest.TestCase):
+    def test_invalid_decimal_reports_physical_cell_and_column(self):
+        schema = {'columns': [{'column': 'C', 'path': [{'value': '金额'}]},
+                              {'column': 'AA', 'path': [{'value': '其他'}]}]}
+        spec = {'sheet': '明细', 'types': {'金额': 'decimal', '其他': 'decimal'}}
+        for cells, address in (([('bad', None), (1, None)], 'C5 (row 5, col C)'),
+                               ([(1, None), ('bad', None)], 'AA5 (row 5, col AA)')):
+            with self.subTest(address=address), self.assertRaises(TypeConversionDiagnosticError) as caught:
+                prepare_frame(schema, [(5, cells)], spec, '1900')
+            self.assertIn(f"Sheet '明细' at {address}: Invalid decimal value", str(caught.exception))
+            self.assertFalse(caught.exception.diagnostics['sample_truncated'])
 
 
 class TestEtCompute(unittest.TestCase):
@@ -58,6 +72,80 @@ class TestEtCompute(unittest.TestCase):
         run = subprocess.run([*self.command, *args], cwd=self.work, input=json.dumps(query), check=False,
                              capture_output=True, text=True, timeout=35)
         return run.returncode, json.loads(run.stdout)
+
+    def test_invalid_decimal_and_date_cells_are_batched_and_redacted(self):
+        private_value = '/private/host/' + 'confidential' * 12
+        rows = ['<row r="4"><c r="C4" t="inlineStr"><is><t>Amount</t></is></c>'
+                '<c r="D4" t="inlineStr"><is><t>Date</t></is></c></row>']
+        for number in range(5, 11):
+            rows.append(f'<row r="{number}"><c r="C{number}" t="inlineStr"><is><t>{private_value}</t></is></c>'
+                        f'<c r="D{number}" t="inlineStr"><is><t>2026-02-30</t></is></c></row>')
+        self.write_book(f'<worksheet xmlns="{T}"><sheetData>{"".join(rows)}</sheetData></worksheet>'.encode())
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'aggregates': {'rows': {'op': 'count'}},
+                 'sources': {'f': {'file': 'source.et', 'sheet': 'Data', 'range': 'C4:D10', 'header_rows': 4,
+                                   'types': {'Amount': 'decimal', 'Date': 'date'}}}}
+        code, error = self.invoke('--output-temp', 'result.json', query=query)
+        self.assertEqual((code, error['status']), (1, 'error'))
+        self.assertIn('C5', error['error'])
+        details = error['diagnostics']
+        self.assertEqual(details['sheet'], "'Data'")
+        self.assertEqual(details['invalid_cell_count'], 12)
+        self.assertTrue(details['sample_truncated'])
+        self.assertEqual([item['cell'] for item in details['sample_invalid_cells']],
+                         [f'{col}{row}' for row in range(5, 10) for col in 'CD'])
+        self.assertEqual(details['sample_invalid_cells'][0], {'cell': 'C5', 'row': 5, 'column': 'C',
+                                                              'column_name': "'Amount'", 'declared_type': 'decimal',
+                                                              'reason': 'Invalid decimal value'})
+        self.assertEqual(details['sample_invalid_cells'][1]['declared_type'], 'date')
+        self.assertNotIn('/private/host', json.dumps(error))
+        self.assertEqual({path.name for path in self.work.iterdir()}, {'source.et'})
+
+    def test_cleaning_requires_opt_in_and_is_reported_per_source(self):
+        query = self.lookup_query(['G01 '], ['G01'])
+        types = {'Code': 'text', 'Value': 'decimal'}
+        query['sources']['f']['types'] = types
+        query['aggregates'] = {'total': {'op': 'sum', 'column': 'Value'}}
+        code, strict = self.invoke(query=query)
+        self.assertEqual(code, 1, strict)
+        self.assertEqual(strict['diagnostics']['sample_unmatched_keys'], [['G01 ']])
+
+        path = self.work / 'f.et'
+        with ZipFile(path) as book:
+            worksheet = book.read('xl/worksheets/sheet1.xml')
+        marked = worksheet.replace(b'<c r="B6"><v>1</v></c>',
+                                   '<c r="B6" t="inlineStr"><is><t>￥50,000.00</t></is></c>'.encode())
+        self.write_book(marked, 'f.et')
+        code, strict = self.invoke(query=query)
+        self.assertEqual(code, 1, strict)
+        self.assertEqual(strict['diagnostics']['sample_invalid_cells'][0]['cell'], 'B6')
+
+        types.update(Code={'type': 'text', 'trim': True}, Value={'type': 'decimal', 'allow_thousands': True, 'strip_prefix': '￥'})
+        query['where'] = {'column': 'Value', 'op': 'ge', 'value': '50000.00'}
+        original = path.read_bytes()
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['groups'][0]['values']['total']['raw'], '50000.00')
+        self.assertEqual(result['sources']['f']['cleaning_applied'], {'trimmed_text_cells': 1, 'cleaned_decimal_cells': 1})
+        self.assertNotIn('cleaning_applied', result['sources']['d'])
+        self.assertEqual(path.read_bytes(), original)
+        self.write_book(marked.replace('￥'.encode(), b'$'), 'f.et')
+        code, error = self.invoke(query=query)
+        self.assertEqual(code, 1, error)
+        self.assertEqual(error['diagnostics']['sample_invalid_cells'][0]['cell'], 'B6')
+
+    def test_formula_error_cache_stays_partial_with_cleaning_enabled(self):
+        sheet = sheet_bytes(count=1).replace(b'<c r="B2"><v>0.1</v></c>',
+                                             b'<c r="B2" t="e"><f>1/0</f><v>#DIV/0!</v></c>')
+        self.write_book(sheet)
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'sources': {'f': {'file': 'source.et', 'sheet': 'Data', 'range': 'A1:B2', 'header_rows': 1,
+                                   'types': {'金额': {'type': 'decimal', 'strip_prefix': '#', 'allow_thousands': True}}}},
+                 'aggregates': {'total': {'op': 'sum', 'column': '金额'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 3, result)
+        self.assertEqual(result['sources']['f']['unavailable'], {'error_cache': 1})
+        self.assertNotIn('cleaning_applied', result['sources']['f'])
+        self.assertIsNone(result['groups'][0]['values']['total']['raw'])
 
     def test_large_et_and_streaming_parity(self):
         source = sheet_bytes(5000)

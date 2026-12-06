@@ -127,7 +127,7 @@ expected = min((value for value in (soft, hard, 1024 * 1024 * 1024)
 real_check = pdf_input.supports_safe_open
 def observe_guards():
     state = (resource.getrlimit(resource.RLIMIT_AS), expected,
-             signal.getsignal(signal.SIGALRM), signal.getitimer(signal.ITIMER_REAL))
+             int(signal.getsignal(signal.SIGALRM)), signal.getitimer(signal.ITIMER_REAL))
     Path({str(state_file)!r}).write_text(repr(state), encoding='ascii')
     os.write(1, b'private native stdout')
     os.write(2, b'private native stderr')

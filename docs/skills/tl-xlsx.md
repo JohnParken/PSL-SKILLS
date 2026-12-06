@@ -1,8 +1,8 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.1923.5252`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.2107.0781`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
-`run_xlsx_task.py compute` 在类型保真读取后执行条件聚合、日期分桶、透视、维表关联和组后派生；按键 JSON 可用于文档填表。混合类型谓词保留文字编号和十进制数的区别，日期序列按工作簿纪元校验。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
+`run_xlsx_task.py compute` 在类型保真读取后执行条件聚合、日期分桶、透视、维表关联和组后派生；按键 JSON 可用于文档填表。混合类型谓词保留文字编号和十进制数的区别，日期序列按工作簿纪元校验。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
 主入口提供有界概况和两张工作表的创建示例。概况预览行数随 `read --summary` 传入。新建校验报告错误工作表的索引、字段和允许字段。 [常用入口](../../skills/tl-xlsx/SKILL.md)
 

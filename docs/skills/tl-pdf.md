@@ -1,6 +1,6 @@
 # tl-pdf：读取一份或多份 PDF
 
-Skill 版本 `20261206.1923.5252`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
+Skill 版本 `20261206.2056.5782`。部署命令和最短读取流程见 [正式入口](../../skills/tl-pdf/SKILL.md)，字段、续读和范围见 [读取契约](../../skills/tl-pdf/references/reading-contract.md)。
 
 投影修订 7 将内嵌书签切换到基础解析器。渲染在当前 CLI 进程内加载固定安装包随附的原生 PDFium 库，省去包装层的平台探测。修订 6 及更早的游标需按原范围重新读取。
 

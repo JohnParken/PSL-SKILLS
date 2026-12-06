@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261206.1923.5252"
+version: "20261206.2107.0781"
 description: 读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM，支持多表条件汇总、透视、维表关联、公式审计和图表生成，可按业务键输出文档回填数据或受控回填既有 XLSX 模板。保留前导零和十进制精度，不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:

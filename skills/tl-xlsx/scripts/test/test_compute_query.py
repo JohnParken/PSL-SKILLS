@@ -1,6 +1,7 @@
 """Independent expectations for native workbook calculation and handoff."""
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from zipfile import ZipFile
 
 from openpyxl import Workbook
 from openpyxl.utils.datetime import CALENDAR_MAC_1904
@@ -15,7 +17,7 @@ from openpyxl.utils.datetime import CALENDAR_MAC_1904
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from tabular_compute_query import as_date, prepare_condition
+from tabular_compute_query import TypeConversionDiagnosticError, as_date, prepare_condition, prepare_frame, read_source_spec
 
 
 def condition(column, op, value):
@@ -26,6 +28,40 @@ def condition(column, op, value):
 def source(file, sheet, selection, types=None):
     """Declare a source in an independently generated workbook."""
     return {'file': file, 'sheet': sheet, 'range': selection, 'header_rows': 1, 'types': types or {}}
+
+
+class TestPhysicalTypeErrors(unittest.TestCase):
+    def test_invalid_decimal_reports_physical_cell_and_column(self):
+        schema = {'columns': [{'column': 'C', 'path': [{'value': '金额'}]},
+                              {'column': 'AA', 'path': [{'value': '其他'}]}]}
+        spec = {'sheet': '明细', 'types': {'金额': 'decimal', '其他': 'decimal'}}
+        for cells, address in (([('bad', None), (1, None)], 'C5 (row 5, col C)'),
+                               ([(1, None), ('bad', None)], 'AA5 (row 5, col AA)')):
+            with self.subTest(address=address), self.assertRaises(TypeConversionDiagnosticError) as caught:
+                prepare_frame(schema, [(5, cells)], spec, '1900')
+            self.assertIn(f"Sheet '明细' at {address}: Invalid decimal value", str(caught.exception))
+            self.assertFalse(caught.exception.diagnostics['sample_truncated'])
+
+    def test_explicit_cleaning_options_and_zero_padding(self):
+        schema = {'columns': [{'column': 'A', 'path': [{'value': 'Code'}]},
+                              {'column': 'B', 'path': [{'value': 'Amount'}]}]}
+        spec = source('source.xlsx', 'Sheet', 'A1:B6', {
+            'Code': {'type': 'text', 'trim': True, 'zero_pad': 3},
+            'Amount': {'type': 'decimal', 'allow_thousands': True},
+        })
+        read_source_spec(spec)
+        rows = [(2, [(1, None), ('-1,234.50', None)]), (3, [('  ', None), ('7.0', None)]),
+                (4, [(' G01 ', None), (Decimal('1.2'), None)])]
+        frame = prepare_frame(schema, rows, spec, '1900')
+        self.assertEqual(frame.to_dict('records'), [{'Code': '001', 'Amount': Decimal('-1234.50')},
+                                                    {'Code': None, 'Amount': Decimal('7.0')},
+                                                    {'Code': 'G01', 'Amount': Decimal('1.2')}])
+        self.assertEqual(frame.cleaning_applied, {'trimmed_text_cells': 2, 'cleaned_decimal_cells': 1})
+        for invalid in ({'type': 'text', 'trim': 1}, {'type': 'text', 'zero_pad': True},
+                        {'type': 'decimal', 'allow_thousands': 'true'}, {'type': 'decimal', 'strip_prefix': ''},
+                        {'type': 'decimal', 'strip_prefix': '123456789'}, {'type': 'decimal', 'trim': True}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                read_source_spec({**spec, 'types': {'Code': invalid}})
 
 
 class TestTypedPredicates(unittest.TestCase):
@@ -89,6 +125,72 @@ class TestComputeCli(unittest.TestCase):
                                 capture_output=True, text=True, timeout=35, check=False)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return json.loads(result.stdout)
+
+    def test_invalid_decimal_and_date_cells_are_batched_and_redacted(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet['C4'], sheet['D4'] = 'Amount', 'Date'
+        private_value = '/private/host/' + 'confidential' * 12
+        for row_number in range(5, 11):
+            sheet[f'C{row_number}'], sheet[f'D{row_number}'] = private_value, '2026-02-30'
+        workbook.save(self.task / 'dirty.xlsx')
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'aggregates': {'rows': {'op': 'count'}},
+                 'sources': {'f': {**source('dirty.xlsx', 'Sheet', 'C4:D10', {'Amount': 'decimal', 'Date': 'date'}), 'header_rows': 4}}}
+        error = self.invoke(query, '--output-temp', 'result.json', expected=1)
+        details = error['diagnostics']
+        self.assertEqual(error['status'], 'error')
+        self.assertIn('C5', error['error'])
+        self.assertEqual(details['sheet'], "'Sheet'")
+        self.assertEqual(details['invalid_cell_count'], 12)
+        self.assertTrue(details['sample_truncated'])
+        self.assertEqual([item['cell'] for item in details['sample_invalid_cells']],
+                         [f'{col}{row}' for row in range(5, 10) for col in 'CD'])
+        self.assertEqual(details['sample_invalid_cells'][0], {'cell': 'C5', 'row': 5, 'column': 'C',
+                                                              'column_name': "'Amount'", 'declared_type': 'decimal',
+                                                              'reason': 'Invalid decimal value'})
+        self.assertEqual(details['sample_invalid_cells'][1]['declared_type'], 'date')
+        self.assertNotIn('/private/host', json.dumps(error))
+        self.assertEqual({path.name for path in self.task.iterdir()}, {'dirty.xlsx'})
+
+    def test_cleaning_requires_opt_in_and_is_reported_per_source(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(['Code', 'Amount'])
+        sheet.append(['G01 ', 1])
+        dimension = workbook.create_sheet('Dimension')
+        dimension.append(['Code', 'Region'])
+        dimension.append(['G01', 'East'])
+        path = self.task / 'dirty.xlsx'
+        workbook.save(path)
+        types = {'Code': 'text', 'Amount': 'decimal'}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'sources': {'f': source(path.name, 'Sheet', 'A1:B2', types), 'd': source(path.name, 'Dimension', 'A1:B2')},
+                 'lookups': [{'source': 'd', 'on': [{'left': 'Code', 'right': 'Code'}],
+                              'cardinality': 'many_to_one', 'select': {'region': 'Region'}}],
+                 'group_by': ['region'], 'aggregates': {'total': {'op': 'sum', 'column': 'Amount'}}}
+        strict = self.invoke(query, expected=1)
+        self.assertEqual(strict['diagnostics']['sample_unmatched_keys'], [['G01 ']])
+        sheet['B2'] = '￥50,000.00'
+        workbook.save(path)
+        strict = self.invoke(query, expected=1)
+        self.assertEqual(strict['diagnostics']['sample_invalid_cells'][0]['cell'], 'B2')
+
+        types.update(Code={'type': 'text', 'trim': True}, Amount={'type': 'decimal', 'allow_thousands': True, 'strip_prefix': '￥'})
+        query['where'] = condition('Amount', 'ge', '50000.00')
+        original = path.read_bytes()
+        result = self.invoke(query)
+        self.assertEqual(result['groups'][0]['key'], {'region': 'East'})
+        self.assertEqual(result['groups'][0]['values']['total']['raw'], '50000.00')
+        self.assertEqual(result['sources']['f']['cleaning_applied'], {'trimmed_text_cells': 1, 'cleaned_decimal_cells': 1})
+        self.assertNotIn('cleaning_applied', result['sources']['d'])
+        self.assertEqual(path.read_bytes(), original)
+        for invalid in ('$50,000.00', '￥50,00.00', '￥'):
+            with self.subTest(invalid=invalid):
+                sheet['B2'] = invalid
+                workbook.save(path)
+                error = self.invoke(query, expected=1)
+                self.assertEqual(error['diagnostics']['invalid_cell_count'], 1)
+                self.assertEqual(error['diagnostics']['sample_invalid_cells'][0]['cell'], 'B2')
 
     def test_capabilities_list_actual_operations(self):
         result = self.invoke(None, '--capabilities')
@@ -349,6 +451,28 @@ class TestComputeCli(unittest.TestCase):
         result = self.invoke(query, expected=3)
         self.assertEqual(result['sources']['f']['unavailable'], {'missing_cache': 1})
         self.assertIsNone(result['groups'][0]['values']['合计']['raw'])
+
+    def test_formula_error_cache_stays_partial_with_cleaning_enabled(self):
+        workbook = Workbook()
+        workbook.active.append(['Amount'])
+        workbook.active.append(['=1/0'])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        with ZipFile(buffer) as original, ZipFile(self.task / 'errors.xlsx', 'w') as target:
+            for name in original.namelist():
+                data = original.read(name)
+                if name == 'xl/worksheets/sheet1.xml':
+                    data = data.replace(b'<c r="A2"><f>1/0</f><v></v></c>', b'<c r="A2" t="e"><f>1/0</f><v>#DIV/0!</v></c>')
+                    self.assertIn(b'#DIV/0!', data)
+                target.writestr(name, data)
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'sources': {'f': source('errors.xlsx', 'Sheet', 'A1:A2',
+                                         {'Amount': {'type': 'decimal', 'strip_prefix': '#', 'allow_thousands': True}})},
+                 'aggregates': {'total': {'op': 'sum', 'column': 'Amount'}}}
+        result = self.invoke(query, expected=3)
+        self.assertEqual(result['sources']['f']['unavailable'], {'cell_error': 1})
+        self.assertNotIn('cleaning_applied', result['sources']['f'])
+        self.assertIsNone(result['groups'][0]['values']['total']['raw'])
 
 
 if __name__ == '__main__':

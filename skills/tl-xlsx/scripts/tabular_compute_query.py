@@ -12,6 +12,20 @@ COMPARISONS = dict(eq=operator.eq, ne=operator.ne, lt=operator.lt, le=operator.l
 NUMERIC_TYPES = (int, Decimal)
 BLANK_OPERATORS = ('is_blank', 'not_blank')
 FILTER_OPERATORS = (*COMPARISONS, 'in', 'not_in', 'contains', 'startswith', *BLANK_OPERATORS)
+MAX_LOOKUP_SAMPLES = 10
+GROUPED_DECIMAL = re.compile(r'[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?')
+
+
+class TypeConversionDiagnosticError(ValueError):
+    """A source selection contains one or more invalid typed cells."""
+
+    def __init__(self, diagnostics):
+        first = diagnostics['sample_invalid_cells'][0]
+        super().__init__(
+            f"Sheet {diagnostics['sheet']} at {first['cell']} (row {first['row']}, col {first['column']}): {first['reason']}. "
+            f"Found {diagnostics['invalid_cell_count']} invalid cell(s). Check the source formats or use explicitly authorized types cleaning options"
+        )
+        self.diagnostics = diagnostics
 
 
 def require(condition, message):
@@ -74,20 +88,42 @@ def blank(value):
     return value is None or value == ''
 
 
-def convert(value, kind, epoch, format_hint=None):
+def type_name(kind):
+    """Resolve a declared type independently of any source cleaning options."""
+    return kind['type'] if isinstance(kind, dict) else kind
+
+
+def convert(value, kind, epoch, format_hint=None, *, cleaning=None):
     """Normalize a reader-provided scalar using an explicit column type."""
     if blank(value):
         return None
-    if kind == 'decimal':
-        return decimal_value(value)
-    if kind == 'date':
+    name = type_name(kind)
+    options = kind if isinstance(kind, dict) else {}
+    if name == 'decimal':
+        cleaned = value
+        if isinstance(value, str) and options:
+            if 'strip_prefix' in options:
+                cleaned = cleaned.removeprefix(options['strip_prefix'])
+            if options.get('allow_thousands') and ',' in cleaned:
+                require(GROUPED_DECIMAL.fullmatch(cleaned) is not None, 'Invalid thousands grouping')
+                cleaned = cleaned.replace(',', '')
+        number = decimal_value(cleaned)
+        if cleaned != value and cleaning is not None:
+            cleaning['cleaned_decimal_cells'] += 1
+        return number
+    if name == 'date':
         return as_date(value, epoch)
-    if kind == 'boolean':
+    if name == 'boolean':
         require(type(value) is bool, 'Expected a boolean cell')
-    if kind == 'text' or isinstance(kind, dict):
+    if name == 'text':
         if isinstance(value, str):
-            return value
-        width = kind.get('zero_pad') if isinstance(kind, dict) else None
+            if not options.get('trim'):
+                return value
+            trimmed = value.strip()
+            if trimmed != value and cleaning is not None:
+                cleaning['trimmed_text_cells'] += 1
+            return trimmed or None
+        width = options.get('zero_pad')
         if width is None and isinstance(format_hint, str) and re.fullmatch(r'0{2,64}', format_hint):
             width = len(format_hint)
         require(type(width) is int and 1 <= width <= 64, 'Numeric identifier requires explicit zero_pad or a saved zero mask')
@@ -112,12 +148,22 @@ def read_source_spec(spec):
     types = spec.get('types', {})
     require(isinstance(types, dict), 'Source types must be an object')
     for kind in types.values():
-        if isinstance(kind, dict):
-            fields(kind, ('type', 'zero_pad'))
-            require(kind['type'] == 'text' and type(kind['zero_pad']) is int and 1 <= kind['zero_pad'] <= 64,
-                    'Text zero_pad must be an integer in 1..64')
-        else:
+        if not isinstance(kind, dict):
             require(kind in ('text', 'decimal', 'date', 'boolean'), 'Unsupported declared column type')
+        elif kind.get('type') == 'text':
+            fields(kind, ('type',), ('trim', 'zero_pad'))
+            require(type(kind.get('trim', False)) is bool, 'Text trim must be a boolean')
+            if 'zero_pad' in kind:
+                require(type(kind['zero_pad']) is int and 1 <= kind['zero_pad'] <= 64,
+                        'Text zero_pad must be an integer in 1..64')
+        elif kind.get('type') == 'decimal':
+            fields(kind, ('type',), ('allow_thousands', 'strip_prefix'))
+            require(type(kind.get('allow_thousands', False)) is bool, 'Decimal allow_thousands must be a boolean')
+            if 'strip_prefix' in kind:
+                prefix = kind['strip_prefix']
+                require(isinstance(prefix, str) and 1 <= len(prefix) <= 8, 'Decimal strip_prefix must be a string of 1..8 characters')
+        else:
+            raise ValueError('Source type options require type "text" or "decimal"')
 
 
 def column_names(schema):
@@ -134,10 +180,11 @@ def column_names(schema):
 class ObjectFrame:
     """Store typed cell records and their physical source row numbers."""
 
-    def __init__(self, columns, index, records):
+    def __init__(self, columns, index, records, *, cleaning_applied=None):
         self.columns = tuple(columns)
         self.index = tuple(index)
         self._records = records
+        self.cleaning_applied = cleaning_applied or {}
 
     @property
     def size(self):
@@ -155,25 +202,36 @@ def prepare_frame(schema, rows, spec, epoch):
     labels(list(declared), names.values())
     records = []
     physical_rows = []
+    cleaning = {'trimmed_text_cells': 0, 'cleaned_decimal_cells': 0}
+    invalid_cell_count = 0
+    samples = []
     for row_number, cells in rows:
         physical_rows.append(row_number)
         record = {}
         for physical, (value, hint) in zip(names, cells):
             name = names[physical]
+            kind = declared.get(name)
             try:
-                record[name] = convert(value, declared.get(name), epoch, hint)
+                record[name] = convert(value, kind, epoch, hint, cleaning=cleaning)
             except (ValueError, OverflowError) as exc:
-                column = 0
-                for letter in physical:
-                    column = column * 26 + ord(letter) - ord('A') + 1
-                raise ValueError(f'Sheet {diagnostic_name(spec["sheet"])} at row {row_number - 1}, col {column - 1}: {exc}') from None
+                invalid_cell_count += 1
+                if len(samples) < MAX_LOOKUP_SAMPLES:
+                    # convert() uses fixed validation messages, never the original cell value.
+                    reason = str(exc) if isinstance(exc, ValueError) else 'Value exceeds supported range'
+                    samples.append({'cell': f'{physical}{row_number}', 'row': row_number, 'column': physical,
+                                    'column_name': diagnostic_name(name), 'declared_type': type_name(kind), 'reason': reason})
+                record[name] = None  # Keep scanning to count every invalid cell before rejecting the frame.
         require(len(record) == len(names), 'Incomplete source row')
         records.append(record)
-    return ObjectFrame(names.values(), physical_rows, records)
+    if invalid_cell_count:
+        raise TypeConversionDiagnosticError({'sheet': diagnostic_name(spec['sheet']), 'invalid_cell_count': invalid_cell_count,
+                                             'sample_invalid_cells': samples, 'sample_truncated': invalid_cell_count > len(samples)})
+    return ObjectFrame(names.values(), physical_rows, records, cleaning_applied=cleaning if any(cleaning.values()) else None)
 
 
 def operand(value, column_type):
     """Interpret predicate constants using the declared column type."""
+    column_type = type_name(column_type)
     if column_type == 'decimal':
         return decimal_value(value)
     if column_type == 'date':

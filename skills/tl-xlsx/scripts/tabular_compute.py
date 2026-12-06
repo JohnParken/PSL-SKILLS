@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Context, Decimal, Inexact, ROUND_HALF_EVEN, localcontext
 import operator
 
-from tabular_compute_query import (FILTER_OPERATORS, QUERY_SCHEMA, blank, decimal_value, fields, labels,
+from tabular_compute_query import (FILTER_OPERATORS, MAX_LOOKUP_SAMPLES, QUERY_SCHEMA, blank, decimal_value, fields, labels,
                                    prepare_condition, read_source_spec, require)
 from tabular_result_input import RESULT_SCHEMA, diagnostic_name, encode_key
 
@@ -18,7 +18,6 @@ ARITHMETIC_DERIVED = (*ARITHMETIC, 'divide')
 DATE_BUCKET_UNITS = ('year', 'quarter', 'month')
 ON_MISSING_POLICIES = ('reject', 'blank')
 OUTPUT_LAYOUTS = ('groups', 'keyed')
-MAX_LOOKUP_SAMPLES = 10
 MAX_LOOKUP_ROWS_PER_KEY = 5
 
 
@@ -485,7 +484,7 @@ def compute(query, load):
         positions += frame.size
         require(positions <= MAX_POSITIONS, 'Overall selection exceeds 400000 positions')
         frames[alias] = frame.to_dict('records'), set(frame.columns), frame.index
-        diagnostics[alias] = evidence
+        diagnostics[alias] = {**evidence, 'cleaning_applied': frame.cleaning_applied} if frame.cleaning_applied else evidence
     rows, columns, physical_rows = frames[query['from']]
     rows = [row.copy() for row in rows]
     columns = set(columns)

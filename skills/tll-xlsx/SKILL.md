@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261206.1923.5252"
+version: "20261206.2107.0781"
 description: 用于要求 openpyxl 3.0.7 的环境，可读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM。支持多表条件汇总、透视、维表关联和按业务键输出文档回填数据，也可受控填写既有 XLSX 模板。不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:

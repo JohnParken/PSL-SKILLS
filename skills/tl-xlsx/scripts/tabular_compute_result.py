@@ -10,7 +10,7 @@ import sys
 from zipfile import BadZipFile
 
 from tabular_compute import LookupDiagnosticError, compute, operation_capabilities
-from tabular_compute_query import QUERY_SCHEMA, require
+from tabular_compute_query import QUERY_SCHEMA, TypeConversionDiagnosticError, require
 from tabular_result_input import MAX_RESULT_BYTES, RESULT_SCHEMA, bare_name, unique_object
 
 MAX_QUERY_BYTES = 2 * 1024 * 1024
@@ -141,7 +141,7 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
         if result.get('cleanup_complete') is False:
             return 1
         return 3 if result.get('partial') is True else 0
-    except LookupDiagnosticError as exc:
+    except (LookupDiagnosticError, TypeConversionDiagnosticError) as exc:
         error = {'status': 'error', 'error': str(exc)[:1000], 'diagnostics': exc.diagnostics}
     except (ValueError, OSError, OverflowError, TypeError, ImportError, KeyError, AttributeError, RecursionError,
             DecimalException, RuntimeError, BadZipFile) as exc:

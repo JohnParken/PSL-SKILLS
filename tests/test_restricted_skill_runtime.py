@@ -204,6 +204,30 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.create_xlsx('template.xlsx', template)
         return original
 
+    def create_dirty_xlsx(self):
+        return self.create_xlsx('dirty.xlsx', {'sheets': [{'name': 'Data', 'cells': {
+            'A1': {'value': 'Code'}, 'B1': {'value': 'Amount'},
+            'A2': {'value': 'G01 '}, 'B2': {'value': '￥50,000.00'},
+        }}]})
+
+    def assert_cleaning(self, skill, file, script, python=sys.executable):
+        types = {'Code': 'text', 'Amount': 'decimal'}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'sources': {'f': {'file': file, 'sheet': 'Data', 'range': 'A1:B2', 'header_rows': 1, 'types': types}},
+                 'group_by': ['Code'], 'aggregates': {'total': {'op': 'sum', 'column': 'Amount'}}}
+        error = json.loads(self.run_entry(skill, script, 'compute', payload=query, python=python, code=1))
+        self.assertEqual(error['diagnostics']['sample_invalid_cells'][0]['cell'], 'B2')
+        types.update(Code={'type': 'text', 'trim': True}, Amount={'type': 'decimal', 'allow_thousands': True, 'strip_prefix': '￥'})
+        result = json.loads(self.run_entry(skill, script, 'compute', payload=query, python=python))
+        self.assertEqual(result['groups'][0]['key'], {'Code': 'G01'})
+        self.assertEqual(result['groups'][0]['values']['total']['raw'], '50000.00')
+        self.assertEqual(result['sources']['f']['cleaning_applied'], {'trimmed_text_cells': 1, 'cleaned_decimal_cells': 1})
+
+    def test_dirty_tables_require_authorization_under_host_bans(self):
+        (self.work / 'dirty.et').write_bytes(self.create_dirty_xlsx())
+        self.assert_cleaning('tl-xlsx', 'dirty.xlsx', 'run_xlsx_task.py')
+        self.assert_cleaning('et', 'dirty.et', 'et_cli.py')
+
     def test_et_read_compute_joins_and_both_period_offsets(self):
         original = self.create_xlsx('workbook.xlsx')
         fact = self.work / 'workbook.et'
@@ -253,6 +277,8 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.make_spreadsheet_inputs()
         self.assert_apply(skill, python)
         self.assert_compute(skill, 'source.xlsx', 'run_xlsx_task.py', python)
+        self.create_dirty_xlsx()
+        self.assert_cleaning(skill, 'dirty.xlsx', 'run_xlsx_task.py', python)
 
     def test_pandas_profile_reports_denied_runtime_with_readonly_alternatives(self):
         self.create_xlsx('source.xlsx')
