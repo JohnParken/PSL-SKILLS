@@ -8,6 +8,7 @@ import tempfile
 from time import monotonic
 import unittest
 from unittest.mock import patch
+from xml.sax.saxutils import escape
 from zipfile import ZipFile
 
 from test_wps_ooxml_sheet import T, package
@@ -119,6 +120,61 @@ class TestEtCompute(unittest.TestCase):
         self.assertEqual(details['sample_unmatched_keys'], [['001']])
         self.assertEqual(details['sample_unmatched_row_numbers'], [2])
         self.assertFalse(details['sample_truncated'])
+
+    def lookup_query(self, facts, dimensions, *, cardinality='many_to_one'):
+        sources = {}
+        for alias, header, codes in (('f', 5, facts), ('d', 8, dimensions)):
+            height = header + len(codes)
+            header_xml = (f'<row r="{header}"><c r="A{header}" t="inlineStr"><is><t>Code</t></is></c>'
+                          f'<c r="B{header}" t="inlineStr"><is><t>Value</t></is></c></row>')
+            rows = [header_xml]
+            for number, value in enumerate(codes, header + 1):
+                cell = f'<c r="A{number}" t="inlineStr"><is><t>{escape(value)}</t></is></c>' if value is not None else ''
+                rows.append(f'<row r="{number}">{cell}<c r="B{number}"><v>1</v></c></row>')
+            name = alias + '.et'
+            self.write_book(f'<worksheet xmlns="{T}"><sheetData>{"".join(rows)}</sheetData></worksheet>'.encode(), name)
+            sources[alias] = {'file': name, 'sheet': 'Data', 'range': f'A{header}:B{height}', 'header_rows': header}
+        return {'schema_version': 'tabular_compute_v1', 'sources': sources, 'from': 'f',
+                'aggregates': {'rows': {'op': 'count'}},
+                'lookups': [{'source': 'd', 'on': [{'left': 'Code', 'right': 'Code'}],
+                             'select': {'Group': 'Value'}, 'cardinality': cardinality}]}
+
+    def test_duplicate_lookup_keys_report_truncated_physical_rows(self):
+        secret = '/private/host/et-key'
+        keys = [secret, secret] + [f'{number:04}' for number in range(1, 12) for _ in range(2)]
+        code, error = self.invoke(query=self.lookup_query(['0001'], keys))
+        self.assertEqual(code, 1, error)
+        self.assertIn('Duplicate right-side lookup key', error['error'])
+        self.assertNotIn(secret, json.dumps(error))
+        self.assertEqual(error['diagnostics'], {
+            'lookup_index': 0, 'lookup_source': 'd', 'side': 'right',
+            'duplicate_key_count': 12, 'duplicate_row_count': 24,
+            'sample_duplicate_keys': [['<redacted>'], *[[f'{n:04}'] for n in range(1, 10)]],
+            'sample_duplicate_row_numbers': [[row, row + 1] for row in range(9, 29, 2)], 'sample_truncated': True,
+        })
+        query = self.lookup_query(['0001', '0002', '0001'], ['0001', '0002'], cardinality='one_to_one')
+        code, error = self.invoke(query=query)
+        self.assertEqual(code, 1, error)
+        self.assertIn('cardinality="many_to_one"', error['error'])
+        self.assertEqual(error['diagnostics'], {
+            'lookup_index': 0, 'lookup_source': 'd', 'side': 'left',
+            'duplicate_key_count': 1, 'duplicate_row_count': 2, 'sample_duplicate_keys': [['0001']],
+            'sample_duplicate_row_numbers': [[6, 8]], 'sample_truncated': False,
+        })
+
+    def test_blank_lookup_keys_report_full_counts_and_bounded_physical_rows(self):
+        blanks = [None, ''] * 6
+        for side, first_row in (('left', 6), ('right', 9)):
+            with self.subTest(side=side):
+                query = self.lookup_query(blanks if side == 'left' else ['0001'],
+                                          blanks if side == 'right' else ['0001'])
+                code, error = self.invoke(query=query)
+                self.assertEqual(code, 1, error)
+                self.assertIn(f'Lookup keys may not be blank on the {side} side', error['error'])
+                self.assertEqual(error['diagnostics'], {
+                    'lookup_index': 0, 'lookup_source': 'd', 'side': side, 'blank_row_count': 12,
+                    'sample_blank_row_numbers': list(range(first_row, first_row + 10)), 'sample_truncated': True,
+                })
 
     def test_only_value_relevant_source_defects_block_handoff(self):
         sheet = sheet_bytes(count=1)
