@@ -19,7 +19,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from xlsx_workflow import Workflow, encode
-from xlsx_workflow_runtime import WorkflowBackend, WorkflowError, bounded_result, read_request, snapshot
+from xlsx_workflow_runtime import WorkflowBackend, WorkflowError, bounded_result, read_request, snapshot, workflow_source_stages
 import run_xlsx_task as runner
 
 
@@ -215,7 +215,7 @@ class WorkflowTests(unittest.TestCase):
                 else:
                     table[3][field] = sensitive
                 with self.assertRaisesRegex(ValueError, f'different {field}') as caught:
-                    workflow.combine_sources(plan['unions'], tables, set(tables))
+                    workflow.combine_sources(plan['unions'], tables)
                 self.assertNotIn(sensitive, str(caught.exception))
 
         Path('second.xlsx').unlink()
@@ -224,6 +224,70 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, 'Conflicting source union duplicate') as error:
             self.prepare(plan)
         self.assertEqual(error.exception.diagnostics['conflicting'], {'source': 'second', 'physical_row': 2})
+
+    def test_union_lookup_chains_write_back_with_row_lineage(self):
+        headers = ['凭证号', '院系码', '金额']
+        self.book('fact.xlsx', [headers, ['0001', 'D01', 120], ['0002', 'D01', 30]])
+        et_rows = [headers, ['0001', 'D01', 120], ['0003', 'D02', 65]]
+        cells = {column + str(number): {'type': 'text' if isinstance(value, str) else 'number', 'value': str(value)}
+                 for number, row in enumerate(et_rows, 1) for column, value in zip('ABC', row)}
+        Path('et_values.json').write_bytes(et_json_fixture(cells))
+        self.book('dimension.xlsx', [['院系码', '院系'], ['D01', '甲'], ['D02', '乙']])
+        plan = self.base_plan()
+        base = plan['sources']['current']
+        plan['sources'] = {
+            alias: {**base, 'path': name, 'sha256': self.digest(name), 'range': area, 'keys': ['A']}
+            for alias, name, area in (('fact', 'fact.xlsx', 'A1:C3'), ('et', 'et_values.json', 'A1:C3'),
+                                      ('dimension', 'dimension.xlsx', 'A1:B3'))
+        }
+        union = {'id': 'dedup', 'sources': ['fact', 'et'], 'deduplicate_by': ['A'], 'group_by': ['B'], 'basis': '凭证去重'}
+        lookup = {
+            'id': 'enriched', 'left': 'dedup', 'right': 'dimension', 'left_keys': ['B'], 'right_keys': ['A'],
+            'columns': [{'column': 'B', 'as': '院系'}], 'relationship': 'many_to_one',
+            'max_rows': 20, 'keys': ['lookup:院系'], 'repeated_keys': 'aggregate', 'basis': '院系维表',
+        }
+        metric = {**plan['metrics'][0], 'source': 'enriched', 'measure': 'C'}
+        plan.update(lookups=[lookup], unions=[union], metrics=[metric], derived=[])
+        plan['target']['columns'] = plan['target']['columns'][:1]
+        protected = {item['path']: item['sha256'] for item in [*plan['sources'].values(), plan['target']]}
+        env = {**os.environ, 'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [{'name': 'questionId', 'value': 'wf-union-lookup'}]})}
+        command = [sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), '--apply-plan', 'joined.xlsx',
+                   '--audit', 'audit.json', '--ai-notice-cell', 'Data', 'F1']
+        result = subprocess.run(command, input=encode(plan), capture_output=True, text=True, env=env, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(json.loads(result.stdout)['archive_verified'])
+        self.assertEqual({file: self.digest(file) for file in protected}, protected)
+        output = self.api.xlsx.Workbook.load('joined.xlsx')
+        self.assertEqual([output.cells['Data'][ref]['value'] for ref in ('B2', 'B3')], [Decimal(150), Decimal(65)])
+        audit = json.loads(Path('audit.json').read_bytes())
+        self.assertEqual(audit['unions'][0]['duplicates_removed'], 1)
+        self.assertEqual(audit['lookups']['enriched']['row_lineage'][0], {'left_row': 1, 'right_row': 2})
+        self.assertEqual(audit['metrics']['current']['row_membership'][0]['source_rows'][0],
+                         [{'source': 'fact', 'physical_row': 2}, {'source': 'et', 'physical_row': 2}])
+        self.assertEqual(audit['source_regions']['enriched']['lookup_chain'], ['enriched'])
+        self.assertEqual(audit['source_regions']['enriched']['key_diagnostics']['duplicate_key_groups'], 1)
+
+        reverse = {**plan, 'lookups': [{**lookup, 'id': alias + '_dim', 'left': alias} for alias in ('fact', 'et')],
+                   'unions': [{**union, 'sources': ['fact_dim', 'et_dim'], 'group_by': ['lookup:院系']}],
+                   'metrics': [{**metric, 'source': 'dedup'}]}
+        candidate, audit = self.prepare(reverse)
+        self.assertEqual([candidate.cells['Data'][ref]['value'] for ref in ('B2', 'B3')], [Decimal(150), Decimal(65)])
+        self.assertEqual(audit['source_regions']['dedup']['lookup_chain'], ['fact_dim', 'et_dim'])
+        self.assertEqual(audit['unions'][0]['row_sources'][1],
+                         [{'source': 'fact_dim', 'physical_row': 2}, {'source': 'et_dim', 'physical_row': 2}])
+
+    def test_source_stages_reject_cycles_and_nonraw_dimensions(self):
+        lookup = {'id': 'enriched', 'left': 'dedup', 'right': 'dimension'}
+        union = {'id': 'dedup', 'sources': ['fact', 'enriched']}
+        for lookups, unions, message in (
+            ([lookup], [union], 'Cyclic lookup/union dependencies'),
+            ([{**lookup, 'left': 'enriched'}], [], 'Cyclic lookup/union dependencies'),
+            ([{**lookup, 'right': 'dedup'}], [{**union, 'sources': ['fact', 'dimension']}], 'right must name a raw dimension'),
+            ([{**lookup, 'left': 'unknown'}], [], 'unknown source or stage ID'),
+            ([{**lookup, 'id': 'dedup'}], [union], 'id must be unique'),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                workflow_source_stages({'lookups': lookups, 'unions': unions}, {'fact', 'dimension'})
 
     def test_end_to_end_apply_via_runner_with_ai_notice_and_same_turn_continue_edit(self):
         before = {path: Path(path).read_bytes() for path in ('current.xlsx', 'prior.xlsx', 'target.xlsx')}
