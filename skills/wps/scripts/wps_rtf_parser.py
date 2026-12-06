@@ -891,6 +891,7 @@ class RtfStreamParser:
                 self.current_definitions = []
                 self.current_definition = {}
                 self.current_row_header = False
+                self.row_left = 0
             self.in_table = False
 
     def _handle_plain_char(self, ch):
