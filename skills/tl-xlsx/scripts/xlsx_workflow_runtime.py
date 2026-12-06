@@ -75,6 +75,61 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def workflow_source_stages(plan, raw_names):
+    """Resolve bounded derived-source dependencies, keeping original order when possible."""
+    pending = {}
+    for field, limit_message in (('lookups', 'At most 16 dimension lookups'), ('unions', 'At most 16 source unions')):
+        specs = plan.get(field, [])
+        require(isinstance(specs, list), f'{field} must be a JSON list of objects. Supply an array or omit {field}')
+        require(len(specs) <= 16, f'{limit_message}. Reduce the number of {field}')
+        for index, spec in enumerate(specs):
+            path = f'{field}[{index}]'
+            require(isinstance(spec, dict), f'{path} must be a JSON object')
+            name = text_field(spec.get('id'), f'{path}.id')
+            require(name not in raw_names and name not in pending, f'{path}.id must be unique across sources, lookups and unions')
+            if field == 'lookups':
+                left, right = spec.get('left'), spec.get('right')
+                require(isinstance(left, str) and left, f'{path}.left must name a source or derived table')
+                require(isinstance(right, str) and right in raw_names, f'{path}.right must name a raw dimension source')
+                dependencies = [left]
+            else:
+                dependencies = spec.get('sources')
+                require(isinstance(dependencies, list) and 2 <= len(dependencies) <= 16
+                        and all(isinstance(item, str) and item for item in dependencies)
+                        and len(set(dependencies)) == len(dependencies),
+                        f'{path}.sources must name 2..16 distinct raw or derived sources')
+            pending[name] = field, index, spec, dependencies
+    available = set(raw_names)
+    known = available | pending.keys()
+    for field, index, _, dependencies in pending.values():
+        require(all(item in known for item in dependencies), f'{field}[{index}] references an unknown source or stage ID')
+    stages = []
+    while pending:
+        ready = next((name for name, stage in pending.items() if available.issuperset(stage[3])), None)
+        require(ready is not None, 'Cyclic lookup/union dependencies. Remove self-references or dependencies that form a cycle')
+        field, index, spec, _ = pending.pop(ready)
+        stages.append((field, index, spec))
+        available.add(ready)
+    return stages
+
+
+def membership(api, table, keys, unions):
+    """Trace grouped rows back through any union inherited by a row-preserving lookup."""
+    cols, _, rows, metadata = table
+    union = unions.get(metadata.get('union_source'))
+    side = {'rows': rows, 'indices': [cols.index(key) for key in keys]}
+    index, _, _ = api.match.index_rows(side, 'never')
+    result = []
+    for key, records in index.items():
+        group = {'key': [{'type': kind, 'value': value} for kind, value in key]}
+        if union:
+            group['source_rows'] = [union['row_sources'][row] for row, _ in records]
+        else:
+            group['physical_rows'] = [row for row, _ in records]
+        result.append(group)
+    return result
+
+
 def fields(value, required, optional=()):
     require(
         isinstance(value, dict) and set(required) <= set(value)

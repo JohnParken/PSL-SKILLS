@@ -90,6 +90,58 @@ class TestComputeCli(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
+    def test_capabilities_list_actual_operations(self):
+        result = self.invoke(None, '--capabilities')
+        self.assertEqual(result['interface_version'], 1)
+        self.assertFalse(result['supports_xml_recovery'])
+        expected = {
+            'aggregates_ops': {'sum', 'count', 'count_distinct', 'mean', 'median', 'quantile', 'min', 'max'},
+            'derived_ops': {'add', 'subtract', 'multiply', 'divide', 'rank', 'share', 'period_change'},
+            'where_ops': {'eq', 'ne', 'lt', 'le', 'gt', 'ge', 'in', 'not_in', 'contains', 'startswith', 'is_blank', 'not_blank'},
+            'date_bucket_units': {'year', 'quarter', 'month'},
+            'on_missing_policies': {'reject', 'blank'},
+            'output_layouts': {'groups', 'keyed'},
+        }
+        for name, values in expected.items():
+            self.assertCountEqual(result[name], values)
+
+    def test_rejected_lookup_counts_all_rows_and_caps_distinct_samples(self):
+        book = Workbook()
+        facts = book.active
+        facts.title = 'Fact'
+        facts['A5'], facts['B5'] = 'Code', 'Amount'
+        secret = '/private/host/sensitive'
+        codes = ['0000', '0001', '0001', secret, *(f'{number:04}' for number in range(2, 14))]
+        for row, code in enumerate(codes, 6):
+            facts.cell(row, 1, code)
+            facts.cell(row, 2, 1)
+        dimension = book.create_sheet('Dimension')
+        dimension.append(['Code', 'Group'])
+        dimension.append(['0000', 'North'])
+        book.save(self.task / 'data.xlsx')
+        query = {
+            'schema_version': 'tabular_compute_v1',
+            'sources': {'fact': {**source('data.xlsx', 'Fact', 'A5:B21', {}), 'header_rows': 5},
+                        'dim': source('data.xlsx', 'Dimension', 'A1:B2', {})},
+            'from': 'fact', 'aggregates': {'rows': {'op': 'count'}},
+            'lookups': [{'source': 'dim', 'on': [{'left': 'Code', 'right': 'Code'}],
+                         'cardinality': 'many_to_one', 'select': {'Group': 'Group'}}],
+        }
+        error = self.invoke(query, '--output-temp', 'result.json', expected=1)
+        evidence = error['diagnostics']
+        self.assertEqual(error['status'], 'error')
+        self.assertIn('on_missing="blank"', error['error'])
+        self.assertEqual((evidence['lookup_source'], evidence['lookup_index'], evidence['unmatched_row_count']), ('dim', 0, 15))
+        self.assertEqual(evidence['sample_unmatched_keys'], [['0001'], ['<redacted>'], *[[f'{n:04}'] for n in range(2, 10)]])
+        self.assertEqual(evidence['sample_unmatched_row_numbers'], [7, 9, *range(10, 18)])
+        self.assertTrue(evidence['sample_truncated'])
+        self.assertNotIn(secret, json.dumps(error))
+        self.assertNotIn(str(self.task), json.dumps(error))
+        self.assertFalse((self.task / 'result.json').exists())
+        query['lookups'][0]['on_missing'] = 'blank'
+        result = self.invoke(query)
+        self.assertEqual(result['lookups'][0]['unmatched_rows'], evidence['unmatched_row_count'])
+
     def test_large_conditioned_group_and_pivot(self):
         book = Workbook()
         book.epoch = CALENDAR_MAC_1904

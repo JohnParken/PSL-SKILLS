@@ -138,7 +138,9 @@ def prepare_frame(schema, rows, spec, epoch):
     declared = spec.get('types', {})
     labels(list(declared), names.values())
     records = {name: [] for name in names.values()}
+    physical_rows = []
     for row_number, cells in rows:
+        physical_rows.append(row_number)
         for physical, (value, hint) in zip(names, cells):
             name = names[physical]
             try:
@@ -148,7 +150,7 @@ def prepare_frame(schema, rows, spec, epoch):
                 for letter in physical:
                     column = column * 26 + ord(letter) - ord('A') + 1
                 raise ValueError(f'Sheet {diagnostic_name(spec["sheet"])} at row {row_number - 1}, col {column - 1}: {exc}') from None
-    return pd.DataFrame(records, dtype=object)
+    return pd.DataFrame(records, index=physical_rows, dtype=object)
 
 
 def operand(value, column_type):

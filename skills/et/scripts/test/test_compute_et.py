@@ -11,6 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from test_wps_ooxml_sheet import T, package
+from tabular_compute import operation_capabilities
 from wps_ooxml_lxml import optional_etree
 from wps_ooxml_stream import worksheet_rows
 
@@ -82,6 +83,13 @@ class TestEtCompute(unittest.TestCase):
         self.assertEqual(fallback, accelerated)
         self.assertEqual(len(results[0]), 5001)
 
+    def test_capabilities_use_engine_enumerations(self):
+        code, result = self.invoke('--capabilities')
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['interface_version'], 1)
+        self.assertTrue(result['supports_xml_recovery'])
+        self.assertEqual({name: result[name] for name in operation_capabilities()}, operation_capabilities())
+
     def test_lookup_from_another_et_workbook(self):
         self.write_book(sheet_bytes())
         dimensions = (f'<worksheet xmlns="{T}"><sheetData>'
@@ -102,6 +110,15 @@ class TestEtCompute(unittest.TestCase):
         self.assertEqual(result['groups'][0]['key'], {'地区': '华东'})
         self.assertEqual(result['groups'][0]['values']['合计']['raw'], '0.2')
         self.assertEqual(result['lookups'][0]['unmatched_rows'], 0)
+        self.write_book(dimensions.replace('<t>001</t>', '<t>999</t>').encode(), 'regions.et')
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 1, result)
+        details = result['diagnostics']
+        self.assertEqual(details['lookup_source'], 'r')
+        self.assertEqual(details['unmatched_row_count'], 2)
+        self.assertEqual(details['sample_unmatched_keys'], [['001']])
+        self.assertEqual(details['sample_unmatched_row_numbers'], [2])
+        self.assertFalse(details['sample_truncated'])
 
     def test_only_value_relevant_source_defects_block_handoff(self):
         sheet = sheet_bytes(count=1)

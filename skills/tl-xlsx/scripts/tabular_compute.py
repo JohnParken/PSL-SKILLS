@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Context, Decimal, Inexact, ROUND_HALF_EVEN, localcontext
 import operator
 
-from tabular_compute_query import (QUERY_SCHEMA, blank, decimal_value, fields, labels,
+from tabular_compute_query import (FILTER_OPERATORS, QUERY_SCHEMA, blank, decimal_value, fields, labels,
                                    prepare_condition, read_source_spec, require)
 from tabular_result_input import RESULT_SCHEMA, diagnostic_name, encode_key
 
@@ -13,6 +13,44 @@ MAX_POSITIONS = 400000
 MAX_METRICS = 64
 ARITHMETIC = {'add': operator.add, 'subtract': operator.sub, 'multiply': operator.mul}
 AGGREGATES = frozenset(('sum', 'count', 'count_distinct', 'min', 'max', 'mean', 'median', 'quantile'))
+PARTITIONED_DERIVED = ('period_change', 'share', 'rank')
+ARITHMETIC_DERIVED = (*ARITHMETIC, 'divide')
+DATE_BUCKET_UNITS = ('year', 'quarter', 'month')
+ON_MISSING_POLICIES = ('reject', 'blank')
+OUTPUT_LAYOUTS = ('groups', 'keyed')
+MAX_LOOKUP_SAMPLES = 10
+
+
+def operation_capabilities():
+    """Expose the same supported operations used by validation and execution."""
+    return {
+        'aggregates_ops': sorted(AGGREGATES),
+        'derived_ops': [*ARITHMETIC_DERIVED, *PARTITIONED_DERIVED],
+        'where_ops': list(FILTER_OPERATORS),
+        'date_bucket_units': list(DATE_BUCKET_UNITS),
+        'on_missing_policies': list(ON_MISSING_POLICIES),
+        'output_layouts': list(OUTPUT_LAYOUTS),
+    }
+
+
+class LookupMissingError(ValueError):
+    """A rejected lookup with bounded diagnostic data."""
+
+    def __init__(self, diagnostics):
+        super().__init__('No dimension row for a fact key. Check the dimension and key types, '
+                         'or use on_missing="blank" to inspect the unmatched row count')
+        self.diagnostics = diagnostics
+
+
+def sample_key_component(value):
+    """Preserve short scalar identifiers without disclosing paths or long text."""
+    sample = scalar(value)
+    if isinstance(sample, str):
+        if diagnostic_name(sample) == '<redacted>' or len(sample.encode('utf-8')) > 48:
+            return '<redacted>'
+    elif type(sample) is int and sample.bit_length() > 128:
+        return '<redacted>'
+    return sample
 
 
 def typed_key(row, names):
@@ -32,15 +70,15 @@ def group_rows(rows, names, *, reject_blank=False):
     return groups
 
 
-def apply_lookup(rows, names, specs, sources):
+def apply_lookup(rows, physical_rows, names, specs, sources):
     """Apply stable left-only joins, rejecting ambiguous keys and column collisions."""
     diagnostics = []
-    for spec in specs:
+    for lookup_index, spec in enumerate(specs):
         fields(spec, ('source', 'on', 'cardinality', 'select'), ('on_missing',))
         require(spec['source'] in sources and spec['cardinality'] in ('many_to_one', 'one_to_one'),
                 'Invalid lookup source or cardinality')
         policy = spec.get('on_missing', 'reject')
-        require(policy in ('reject', 'blank'), 'Invalid lookup missing-key policy')
+        require(policy in ON_MISSING_POLICIES, 'Invalid lookup missing-key policy')
         right, right_names = sources[spec['source']]
         on = spec['on']
         require(isinstance(on, list) and on, 'Lookup requires explicit key mappings')
@@ -58,13 +96,32 @@ def apply_lookup(rows, names, specs, sources):
             require(all(len(group) == 1 for group in group_rows(rows, left_keys, reject_blank=True).values()),
                     'Duplicate left-side lookup key')
         missing = 0
-        for row in rows:
+        samples = {}
+        truncated = False
+        for physical_row, row in zip(physical_rows, rows):
             identity = typed_key(row, left_keys)
             require(not any(blank(value) for _, value in identity), 'Lookup keys may not be blank')
             match = indexed.get(identity)
-            require(match is not None or policy == 'blank', 'No dimension row for a fact key')
-            missing += match is None
+            if match is None:
+                missing += 1
+                if policy == 'reject':
+                    if identity not in samples:
+                        if len(samples) < MAX_LOOKUP_SAMPLES:
+                            samples[identity] = int(physical_row)
+                        else:
+                            truncated = True
+                    continue
             row.update({alias: match[0][column] if match else None for alias, column in select.items()})
+        if missing and policy == 'reject':
+            source = spec['source']
+            raise LookupMissingError({
+                'lookup_index': lookup_index,
+                'lookup_source': source if diagnostic_name(source) != '<redacted>' else '<redacted>',
+                'unmatched_row_count': missing,
+                'sample_unmatched_keys': [[sample_key_component(value) for _, value in key] for key in samples],
+                'sample_unmatched_row_numbers': list(samples.values()),
+                'sample_truncated': truncated,
+            })
         names.update(select)
         diagnostics.append({'source': spec['source'], 'unmatched_rows': missing, 'on_missing': policy})
     return diagnostics
@@ -78,7 +135,7 @@ def add_buckets(rows, columns, specs):
         column, alias, unit = spec['column'], spec['as'], spec['unit']
         labels([column], columns)
         require(isinstance(alias, str) and alias and alias not in columns, 'Invalid or duplicate date bucket name')
-        require(unit in ('year', 'quarter', 'month'), 'Unsupported date bucket unit')
+        require(unit in DATE_BUCKET_UNITS, 'Unsupported date bucket unit')
         for row in rows:
             value = row[column]
             require(value is None or type(value) is date, 'Bucket columns require a declared date type')
@@ -201,7 +258,7 @@ def derived_partition(rows, settings, groups, buckets, name, available):
                 and type(offset) is int and 1 <= offset <= 1200 and set(partition + [period]) == set(groups),
                 'period_change requires a grouped date bucket and all remaining grouping fields')
         missing = settings.get('on_missing', 'reject')
-        require(missing in ('reject', 'blank'), 'Invalid missing period policy')
+        require(missing in ON_MISSING_POLICIES, 'Invalid missing period policy')
         index = {(typed_key(row['group'], partition), row['group'][period]): row['values'][metric] for row in rows}
         for row in rows:
             prior = previous_bucket(row['group'][period], buckets[period], offset)
@@ -250,11 +307,11 @@ def calculate_derived(rows, specs, groups, buckets, available):
     for name, settings in specs.items():
         require(name and name not in available and isinstance(settings, dict), 'Invalid or duplicate derived metric name')
         op = settings.get('op')
-        if op in ('period_change', 'share', 'rank'):
+        if op in PARTITIONED_DERIVED:
             derived_partition(rows, settings, groups, buckets, name, available)
         else:
             fields(settings, ('op', 'left', 'right'), ('zero_denominator',) if op == 'divide' else ())
-            require(op in (*ARITHMETIC, 'divide'), 'Unsupported derived operation')
+            require(op in ARITHMETIC_DERIVED, 'Unsupported derived operation')
             operands = [settings['left'], settings['right']]
             for arg in operands:
                 if isinstance(arg, dict):
@@ -368,17 +425,20 @@ def compute(query, load):
     require(isinstance(related, list) and len(related) <= 16 and isinstance(bucket_specs, list) and len(bucket_specs) <= 16,
             'Too many lookups or date buckets')
     diagnostics, frames, positions = {}, {}, 0
+    physical_rows = []
     for alias, spec in sources.items():
         read_source_spec(spec)
         frame, evidence = load(spec)
         positions += frame.size
         require(positions <= MAX_POSITIONS, 'Overall selection exceeds 400000 positions')
         frames[alias] = frame.to_dict('records'), set(frame.columns)
+        if alias == query['from']:
+            physical_rows = frame.index
         diagnostics[alias] = evidence
     rows, columns = frames[query['from']]
     rows = [row.copy() for row in rows]
     columns = set(columns)
-    lookup_evidence = apply_lookup(rows, columns, related, frames)
+    lookup_evidence = apply_lookup(rows, physical_rows, columns, related, frames)
     column_types = dict(sources[query['from']].get('types', {}))
     for spec in related:
         dimension_types = sources[spec['source']].get('types', {})
@@ -405,7 +465,7 @@ def compute(query, load):
     output = query.get('output', {})
     fields(output, (), ('layout', 'key_by'))
     layout = output.get('layout', 'groups')
-    require(layout in ('groups', 'keyed'), 'Invalid result layout')
+    require(layout in OUTPUT_LAYOUTS, 'Invalid result layout')
     if layout == 'keyed':
         fields(output, ('layout', 'key_by'))
         key_fields = labels(output['key_by'], groups)

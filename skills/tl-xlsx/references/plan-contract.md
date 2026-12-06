@@ -82,13 +82,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 跨来源去重与缺报汇总
 
-- 跨来源去重后按模板键汇总时，在顶层声明 `unions` 数组，最多 16 组。每项必填 `id`、`sources`、`deduplicate_by`、`group_by`、`basis`，并将指标 `source` 设为该项的 `id`。每组引用 2..16 个原始来源，列路径、单位、期间与日期系统须一致，单组 ≤10,000 行 / 200,000 格。去重键相同且内容冲突时报错并指出两处位置。
+- 跨来源去重时在顶层声明 `unions` 数组，最多 16 组。每项必填 `id`、`sources`、`deduplicate_by`、`group_by`、`basis`。每组可引用 2..16 个原始或中间来源，列路径、单位、期间与日期系统须一致，单组 ≤10,000 行 / 200,000 格。去重键相同且内容冲突时报错并指出两处位置。
 
 ```json
 {"unions":[{"id":"projects","sources":["first","second"],
   "deduplicate_by":["A","B"],"group_by":["D"],"basis":"按项目和期间去重，再按机构汇总"}]}
 ```
 
+- `unions` 与 `lookups` 按引用依赖执行。先去重再关联时，把 lookup 的 `left` 设为 `projects`，把指标 `source` 设为 lookup 的 ID。先关联再合并时，在 union 的 `sources` 引用列结构一致的 lookup ID。原始来源和中间表的 ID 须全局唯一，lookup 的 `right` 只接收原始维表，未知引用与循环依赖会拒绝。审计保留 union 的逐行来源、lookup 的左右行映射以及指标的分组成员。关联字段示例见 `<skill-root>/references/quality-and-lookups.md#维表补列`。
 - 缺报汇总可在同一来源上声明 `facts` 与 `nonblank`（加 `ne null` 过滤），金额 `missing: omit`，再用 `derived` 计算 `all_rows - valid_rows`。`operation="count"` 统计行数，必须省略 `measure`，缺报配方也省略 `unit`，默认使用 `rows`。存在真实缺报时试算与填报均为 `partial`（退出 3）。
 
 ## 交付验收与临时辅助文件

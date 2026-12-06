@@ -23,6 +23,7 @@ from xlsx_workflow_runtime import (
     bounded_result,
     encode,
     fields,
+    membership,
     probe,
     read_request,
     require,
@@ -31,6 +32,7 @@ from xlsx_workflow_runtime import (
     snapshot,
     task_path,
     text_field,
+    workflow_source_stages,
     write_read_result,
 )
 
@@ -311,13 +313,9 @@ class Workflow:
                 self.warnings.append({'source': name, 'period_coverage': metadata['period_coverage']})
         return (cols, headers, selected, metadata), keys
 
-    def enrich(self, specs, tables):
-        require(isinstance(specs, list), 'lookups must be a JSON list of objects. Wrap each lookup in a list or omit lookups')
-        require(len(specs) <= 16, 'At most 16 dimension lookups. Reduce the number of lookups')
+    def enrich(self, specs, tables, raw_names):
         reports = {}
-        raw_names = set(tables)
-        for spec_index, spec in enumerate(specs):
-            require(isinstance(spec, dict), f'lookups[{spec_index}] must be a JSON object')
+        for spec in specs:
             fields(
                 spec,
                 ['id', 'left', 'right', 'left_keys', 'right_keys', 'columns', 'relationship', 'max_rows', 'keys', 'repeated_keys', 'basis'],
@@ -326,7 +324,7 @@ class Workflow:
             text_field(spec['basis'], 'lookup basis')
             require(
                 name not in tables and spec['left'] in tables and spec['right'] in raw_names,
-                'Lookup requires a new id, earlier left table and raw right dimension',
+                'Lookup requires a new id, available left table and raw right dimension',
             )
             require(spec['repeated_keys'] in ('reject', 'aggregate'), 'Lookup grouping repeated_keys must be reject or aggregate')
             left, _ = tables[spec['left']]
@@ -343,22 +341,19 @@ class Workflow:
             reports[name] = {'definition': spec, 'left': spec['left'], 'right': spec['right'], **report}
         return reports
 
-    def combine_sources(self, specs, tables, raw_names):
+    def combine_sources(self, specs, tables, *, start_index=0):
         """Deduplicate compatible source rows before grouping by the template key."""
-        require(isinstance(specs, list), 'unions must be a JSON list of objects. Wrap each union in a list or omit unions')
-        require(len(specs) <= 16, 'At most 16 source unions. Reduce the number of unions')
         reports = {}
-        for spec_index, spec in enumerate(specs):
-            require(isinstance(spec, dict), f'unions[{spec_index}] must be a JSON object')
+        for spec_index, spec in enumerate(specs, start_index):
             fields(spec, ['id', 'sources', 'deduplicate_by', 'group_by', 'basis'])
             name = text_field(spec['id'], 'source union id')
             text_field(spec['basis'], 'source union basis')
             names = spec['sources']
             require(
                 name not in tables and isinstance(names, list) and 2 <= len(names) <= 16
-                and all(isinstance(key, str) and key in raw_names for key in names)
+                and all(isinstance(key, str) and key in tables for key in names)
                 and len(set(names)) == len(names),
-                'Source union requires a new id and 2..16 distinct raw sources',
+                'Source union requires a new id and 2..16 distinct available sources',
             )
             columns, headers, _, first = tables[names[0]][0]
             schema = first['header_schema']
@@ -405,8 +400,13 @@ class Workflow:
                         )
                     else:
                         provenance[ordinal].append(locator)
+            _, _, quality = self.api.match.index_rows({'rows': rows, 'indices': [columns.index(key) for key in group_by]}, 'never')
+            lookup_chain = list(dict.fromkeys(step for source in names for step in tables[source][0][3].get('lookup_chain', [])))
             tables[name] = ((columns, headers, rows, {
                 'workflow_source': name,
+                'union_source': name,
+                'lookup_chain': lookup_chain,
+                'key_diagnostics': quality,
                 'unit': first['unit'],
                 'period': first['period'],
                 'date_system': first['date_system'],
@@ -495,8 +495,12 @@ class Workflow:
             'Template cannot also be a source, including path aliases',
         )
         tables = {name: self.source_table(name, spec) for name, spec in plan['sources'].items()}
-        lookup_reports = self.enrich(plan.get('lookups', []), tables)
-        unions = self.combine_sources(plan.get('unions', []), tables, plan['sources'])
+        lookup_reports, unions = {}, {}
+        for field, index, spec in workflow_source_stages(plan, plan['sources']):
+            if field == 'lookups':
+                lookup_reports.update(self.enrich([spec], tables, plan['sources']))
+            else:
+                unions.update(self.combine_sources([spec], tables, start_index=index))
         metrics = {}
         metric_reports = {}
         require(isinstance(plan['metrics'], list) and 1 <= len(plan['metrics']) <= 64, 'Provide 1..64 aggregate metrics')
@@ -578,7 +582,7 @@ class Workflow:
                 'period': source['period'],
                 'unmatched_source_groups': len(set(index) - target_set),
                 'unmatched_target_keys': len(missing),
-                'row_membership': self.membership(table, keys, unions.get(metric['source'])),
+                'row_membership': membership(self.api, table, keys, unions),
             }
         derived = plan.get('derived', [])
         require(isinstance(derived, list) and len(derived) <= 64, 'At most 64 derived metrics')
@@ -710,20 +714,6 @@ class Workflow:
             report['unions'] = list(unions.values())
         require(len(encode(report).encode('utf-8')) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB; narrow task')
         return candidate, report
-
-    def membership(self, table, keys, union=None):
-        cols, _, rows, _ = table
-        side = {'rows': rows, 'indices': [cols.index(key) for key in keys]}
-        index, _, _ = self.api.match.index_rows(side, 'never')
-        result = []
-        for key, records in index.items():
-            group = {'key': [{'type': kind, 'value': value} for kind, value in key]}
-            if union:
-                group['source_rows'] = [union['row_sources'][row] for row, _ in records]
-            else:
-                group['physical_rows'] = [row for row, _ in records]
-            result.append(group)
-        return result
 
     def verify_preserved(self, original, candidate, writes, number_formats=None):
         if number_formats:

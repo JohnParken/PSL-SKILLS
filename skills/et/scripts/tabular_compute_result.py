@@ -9,7 +9,7 @@ import stat
 import sys
 from zipfile import BadZipFile
 
-from tabular_compute import compute
+from tabular_compute import LookupMissingError, compute, operation_capabilities
 from tabular_compute_query import QUERY_SCHEMA, require
 from tabular_result_input import MAX_RESULT_BYTES, RESULT_SCHEMA, bare_name, unique_object
 
@@ -122,7 +122,8 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
             require(not (args.query or args.output_temp or recovery), 'Capabilities and cleanup do not accept query options')
         if args.capabilities:
             result = {'interface_version': 1, 'query_schema': QUERY_SCHEMA, 'result_schema': RESULT_SCHEMA,
-                      'supports_temporary_json': True, 'supports_xml_recovery': allow_recovery}
+                      'supports_temporary_json': True, 'supports_xml_recovery': allow_recovery,
+                      **operation_capabilities()}
         elif args.cleanup:
             require(args.cleanup.startswith('compute_cleanup_'), 'Expected the original compute cleanup receipt')
             result = cleanup.finalize_cleanup(bare_name(args.cleanup))
@@ -142,6 +143,9 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
         return 3 if result.get('partial') is True else 0
     except (ValueError, OSError, OverflowError, TypeError, ImportError, KeyError, AttributeError, RecursionError,
             DecimalException, RuntimeError, BadZipFile) as exc:
-        sys.stdout.buffer.write(encode({'status': 'error', 'error': str(exc)[:1000]}, MAX_STDOUT_BYTES))
+        error = {'status': 'error', 'error': str(exc)[:1000]}
+        if isinstance(exc, LookupMissingError):
+            error['diagnostics'] = exc.diagnostics
+        sys.stdout.buffer.write(encode(error, MAX_STDOUT_BYTES))
         print('compute failed', file=sys.stderr)
         return 1
