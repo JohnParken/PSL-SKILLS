@@ -8,6 +8,7 @@ import re
 import shutil
 import sys
 import tempfile
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bridge import DeliveryBridge, TOOL_SPECS, json_object
@@ -220,6 +221,14 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+class RevisionSnapshot(NamedTuple):
+    """Verified first-round files and the digest that both must retain."""
+
+    source: Path
+    archive: Path
+    digest: str
+
+
 def run_case(run, skill, timeout):
     filename = CASES[skill]
     install = run / "installed"
@@ -231,10 +240,10 @@ def run_case(run, skill, timeout):
         task.mkdir(parents=True)
         question = f"revision_{number}_{skill}"
         protected = None
-        if previous:
-            source, previous_archive, protected = previous
-            shutil.copyfile(source, task / filename)
-            require(sha(task / filename) == protected and not source.samefile(task / filename), "Handoff failed")
+        if previous is not None:
+            protected = previous.digest
+            shutil.copyfile(previous.source, task / filename)
+            require(sha(task / filename) == protected and not previous.source.samefile(task / filename), "Handoff failed")
         bridge = RevisionBridge(install, task, evidence, question, skill, filename, protected)
         spec = ("在台账工作表，A1 和 B1 分别写地点、日期，A2 和 B2 分别写东楼、周二。" if skill == "tl-xlsx"
                 else "正文注明巡查地点为东楼，检查时间为周二。")
@@ -264,9 +273,11 @@ def run_case(run, skill, timeout):
             reply_errors.append(f"Round {number}: final reply omitted the verified archive user notice")
         if number == 1:
             require(last == filename, "Requested first-round filename changed")
-            previous = task / last, task / "output" / question / last, bridge.steps[-1]["sha256"]
+            previous = RevisionSnapshot(task / last, task / "output" / question / last, bridge.steps[-1]["sha256"])
         else:
-            require(sha(source) == sha(previous_archive) == protected, "Prior round changed")
+            if previous is None:
+                raise ValueError("Prior round evidence missing")
+            require(sha(previous.source) == sha(previous.archive) == previous.digest, "Prior round changed")
         print(f"{skill} round {number}: {len(bridge.steps)} verified writes, {last}", flush=True)
     require(not reply_errors, " | ".join(reply_errors))
 
