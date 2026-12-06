@@ -924,6 +924,20 @@ class SkillRuntimePackages(unittest.TestCase):
         for filename in ('filled.xlsx', 'audit.json'):
             self.assertEqual((self.work / filename).read_bytes(), (self.work / 'output' / 'package-test' / filename).read_bytes())
 
+        before = set(self.work.iterdir())
+        single = json.loads(self.invoke(
+            'tl-xlsx', 'run_xlsx_task.py', '--ai-notice-cell', 'Data', 'D1',
+            '--apply-plan', 'single.xlsx', payload=plan, site_packages=True, expected=(0, 3),
+        ).stdout)
+        output = self.work / 'single.xlsx'
+        self.assertEqual(set(self.work.iterdir()) - before, {output})
+        self.assertEqual(single['final_deliverables'], ['single.xlsx'])
+        self.assertIs(single['audit_written'], False)
+        self.assertTrue(single['cleanup_complete'])
+        self.assertTrue(single['archive_verified'])
+        self.assertTrue(single['same_turn_edit_ready'])
+        self.assertEqual(output.read_bytes(), (self.work / 'output' / 'package-test' / output.name).read_bytes())
+
     def test_tll_xlsx_workflow_applies_and_delivers_with_legacy_openpyxl(self):
         """Apply a workflow through installed tll-xlsx (openpyxl 3.0.7) and verify style/format parity."""
         legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
@@ -959,6 +973,19 @@ class SkillRuntimePackages(unittest.TestCase):
         for filename in ('filled.xlsx', 'audit.json'):
             self.assertEqual((self.work / filename).read_bytes(),
                              (self.work / 'output' / 'package-test' / filename).read_bytes())
+        before = set(self.work.iterdir())
+        single = json.loads(self.invoke(
+            'tll-xlsx', 'run_xlsx_task.py', '--ai-notice-cell', 'Data', 'D1',
+            '--apply-plan', 'single.xlsx', payload=plan, interpreter=legacy_python, site_packages=True,
+        ).stdout)
+        output = self.work / 'single.xlsx'
+        self.assertEqual(set(self.work.iterdir()) - before, {output})
+        self.assertEqual(single['final_deliverables'], ['single.xlsx'])
+        self.assertIs(single['audit_written'], False)
+        self.assertTrue(single['archive_verified'])
+        self.assertTrue(single['cleanup_complete'])
+        self.assertTrue(single['same_turn_edit_ready'])
+        self.assertEqual(output.read_bytes(), (self.work / 'output' / 'package-test' / output.name).read_bytes())
         filled = json.loads(self.invoke('tll-xlsx', 'xlsx_cli.py', 'run', 'read', 'filled.xlsx',
                                         interpreter=legacy_python, site_packages=True).stdout)
         rows = [item['cells'] for item in filled['items'] if item['kind'] == 'row']

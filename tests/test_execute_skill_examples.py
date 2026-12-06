@@ -1,5 +1,6 @@
 """Regression checks for runtime skill execute examples; repository maintenance only."""
 import ast
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -74,6 +75,22 @@ class ExecuteExampleTests(unittest.TestCase):
         self.assertIn('Path(sys.argv[1])', assessment)
         pptx = (SKILLS / 'pptx/SKILL.md').read_text(encoding='utf-8')
         self.assertNotRegex(pptx, r'execute\(command=.*create - report\.pptx"\)')
+
+    def test_wps_keyed_fill_example_feeds_batch_stdin(self):
+        text = (SKILLS / 'wps/references/editing.md').read_text(encoding='utf-8')
+        section = text.split('### 5. 按业务键填充表格', 1)[1].split('\n## ', 1)[0]
+        examples = re.findall(r'(?m)^execute\(command=(.*)\)$', section)
+        self.assertEqual(len(examples), 1)
+        command = ast.literal_eval(examples[0])
+        header, payload = command.split(" <<'JSON'\n", 1)
+        self.assertIn('run_wps_edit.py" batch ', header)
+        self.assertIn('--ai-notice', header)
+        self.assertNotIn('--spec', header)
+        self.assertTrue(payload.endswith('\nJSON\n'))
+        operations = json.loads(payload.removesuffix('\nJSON\n'))['operations']
+        self.assertEqual(len(operations), 1)
+        self.assertEqual(operations[0]['type'], 'fill_table_by_key')
+        self.assertEqual(operations[0]['table_index'], 0)
 
     def test_execution_instructions_preserve_paths_and_result_checks(self):
         for name in EXECUTE_FENCE_SKILLS:
