@@ -961,6 +961,14 @@ class SkillRuntimePackages(unittest.TestCase):
                      'period': '2026-12', 'decimals': 2, 'number_format': '0.00'}]},
                 'metrics': [{'id': 'current', 'source': 'current', 'operation': 'sum',
                              'measure': {'path': ['金额']}, 'basis': '按机构汇总'}]}
+        invalid = self.invoke(
+            'tll-xlsx', 'xlsx_cli.py', 'run', 'workflow', 'plan',
+            payload={**plan, 'unions': {'projects': {}}}, interpreter=legacy_python, site_packages=True, expected=1,
+        )
+        error = json.loads(invalid.stdout)
+        self.assertEqual(error['error_type'], 'ValueError')
+        self.assertIn('unions must be a JSON list of objects', error['message'])
+        self.assertNotIn('projects', error['message'])
         applied = json.loads(self.invoke(
             'tll-xlsx', 'run_xlsx_task.py', '--ai-notice-cell', 'Data', 'D1',
             '--apply-plan', 'filled.xlsx', '--audit', 'audit.json',
