@@ -1,0 +1,34 @@
+name: Restricted host regression
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  restricted-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install current and legacy dependencies separately
+        run: |
+          python -m venv "$RUNNER_TEMP/current"
+          "$RUNNER_TEMP/current/bin/python" -m pip install -r skills/tl-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt
+          python -m venv "$RUNNER_TEMP/legacy"
+          "$RUNNER_TEMP/legacy/bin/python" -m pip install -r skills/tll-xlsx/requirements.txt
+      - name: Restricted host and focused regressions
+        env:
+          TLL_XLSX_TEST_PYTHON: ${{ runner.temp }}/legacy/bin/python
+        run: |
+          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py tests -p test_restricted_skill_runtime.py
+          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-pdf/scripts/test -p test_pdf_cli_process.py
+          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-pptx/scripts/test -p test_host_execution_paths.py
+          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/et/scripts/test -p test_compute_et.py
+          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-xlsx/scripts/test -p test_compute_query.py
+          python -I -S -B tools/check_project_docs.py
+      - name: Build runtime packages and smoke test assembled skills
+        run: |
+          python -I -S -B tools/package_skills.py et tl-xlsx tll-xlsx wps tl-pdf tl-pptx --output-dir "$RUNNER_TEMP/packages"
+          mkdir "$RUNNER_TEMP/installed"
+          for archive in "$RUNNER_TEMP"/packages/*.zip; do unzip -q "$archive" -d "$RUNNER_TEMP/installed"; done
+          "$RUNNER_TEMP/legacy/bin/python" -I -B tests/restricted_package_smoke.py "$RUNNER_TEMP/installed"
