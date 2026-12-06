@@ -129,6 +129,45 @@ class WorkflowTests(unittest.TestCase):
     def prepare(self, plan=None):
         return Workflow(self.api).prepare(plan or self.plan)
 
+    def test_date_ranges_and_prefixes_select_months_for_year_over_year(self):
+        rows = [
+            ['机构', '金额', '记账日期'],
+            ['甲', 120, '2026-11-01'], ['甲', 80, '2026-11-30'], ['乙', 120, '2026-11-15'],
+            ['甲', 100, '2025-11-01'], ['甲', 50, '2025-11-30'], ['乙', 80, '2025-11-15'],
+            ['甲', 999, '2026-10-31'], ['甲', 999, '2026-12-01'], ['甲', 999, '2025-12-01'],
+            ['甲', 999, 20261101], ['甲', 999, ' 2026-11-15'], ['甲', 999, None],
+        ]
+        self.book('ledger.xlsx', rows)
+        digest = self.digest('ledger.xlsx')
+        for use_prefix in (False, True):
+            with self.subTest(use_prefix=use_prefix):
+                plan = self.base_plan()
+                for name, period in (('current', '2026-11'), ('prior', '2025-11')):
+                    terms = [('startswith', period)] if use_prefix else [('ge', period + '-01'), ('le', period + '-30')]
+                    plan['sources'][name].update(
+                        path='ledger.xlsx', sha256=digest, range=f'A1:C{len(rows)}', period=period,
+                        filters=[{'column': {'path': ['记账日期']}, 'op': op, 'value': value} for op, value in terms],
+                    )
+                plan['target']['columns'][0]['period'] = '2026-11'
+                for column in plan['target']['columns'][1:]:
+                    column['period'] = '2026-11/2025-11'
+                for derived in plan['derived']:
+                    derived['period'] = '2026-11/2025-11'
+                    derived['basis'] = '十一月同比'
+                candidate, audit = self.prepare(plan)
+                cells = candidate.cells['Data']
+                self.assertEqual(
+                    [cells[ref]['value'] for ref in ('B2', 'C2', 'D2', 'B3', 'C3', 'D3')],
+                    [Decimal('200'), Decimal('50'), Decimal('33.33'), Decimal('120'), Decimal('40'), Decimal('50')],
+                )
+                self.assertEqual([r['physical_rows'] for r in audit['metrics']['current']['row_membership']], [[2, 3], [4]])
+                self.assertEqual([r['physical_rows'] for r in audit['metrics']['prior']['row_membership']], [[5, 6], [7]])
+                cmd = [sys.executable, '-I', '-B', str(SCRIPTS / 'xlsx_cli.py'), 'run', 'workflow', 'plan']
+                result = subprocess.run(cmd, input=encode(plan), capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout)['write_count'], 6)
+                self.assertEqual(self.digest('ledger.xlsx'), digest)
+
     def replace_source(self, rows, name='current'):
         source = self.plan['sources'][name]
         Path(source['path']).unlink()
