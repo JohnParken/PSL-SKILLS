@@ -24,7 +24,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run calculate 模板.xlsx 中间结果.xlsx --ai-notice
 ```
 
-最终 Skill 文件仍经受控运行器，以保证版本防冲突、归档和清理一致；固定文本 CSV/TSV 导出会在子进程启动前拒绝与声明选项组合。
+最终 Skill 文件仍经受控运行器，以保证版本防冲突、归档和清理一致；固定文本 CSV/TSV 导出会在调用写入入口前拒绝与声明选项组合。
 
 - **单元格与批量行语法**：每表可传 `"cells"` 逐格字典，也可直接传 `"rows"` 二维行数组（配合可选 `"start_cell"`，默认 `"A1"`；行内元素为标量时自动按 `"value"` 写入，也可内嵌 `{"formula": ..., "number_format": ...}` 对象）。以 `=` 开头的裸字符串会报错并指出单元格。用 `{"formula":"=..."}` 表示公式。用 `{"value":"=..."}` 时保留文字，创建与编辑回执的 `input_warnings` 提示检查公式字段。每个单元格必须且只能包含 `value` 或 `formula` 之一；可选 `style`（整数样式槽位）与 `number_format`（1..120 字符格式串，如 `"#,##0.00"`、`"0.00%"`、`"yyyy-mm-dd"`）。同时指定 `style` 与 `number_format` 时，克隆对应槽位的字体/填充/边框/对齐并仅替换数字格式 ID，互不冲突。
 - **标题与表头**由已有单元格提供。需要指定标题行、表头行或无表头时，见 `<skill-root>/references/appearance-and-formats.md#默认布局的标题与表头`。

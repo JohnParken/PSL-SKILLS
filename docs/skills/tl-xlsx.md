@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.1743.5465`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.1923.5252`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 `run_xlsx_task.py compute` 在类型保真读取后执行条件聚合、日期分桶、透视、维表关联和组后派生；按键 JSON 可用于文档填表。混合类型谓词保留文字编号和十进制数的区别，日期序列按工作簿纪元校验。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
@@ -23,7 +23,7 @@
 ## 依赖与运行环境
 
 - **直接 Python 依赖**（参考 Anthropic 官方 `xlsx` skill 依赖选型）：`openpyxl==3.1.5`、`pandas==2.3.3`，声明于 [requirements.txt](../../skills/tl-xlsx/requirements.txt) 与 `SKILL.md` 标头；传递依赖（`et-xmlfile`、`numpy`、`python-dateutil`、`pytz`、`tzdata`）由部署环境或 `uv lock` 解析。
-- **版本弹性自检**：运行时自检（`xlsx_cli.py run check`）验证 Python ≥3.10、Expat ≥2.6.0、最低兼容版本 `openpyxl>=3.1.0` 与 `pandas>=2.0.0`、内存读写冒烟及公式子集计算，并回报实际安装版本，便于后续在 `requirements.txt` / `pyproject.toml` 中平滑调整组件版本；写任务可追加 `--write` 验证任务根目录独占写入、读回与清理。
+- **版本弹性自检**：运行时自检（`xlsx_cli.py run check`）验证 Python ≥3.10、Expat ≥2.6.0、最低兼容版本 `openpyxl>=3.1.0`、内存读写冒烟及公式子集计算，并回报 pandas 安装版本。仅 `pandas-profile` 加载并校验 `pandas>=2.0.0`，便于后续在 `requirements.txt` / `pyproject.toml` 中平滑调整组件版本；写任务可追加 `--write` 验证任务根目录独占写入、读回与清理。
 - **生产命令**：统一使用部署方预置的 `"<skill-root>/scripts/.venv/bin/python" -I -B`（不加 `-S`，保持第三方 site-packages 可见）；缺失、不可执行或依赖不足时停止，不回退全局 Python、不自动安装。
 
 ## 架构与核心能力

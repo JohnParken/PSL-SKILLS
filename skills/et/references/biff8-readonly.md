@@ -14,7 +14,7 @@ legacy_word_clsid belongs to MS-DOC and is not accepted here. Neither enables wr
 Run the entrypoint self-check (`<skill-root>/SKILL.md#执行环境约束与首步自检`), requiring exit 0 and
 environment-ok. Confirm the authorized task input is readable. This reader writes no files;
 no write probe is required for inspection. Resolve `<skill-root>` from the actual SKILL.md,
-replace it before commands, and use task-relative inputs. Python 3.10+ with pandas; no macro/formula execution, network requests, Office tools or dependency installs.
+replace it before commands, and use task-relative inputs. Python 3.10+; no macro/formula execution, network requests, Office tools or dependency installs.
 
 当前内容/证据区分：常用 CLI 默认 `et_content_page_v1` 有界内容页；显式 `--all-content` 返回完整 `et_content_v1` 内容投影。本参考涉及的原工作簿 schema、样式、绘图及二进制证据，使用 `--profile full` 获取；省略不表示不存在。Python API、独立审计入口与公开 read/metadata 协议仍默认完整提取，安全、缓存、partial 和覆盖规则不变。
 

@@ -1,6 +1,6 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261206.1743.5465。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261206.1923.5252。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 兼容运行包复用 `run_xlsx_task.py compute` 和同一结果契约，包括类型化谓词和日期序列边界。自检要求 openpyxl 3.0.7。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
@@ -30,7 +30,7 @@
 ## 运行依赖与安装
 
 - 目标解释器为 Python 3.10 或更新版本，Expat 至少 2.6.0。
-- 直接依赖固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。传递依赖包括 `et-xmlfile`、`numpy`、`python-dateutil`、`pytz` 和 `tzdata`，由部署环境解析。
+- 直接依赖固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。仅 `pandas-profile` 加载 pandas。传递依赖包括 `et-xmlfile`、`numpy`、`python-dateutil`、`pytz` 和 `tzdata`，由部署环境解析。
 - 部署方需将依赖预装到运行时解释器 `<skill-root>/scripts/.venv/bin/python` 可见的环境。业务命令保留 `-I -B`，不要加 `-S`；Skill 不会安装或回退依赖。
 - 安装时将 ZIP 内的 `tll-xlsx/` 目录作为独立 Skill 安装。安装目录、缓存和业务工作目录相互隔离；运行所需的资源均由安装包提供。
 

@@ -271,7 +271,7 @@ version = "0.0.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
-et = [{ name = "pandas" }]
+et = []
 et-xml = [{ name = "lxml" }]
 tl-docx = [
     { name = "python-docx" },
@@ -304,7 +304,7 @@ tll-xlsx = [
 [package.metadata]
 
 [package.metadata.requires-dev]
-et = [{ name = "pandas", specifier = "==2.3.3" }]
+et = []
 et-xml = [{ name = "lxml", specifier = "==6.0.4" }]
 tl-docx = [{ name = "python-docx", specifier = "==1.2.0" }]
 tl-pdf = [

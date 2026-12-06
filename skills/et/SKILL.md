@@ -1,10 +1,7 @@
 ---
 name: et
-version: "20261206.1743.5465"
+version: "20261206.1923.5252"
 description: 只读提取金山 WPS 表格（.et/.ett）及有限兼容旧版 .xls 的文字、保存值、公式缓存和可读图表；支持指定区域预览及多指标条件聚合、日期分桶、透视、维表关联，并按业务键输出文档回填数据。报告覆盖和部分结果，不重算公式或写回工作簿。
-dependency:
-  python:
-    - pandas==2.3.3
 ---
 
 # WPS 表格（ET/ETT）只读提取与统计
@@ -24,7 +21,7 @@ dependency:
 **宿主大结果读取：** `/large_tool_results/` 是宿主结果路径，仅用宿主提供的 `read_file` 按真实 schema 读准确引用，续读核对覆盖与截断；禁 `execute`、`cat`、Shell、Python，不猜测映射、替代路径或路径掩码。缺少 `read_file`、失败或不完整时报告具体缺口并停止依赖；普通业务文件和 Skill 资源保留原有的读取及路径边界。
 
 在默认任务目录 `./` 执行，不切换工作目录。上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录；目标不明先澄清，不猜路径。只读可读普通文件，不改原件，不写安装目录。压缩后若约束缺失，重读真实入口和所需分支；同任务仅在路径、版本和内容仍完整时复用，不递归预读。
-部署 Python 3.10+，要求 pandas ≥2.0.0，发布固定 pandas 2.3.3。lxml 仅用于可选的 OOXML 流式加速及显式恢复，缺失不阻止正常读取或统计。依赖见 `<skill-root>/requirements.txt`。首次读取先跑自检，要求退出 0 且 `environment-ok`；OOXML 另需 Expat ≥2.6 和 `ooxml-sheet=available`（同任务环境未变时，`analyze_et.py` 无需重复 `--check`）。
+部署 Python 3.10+。读取和计算使用标准库，lxml 仅用于可选的 OOXML 流式加速及显式恢复，缺失不阻止正常读取或统计。依赖见 `<skill-root>/requirements.txt`。首次读取先跑自检，要求退出 0 且 `environment-ok`；OOXML 另需 Expat ≥2.6 和 `ooxml-sheet=available`（同任务环境未变时，`analyze_et.py` 无需重复 `--check`）。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/et_cli.py\" run --check")

@@ -76,6 +76,7 @@
       "scripts/tl_layout_check.py",
       "scripts/tl_ooxml_charts.py",
       "scripts/tl_openpyxl_write.py",
+      "scripts/xlsx_openpyxl.py",
       "scripts/tl_pandas_tabular.py",
       "scripts/tl_read_cache.py",
       "scripts/tl_streaming_read.py",

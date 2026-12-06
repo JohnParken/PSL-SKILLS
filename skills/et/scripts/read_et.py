@@ -161,7 +161,7 @@ def check_environment():
         if sys.version_info < (3, 10):
             raise RuntimeError('Python >=3.10 required for ET runtime dependencies')
         from et_dependencies import dependency_status
-        pandas_version, lxml_version = dependency_status()
+        lxml_version = dependency_status()
         import wps_biff8
         import wps_ooxml_sheet
         from xml.parsers import expat
@@ -170,7 +170,7 @@ def check_environment():
         print('environment-failed: ' + str(exc), file=sys.stderr, flush=True)
         return 2 if sys.version_info < (3, 10) else 1
     print('check_kind=environment artifact_validation=not_run')
-    print('pandas=' + pandas_version)
+    print('pandas=not_required')
     print('lxml=' + (lxml_version or 'unavailable (optional)'))
     expat_ok = expat.version_info >= (2, 6, 0)
     print('ooxml-sheet=' + ('available' if expat_ok else 'unavailable: Expat >=2.6 required'))

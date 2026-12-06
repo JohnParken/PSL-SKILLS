@@ -101,14 +101,15 @@ class CliBoundaryTests(unittest.TestCase):
         self.assertNotIn('private-secret', json.dumps(result))
         self.assertFalse(Path('out.xlsx').exists())
 
-    def test_timeout_cleans_manifest_and_reports_unknown_exit(self):
+    def test_entry_failure_cleans_manifest_and_redacts_producer_diagnostics(self):
         spec = {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'out.xlsx'],
                 'output': 'out.xlsx', 'configs': {'spec': {}}}
-        with patch('run_xlsx_task.subprocess.run', side_effect=subprocess.TimeoutExpired('child', 120, output=b'sensitive', stderr=b'secret')):
+        with patch('run_xlsx_task.runpy.run_path', side_effect=RuntimeError('secret')):
             code, result = run_task(spec)
         self.assertEqual(code, 1)
         self.assertEqual(result['task_status'], 'failed_cleaned')
-        self.assertIsNone(result['child_execution']['exit_code'])
+        self.assertEqual(result['child_execution']['exit_code'], 1)
+        self.assertTrue(result['child_execution']['stderr']['omitted'])
         self.assertIsNone(result['manifest'])
         self.assertEqual({p.name for p in Path('.').iterdir()}, {'input.json'})
         self.assertEqual(Path('input.json').read_text(encoding='utf-8'), '{}')

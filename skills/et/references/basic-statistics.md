@@ -1,6 +1,6 @@
 # ET 基础区域统计
 
-先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 与读取边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.10+、`-I -B`，使用已部署的 pandas、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复自检；否则先运行：
+先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 与读取边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.10+、`-I -B`，离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复自检；否则先运行：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" --check")

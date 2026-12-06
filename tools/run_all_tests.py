@@ -17,7 +17,7 @@ from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
 TL_REQUIREMENTS = {
-    "skills/et/scripts/test": ("pandas",),
+    "skills/et/scripts/test": (),
     "skills/tl-docx/scripts/test": ("docx",),
     "skills/tl-pdf/scripts/test": ("pdfplumber", "pypdfium2"),
     "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
@@ -25,7 +25,7 @@ TL_REQUIREMENTS = {
     "skills/tll-xlsx/scripts/test": ("openpyxl", "pandas"),
 }
 LEGACY_XLSX_SUITE = "skills/tll-xlsx/scripts/test"
-RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py")
+RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py", "test_restricted_skill_runtime.py")
 HANDOFF_TESTS = ("test_et_xlsx_workflow_handoff.py", "test_compute_document_handoff.py")
 MODEL_DELIVERY_TEST = "test_model_driven_delivery_contract.py"
 MODEL_DELIVERY_MODULES = ("docx", "openpyxl", "pptx")

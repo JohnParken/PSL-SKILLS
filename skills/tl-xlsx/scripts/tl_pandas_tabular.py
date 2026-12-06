@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Dependency self-check and bounded pandas/openpyxl table profiling for tl-xlsx."""
 import io
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 import re
 import sys
@@ -10,11 +11,16 @@ from xml.parsers import expat
 
 from stdlib_xlsx import MAX_CSV_BYTES, Workbook
 from tl_content import validate_openpyxl_input
+from xlsx_openpyxl import require_openpyxl
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, USES_LEGACY_OPENPYXL
 
 MIN_PYTHON = (3, 10)
 MIN_EXPAT = (2, 6, 0)
 MAX_PREVIEW_ROWS = 20
+
+
+class PandasProfileUnavailable(ValueError):
+    """The optional pandas profile engine cannot be loaded."""
 
 
 def _version_tuple(version_str):
@@ -40,18 +46,16 @@ def check_tl_dependencies():
     if expat.version_info < MIN_EXPAT:
         raise ValueError(f'Expat >= {MIN_EXPAT[0]}.{MIN_EXPAT[1]}.{MIN_EXPAT[2]} required; got {expat.EXPAT_VERSION}')
     try:
-        import openpyxl
+        openpyxl = require_openpyxl()
     except ImportError as exc:
         raise ValueError('Missing required dependency: openpyxl') from exc
     try:
-        import pandas as pd
-    except ImportError as exc:
-        raise ValueError('Missing required dependency: pandas') from exc
+        pandas_ver = version('pandas')
+    except PackageNotFoundError:
+        pandas_ver = None
 
     openpyxl_ver = getattr(openpyxl, '__version__', '0.0.0')
-    pandas_ver = getattr(pd, '__version__', '0.0.0')
     _require_version('openpyxl', openpyxl_ver, OPENPYXL_REQUIRED)
-    _require_version('pandas', pandas_ver, PANDAS_REQUIRED)
 
     # In-memory round-trip smoke check (zero filesystem writes).
     wb = openpyxl.Workbook()
@@ -73,10 +77,6 @@ def check_tl_dependencies():
     if val != '001':
         raise ValueError('openpyxl in-memory round-trip verification failed')
 
-    frame = pd.DataFrame({'id': ['001'], 'amount': [12.5]})
-    if int(frame.shape[0]) != 1 or float(frame['amount'].sum()) != 12.5:
-        raise ValueError('pandas in-memory verification failed')
-
     return {
         'python': sys.version.split()[0],
         'expat': expat.EXPAT_VERSION,
@@ -91,9 +91,7 @@ def check_tl_dependencies():
     }
 
 
-def _load_validated_frames(path_str, *, sheet=None, encoding='utf-8-sig'):
-    import pandas as pd
-
+def _load_validated_frames(pd, path_str, *, sheet=None, encoding='utf-8-sig'):
     path = Path(path_str)
     suffix = path.suffix.lower()
     if suffix in ('.xlsx', '.xlsm'):
@@ -125,11 +123,17 @@ def _load_validated_frames(path_str, *, sheet=None, encoding='utf-8-sig'):
 
 def profile_table(path_str, *, sheet=None, encoding='utf-8-sig', preview_rows=5):
     """Build a bounded pandas/openpyxl structure & data-quality profile."""
-    import pandas as pd
-
     if not 0 <= preview_rows <= MAX_PREVIEW_ROWS:
         raise ValueError(f'preview-rows must be 0..{MAX_PREVIEW_ROWS}')
-    frames = _load_validated_frames(path_str, sheet=sheet, encoding=encoding)
+    try:
+        require_openpyxl()
+        import pandas as pd
+        _require_version('pandas', pd.__version__, PANDAS_REQUIRED)
+    except (ImportError, OSError, ValueError) as exc:
+        raise PandasProfileUnavailable(
+            'The optional pandas-profile runtime is unavailable in this environment. Use compute or workflow inspect.'
+        ) from exc
+    frames = _load_validated_frames(pd, path_str, sheet=sheet, encoding=encoding)
     sheets_report = {}
     for name, df in frames.items():
         null_counts = df.isnull().sum()

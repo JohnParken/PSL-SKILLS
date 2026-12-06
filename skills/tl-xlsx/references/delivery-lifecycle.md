@@ -13,7 +13,7 @@
 - `xlsx_result_export.py`
 - 含 `--xlsx` 报告导出的专项脚本：`xlsx_management.py`、`xlsx_dashboard.py`、`xlsx_deposits.py`、`xlsx_deposit_structure.py`、`xlsx_customers.py`、`xlsx_reconcile.py`、`xlsx_management_policy.py`
 
-Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明参数。它在最终 `Workbook.save()` 前写入固定文本“本内容由AI生成，仅供参考。”，发布摘要随后覆盖含声明的实际字节；运行器只把私有标记上下文绑定到最终输出路径，不影响子进程的临时构建。没有已有声明时默认新增可见 `AI生成声明` 页；需要保留原工作表结构时传 `--ai-notice-cell 工作表 单元格`，仅接受可见工作表上非隐藏行列的空单元格、合并区域起始格或已有同一文本，公式、业务值、隐藏位置及合并区非起始格均拒绝。回执含 `ai_notice.status/sheet/cell`。CSV/TSV 固定文本输出在启动子进程前拒绝此选项。
+Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明参数。它在最终 `Workbook.save()` 前写入固定文本“本内容由AI生成，仅供参考。”，发布摘要随后覆盖含声明的实际字节；运行器只把私有标记上下文绑定到最终输出路径，不影响写入入口的临时构建。没有已有声明时默认新增可见 `AI生成声明` 页；需要保留原工作表结构时传 `--ai-notice-cell 工作表 单元格`，仅接受可见工作表上非隐藏行列的空单元格、合并区域起始格或已有同一文本，公式、业务值、隐藏位置及合并区非起始格均拒绝。回执含 `ai_notice.status/sheet/cell`。CSV/TSV 固定文本输出在启动子进程前拒绝此选项。
 
 `xlsx_daily.py` 与 `xlsx_maturity.py` 不在受控运行器白名单，其直连 `--xlsx` 输出不会应用声明。需要声明的报告应先取得 JSON 结果，再通过运行器调用 `xlsx_result_export.py`；它支持 `daily_summary_v1` 和 `management_wide_v1`，可将结果对象作为 `configs.result`，参数写为 `arguments: ["@result", "报告.xlsx"]` 并在外层加 `--ai-notice`。如果结果 schema 不符合导出器支持范围，则停止并报告，不直接生成一个未标记的 Skill 交付文件。
 
@@ -24,7 +24,7 @@ Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用）。快捷 `--create` 将输入 `sheets` 和可选顶层 `appearance` 映射为这些已登记配置。创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
 2. **输出防覆盖与自动版本递增**：显式提供时，`output` 与 `arguments` 中的输出文件名必须完全一致；两者均须通过任务根 `./` 下裸文件名校验。仅对 `stdlib_xlsx.py` 写入命令省略 `output` 时，使用命令已有的输出参数并执行同一校验。连续编辑须从上次回执的实际文件名读取。有效 questionId 下，只有编辑本轮已发布且主文件、归档仍与记录一致的同一文件，才更新原名；跨轮接收的文件保留为输入，第一次同名编辑另存可用版本。发布成功而归档失败时保留主文件，使用该次发布摘要补归档后再继续同名编辑。 运行器为独立新建的重名成果自动选用下一版本。
-3. **自动收尾与精简回执**：子进程退出后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
+3. **自动收尾与精简回执**：同进程写入入口返回后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
 
 主文件已写入且收尾状态确定时，公式 `incomplete` 和已保留特殊公式缓存的 `partial` 编辑均默认输出精简回执，分别退出 2 和 3。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。`--preserve-caches` 的精简回执报告 `calculation_status="not_run"`。逐格诊断和清理明细使用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果。归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。清理异常或发布结果不明时检查原回执和原清理清单。
 
@@ -71,9 +71,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_lifecycle.py\" clean task.cleanup.json")
 ```
 
-## 子进程执行诊断、超时恢复与受追踪公共副本
+## 执行诊断、中断恢复与受追踪公共副本
 
-- **工具回传与子进程诊断**：核对宿主工具真实退出码、截断标记与 `child_execution`（`exited` / `signaled` / `timeout` / `not_started`）。若子进程超时、被信号终止或 `output_may_exist=true`，先在 `./` 顶层核实已生成文件与原清单状态，禁止盲目重跑有写入副作用的命令。宿主转存 `/large_tool_results/` 时仅用宿主 `read_file` 分段核对全文。
+- **工具回传与执行诊断**：核对宿主工具真实退出码、截断标记与 `child_execution`（当前入口返回 `exited` / `not_started`）。若宿主报告超时、中断或 `output_may_exist=true`，先在 `./` 顶层核实已生成文件与原清单状态，禁止盲目重跑有写入副作用的命令。宿主转存 `/large_tool_results/` 时仅用宿主 `read_file` 分段核对全文。
 - **受控生命周期副本**。来源版本、转换后 SHA-256 及 TL-XLSX 的摘要绑定差异记录于 `<skill-root>/references/lifecycle-upstream.json`，由仓库一致性测试核对。运行时使用本包自带实现，要求 `dir_fd`、`O_NOFOLLOW`、`O_DIRECTORY` 安全目录操作。
 
 原生 create/edit 请求（含旧 JSON 命令）必须显式选择外层声明参数。已有唯一可见声明时，普通模式沿用其位置；显式目标与已有位置不同、已有多份或无法确认可见时拒绝发布。

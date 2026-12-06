@@ -1,18 +1,17 @@
-"""Check ET's required calculation dependency and optional XML acceleration."""
-import re
+"""Check ET's calculation runtime and optional XML acceleration."""
+import sys
 
 
 def dependency_status():
-    """Require a working pandas 2.x-or-later data-frame implementation."""
-    import pandas as pd
-    version = pd.__version__
-    match = re.match(r'^([0-9]+)\.([0-9]+)\.([0-9]+)', version)
-    if match is None or tuple(map(int, match.groups())) < (2, 0, 0):
-        raise RuntimeError('pandas >=2.0.0 required; installed ' + version)
-    if pd.DataFrame({'id': ['001']}, dtype=object).iat[0, 0] != '001':
-        raise RuntimeError('pandas object frame verification failed')
+    """Verify the typed frame and report optional XML acceleration."""
+    if sys.version_info < (3, 10):
+        raise RuntimeError('Python >=3.10 required for ET runtime dependencies')
+    from tabular_compute_query import ObjectFrame
     from wps_ooxml_lxml import optional_etree
 
+    frame = ObjectFrame(('id',), (2,), [{'id': '001'}])
+    if frame.size != 1 or frame.to_dict('records') != [{'id': '001'}]:
+        raise RuntimeError('Object frame verification failed')
     etree = optional_etree()
     xml = etree.LXML_VERSION if etree is not None else None
-    return version, '.'.join(map(str, xml[:3])) if xml else None
+    return '.'.join(map(str, xml[:3])) if xml else None

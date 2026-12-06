@@ -131,26 +131,45 @@ def column_names(schema):
     return {column: path if path in unique else 'col:' + column for column, path in paths.items()}
 
 
+class ObjectFrame:
+    """Store typed cell records and their physical source row numbers."""
+
+    def __init__(self, columns, index, records):
+        self.columns = tuple(columns)
+        self.index = tuple(index)
+        self._records = records
+
+    @property
+    def size(self):
+        return len(self.columns) * len(self.index)
+
+    def to_dict(self, orient):
+        require(orient == 'records', 'Only records orientation is supported')
+        return [record.copy() for record in self._records]
+
+
 def prepare_frame(schema, rows, spec, epoch):
-    """Build a pandas object frame from cells already validated by a reader."""
-    import pandas as pd
+    """Store values from validated readers without type inference."""
     names = column_names(schema)
     declared = spec.get('types', {})
     labels(list(declared), names.values())
-    records = {name: [] for name in names.values()}
+    records = []
     physical_rows = []
     for row_number, cells in rows:
         physical_rows.append(row_number)
+        record = {}
         for physical, (value, hint) in zip(names, cells):
             name = names[physical]
             try:
-                records[name].append(convert(value, declared.get(name), epoch, hint))
+                record[name] = convert(value, declared.get(name), epoch, hint)
             except (ValueError, OverflowError) as exc:
                 column = 0
                 for letter in physical:
                     column = column * 26 + ord(letter) - ord('A') + 1
                 raise ValueError(f'Sheet {diagnostic_name(spec["sheet"])} at row {row_number - 1}, col {column - 1}: {exc}') from None
-    return pd.DataFrame(records, index=physical_rows, dtype=object)
+        require(len(record) == len(names), 'Incomplete source row')
+        records.append(record)
+    return ObjectFrame(names.values(), physical_rows, records)
 
 
 def operand(value, column_type):

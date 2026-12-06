@@ -658,8 +658,8 @@ class DeliveryTests(unittest.TestCase):
                 self.assertEqual(code, 0, result)
                 self.assert_archived(result, output)
 
-    def test_timeout_cleans_all_config_and_manifest_files(self):
-        with patch('run_xlsx_task.subprocess.run',side_effect=subprocess.TimeoutExpired('synthetic',120)):
+    def test_setup_failure_cleans_all_config_and_manifest_files(self):
+        with patch('run_xlsx_task._invoke_entry', side_effect=OSError('synthetic')):
             code,result=self.task()
         self.assertEqual(code,1)
         self.assertEqual(result['task_status'],'failed_cleaned')

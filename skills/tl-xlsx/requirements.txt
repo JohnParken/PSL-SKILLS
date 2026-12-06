@@ -5,4 +5,5 @@
 # Upstream transitive dependencies (et-xmlfile, numpy, python-dateutil, pytz, tzdata)
 # are resolved by the deployment environment.
 openpyxl==3.1.5
+# Optional at runtime; required for pandas-profile.
 pandas==2.3.3

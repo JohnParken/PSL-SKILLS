@@ -19,7 +19,7 @@
 
 基础区域统计直接读 `<skill-root>/references/basic-statistics.md`；本页用于复杂查询与组合操作，保留它们所需的完整共同契约。
 
-先遵守主入口的任务目录、输入边界及执行环境约束（`<skill-root>/SKILL.md#执行环境约束与首步自检`）。输入及可选查询 JSON 使用任务目录下相对路径；执行环境为 Python 3.10+ 与已部署的 pandas，不安装包、不联网、不调用办公软件。确认输入可读；仅读 stdout 不创建探针或归档清单。同任务中 `et_cli.py run --check` 已通过且环境未变时无需重复自检。`analyze_et.py` CLI 默认 `--source-diagnostics compact`（聚合源诊断并保留完整 `status`/`partial`/覆盖标志，需原始偏移加 `--source-diagnostics full`）。
+先遵守主入口的任务目录、输入边界及执行环境约束（`<skill-root>/SKILL.md#执行环境约束与首步自检`）。输入及可选查询 JSON 使用任务目录下相对路径；执行环境为 Python 3.10+，不安装包、不联网、不调用办公软件。确认输入可读；仅读 stdout 不创建探针或归档清单。同任务中 `et_cli.py run --check` 已通过且环境未变时无需重复自检。`analyze_et.py` CLI 默认 `--source-diagnostics compact`（聚合源诊断并保留完整 `status`/`partial`/覆盖标志，需原始偏移加 `--source-diagnostics full`）。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" --check")

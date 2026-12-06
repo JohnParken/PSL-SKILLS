@@ -1,11 +1,13 @@
 """Run allowlisted XLSX file-producing CLIs with pre-registered stdin JSON configs."""
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
 from decimal import Decimal
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import re
-import subprocess
+import runpy
 import sys
 import secrets
 
@@ -43,44 +45,34 @@ def _stream_evidence(value, *, structured=False):
 def _run_child(script, arguments, *, output=None, notice_options=None):
     """Preserve process outcome and explicit stream evidence without raw log leakage."""
     invocation = secrets.token_hex(16)
-    environment = os.environ.copy()
-    environment.pop(RUNNER_OPTIONS_ENV, None)
-    environment.pop(RUNNER_TARGET_ENV, None)
+    environment = {RUNNER_OPTIONS_ENV: None, RUNNER_TARGET_ENV: None}
     if notice_options is not None:
         if output is None:
             raise ValueError('AI notice runner context requires the final output path')
         environment[RUNNER_OPTIONS_ENV] = json.dumps(notice_options, ensure_ascii=False, separators=(',', ':'))
         environment[RUNNER_TARGET_ENV] = str(Path(output).resolve(strict=False))
     try:
-        child = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).with_name(script)), *arguments],
-                               capture_output=True, text=True, timeout=120, env=environment)
-    except subprocess.TimeoutExpired as exc:
-        return 1, {'status': 'failed', 'task_status': 'recovery_pending',
-                   'error_code': 'child_timeout', 'child_execution': {
-                       'invocation_id': invocation, 'state': 'timeout', 'exit_code': None,
-                       'stdout': _stream_evidence(exc.stdout), 'stderr': _stream_evidence(exc.stderr)}}
-    except OSError:
+        returncode, stdout, stderr = _invoke_entry(Path(__file__).with_name(script), arguments, environment)
+    except (OSError, ImportError):
         return 1, {'status': 'failed', 'task_status': 'recovery_pending',
                    'error_code': 'child_not_started', 'child_execution': {
                        'invocation_id': invocation, 'state': 'not_started', 'exit_code': None,
                        'stdout': _stream_evidence(None), 'stderr': _stream_evidence(None)}}
     valid = False
     try:
-        result = json.loads(child.stdout)
+        result = json.loads(stdout)
         valid = isinstance(result, dict)
     except (ValueError, RecursionError):
         result = None
     if not valid:
         result = {'status': 'failed', 'task_status': 'recovery_pending',
-                  'error_code': 'child_argument_error' if child.returncode == 2 and 'usage:' in child.stderr
+                  'error_code': 'child_argument_error' if returncode == 2 and 'usage:' in stderr
                   else 'child_invalid_result'}
     result['child_execution'] = {
-        'invocation_id': invocation, 'state': 'signaled' if child.returncode < 0 else 'exited',
-        'exit_code': child.returncode if child.returncode >= 0 else None,
-        'signal': -child.returncode if child.returncode < 0 else None,
-        'stdout': _stream_evidence(child.stdout, structured=valid),
-        'stderr': _stream_evidence(child.stderr)}
-    code = child.returncode if child.returncode > 0 else 0 if valid and child.returncode == 0 else 1
+        'invocation_id': invocation, 'state': 'exited', 'exit_code': returncode, 'signal': None,
+        'stdout': _stream_evidence(stdout, structured=valid),
+        'stderr': _stream_evidence(stderr)}
+    code = returncode or (0 if valid else 1)
     if notice_options is not None and result.get('output_written') is True:
         try:
             result['ai_notice'] = verify_file_notice(output, notice_options)
@@ -90,6 +82,41 @@ def _run_child(script, arguments, *, output=None, notice_options=None):
                           message='The published workbook is missing the requested AI notice')
             code = code or 1
     return code, result
+
+
+def _invoke_entry(entry, arguments, environment):
+    """Run an allowlisted local CLI and restore caller state even on SystemExit."""
+    argv, search_path = sys.argv, sys.path[:]
+    saved_env = {name: os.environ.get(name) for name in environment}
+    stdout, stderr = StringIO(), StringIO()
+    try:
+        for name, value in environment.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        sys.argv = [str(entry), *arguments]
+        code = 0
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            try:
+                runpy.run_path(str(entry), run_name='__main__')
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else int(exc.code is not None)
+                if exc.code is not None and not isinstance(exc.code, int):
+                    print(exc.code, file=sys.stderr)
+            except Exception:
+                # Preserve a failed producer receipt without exposing local traces.
+                code = 1
+                print('Producer failed', file=sys.stderr)
+    finally:
+        sys.argv = argv
+        sys.path[:] = search_path
+        for name, value in saved_env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+    return code % 256, stdout.getvalue(), stderr.getvalue()
 
 
 def output_argument_index(script, arguments):
@@ -359,7 +386,7 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
                       next_action='inspect_original_task',
                       cleanup=cleanup_task(manifest))
         return code or 1, result
-    except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
         if primary_complete:
             result.update(task_status='cleanup_incomplete', manifest=manifest,
                           cleanup={'cleanup_complete': False, 'status': 'failed', 'message': str(exc)})
@@ -496,7 +523,7 @@ def main():
             'status': 'failed', 'reason_code': 'invalid_json', 'line': exc.lineno, 'column': exc.colno,
             'message': exc.msg, 'next_action': 'correct_stdin_json',
         }
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError, RecursionError, subprocess.TimeoutExpired) as exc:
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, RecursionError) as exc:
         code, result = 1, {'status': 'failed', 'message': str(exc)}
     if not verbose and isinstance(result, dict):
         if result.get('issues'):

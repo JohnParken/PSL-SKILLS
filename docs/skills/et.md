@@ -1,8 +1,8 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261206.1743.5465`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261206.1923.5252`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
-共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。实际单元格缺口及已恢复的坏 XML 仍使结果为 partial。部署用 `-I -B`，必需 pandas 2.3.3（兼容检查 2.0+），lxml 6.0.4 可选。参见 [查询契约](../../skills/et/references/compute-query.md)。
+共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。实际单元格缺口及已恢复的坏 XML 仍使结果为 partial。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。参见 [查询契约](../../skills/et/references/compute-query.md)。
 
 OOXML 公式有文本但缺保存缓存时，`missing_formula_cache` 说明公式已保留、未求值及缓存缺口，单元格仍提供公式文本和缺失状态。参见 [OOXML 读取边界](../../skills/et/references/ooxml-spreadsheet.md)。
 
@@ -221,7 +221,7 @@ CFB 文件头 FAT 数量为 0 时，可从 DIFAT 明确列出的 FAT 扇区推�
 ## 依赖、验证与维护限制
 
 - [Edge 新增八份公开 ET 审计（2026-11-12）](../maintenance/et/edge-real-samples-20261112.md)：五个政府发布方，599 个非空保存值（含 83 个缓存）、712 个空白、102 处合并和 31 个富文本字符串核对一致；621 项源码测试通过。原始审计发现宁夏资金表 cUse=0 共享公式组缺口，后续已按 [ShrFmla cUse=0 兼容修复](../maintenance/et/shared-formula-zero-use-20261112.md) 保留组定义、恢复值覆盖完整，并保留 metadata-only 未指定诊断；当前全量 643 项通过。仅 macOS，均为 BIFF8，非 WPS 原生 OOXML 验收。
-- [requirements.txt](../../skills/et/requirements.txt)：Python 3.10+、pandas；OOXML 分支另需 Expat 2.6+，lxml 可选。禁止安装包、运行时联网或调用外部办公软件。
+- [requirements.txt](../../skills/et/requirements.txt)：Python 3.10+。OOXML 分支另需 Expat 2.6+，lxml 可选。禁止安装包、运行时联网或调用外部办公软件。
 - 自检必须退出 0 且包含 `environment-ok`。OOXML 还须 `ooxml-sheet=available`；基础自检成功不代表输入可读或产物正确，`artifact_validation=not_run` 必须保留。
 - 运行输入、查询和结果位于确认的任务目录，保护原件和安装目录；宿主须回传完整 stdout、stderr 和真实退出码，不能分析截断响应。
 - [真实 ET/ETT 验证记录](../maintenance/et/et-real-validation.md) 包含固定来源、哈希、独立保存值预期和历史平台范围。容错重构后四份固定原件均 partial 成功（198 个冻结保存值一致，Schedule.ett 343 格/12 缓存/1 图表）；5 份真实 xlsx 资产 partial 可读；真实 WPS 原生 OOXML `.et` 仍未验证。

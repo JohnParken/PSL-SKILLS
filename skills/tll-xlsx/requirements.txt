@@ -1,6 +1,7 @@
 # Python >=3.10 with Expat >=2.6.0 for XML security validation.
 # Direct runtime dependencies are fixed for the tll-xlsx profile.
 openpyxl==3.0.7
+# Optional at runtime; required for pandas-profile.
 pandas==2.3.3
 # Transitive packages resolved by the deployment environment:
 # et-xmlfile, numpy, python-dateutil, pytz, tzdata

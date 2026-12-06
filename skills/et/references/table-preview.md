@@ -1,6 +1,6 @@
 # ET 表头与矩形预览
 
-先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 读取与环境边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.10+、`-I -B`，使用已部署的 pandas、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复跑自检；否则先执行以下命令确认退出 0 且 `environment-ok`（OOXML 另需 `ooxml-sheet=available`）：
+先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 读取与环境边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.10+、`-I -B`，离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复跑自检；否则先执行以下命令确认退出 0 且 `environment-ok`（OOXML 另需 `ooxml-sheet=available`）：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" --check")

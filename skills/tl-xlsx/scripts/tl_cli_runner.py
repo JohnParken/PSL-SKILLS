@@ -455,8 +455,11 @@ def _run_validated(core, args, parser, cache):
         elif args.command == 'preview':
             result = _handle_preview(args, parser, cache)
         elif args.command == 'pandas-profile':
-            from tl_pandas_tabular import profile_table
-            result = profile_table(args.input, sheet=args.sheet, encoding=args.encoding, preview_rows=args.preview_rows)
+            from tl_pandas_tabular import PandasProfileUnavailable, profile_table
+            try:
+                result = profile_table(args.input, sheet=args.sheet, encoding=args.encoding, preview_rows=args.preview_rows)
+            except PandasProfileUnavailable as exc:
+                result = {'status': 'failed', 'error_code': 'pandas_profile_unavailable', 'output_written': False, 'message': str(exc)}
         elif args.command == 'audit-formulas':
             from tl_xlsx_preview_audit import audit_formulas
             result = audit_formulas(args.input, sheet=args.sheet)

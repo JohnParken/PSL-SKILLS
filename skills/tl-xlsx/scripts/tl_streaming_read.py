@@ -27,6 +27,7 @@ from tl_content_page import (
     encode_compact, page_summary, summary_preview, summary_sheet,
 )
 from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds, snapshot
+from xlsx_openpyxl import require_openpyxl
 from xlsx_xml import parse_xml
 
 PROJECTION_REVISION = 10
@@ -216,7 +217,7 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
     _validate_zip_and_xml_security(data, source, check_all_sheets=True)
     digest = hashlib.sha256(data).hexdigest()
 
-    import openpyxl
+    openpyxl = require_openpyxl()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)
@@ -330,7 +331,7 @@ def streaming_read_sheet_page(
     _validate_zip_and_xml_security(data, source, check_all_sheets=True)
     digest = hashlib.sha256(data).hexdigest()
 
-    import openpyxl
+    openpyxl = require_openpyxl()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)
@@ -682,7 +683,7 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
         raise ValueError('max-rows must be 1..50')
     _validate_zip_and_xml_security(data, source, check_all_sheets=True)
 
-    import openpyxl
+    openpyxl = require_openpyxl()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)

@@ -17,6 +17,7 @@ import zipfile
 from stdlib_xlsx import CT, MAIN, NS, PKG, REL, address, clean_text, encoded_xml, xml
 from xlsx_read_view import bounds as parse_range_bounds
 from tl_ooxml_charts import MAX_POINTS
+from xlsx_openpyxl import require_openpyxl
 
 CHART_NS_URI = 'http://schemas.openxmlformats.org/drawingml/2006/chart'
 CHART_TAG = '{' + CHART_NS_URI + '}'
@@ -327,7 +328,7 @@ def attach_charts_to_created_book(book, spec):
     if not has_charts:
         return
 
-    import openpyxl
+    openpyxl = require_openpyxl()
     from openpyxl.chart import AreaChart, BarChart, LineChart, PieChart, Reference, ScatterChart, Series
     from openpyxl.utils.units import cm_to_EMU, EMU_to_pixels, pixels_to_EMU
     from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor

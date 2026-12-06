@@ -1,5 +1,2 @@
 # Python >=3.10. OOXML additionally requires bundled Expat >=2.6.0.
-# Runtime checks accept pandas >=2.0.0; deployment and tests use the pin.
-pandas==2.3.3
 # Optional enhancement, provision separately when needed: lxml==6.0.4.
-# pandas transitives (NumPy and platform/date dependencies) use its wheel metadata.

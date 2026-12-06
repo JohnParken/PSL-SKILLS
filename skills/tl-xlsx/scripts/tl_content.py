@@ -20,6 +20,7 @@ import warnings
 from stdlib_xlsx import MAX_CELLS, Workbook, address, read_csv
 from tl_ooxml_charts import extract_workbook_drawings_all
 from xlsx_runtime_profile import USES_LEGACY_OPENPYXL
+from xlsx_openpyxl import require_openpyxl
 from xlsx_xml import parse_xml
 
 MAX_COMMENT_CHARS = 4096
@@ -485,7 +486,7 @@ def _extract_openpyxl_metadata(
     data, sheet_names, issues, *, visible_only=False, xml_data_validations,
 ):
     """Read visible sheet/workbook metadata (visibility, merges, comments, hyperlinks, tables, defined_names, formats)."""
-    import openpyxl
+    openpyxl = require_openpyxl()
 
     meta = {}
     defined_names = []

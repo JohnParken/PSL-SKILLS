@@ -1,18 +1,19 @@
 """Load bounded worksheet frames for the legacy pandas-profile workflow."""
 
-from io import BytesIO
+from __future__ import annotations
 
-from openpyxl import load_workbook
-from openpyxl.styles.numbers import is_timedelta_format
-from openpyxl.utils.datetime import from_excel
-from pandas import DataFrame
-from pandas.errors import EmptyDataError
-from pandas.io.parsers import TextParser
+from io import BytesIO
+from typing import TYPE_CHECKING
 
 from stdlib_xlsx import address
+from xlsx_openpyxl import require_openpyxl
+
+if TYPE_CHECKING:
+    from pandas import DataFrame
 
 
 MAX_PROFILE_GRID_CELLS = 1_000_000
+load_workbook = require_openpyxl().load_workbook
 
 
 def _selected_bounds(book, sheet):
@@ -56,6 +57,9 @@ def _selected_bounds(book, sheet):
 
 def _convert_cell(cell, raw_cell, epoch):
     """Match pandas' scalar conversion and normalize elapsed values by format."""
+    from openpyxl.styles.numbers import is_timedelta_format
+    from openpyxl.utils.datetime import from_excel
+
     if cell.value is None:
         return ""
     if cell.data_type == "e":
@@ -121,6 +125,10 @@ def _read_sheet_rows(worksheet, max_row, max_column, sheet_cells, epoch):
 
 
 def _frame_from_rows(rows, sheet_name):
+    from pandas import DataFrame
+    from pandas.errors import EmptyDataError
+    from pandas.io.parsers import TextParser
+
     if not rows:
         return DataFrame()
 
@@ -143,6 +151,8 @@ def load_excel_frames(data: bytes, book, *, sheet: str | None = None) -> dict[st
     and total dense profile expansion so unchecked worksheet dimensions cannot
     expand memory.
     """
+    from pandas import DataFrame
+
     sheet_names, bounds_by_sheet = _selected_bounds(book, sheet)
 
     stream = BytesIO(data)
