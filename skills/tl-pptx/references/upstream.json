@@ -3083,8 +3083,8 @@
     },
     {
       "target": "scripts/apply_template.py",
-      "sha256": "42be373ad20637ebc6d99ebeb13743e0c1eb445450fab60b8dbd7f3bffccfa00",
-      "bytes": 26993,
+      "sha256": "9e862b133394d91d8a9a5346c4fbe9884854a7bc958be462e51846d3a8b5322f",
+      "bytes": 27577,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3104,7 +3104,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Remove upstream console/integrity hooks and standalone invocation; preserve callable library API.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Call SVG template validation in the current process and retain bounded checker diagnostics."
       ],
       "mapping_evidence": [
         {
@@ -17904,8 +17905,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder.py",
-      "sha256": "41d4733d786060479f0708e815115d433318b359365bb6d77bc3469fa50a87a4",
-      "bytes": 17620,
+      "sha256": "9d0e9c03e816c0a0bb2fdecd449bce0bc9225ac37b36a7d57e0c8a7c4370fb4b",
+      "bytes": 17555,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -17925,7 +17926,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution."
+        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
+        "Remove the unused process-pool path from the compatibility builder."
       ],
       "mapping_evidence": [
         {
@@ -18062,8 +18064,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export.py",
-      "sha256": "1c5c18eac8cf9dffa1f9e5a2dc1e8a182d946705af80fd293de085d3eaef240d",
-      "bytes": 18489,
+      "sha256": "e4fc49f942cea14d8a8ca16a33d8f649c5746b9e156d2dfcf36f7e5627a0038c",
+      "bytes": 18789,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18084,7 +18086,8 @@
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Seven-dependency and native-object release; see current contract and tests."
+        "Seven-dependency and native-object release; see current contract and tests.",
+        "Validate the bounded SVG compatibility subset before building."
       ],
       "mapping_evidence": [
         {
@@ -18097,8 +18100,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_base_package.py",
-      "sha256": "4d7d90d92dc9af2f3c5eeda5c68cb50741a0ccd6a8688e5c920bc1a361711166",
-      "bytes": 8239,
+      "sha256": "bac4cad7fc1143fd05f3f66559cfc64a1396806331075aa1dc0a2b07e4cd98de",
+      "bytes": 8362,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18119,7 +18122,8 @@
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Removed export state used only by the retired narration writer."
+        "Removed export state used only by the retired narration writer.",
+        "Prepare compatibility media in the current process."
       ],
       "mapping_evidence": [
         {
@@ -18132,8 +18136,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_finalize.py",
-      "sha256": "8a91c0615f3008ea41943c9fb70a28c501ed921327ca960b396f1a0179e98874",
-      "bytes": 13140,
+      "sha256": "e7b0b4681378f1bdc3a73a935224b5731ceee4096c61c69afd7ec67e52dbda7d",
+      "bytes": 13141,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18153,7 +18157,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Describe the limited PNG and source-SVG package without claiming compatibility with all Office versions."
       ],
       "mapping_evidence": [
         {
@@ -18201,8 +18206,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_slides.py",
-      "sha256": "a4dad59b4048b9600deaca69a56e3de0afd232d86f87cffb280b9da3975b25c6",
-      "bytes": 19869,
+      "sha256": "d04a542a9dca84706dd8f9a5bc0657d3f8ec9040b60e2b5c75f363612c2bf199",
+      "bytes": 19839,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18223,7 +18228,8 @@
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Stopped dispatching to the retired narration writer."
+        "Stopped dispatching to the retired narration writer.",
+        "Use verified compatibility PNGs during slide construction."
       ],
       "mapping_evidence": [
         {
@@ -18946,8 +18952,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_sounds.py",
-      "sha256": "03c8d17f1d30db9a2c8beb3827a4f1764fdaf53a1dda24f77a9f05eb08bbaf0f",
-      "bytes": 7480,
+      "sha256": "e513a83af1ff18b012e372623a2793af74a994365c963d7491c0834810a36e85",
+      "bytes": 6754,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18966,7 +18972,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Render compatibility images synchronously in slide order."
       ],
       "mapping_evidence": [
         {
@@ -19190,8 +19197,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/media.py",
-      "sha256": "8c93d8032403a0154a6b7ac2118d6c0e7f27ec43f0b017852d18cf5cdb21550b",
-      "bytes": 2971,
+      "sha256": "115334395010fce9256409ba71e4a5383b21f392f8f01cf73d4b65e8cd451c92",
+      "bytes": 15038,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19213,7 +19220,8 @@
         "Optional svg2rlg/renderPM bindings initialized before guarded renderer discovery; no required fallback dependency added.",
         "Historical mapping note: Initialize optional renderer bindings to None before guarded detection; functions algorithm-identical",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Seven-dependency and native-object release; see current contract and tests."
+        "Seven-dependency and native-object release; see current contract and tests.",
+        "Render the guarded solid-rectangle SVG subset with the pinned in-process PyMuPDF backend in explicit internal compatibility builds."
       ],
       "mapping_evidence": [
         {

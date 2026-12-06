@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261205.0646.3600`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261206.1923.5252`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 原生编辑可用 `workspace-read` 按预算读取导入 ZIP 内的指定 SVG，用 `workspace-copy` 复制已登记的临时编辑副本，再由 `rebuild` 完成重建和交付。工作区 ZIP、分析 JSON 可作为已登记的临时结果，仅归档最终演示文稿。 [原生编辑入口](../../skills/tl-pptx/references/usage.md)
 
@@ -73,6 +73,8 @@ SVG、manifest和压缩包各有独立累计预算，详见usage；超限/不支
 已验证 Style 创建、注册、应用，以及真实离线 Deck 生成 PPTX 预览；不等同所有模板和客户端视觉已验。工作目录固定为宿主当前 ./，不提供目录选择。高级操作预登记独占私有工作区；清理失败单列保留项，不覆盖已发布主文件，也不据归档回执推断云同步已验证。
 
 七项直接依赖为 python-pptx==1.0.2、Pillow==12.2.0、XlsxWriter==3.2.9、typing-extensions==4.14.0、lxml==6.0.4、PyYAML==6.0.2、PyMuPDF==1.24.2。PyMuPDF 标准拆分 wheel 另需 PyMuPDFb==1.24.1；其 AGPL-3.0/商业许可与上游 MIT 分开核对，不隐瞒传递依赖或自动安装额外业务组件。
+
+SVG 模板校验在当前进程中调用。内部旧版兼容构建仅对独立 SVG 的分组与实色矩形子集使用 PyMuPDF，按页顺序生成 PNG 并校验像素预算，遇到超出子集的输入即拒绝。公开 CLI 继续生成可编辑 DrawingML。
 
 测试维护：已删除取消的旧 pathops/glyph 引擎模块与用例及旁白注入成功用例；保留当前矩形布尔、PyMuPDF 受限文字轮廓、普通备注、安全拒绝和可选离线素材测试。历史验收数字仅代表其原始快照。
 

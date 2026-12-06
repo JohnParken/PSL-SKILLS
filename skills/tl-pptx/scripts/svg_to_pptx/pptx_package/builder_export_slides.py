@@ -305,9 +305,9 @@ def _export_legacy_svg_slide(state: BuildState) -> None:
             state.has_any_image = True
             state.image_exts_used.add('png')
         else:
-            if state.verbose:
-                print(f"  [{state.i}/{len(state.svg_files)}] {state.svg_path.name} - PNG generation failed, using pure SVG")
-            state.svg_rid = 'rId2'
+            raise RuntimeError(
+                f"Required compatibility PNG was not rendered for {state.svg_path.name}"
+            )
     state.slide_xml_path = state.extract_dir / 'ppt' / 'slides' / f'slide{state.slide_num}.xml'
     state.slide_xml = create_slide_xml_with_svg(
         state.slide_num, png_rid=state.png_rid, svg_rid=state.svg_rid,
@@ -373,5 +373,5 @@ def export_slides(state: BuildState) -> None:
         except Exception as e:
             if state.verbose:
                 print(f"  {state.progress_label} {state.svg_path.name} - Error: {e}")
-            if state.use_native_shapes:
+            if state.use_native_shapes or state.use_compat_mode:
                 raise

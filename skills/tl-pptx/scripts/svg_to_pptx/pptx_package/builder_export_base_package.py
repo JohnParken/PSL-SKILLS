@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 import json
-import os
 import random
 import zipfile
 from typing import Any
@@ -151,18 +150,25 @@ def export_base_package(state: BuildState) -> None:
 
     state.prerender_results: dict[int, bool] | None = None
     if not state.use_native_shapes and state.use_compat_mode and PNG_RENDERER is not None:
-        if state.workers is None:
-            state.resolved_workers = min(os.cpu_count() or 2, len(state.svg_files), 8)
-        else:
-            state.resolved_workers = max(0, state.workers)
+        state.resolved_workers = 1
         if state.verbose:
-            state.cache_label = str(state.cache_dir) if state.cache_dir else 'disabled'
-            state.mode = f'parallel x{state.resolved_workers}' if state.resolved_workers > 1 else 'sequential'
-            print(f"  Pre-rendering PNGs ({state.mode}, cache: {state.cache_label})")
+            state.mode = 'sequential'
+            print(f"  Pre-rendering PNGs ({state.mode})")
         state.prerender_results = _prerender_legacy_pngs(
             state.svg_files, state.media_dir, state.pixel_width, state.pixel_height,
             state.cache_dir, state.resolved_workers, state.verbose,
         )
+        failed = [
+            state.svg_files[index - 1].name
+            for index, success in state.prerender_results.items()
+            if not success
+        ]
+        if len(state.prerender_results) != len(state.svg_files) or failed:
+            details = ', '.join(failed) if failed else 'incomplete render results'
+            raise RuntimeError(
+                "Restricted SVG compatibility rendering failed before publication: "
+                + details
+            )
         if state.verbose:
             print()
 

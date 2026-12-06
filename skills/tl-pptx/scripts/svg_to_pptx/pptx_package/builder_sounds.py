@@ -5,7 +5,6 @@
 from __future__ import annotations
 import hashlib
 import re
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import (
     Path,
     PureWindowsPath,
@@ -173,10 +172,10 @@ def _prerender_legacy_pngs(
     workers: int,
     verbose: bool,
 ) -> dict[int, bool]:
-    """Render every SVG→PNG into media_dir in parallel.
+    """Render every SVG→PNG into media_dir in slide order.
 
-    Returns {1-based slide index: success}. Falls back to sequential when
-    workers<=1 or len(svg_files)<=2.
+    Returns {1-based slide index: success}. The workers argument remains for
+    callers that already provide it; rendering is synchronous on every path.
     """
     results: dict[int, bool] = {}
     targets: list[tuple[int, Path, Path]] = [
@@ -184,36 +183,18 @@ def _prerender_legacy_pngs(
         for i, svg in enumerate(svg_files, 1)
     ]
 
-    if workers <= 1 or len(targets) <= 2:
-        for i, svg, png in targets:
-            ok = convert_svg_to_png_cached(svg, png, pixel_width, pixel_height, cache_dir)
-            results[i] = ok
-            if verbose:
-                tag = 'cached/ok' if ok else 'failed'
-                print(f"  [PNG {i}/{len(targets)}] {svg.name} - {tag}")
-        return results
-
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        future_map = {
-            pool.submit(
-                convert_svg_to_png_cached,
+    for i, svg, png in targets:
+        try:
+            ok = convert_svg_to_png_cached(
                 svg, png, pixel_width, pixel_height, cache_dir,
-            ): (i, svg)
-            for i, svg, png in targets
-        }
-        done = 0
-        for future in as_completed(future_map):
-            i, svg = future_map[future]
-            try:
-                ok = future.result()
-            except Exception as exc:
-                ok = False
-                if verbose:
-                    print(f"  [PNG] {svg.name} - worker error: {exc}")
-            results[i] = ok
-            done += 1
+            )
+        except Exception as exc:
+            ok = False
             if verbose:
-                tag = 'cached/ok' if ok else 'failed'
-                print(f"  [PNG {done}/{len(targets)}] {svg.name} - {tag}")
+                print(f"  [PNG] {svg.name} - render error: {exc}")
+        results[i] = ok
+        if verbose:
+            tag = 'cached/ok' if ok else 'failed'
+            print(f"  [PNG {i}/{len(targets)}] {svg.name} - {tag}")
 
     return results

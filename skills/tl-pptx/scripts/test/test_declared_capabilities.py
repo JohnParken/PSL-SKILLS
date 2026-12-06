@@ -24,11 +24,13 @@ class DeclaredCapabilitiesTests(unittest.TestCase):
         self.assertEqual(result["optional_python_distributions"], {})
         self.assertEqual(result["speaker_notes"], "retained")
 
-    def test_unverified_raster_does_not_write_output(self):
-        self.assertIsNone(media.PNG_RENDERER)
-        with self.assertRaisesRegex(RuntimeError, "unavailable"):
-            media.convert_svg_to_png(Path("missing.svg"), Path("must-not-exist.png"))
-        self.assertFalse(Path("must-not-exist.png").exists())
+    def test_public_cli_capability_stays_native_only(self):
+        self.assertEqual(
+            capability_status()["svg_png_compatibility"],
+            "unavailable_no_equivalent_renderer_verified",
+        )
+        self.assertEqual(media.PNG_RENDERER, "pymupdf")
+        self.assertIn("subset only", media.get_png_renderer_info()[1])
 
     def test_office_vector_keeps_source_without_external_conversion(self):
         self.assertIsNone(_convert_office_vector_to_png("drawing.emf", b"source"))

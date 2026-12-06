@@ -311,7 +311,7 @@ def export_finalize(state: BuildState) -> bool:
             f"{len(state.definition_svg_files)}"
         )
         if state.use_compat_mode and state.has_any_image:
-            print(f"  Mode: Office compatibility mode (supports all Office versions)")
+            print("  Mode: Restricted raster compatibility package (PNG + source SVG)")
             if PNG_RENDERER == 'svglib' and state.renderer_hint:
                 print(f"  [Tip] {state.renderer_hint}")
 

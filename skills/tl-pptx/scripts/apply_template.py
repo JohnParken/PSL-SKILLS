@@ -21,12 +21,13 @@ tool selects nothing: which roots to pass is the Stage-1 / Quick decision.
 from __future__ import annotations
 
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
 import filecmp
 import hashlib
+from io import StringIO
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -49,7 +50,6 @@ from register_template import (  # noqa: E402
 
 SKILL_DIR = SCRIPT_DIR.parent
 REPO_ROOT = SKILL_DIR.parent.parent
-CHECKER = SCRIPT_DIR / "svg_quality_checker.py"
 KINDS = ("brand", "style", "layout", "deck")
 STRUCTURAL_KINDS = ("layout", "deck")
 ASSET_DIRS = ("images", "icons")
@@ -231,30 +231,39 @@ def _load_root(supplied: str, project: Path) -> RootRecord:
 
 
 def _validate_root(record: RootRecord) -> None:
-    command = [
-        sys.executable,
-        "-I",
-        "-B",
-        str(CHECKER),
-        str(record.templates_dir),
-        "--template-mode",
-        "--canonical-authoring",
-    ]
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
-    if result.returncode != 0:
+    from attribution_guard import require_skill_integrity
+    from svg_quality_checker import SVGQualityChecker
+
+    stdout = StringIO()
+    stderr = StringIO()
+    returncode = 0
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        try:
+            require_skill_integrity()
+            checker = SVGQualityChecker(
+                template_mode=True,
+                canonical_authoring=True,
+            )
+            checker.check_directory(str(record.templates_dir))
+            checker.print_summary()
+            returncode = 1 if checker.summary["errors"] > 0 else 0
+        except SystemExit as exc:
+            code = exc.code
+            returncode = code if isinstance(code, int) else (0 if code is None else 1)
+        except Exception as exc:
+            print(
+                f"template checker failed unexpectedly: {type(exc).__name__}",
+                file=stderr,
+            )
+            returncode = 1
+
+    if returncode != 0:
         tail = "\n".join(
-            line for line in (result.stdout + result.stderr).splitlines()[-25:]
+            line for line in (stdout.getvalue() + stderr.getvalue()).splitlines()[-25:]
         )
         raise ApplyTemplateError(
             f"template validation failed for {record.display} "
-            f"(exit {result.returncode}):\n{tail}"
+            f"(exit {returncode}):\n{tail}"
         )
 
 

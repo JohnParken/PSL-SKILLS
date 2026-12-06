@@ -41,6 +41,7 @@ from .dimensions import (
 from .media import (
     PNG_RENDERER,
     get_png_renderer_info,
+    validate_simple_svg,
 )
 from .narration import (
     DEFAULT_NARRATION_START_FLOOR,
@@ -245,16 +246,24 @@ def _configure_morph_and_definitions(state: BuildState) -> None:
 
 
 def _validate_structure_and_canvas(state: BuildState) -> bool:
-    if not state.use_native_shapes:
-        raise ValueError(
-            "SVG-image PPTX export is no longer supported; use svg_final/ "
-            "directly for preview and native DrawingML PPTX for delivery"
-        )
     if not state.public_svg_files:
         print("Error: No SVG files found")
         return False
 
-    state.use_compat_mode = False
+    if state.use_native_shapes:
+        state.use_compat_mode = False
+    else:
+        if not state.use_compat_mode:
+            raise ValueError(
+                "Legacy SVG-image export requires explicit compatibility mode"
+            )
+        if state.pptx_structure != "flat" or state.definition_svg_files:
+            raise ValueError(
+                "Restricted SVG compatibility mode supports flat pages only"
+            )
+        for state.svg_path in state.svg_files:
+            validate_simple_svg(state.svg_path)
+
     if state.pptx_structure not in {"baseline", "structured", "preserve", "flat"}:
         raise ValueError(f"Unsupported pptx_structure: {state.pptx_structure}")
     state.requested_canvas_format = state.canvas_format
