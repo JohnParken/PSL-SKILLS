@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261206.0033.0320"
+version: "20261206.1046.4900"
 description: 读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM，支持多表条件汇总、透视、维表关联、公式审计和图表生成，可按业务键输出文档回填数据或受控回填既有 XLSX 模板。保留前导零和十进制精度，不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:
@@ -99,5 +99,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - CSV/TSV 导入导出、ET 提取 JSON 用 `<skill-root>/references/et-and-tabular.md`。
 - 银行业务分析用 `<skill-root>/references/banking-analytics.md`。
 - 公开 CLI 能力协议与版本兼容规则用 `<skill-root>/references/cli-contract.md`。
-- 多源聚合、跨来源去重与既有 XLSX 模板填报用 `<skill-root>/references/plan-contract.md`。
+- 多源聚合、跨来源去重与既有 XLSX 模板填报用 `<skill-root>/references/plan-contract.md`。仅交付工作簿时用 `--apply-plan OUTPUT.xlsx` 并省略 `--audit`。
 - 维表补列、业务勾稽及空值/缺期/零分母规则用 `<skill-root>/references/quality-and-lookups.md`。

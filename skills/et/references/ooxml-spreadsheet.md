@@ -12,7 +12,7 @@ OOXML 保存文本中的 `_xHHHH_`（UTF-16 代码单元）转义会在共享字
 
 重复 `sheetData` 与重复行按原顺序继续读取不同坐标；重复坐标保留首个可读值，行元数据保留首条，返回 `duplicate_sheet_data_recovered` / `duplicate_row_cells_recovered` / `duplicate_cell_ignored`。缺失 `sheetData`、数据段或行内未解释元素及上述恢复均标记 `omissions_affect_cell_values=true`，不把缺口当作完整空表。资源预算继续累计，不因新增数据段重置。
 
-`visibility` 保留可解释的保存行高和列宽，单位及缺失处理见 `<skill-root>/references/saved-visibility.md`。预览可直接返回工作表 XML 中已保存的公式文本，取值仍使用单元格缓存。
+`visibility` 保留可解释的保存行高和列宽，单位及缺失处理见 `<skill-root>/references/saved-visibility.md`。预览可直接返回工作表 XML 中已保存的公式文本，取值仍使用单元格缓存。公式有文本但缺少保存结果时，`missing_formula_cache` 说明公式信息已保留、未求值，且没有保存缓存。此时用 `formula.text` 查看原公式，用 `cache_status=missing` 判断值缺失。无独立表达式的共享公式从属格及有缓存的既有场景继续保留 `formula_expression_not_decoded` 诊断码。
 
 共享富文本使用单元格 `sst_index` 关联 `shared_string_formatting`。内联富文本在单元格的 `rich_text.segments` 中返回文字、字体名称、粗体、斜体和保存的颜色标识。颜色索引和主题色保留为来源值。整个工作簿最多附加 16384 段，超限时保留原文字并标记 `segments_status`。
 

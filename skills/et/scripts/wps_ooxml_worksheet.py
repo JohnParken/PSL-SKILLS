@@ -330,7 +330,9 @@ def parse_cell(context, node, ref, row_number):
     elif formula is not None:
         status = 'missing'
         report.mark('missing_formula_cache')
-        report.add('missing_formula_cache', sheet=sheet, cell=ref)
+        report.add('missing_formula_cache',
+                   'Stored formula information was retained without evaluation. No saved formula result is available.',
+                   sheet=sheet, cell=ref)
     elif cell_type is None:
         report.add('unknown_cell_type_without_value', sheet=sheet, cell=ref,
                    cell_type=raw_type[:20])
@@ -359,7 +361,8 @@ def parse_cell(context, node, ref, row_number):
         if len(formula_text) > MAX_CELL_TEXT:
             report.add('formula_text_length_limit_reached', sheet=sheet, cell=ref)
             formula_text = formula_text[:MAX_CELL_TEXT]
-        report.add('formula_expression_not_decoded', sheet=sheet, cell=ref)
+        if status != 'missing' or not formula_text.strip():
+            report.add('formula_expression_not_decoded', sheet=sheet, cell=ref)
         item['formula'] = {
             'encoding': 'stored_ooxml_expression', 'text': formula_text,
             'attributes_raw': dict(formula.attrib), 'expression_evaluated': False,

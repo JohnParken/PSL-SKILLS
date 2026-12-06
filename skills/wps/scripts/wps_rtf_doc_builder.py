@@ -175,7 +175,7 @@ def _create_themed_document(spec: Dict[str, Any]):
     theme = spec.get("theme", "official")
     header_text = spec.get("header_text") or spec.get("header")
     footer_text = spec.get("footer_text") or spec.get("footer")
-    page_numbering = spec.get("page_numbering", theme != "official")
+    page_numbering = spec.get("page_numbering", theme == "general")
     latin_font = FONT_TIMES if theme == "official" else None
     if theme == "official":
         doc = RtfDocument(

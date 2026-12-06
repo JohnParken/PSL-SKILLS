@@ -116,8 +116,12 @@ def output_argument_index(script, arguments):
 def audit_argument(script, arguments):
     if script != 'xlsx_workflow.py':
         return None
-    if arguments.count('--audit') != 1:
+    if any(item.startswith('--au') and item != '--audit' for item in arguments):
+        raise ValueError('Use the exact --audit flag for workflow audit output')
+    if arguments.count('--audit') > 1:
         raise ValueError('Workflow apply task requires exactly one --audit')
+    if not arguments.count('--audit'):
+        return None
     index = arguments.index('--audit') + 1
     if index >= len(arguments):
         raise ValueError('Missing --audit filename')
@@ -168,14 +172,15 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
             raise ValueError('Only xlsx_workflow.py apply is a task write')
         if notice_options is None:
             raise ValueError('Formal workflow delivery requires outer --ai-notice-cell SHEET CELL or --ai-notice')
-        audit_output = validate_delivery_output(audit_argument(script, arguments))
+        audit_name = audit_argument(script, arguments)
+        audit_output = validate_delivery_output(audit_name) if audit_name is not None else None
         if 'audit' in specification:
             if not isinstance(specification['audit'], str):
                 raise ValueError('Declared audit must be a bare filename string')
             declared_audit = validate_delivery_output(specification['audit'])
-            if str(audit_output) != str(declared_audit):
+            if audit_output is None or str(audit_output) != str(declared_audit):
                 raise ValueError('Declared audit must match the command --audit exactly')
-        if str(command_output) == str(audit_output):
+        if audit_output is not None and str(command_output) == str(audit_output):
             raise ValueError('Output XLSX and audit JSON must be distinct filenames')
     if 'output' in specification:
         if not isinstance(specification['output'], str):
@@ -192,7 +197,7 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
     # Existing CLI arguments are inputs, never inferred disposable files.
     protected = list(inputs)
     output_index = output_argument_index(script, arguments)
-    audit_index = arguments.index('--audit') + 1 if script == 'xlsx_workflow.py' else None
+    audit_index = arguments.index('--audit') + 1 if audit_output is not None else None
     for index, item in enumerate(arguments):
         if index in (output_index, audit_index):
             continue
@@ -214,8 +219,9 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
         validate_output_path(Path(item))
     if script == 'xlsx_workflow.py':
         validate_delivery_output(command_output, protected)
-        validate_delivery_output(audit_output, protected)
-        if command_output.exists() or audit_output.exists():
+        if audit_output is not None:
+            validate_delivery_output(audit_output, protected)
+        if command_output.exists() or (audit_output is not None and audit_output.exists()):
             raise ValueError('Output or audit already exists; choose a new bare filename')
         output = command_output
     elif script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate') and arguments[1] == str(output):
@@ -255,7 +261,9 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
         result.setdefault('task_status', 'no_intermediates')
         result['output_may_exist'] = output.exists()
         return code, result
-    deliverables = [output.as_posix(), audit_output.as_posix()] if audit_output is not None else [output.as_posix()]
+    deliverables = [output.as_posix()]
+    if audit_output is not None:
+        deliverables.append(audit_output.as_posix())
     plan_cleanup(manifest, files=list(paths.values()), directories=(),
                  protected=list(dict.fromkeys(protected)), deliverables=deliverables)
     result = None
@@ -287,7 +295,7 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
             script == 'xlsx_workflow.py' and code == 3
             and result.get('status') == 'partial'
             and result.get('output_written') is True
-            and result.get('audit_written') is True
+            and result.get('audit_written') is (audit_output is not None)
         )
         verified_incomplete = (
             code == 2 and result.get('status') == 'incomplete'
@@ -295,17 +303,30 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
             and isinstance(result.get('sha256'), str)
             and re.fullmatch(r'[0-9a-f]{64}', result['sha256']) is not None
         )
-        audit_ready = audit_output is None or (
-            audit_output.is_file()
-            and result.get('audit_written') is True
-            and isinstance(result.get('audit_sha256'), str)
-        )
+        if script != 'xlsx_workflow.py':
+            audit_ready = True
+        elif audit_output is None:
+            audit_ready = (
+                result.get('audit_written') is False
+                and 'audit' not in result
+                and 'audit_sha256' not in result
+                and result.get('final_deliverables') == [output.as_posix()]
+            )
+        else:
+            audit_ready = (
+                audit_output.is_file()
+                and result.get('audit_written') is True
+                and isinstance(result.get('audit_sha256'), str)
+            )
         if (code == 0 or verified_edit or verified_workflow_partial or verified_incomplete) and output.is_file() and audit_ready and isinstance(delivery, dict):
             if not verified_incomplete:
                 primary_complete = True
             with TaskFiles() as task:
                 expected = task.inspect(output.as_posix(), contents=True)
-                expected_audit = task.inspect(audit_output.as_posix(), contents=True) if audit_output is not None else None
+                expected_audit = (
+                    task.inspect(audit_output.as_posix(), contents=True)
+                    if audit_output is not None else None
+                )
                 publication_matches = (
                     (not verified_incomplete or result['sha256'] == expected.get('sha256'))
                     and (expected_audit is None or result.get('audit_sha256') == expected_audit.get('sha256'))
@@ -315,7 +336,8 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
                     seal_cleanup(manifest, outcome='success', verified=True, archive_status=delivery['archive_status'])
                     cleanup = cleanup_task(manifest)
                     if task.inspect(output.as_posix(), contents=True) != expected or (
-                            expected_audit is not None and task.inspect(audit_output.as_posix(), contents=True) != expected_audit):
+                            expected_audit is not None
+                            and task.inspect(audit_output.as_posix(), contents=True) != expected_audit):
                         primary_complete = False
                         raise ValueError('Final output changed during cleanup; inspect before delivery')
                     result.update(task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete',
@@ -393,7 +415,7 @@ def main():
     mode.add_argument('--apply-plan', metavar='OUTPUT.xlsx',
                         help='Apply a multi-source workflow plan from stdin to an existing XLSX template')
     parser.add_argument('--audit', metavar='AUDIT.json',
-                        help='Required audit JSON bare filename with --apply-plan')
+                        help='Optional audit JSON bare filename with --apply-plan')
     parser.add_argument('--ai-notice', action='store_true',
                         help='Add the fixed AI notice to the published XLSX/XLSM workbook')
     parser.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'),
@@ -402,8 +424,8 @@ def main():
     args = parser.parse_args()
     verbose = args.verbose
     try:
-        if (args.apply_plan is None) != (args.audit is None):
-            raise ValueError('Specify --apply-plan OUTPUT.xlsx and --audit AUDIT.json together')
+        if args.audit is not None and args.apply_plan is None:
+            raise ValueError('Outer --audit requires --apply-plan OUTPUT.xlsx')
         raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
         if len(raw) > MAX_SPEC_BYTES:
             raise ValueError('Task specification exceeds 2 MiB')
@@ -417,14 +439,19 @@ def main():
             raise ValueError('Specify --edit SOURCE and --output COPY together')
         if args.apply_plan is not None:
             validate_delivery_output(args.apply_plan)
-            validate_delivery_output(args.audit)
+            if args.audit is not None:
+                validate_delivery_output(args.audit)
+            workflow_arguments = ['apply', '@plan', '--output', args.apply_plan]
+            if args.audit is not None:
+                workflow_arguments.extend(['--audit', args.audit])
             spec = {
                 'script': 'xlsx_workflow.py',
-                'arguments': ['apply', '@plan', '--output', args.apply_plan, '--audit', args.audit],
+                'arguments': workflow_arguments,
                 'output': args.apply_plan,
-                'audit': args.audit,
                 'configs': {'plan': spec},
             }
+            if args.audit is not None:
+                spec['audit'] = args.audit
         if args.edit is not None:
             validate_delivery_output(args.edit)
             arguments = ['edit', args.edit, '@patch', args.output]
@@ -486,7 +513,12 @@ def main():
             or (result.get('schema_version') == 'table_workflow_receipt_v1'
                 and result.get('status') == 'partial'
                 and result.get('output_written') is True
-                and result.get('audit_written') is True)
+                and (result.get('audit_written') is True
+                     or (result.get('audit_written') is False
+                         and 'audit' not in result
+                         and 'audit_sha256' not in result
+                         and result.get('final_deliverables') == [result.get('output')]))
+            )
         )
         clean_with_issues = (
             (written_incomplete or written_partial)

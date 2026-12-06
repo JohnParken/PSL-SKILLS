@@ -219,11 +219,26 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
         'complete_data_for_computation', 'error_type', 'check_kind', 'artifact_validation', 'task_writable',
     )
     compact = {key: result[key] for key in core_keys if key in result}
+    next_step = 'Use the audit for full calculation provenance; inspect individual files/sheets for omitted source details'
+    if (
+        result.get('schema_version') == 'table_workflow_receipt_v1'
+        and result.get('status') in ('validated', 'partial')
+        and result.get('output_written') is True
+        and result.get('audit_written') is False
+        and 'audit' not in result
+        and 'audit_sha256' not in result
+        and isinstance(result.get('output'), str)
+        and result.get('final_deliverables') == [result['output']]
+        and result.get('delivery_incomplete') is False
+        and result.get('delivery_batch_status') == 'complete'
+        and result.get('cleanup_complete') is True
+    ):
+        next_step = 'Use read-only plan mode for calculation details. Inspect source files/sheets for omitted details.'
     compact.update(
         projection_truncated=True,
         original_characters=original,
         details_omitted_due_to_budget=True,
-        next='Use the audit for full calculation provenance; inspect individual files/sheets for omitted source details',
+        next=next_step,
     )
     if 'message' in result:
         compact['message'] = result['message'][:1000]

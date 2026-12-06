@@ -166,11 +166,16 @@ class OfficialDefaultsTests(unittest.TestCase):
             self.assertIn(r'\f9\fs32', supported.render())
 
     def test_other_themes_and_legacy_reading_remain_supported(self):
-        for theme, body_size, spacing in (('business', 22, 300), ('general', 24, 288)):
-            raw = build_document_from_spec({'theme': theme, 'blocks': [{'type': 'paragraph', 'text': '旧主题'}]}).render()
-            self.assertIn(r'\fldinst PAGE', raw)
-            self.assertIn(f'\\fs{body_size}', raw)
-            self.assertIn(f'\\sl{spacing}\\slmult1', raw)
+        for theme, body_size, spacing, page_numbering in (('business', 22, 300, False), ('general', 24, 288, True)):
+            with self.subTest(theme=theme):
+                spec = {'theme': theme, 'blocks': [{'type': 'paragraph', 'text': '旧主题'}]}
+                raw = build_document_from_spec(spec).render()
+                self.assertEqual(r'\fldinst PAGE' in raw, page_numbering)
+                self.assertIn(f'\\fs{body_size}', raw)
+                self.assertIn(f'\\sl{spacing}\\slmult1', raw)
+                for explicit in (True, False):
+                    rendered = build_document_from_spec({**spec, 'page_numbering': explicit}).render()
+                    self.assertEqual(r'\fldinst PAGE' in rendered, explicit)
         legacy = br'{\rtf1\ansi\margt2098\margb1984\margl1588\margr1474\pard\qj\sl-576\slmult0\fi560\f2\fs28 old\par}'
         self.assertEqual(read_bytes(legacy, reading_mode='standard')['paragraphs'][0]['text'], 'old')
 

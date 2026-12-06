@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 
 from read_wps import read_bytes
 from run_wps_edit import apply_edit_operations, execute_edit_task, load_wps_to_blocks
+from run_wps_task import create_document
 from test_task_cli_support import task_api, run_task_cli
 from test_wps_ooxml import package as word_package
 from tabular_result_input import encode_key
@@ -229,6 +231,114 @@ class KeyedFillTests(unittest.TestCase):
         self.assertEqual(rows[3][2:], ['', '3'])
         self.assertIn('本内容由AI生成，仅供参考。', parsed['text'])
         self.assertEqual(self.source.read_bytes(), _source_table())
+
+    def test_business_default_page_numbering_allows_cli_keyed_fill(self):
+        scripts = Path(__file__).resolve().parents[1]
+        question_id = 'wps-business-default-fill-test'
+        environment = os.environ.copy()
+        environment['ROUTER_CONFIG_VARIABLES'] = json.dumps({
+            'commonParam': [{'name': 'questionId', 'value': question_id}],
+        })
+        source_spec = {
+            'theme': 'business',
+            'blocks': [{
+                'type': 'table', 'header_rows': [0, 1], 'repeat_header': False,
+                'col_widths': [80, 80, 100, 100],
+                'rows': [
+                    ['地区', '年度', '余额', '同比'],
+                    ['', '', '2025年', '2024年'],
+                    ['华东', '2025', '原余额', '原同比'],
+                    ['华南', '2025', '原余额', '原同比'],
+                ],
+            }],
+        }
+
+        with tempfile.TemporaryDirectory(prefix='wps-business-default-fill-') as temporary:
+            root = Path(temporary)
+            source_name = 'source.wps'
+            output_name = 'filled.wps'
+            digest = _write_result(root, self.records)
+            create = subprocess.run(
+                [sys.executable, '-I', '-S', '-B', str(scripts / 'run_wps_task.py'),
+                 'create', source_name, '--ai-notice', '--verbose'],
+                cwd=root, env=environment,
+                input=json.dumps(source_spec, ensure_ascii=False),
+                text=True, encoding='utf-8', capture_output=True, timeout=30, check=False,
+            )
+            self.assertEqual(create.returncode, 0, create.stderr + create.stdout)
+            create_receipt = json.loads(create.stdout)
+            self.assertEqual(create_receipt['status'], 'success')
+            self.assertEqual(create_receipt['readback_status'], 'ok')
+            self.assertFalse(create_receipt['partial'])
+            self.assertTrue(create_receipt['ai_notice_verified'])
+            self.assertEqual(create_receipt['delivery']['archive_status'], 'success')
+            self.assertTrue(create_receipt['delivery']['archive_verified'])
+
+            source = root / source_name
+            source_bytes = source.read_bytes()
+            source_read = read_bytes(source_bytes, reading_mode='standard')
+            self.assertEqual(source_read['status'], 'ok')
+            self.assertNotIn(b'\\fldinst PAGE', source_bytes)
+            notice = '本内容由AI生成，仅供参考。'
+            self.assertEqual(source_read['text'].count(notice), 1)
+
+            edit = subprocess.run(
+                [sys.executable, '-I', '-S', '-B', str(scripts / 'run_wps_edit.py'),
+                 'batch', source_name, output_name, '--theme', 'business',
+                 '--ai-notice', '--verbose'],
+                cwd=root, env=environment,
+                input=json.dumps({'operations': [_fill_spec(digest)]}, ensure_ascii=False),
+                text=True, encoding='utf-8', capture_output=True, timeout=30, check=False,
+            )
+            self.assertEqual(edit.returncode, 0, edit.stderr + edit.stdout)
+            edit_receipt = json.loads(edit.stdout)
+            self.assertEqual(edit_receipt['status'], 'success')
+            self.assertEqual(edit_receipt['readback_status'], 'ok')
+            self.assertFalse(edit_receipt['partial'])
+            self.assertFalse(edit_receipt['lossy_reflow_authorized'])
+            self.assertTrue(edit_receipt['ai_notice_verified'])
+            self.assertEqual(edit_receipt['delivery']['archive_status'], 'success')
+            self.assertTrue(edit_receipt['delivery']['archive_verified'])
+
+            output = root / output_name
+            output_bytes = output.read_bytes()
+            output_read = read_bytes(output_bytes, reading_mode='standard')
+            self.assertEqual(output_read['status'], 'ok')
+            self.assertNotIn(b'\\fldinst PAGE', output_bytes)
+            rows = [[cell['text'] for cell in row] for row in output_read['tables'][0]['rows']]
+            self.assertEqual(rows[2][2:], ['0.00', ''])
+            self.assertEqual(rows[3][2:], ['', '3'])
+            self.assertEqual(output_read['text'].count(notice), 1)
+            self.assertEqual(source.read_bytes(), source_bytes)
+            self.assertEqual(
+                {path.name for path in root.iterdir()},
+                {'source.wps', 'filled.wps', 'calculation.json', 'output'},
+            )
+            self.assertEqual({path.name for path in root.glob('*.json')}, {'calculation.json'})
+            archived = root / 'output' / question_id
+            self.assertEqual((archived / source_name).read_bytes(), source_bytes)
+            self.assertEqual((archived / output_name).read_bytes(), output_bytes)
+
+    def test_explicit_business_page_field_keeps_footer_and_partial_reflow_rejection(self):
+        with tempfile.TemporaryDirectory(prefix='wps-business-page-field-') as temporary:
+            root = Path(temporary)
+            source = root / 'source.wps'
+            target = root / 'edited.wps'
+            footer = '业务自定义页脚'
+            task_api(create_document, {
+                'theme': 'business', 'page_numbering': True, 'footer': footer,
+                'blocks': [{'type': 'paragraph', 'text': '正文'}],
+            }, source)
+
+            original = source.read_bytes()
+            self.assertIn(b'\\fldinst PAGE', original)
+            saved = read_bytes(original, reading_mode='standard', include_related=True)
+            self.assertEqual(saved['status'], 'partial')
+            self.assertTrue(any(footer in story['text'] for story in saved['related_stories']))
+            with self.assertRaisesRegex(ValueError, 'Partial input cannot be safely reflow-edited'):
+                task_api(execute_edit_task, source, target, [], theme='business')
+            self.assertFalse(target.exists())
+            self.assertEqual(source.read_bytes(), original)
 
     def test_invalid_keyed_fill_fails_before_output_publication(self):
         parsed = read_bytes(self.source.read_bytes(), reading_mode='standard')

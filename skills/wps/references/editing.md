@@ -49,28 +49,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 批量配置可使用 `type=fill_table_by_key`，按唯一表头路径将计算结果映射到正文顶层表格。先用 `<skill-root>/scripts/read_wps.py` 的 `--tables-only` / `--table-index N` 确认从 0 开始的表格索引、`header_rows` 和精确表头路径。传入的 `header_rows` 必须包含文档显式标记的全部重复表头行。多行表头按从上到下的非空文本组成路径，纵向合并的锚点只计一次，合并范围不得跨入数据区。
 
-```json
-{
-  "operations": [{
-    "type": "fill_table_by_key",
-    "table_index": 0,
-    "header_rows": [0, 1],
-    "row_key_columns": {"地区": ["地区"], "年度": ["年度"]},
-    "fixed_key_values": {"类别": "贷款余额"},
-    "columns": [
-      {"header": ["2025", "贷款余额"], "metric": "balance", "use": "display"}
-    ],
-    "result_file": "calculation.json",
-    "expected_result_sha256": "<计算结果文件的64位小写SHA-256>"
-  }]
-}
-```
+**`read_wps.py --tables-only` 与 `run_wps_edit.py` 的 `table_index` 均从 0 开始。默认内容视图的 `"table"` 从 1 开始，禁止直接将该序号传给编辑命令。**
 
-将该 JSON 保存为任务目录顶层的 `fill.json`，使用现有 batch 入口执行；`--ai-notice` 可与批量填表同时使用：
+优先通过 stdin 一次提交完整配置，避免在任务目录生成额外的配置 JSON。将文件名、指标、表头与摘要替换为本次实际值。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原文档.wps\" \"修订副本.wps\" --spec fill.json --ai-notice")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原文档.wps\" \"修订副本.wps\" --ai-notice <<'JSON'\n{\n  \"operations\": [{\n    \"type\": \"fill_table_by_key\",\n    \"table_index\": 0,\n    \"header_rows\": [0, 1],\n    \"row_key_columns\": {\"地区\": [\"地区\"], \"年度\": [\"年度\"]},\n    \"fixed_key_values\": {\"类别\": \"贷款余额\"},\n    \"columns\": [\n      {\"header\": [\"2025\", \"贷款余额\"], \"metric\": \"balance\", \"use\": \"display\"}\n    ],\n    \"result_file\": \"calculation.json\",\n    \"expected_result_sha256\": \"<计算结果文件的64位小写SHA-256>\"\n  }]\n}\nJSON\n")
 ```
+
+配置过长且宿主无法完整直传时，才使用 `--spec`。本轮新建配置用受控 job 登记并在编辑进程退出后清理，见 `<skill-root>/references/delivery.md`。已有用户配置按输入文件保护。
 
 `row_key_columns` 按结果 `key_fields` 指定由表格单元格提供的键；其余键必须在 `fixed_key_values` 中指定，且两者合计覆盖结果键字段。固定条件以类型和值精确匹配；条件以外的结果记录不计入覆盖。每个非表头数据行和每条匹配结果必须一一对应。选中的 `columns[].metric` 必须存在；`use` 只能是 `raw` 或 `display`。已声明的空结果（JSON `null`）写为空单元格，缺失 metric 或 raw/display 字段会拒绝整次编辑。
 

@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.0033.0320`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.1046.4900`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 `run_xlsx_task.py compute` 在类型保真读取后执行条件聚合、日期分桶、透视、维表关联和组后派生；按键 JSON 可用于文档填表。混合类型谓词保留文字编号和十进制数的区别，日期序列按工作簿纪元校验。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
@@ -62,6 +62,7 @@
 3. **`openpyxl` 增强写入与内聚模板填报（`workflow`）**
    - [tl_openpyxl_write.py](../../skills/tl-xlsx/scripts/tl_openpyxl_write.py) 为 `create`/`edit` 新增单元格直设 `number_format`（保留原有字体/填充/边框并派生数字格式槽位），为 `create` 新增原生可编辑 `sheets[].charts`（`bar`/`column`/`line`/`pie`/`area`/`scatter` 并同步回填 `numCache`/`strCache`），并为 `edit` 提供受控 `--allow-shared-formulas` 选项（允许编辑含未触碰共享/数组公式的工作表上的普通单元格，同时拒绝覆写共享/数组公式格）；
    - 内置 `xlsx_workflow.py`（经 [xlsx_cli.py](../../skills/tl-xlsx/scripts/xlsx_cli.py) `run workflow` 与 [run_xlsx_task.py](../../skills/tl-xlsx/scripts/run_xlsx_task.py) `--apply-plan` 调用），在进程内完成多源去重聚合、维表补列、勾稽与既有 XLSX 模板受控回填，并可消费 `et` 导出的完整只读 JSON。
+   - `--apply-plan OUTPUT.xlsx` 仅交付工作簿，另需逐格审计文件时加 `--audit AUDIT.json`。两种模式均校验计划、重算公式并按实际交付清单归档。
 
 ## 构建、分发与回归
 

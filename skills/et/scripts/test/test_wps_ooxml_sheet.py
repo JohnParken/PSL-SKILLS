@@ -153,18 +153,25 @@ class SheetTests(unittest.TestCase):
     def test_formula_saved_cache_no_recalculation(self):
         value = self.success(package(
             '<c r="A1"><f>1+1</f><v>999</v></c>'
-            '<c r="B1" t="str"><f>"x"</f><v>缓存</v></c><c r="C1"><f>2+2</f></c>'))
+            '<c r="B1" t="str"><f>"x"</f><v>缓存</v></c><c r="C1"><f>SUM(A1:A2)</f></c>'))
         cells = cells_of(value)
         self.assertEqual(cells['A1']['value'], Decimal(999))
         self.assertEqual(cells['A1']['cache_status'], 'unverified')
         self.assertEqual(cells['B1']['value'], '缓存')
         self.assertEqual(cells['C1']['cache_status'], 'missing')
         self.assertIsNone(cells['C1']['value'])
+        self.assertEqual(cells['C1']['formula']['text'], 'SUM(A1:A2)')
+        self.assertIs(cells['C1']['formula']['expression_evaluated'], False)
         self.assertEqual(value['status'], 'partial')
         self.assertFalse(value['formulas_executed'])
         missing = issue(value, 'missing_formula_cache')
         self.assertEqual(missing['cell'], 'C1')
         self.assertFalse(missing['evaluated'])
+        self.assertIn('retained without evaluation', missing['message'])
+        self.assertIn('No saved formula result', missing['message'])
+        legacy = issue(value, 'formula_expression_not_decoded')
+        self.assertEqual(legacy['count'], 2)
+        self.assertEqual([sample['cell'] for sample in legacy['samples']], ['A1', 'B1'])
 
     def test_rich_text_formats_in_inline_and_shared_strings(self):
         nodes = ('<r><rPr><rFont val="Aptos"/><b/><i val="0"/><color rgb="FFFF0000"/></rPr>'
@@ -404,6 +411,13 @@ class SheetTests(unittest.TestCase):
         value = self.success(package('<c r="A1"><f>1+1</f></c>'))
         self.assertEqual(value['cell_value_coverage'], 'missing_formula_caches')
         self.assertTrue(value['omissions_affect_cell_values'])
+        self.assertNotIn('formula_expression_not_decoded', codes(value))
+
+    def test_shared_formula_without_explicit_text_keeps_expression_diagnostic(self):
+        value = self.success(package('<c r="A1"><f t="shared" si="0"/></c>'))
+        self.assertEqual(cells_of(value)['A1']['formula']['text'], '')
+        self.assertEqual(issue(value, 'formula_expression_not_decoded')['cell'], 'A1')
+        self.assertEqual(issue(value, 'missing_formula_cache')['cell'], 'A1')
 
 
 if __name__ == '__main__':

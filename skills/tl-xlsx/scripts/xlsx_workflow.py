@@ -708,24 +708,42 @@ class Workflow:
             return self.api.verify_preserved(original, candidate, writes, number_formats=number_formats)
         return self.api.verify_preserved(original, candidate, writes)
 
-    def apply(self, plan, output, audit, *, ai_notice=False, ai_notice_cell=None):
-        output_path, audit_path = task_path(output, output=True), task_path(audit, output=True)
-        require(output_path.suffix.lower() == '.xlsx' and audit_path.suffix.lower() == '.json', 'Output must be XLSX and audit must be JSON')
-        require(output_path != audit_path, 'Outputs must be distinct')
+    def apply(self, plan, output, audit=None, *, ai_notice=False, ai_notice_cell=None):
+        output_path = task_path(output, output=True)
+        audit_path = task_path(audit, output=True) if audit is not None else None
+        require(
+            output_path.suffix.lower() == '.xlsx'
+            and (audit_path is None or audit_path.suffix.lower() == '.json'),
+            'Output must be XLSX and audit must be JSON',
+        )
+        require(audit_path is None or output_path != audit_path, 'Outputs must be distinct')
+        final_deliverables = [output_path.as_posix()]
+        if audit_path is not None:
+            final_deliverables.append(audit_path.as_posix())
+        self.publication = {
+            'output_written': False,
+            'audit_written': False,
+            'verification': 'not_run',
+            'output': str(output_path),
+        }
+        if audit_path is not None:
+            self.publication['audit'] = str(audit_path)
         self.publication.update(
-            output=str(output_path),
-            audit=str(audit_path),
-            final_deliverables=[str(output_path), str(audit_path)],
+            final_deliverables=final_deliverables,
             delivery_incomplete=True,
             delivery_batch_status='not_ready',
             cleanup_complete=None,
         )
         candidate, report = self.prepare(plan)
-        for directory in {output_path.parent, audit_path.parent}:
+        directories = {output_path.parent}
+        if audit_path is not None:
+            directories.add(audit_path.parent)
+        for directory in directories:
             probe(directory)
         self.unchanged_inputs()
         report['output'] = output_path.as_posix()
-        report['audit'] = audit_path.as_posix()
+        if audit_path is not None:
+            report['audit'] = audit_path.as_posix()
         publishing_file = output_path
         try:
             written_sha256 = candidate.save(output_path, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell)
@@ -743,15 +761,16 @@ class Workflow:
             self.publication['verification'] = 'workbook_and_inputs_passed'
             report['verification'] = 'written_package_and_inputs_passed'
             report['output_sha256'] = written_sha256
-            publishing_file = audit_path
-            raw = encode(report).encode('utf-8')
-            require(len(raw) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB')
-            with audit_path.open('xb') as stream:
-                self.publication['audit_written'] = 'incomplete'
-                stream.write(raw)
-            require(audit_path.read_bytes() == raw, 'Audit readback failed')
-            audit_sha256 = hashlib.sha256(raw).hexdigest()
-            self.publication.update(audit_written=True, verification='written_package_and_inputs_passed')
+            if audit_path is not None:
+                publishing_file = audit_path
+                raw = encode(report).encode('utf-8')
+                require(len(raw) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB')
+                with audit_path.open('xb') as stream:
+                    self.publication['audit_written'] = 'incomplete'
+                    stream.write(raw)
+                require(audit_path.read_bytes() == raw, 'Audit readback failed')
+                audit_sha256 = hashlib.sha256(raw).hexdigest()
+                self.publication.update(audit_written=True, verification='written_package_and_inputs_passed')
         except Exception as exc:
             if self.publication['output_written'] is False and output_path.exists():
                 self.publication['output_written'] = 'unknown'
@@ -778,15 +797,18 @@ class Workflow:
                 same_turn_edit_ready=False,
             )
             self.publication[ARCHIVE_DIAGNOSTIC_FIELD] = [diagnostic]
+            diagnostics = {'reason': str(exc), 'output_exists': output_path.exists()}
+            if audit_path is not None:
+                diagnostics['audit_exists'] = audit_path.exists()
             raise WorkflowError(
                 'Delivery incomplete; retain existing outputs for inspection, do not regenerate blindly',
-                {'reason': str(exc), 'output_exists': output_path.exists(), 'audit_exists': audit_path.exists()},
+                diagnostics,
             ) from exc
 
         delivery = archive_delivery(
-            [output_path.as_posix(), audit_path.as_posix()],
+            final_deliverables,
             protected_inputs=list(self.snapshots),
-            expected_sha256=[written_sha256, audit_sha256],
+            expected_sha256=[written_sha256] + ([audit_sha256] if audit_path is not None else []),
         )
         residuals = delivery.get('temporary_residuals')
         cleanup_complete = delivery.get('cleanup_complete')
@@ -801,23 +823,29 @@ class Workflow:
         archive_verified = delivery.get('archive_verified') is True
         incomplete = cleanup_complete is not True or not archive_verified
         receipt = self.receipt(report)
-        receipt.update({
+        if audit_path is None:
+            receipt.pop('provenance', None)
+        publication = {
             'output': output_path.as_posix(),
             'sha256': written_sha256,
-            'audit': audit_path.as_posix(),
-            'audit_sha256': audit_sha256,
-            'output_written': True,
-            'audit_written': True,
-            'final_deliverables': [output_path.as_posix(), audit_path.as_posix()],
-            'delivery': delivery,
-            'delivery_batch_status': 'incomplete' if incomplete else 'complete',
-            'delivery_incomplete': incomplete,
-            'workflow_intermediate_files_created': 0,
-            'write_probes': 'created_read_back_removed',
-            'cleanup': cleanup,
-            'cleanup_complete': cleanup_complete,
-            'same_turn_edit_ready': bool(delivery.get('same_turn_edit_ready')),
-        })
+        }
+        if audit_path is not None:
+            publication['audit'] = audit_path.as_posix()
+            publication['audit_sha256'] = audit_sha256
+        publication.update(
+            output_written=True,
+            audit_written=audit_path is not None,
+            final_deliverables=final_deliverables,
+            delivery=delivery,
+            delivery_batch_status='incomplete' if incomplete else 'complete',
+            delivery_incomplete=incomplete,
+            workflow_intermediate_files_created=0,
+            write_probes='created_read_back_removed',
+            cleanup=cleanup,
+            cleanup_complete=cleanup_complete,
+            same_turn_edit_ready=bool(delivery.get('same_turn_edit_ready')),
+        )
+        receipt.update(publication)
         if 'ai_notice' in report:
             receipt['ai_notice'] = report['ai_notice']
         for key in ARCHIVE_RECEIPT_FIELDS:
@@ -888,7 +916,7 @@ def main(argv=None):
             _, report = workflow.prepare(request)
             result = workflow.receipt(report)
         else:
-            require(args.output and args.audit, 'apply requires --output and --audit')
+            require(args.output, 'apply requires --output')
             result = workflow.apply(
                 request,
                 args.output,

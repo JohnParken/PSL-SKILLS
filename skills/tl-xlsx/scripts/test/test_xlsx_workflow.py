@@ -20,6 +20,7 @@ if str(SCRIPTS) not in sys.path:
 
 from xlsx_workflow import Workflow, encode
 from xlsx_workflow_runtime import WorkflowBackend, WorkflowError, bounded_result, read_request, snapshot
+import run_xlsx_task as runner
 
 
 def et_json_fixture(cells, *, status='ok', schema='ooxml_spreadsheet_readonly_v1', issues=None, coverage=None):
@@ -193,6 +194,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(receipt['cleanup_complete'])
         self.assertTrue(receipt['same_turn_edit_ready'])
         self.assertEqual(receipt['ai_notice'], {'status': 'applied', 'sheet': 'Data', 'cell': 'F1'})
+        self.assertTrue(receipt['audit_written'])
         self.assertEqual(receipt['final_deliverables'], ['filled.xlsx', 'audit.json'])
         book = self.api.xlsx.Workbook.load('filled.xlsx')
         cells = book.cells['Data']
@@ -218,6 +220,134 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(cont_receipt['archive_verified'])
         self.assertTrue(cont_receipt['same_turn_edit_ready'])
         self.assertEqual(self.api.xlsx.Workbook.load('filled.xlsx').cells['Data']['E1']['value'], '备注')
+        archived = Path('output/wf-same-turn')
+        self.assertEqual({path.name for path in archived.iterdir()}, {'filled.xlsx', 'audit.json'})
+
+    def test_end_to_end_apply_via_runner_without_audit_and_same_turn_continue_edit(self):
+        before = {path: Path(path).read_bytes() for path in ('current.xlsx', 'prior.xlsx', 'target.xlsx')}
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'wf-no-audit'}]})
+        env = {**os.environ, 'ROUTER_CONFIG_VARIABLES': config}
+        cmd = [
+            sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'),
+            '--ai-notice-cell', 'Data', 'F1', '--apply-plan', 'filled.xlsx',
+        ]
+        child = subprocess.run(cmd, env=env, input=encode(self.plan), capture_output=True, text=True, timeout=60)
+        self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
+        receipt = json.loads(child.stdout)
+        self.assertEqual(receipt['status'], 'validated')
+        self.assertTrue(receipt['archive_verified'])
+        self.assertTrue(receipt['cleanup_complete'])
+        self.assertTrue(receipt['same_turn_edit_ready'])
+        self.assertFalse(receipt['audit_written'])
+        self.assertNotIn('audit', receipt)
+        self.assertNotIn('audit_sha256', receipt)
+        self.assertEqual(receipt['ai_notice'], {'status': 'applied', 'sheet': 'Data', 'cell': 'F1'})
+        self.assertEqual(receipt['final_deliverables'], ['filled.xlsx'])
+        book = self.api.xlsx.Workbook.load('filled.xlsx')
+        cells = book.cells['Data']
+        self.assertEqual(
+            [cells[ref]['value'] for ref in ('B2', 'C2', 'D2', 'B3', 'C3', 'D3')],
+            [Decimal(200), Decimal(50), Decimal('33.33'), Decimal(50), Decimal(-50), Decimal(-50)],
+        )
+        self.assertEqual(cells['F1']['value'], '本内容由AI生成，仅供参考。')
+        self.assertFalse(Path('audit.json').exists())
+        for path, raw in before.items():
+            self.assertEqual(Path(path).read_bytes(), raw)
+
+        cont_cmd = [
+            sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'),
+            '--ai-notice-cell', 'Data', 'F1', '--continue-edit', 'filled.xlsx', receipt['sha256'],
+        ]
+        patch_spec = {'sheets': [{'name': 'Data', 'cells': {'E1': {'value': '续改'}}}]}
+        cont = subprocess.run(
+            cont_cmd, env=env, input=json.dumps(patch_spec), capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(cont.returncode, 0, cont.stdout + cont.stderr)
+        cont_receipt = json.loads(cont.stdout)
+        self.assertTrue(cont_receipt['archive_verified'])
+        self.assertTrue(cont_receipt['same_turn_edit_ready'])
+        self.assertEqual(self.api.xlsx.Workbook.load('filled.xlsx').cells['Data']['E1']['value'], '续改')
+        archived = Path('output/wf-no-audit')
+        self.assertEqual({path.name for path in archived.iterdir()}, {'filled.xlsx'})
+        self.assertEqual(
+            {path.name for path in Path('.').iterdir()},
+            {'current.xlsx', 'prior.xlsx', 'target.xlsx', 'filled.xlsx', 'output'},
+        )
+        self.assertFalse(Path('audit.json').exists())
+        for path, raw in before.items():
+            self.assertEqual(Path(path).read_bytes(), raw)
+
+    def test_runner_rejects_standalone_audit_and_child_audit_abbreviations(self):
+        standalone = subprocess.run(
+            [sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), '--audit', 'audit.json'],
+            input=encode(self.plan), capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(standalone.returncode, 1)
+        self.assertIn('requires --apply-plan', json.loads(standalone.stdout)['message'])
+        self.assertFalse(Path('audit.json').exists())
+
+        config = {'plan': self.plan}
+        for audit_arguments in (['--audit=rogue.json'], ['--aud', 'rogue.json']):
+            specification = {
+                'script': 'xlsx_workflow.py',
+                'arguments': ['apply', '@plan', '--output', 'filled.xlsx', *audit_arguments],
+                'output': 'filled.xlsx',
+                'configs': config,
+            }
+            child = subprocess.run(
+                [sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'),
+                 '--ai-notice-cell', 'Data', 'F1'],
+                input=json.dumps(specification), capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(child.returncode, 1, child.stdout + child.stderr)
+            self.assertIn('exact --audit', json.loads(child.stdout)['message'])
+            self.assertFalse(Path('filled.xlsx').exists())
+            self.assertFalse(Path('rogue.json').exists())
+        self.assertEqual({path.name for path in Path('.').iterdir()}, {'current.xlsx', 'prior.xlsx', 'target.xlsx'})
+
+    def test_runner_keeps_requested_audit_partial_unfinished_when_audit_is_missing(self):
+        specification = {
+            'script': 'xlsx_workflow.py',
+            'arguments': ['apply', '@plan', '--output', 'filled.xlsx', '--audit', 'audit.json'],
+            'output': 'filled.xlsx',
+            'audit': 'audit.json',
+            'configs': {'plan': self.plan},
+        }
+
+        def child_result(_script, _arguments, *, output=None, notice_options=None):
+            self.assertIsNotNone(notice_options)
+            Path(output).write_bytes(b'workbook without requested audit')
+            return 3, {
+                'schema_version': 'table_workflow_receipt_v1',
+                'status': 'partial',
+                'output': 'filled.xlsx',
+                'output_written': True,
+                'audit_written': False,
+                'audit': 'audit.json',
+                'final_deliverables': ['filled.xlsx', 'audit.json'],
+                'delivery': {
+                    'archive_status': 'not_attempted',
+                    'archive_verified': False,
+                    'archive_attempted': False,
+                    'files': [],
+                    'temporary_residuals': [],
+                },
+            }
+
+        with patch.object(runner, '_run_child', side_effect=child_result):
+            code, receipt = runner.run_task(
+                specification, ai_notice_cell=('Data', 'F1'),
+            )
+
+        self.assertEqual(code, 3)
+        self.assertTrue(Path('filled.xlsx').is_file())
+        self.assertFalse(Path('audit.json').exists())
+        self.assertEqual(receipt['status'], 'partial')
+        self.assertTrue(receipt['output_written'])
+        self.assertFalse(receipt['audit_written'])
+        self.assertEqual(receipt['final_deliverables'], ['filled.xlsx', 'audit.json'])
+        self.assertNotEqual(receipt['task_status'], 'completed')
+        self.assertTrue(receipt['cleanup_complete'])
 
     def test_runner_rejects_apply_plan_without_ai_notice(self):
         cmd = [
@@ -406,6 +536,24 @@ class WorkflowTests(unittest.TestCase):
         compact = bounded_result(receipt, limit=3000)
         self.assertLessEqual(len(encode(compact)), 3000)
         self.assertEqual(compact['archive_diagnostics'], [diagnostic])
+
+        no_audit_receipt = {
+            'schema_version': 'table_workflow_receipt_v1',
+            'status': 'validated',
+            'verification': 'written_package_and_inputs_passed',
+            'output': 'filled.xlsx',
+            'output_written': True,
+            'audit_written': False,
+            'final_deliverables': ['filled.xlsx'],
+            'delivery_batch_status': 'complete',
+            'delivery_incomplete': False,
+            'cleanup_complete': True,
+            'message': 'x' * 6000,
+        }
+        compact = bounded_result(no_audit_receipt, limit=3000)
+        self.assertLessEqual(len(encode(compact)), 3000)
+        self.assertIn('read-only plan', compact['next'])
+        self.assertNotIn('audit', compact['next'])
 
 
 if __name__ == '__main__':

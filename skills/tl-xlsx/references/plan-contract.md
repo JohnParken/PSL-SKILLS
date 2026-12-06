@@ -1,6 +1,6 @@
 # 多源计划契约与模板填报交付
 
-在默认任务目录 `./` 执行。输入使用任务内相对路径；输出 XLSX 与审计 JSON 各只传一个裸文件名，固定写入任务根目录，禁止 `./` 或目录。所有 JSON 经 stdin 提交，拒绝重复键、未知字段与非有限数值；不手拼长 JSON。
+在默认任务目录 `./` 执行。输入使用任务内相对路径。输出 XLSX 和按需交付的审计 JSON 均只传裸文件名，写入任务根目录。计划 JSON 经 stdin 提交，拒绝重复键、未知字段与非有限数值。
 
 ## 目录
 
@@ -20,8 +20,10 @@
 - **正式填报交付**：使用 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/run_xlsx_task.py"`，必须外层指定 `--ai-notice-cell "工作表" "可见空格"`（固定模板结构时首选）或 `--ai-notice`：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice-cell \"报表\" F1 --apply-plan \"填报结果.xlsx\" --audit \"填报核验.json\" <<'JSON'\n{ ... table_workflow_plan_v1 ... }\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice-cell \"报表\" F1 --apply-plan \"填报结果.xlsx\" <<'JSON'\n{ ... table_workflow_plan_v1 ... }\nJSON\n")
 ```
+
+仅交付工作簿时省略 `--audit`。需要逐格审计留痕时在同一命令加 `--audit "填报核验.json"`，将两份文件一起交付。
 
 - **ET 完整只读 JSON 交接**：本引擎不直接启动 `et` 进程或解析 `.et/.ett`。需要把 `.et/.ett` 作为来源时，先由 `et` 技能执行 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（**不要**加 `--delivery`，**不要**传分页视图 `et_content_page_v1` / `et_content_v1` / `wps_read_view_v1`），将生成的完整只读 JSON（`ooxml_spreadsheet_readonly_v1`、`biff8_readonly_v1` 或 `biff5_readonly_v1`，上限 16 MiB）传入 `sources.<id>.path`（与 `inspect`/`names`）。任务完成后按临时文件规则清理该中间 JSON。
 
@@ -85,6 +87,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 交付验收与临时辅助文件
 
-- `run_xlsx_task.py --apply-plan OUTPUT.xlsx --audit AUDIT.json` 必须搭配 `--ai-notice-cell` 或 `--ai-notice`。`--ai-notice-cell` 指向的单元格不能是模板表头、键、公式格、隐藏格或本次指标写入格。
-- 两份交付物均写至 `./` 顶层新裸文件名并一次性通过 `archive-delivery-v2` 归档与写入当前 `questionId` 同轮台账；两份均核验成功时 `same_turn_edit_ready=true`，同轮可直接用 `run_xlsx_task.py --continue-edit "填报结果.xlsx" "<sha256>"` 继续微调目标格。
+- `run_xlsx_task.py --apply-plan OUTPUT.xlsx` 必须搭配 `--ai-notice-cell` 或 `--ai-notice`。`--ai-notice-cell` 指向的单元格不能是模板表头、键、公式格、隐藏格或本次指标写入格。
+- 省略 `--audit` 时照常校验、重算和回读工作簿。`audit_written=false`，`final_deliverables` 仅列 XLSX。传入 `--audit AUDIT.json` 时，审计文件写盘并回读后返回 `audit_written=true`，两份文件均列入交付清单。
+- 一次性按回执 `final_deliverables` 归档并写入当前 `questionId` 台账。全部核验且 `same_turn_edit_ready=true` 时，可用原回执摘要和 `--continue-edit "填报结果.xlsx" "<sha256>"` 同轮续改。
 - 若使用 `et_cli.py --profile full --output 临时来源.json` 导出中间 JSON，在创建前通过 `<skill-root>/scripts/xlsx_lifecycle.py` 登记临时路径，并在任务结束后无论成败执行 `seal` 与 `clean`（详见 `<skill-root>/references/delivery-lifecycle.md`）。

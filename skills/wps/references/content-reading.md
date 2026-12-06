@@ -23,7 +23,9 @@ OOXML 的 content/maximum 同时返回 `ooxml_charts` 中原生图表的标题�
 
 ## 紧凑表格预览
 
-需要定位表头、物理单元格及已证实的网格/合并坐标时，显式使用 `--tables-only`；需要聚焦某一张表时用 `--table-index N`。索引从 0 开始，指正文顶层表格，排除嵌套表格，并与 `run_wps_edit.py table --table-index N` 及批量表格编辑使用的索引一致。
+需要定位表头、物理单元格及已证实的网格/合并坐标时，显式使用 `--tables-only`。需要聚焦某一张表时用 `--table-index N`，索引指正文顶层表格。
+
+**`read_wps.py --tables-only` 与 `run_wps_edit.py` 的 `table_index` 均从 0 开始。默认内容视图的 `"table"` 从 1 开始，禁止直接将该序号传给编辑命令。**
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --tables-only")

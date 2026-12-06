@@ -242,6 +242,37 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(payload['status'], 'validated')
         self.assertEqual(child.stderr, '')
 
+    def test_partial_single_workbook_delivery_archives_and_cleans_with_compact_receipt(self):
+        self.case.replace_source([
+            ['机构', '金额', '月份'], ['甲', 120, '2026-09'], ['甲', 80, '2026-10'], ['乙', 50, '2026-10'],
+        ])
+        self.plan['sources']['current'].update(
+            range='A1:C4',
+            period_check={'column': 'C', 'expected': ['2026-09', '2026-10'], 'missing': 'partial'},
+        )
+        before = set(Path('.').iterdir())
+        routing = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'partial-single-workbook'}]})
+        command = [
+            sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'),
+            '--apply-plan', 'filled.xlsx', '--ai-notice-cell', 'Data', 'F1',
+        ]
+        process = subprocess.run(
+            command, input=encode(self.plan), text=True, capture_output=True,
+            env={**os.environ, 'ROUTER_CONFIG_VARIABLES': routing}, timeout=60, check=False,
+        )
+        self.assertEqual(process.returncode, 3, process.stdout + process.stderr)
+        receipt = json.loads(process.stdout)
+        self.assertEqual(receipt['status'], 'partial')
+        self.assertEqual(receipt['final_deliverables'], ['filled.xlsx'])
+        self.assertIs(receipt['audit_written'], False)
+        self.assertTrue(receipt['archive_verified'])
+        self.assertTrue(receipt['cleanup_complete'])
+        self.assertNotIn('delivery', receipt)
+        self.assertNotIn('manifest', receipt)
+        self.assertEqual(set(Path('.').iterdir()) - before, {Path('filled.xlsx'), Path('output')})
+        archived = Path('output/partial-single-workbook/filled.xlsx')
+        self.assertEqual(archived.read_bytes(), Path('filled.xlsx').read_bytes())
+
 
 if __name__ == '__main__':
     unittest.main()
