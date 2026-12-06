@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from io import BytesIO
+import errno
 import hashlib
+from io import BytesIO
 from pathlib import Path
 import subprocess
 from subprocess import Popen as NativePopen
@@ -198,6 +199,20 @@ class PDFOCRTests(unittest.TestCase):
         self.assertTrue(pdf_ocr.valid_languages("chi_sim+eng"))
         self.assertFalse(pdf_ocr.valid_languages("eng;sh"))
         self.assertEqual(pdf_ocr.MAX_LANGUAGE_SPEC_LENGTH, 64)
+
+    def test_forbidden_tesseract_spawn_is_distinct_from_unavailable(self) -> None:
+        """Report forbidden subprocess creation separately from launch failures."""
+        cases = (
+            (PermissionError(errno.EPERM, "private detail"), "ocr_subprocess_forbidden"),
+            (OSError(errno.EACCES, "private detail"), "ocr_subprocess_forbidden"),
+            (FileNotFoundError(errno.ENOENT, "private detail"), "ocr_unavailable"),
+            (OSError(errno.EIO, "private detail"), "ocr_unavailable"),
+        )
+        for error, expected in cases:
+            with self.subTest(error=error.errno):
+                with mock.patch.object(pdf_ocr.subprocess, "Popen", side_effect=error):
+                    self.assertEqual(pdf_ocr._capture_tesseract(["tesseract"], b""),
+                                     (None, b"", b"", expected))
 
     def test_tesseract_language_failure_timeout_and_nonzero_status(self) -> None:
         """Verify language failures, timeouts, and nonzero Tesseract exits return fixed OCR issues."""

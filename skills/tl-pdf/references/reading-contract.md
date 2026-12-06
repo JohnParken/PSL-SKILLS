@@ -2,11 +2,9 @@
 
 `tl_pdf.py --capabilities` 查询接口兼容版本、视图和预算，`api_version=1`，内容投影 `projection_revision=7`。JSON stdout 默认 32 KiB，可显式选择 4–32 KiB。输入为 1–8 个互异的顶层 PDF 裸文件名，单份上限 48 MiB，整批合计 128 MiB，每份最多 2,000 个物理页。每次普通读取最多处理 8 页或文件失败项，关键词搜索最多 32 项，OCR 最多 2 项。解析进程最多 30 秒，Linux 地址空间上限 1 GiB 或宿主更低限制。
 
-`--check` 验证基础解析，`--check-render` 额外验证 `pypdfium2==5.7.0` 随附的原生 PDFium 库，`--check-ocr LANG` 再核对本地 Tesseract 和所有所选语言数据。直接导入 `pypdfium2` 会经 `platform.system()` 触发 `os.uname()`。渲染自检和业务渲染均通过分发包的安装清单定位并加载原生库，部署检查使用 `--check-render`。三种自检均单独使用，成功退出 0 并返回 `environment-ok`，无法执行时退出 2 并在 stderr 报告固定原因。`--capabilities` 中的 `bounded_cli_fallback` 表示 CLI 支持下述降级，部署就绪状态由自检确认。
+`--check` 验证基础解析，`--check-render` 额外验证 `pypdfium2==5.7.0` 随附的原生 PDFium 库，`--check-ocr LANG` 再核对本地 Tesseract 和所有所选语言数据。直接导入 `pypdfium2` 会经 `platform.system()` 触发 `os.uname()`。渲染自检和业务渲染均通过分发包的安装清单定位并加载原生库，部署检查使用 `--check-render`。三种自检均单独使用，成功退出 0 并返回 `environment-ok`，无法执行时退出 2 并在 stderr 报告固定原因。`--capabilities` 中的 `protected_in_process_cli` 表示默认在独立 CLI 进程内执行。
 
-Linux 上用 `-I -B` 启动独立 CLI 时，`--check` 在启用内存和硬超时保护后直接执行。保护不可用时尝试隔离工作进程。概况、目录、关键词和正文表格读取默认使用隔离工作进程。创建工作进程返回 `EPERM` 或 `EACCES` 时，受保护的独立 CLI 可以就地完成这些基础读取，含 `--details` 和原有游标。CLI 进程内运行时确认有效地址空间上限为 1 GiB 或宿主更低限制，设置 30 秒内核硬超时，并隔离解析器标准输出及错误流。工作进程被拒且进程内保护不可用时返回 `pdf_worker_limits_unavailable`。渲染、OCR 及其自检始终需要工作进程。其他启动或工作进程通信失败仍返回 `pdf_worker_unavailable`。
-
-宿主明确禁止创建子进程时，给 `--check` 和每次基础读取加 `--no-worker`。Linux 独立 CLI 使用 `-I -B` 启动后直接启用同样的保护，在当前进程中读取，保留文件安全检查、输出预算和续读游标。该模式不会尝试启动子进程。保护不可用时退出 2，stderr 首行为 `pdf_worker_limits_unavailable`，下一行为具体失败码。渲染、OCR 及其自检与 `--no-worker` 组合时返回 `pdf_worker_required`。`--capabilities` 通过 `no_worker` 标明此能力。
+在 POSIX 上用 `-I -B` 启动独立 CLI。基础自检、概况、目录、关键词、正文表格和单页渲染均直接执行。CLI 设置 30 秒内核硬超时并隔离解析器输出。Linux 另限制地址空间为 1 GiB 或宿主更低限额。保护不可用时退出 2，stderr 首行为 `pdf_worker_limits_unavailable`，下一行为具体失败码。`--no-worker` 兼容默认路径，存量命令可以继续使用。
 
 ## 部署自检失败
 
@@ -16,9 +14,8 @@ Linux 上用 `-I -B` 启动独立 CLI 时，`--check` 在启用内存和硬超�
 
 | 固定诊断 | 检查位置 |
 |---|---|
-| `pdf_worker_unavailable` | CLI 未能启动工作进程或完成与工作进程的通信。 |
-| `pdf_worker_limits_unavailable` | 当前进程的读取保护无法启用。带 `--no-worker` 时读取 stderr 下一行的具体失败码。 |
-| `local_cli_unsupported` | 当前调用缺少受保护模式所需的 Linux 独立 CLI 与 `-I -B`。 |
+| `pdf_worker_limits_unavailable` | 当前进程的读取保护无法启用。读取 stderr 下一行的具体失败码。 |
+| `local_cli_unsupported` | 当前调用缺少受保护模式所需的 POSIX 独立 CLI 与 `-I -B`。 |
 | `memory_limit_unavailable`、`hard_timeout_unavailable`、`output_isolation_unavailable` | 无法建立对应的地址空间限额、内核硬超时或输出隔离。 |
 | `unsupported_execution_environment` | Python 低于 3.10，或 POSIX 安全文件打开接口不可用。 |
 | `pdfplumber_*`、`pdfminer_*` | 基础解析组件缺失、版本不符或导入失败。 |
@@ -43,7 +40,7 @@ Linux 上用 `-I -B` 启动独立 CLI 时，`--check` 在启用内存和硬超�
 
 输入须从 `%PDF-` 文件头开始。文件身份变化、加密、提取限制、文件头不符及资源越界各自保留原因。超出当前批次剩余字节预算的文件返回 `batch_size_limit`，在预算内的其他文件仍可读取。把遗漏文件另起小批，变更文件清单时从头发起。
 
-隔离工作进程的分页读取触发硬超时时，只要已确定正在处理的文件或页并保存了恢复信息，即返回 `partial`（退出 3），保留已读项并附 `page_timeout` 或 `document_timeout`。`next_cursor` 指向该页或该文件之后的所选内容。需补读超时部分时，按该文件和已知页码重新发起小范围请求。范围发现和打开文件阶段的超时可能只能定位到文件。未能建立恢复信息以及非分页操作超时，返回 `pdf_read_timeout`（退出 2）。降级读取正常分页时仍返回 `next_cursor`。触发硬超时时，内核通过 `SIGALRM` 终止 CLI，本次读取无法恢复进程内的中间结果。保留此前已收到的完整批次并从其游标缩小读取范围。
+普通分页返回 `next_cursor`。触发内核硬超时时，`SIGALRM` 终止当前 CLI，本批中间结果无法回传。保留此前收到的完整批次，沿用上一笔有效游标或缩小请求页范围。
 
 纯文本块和表格都保持页内顺序。后续项带 `text_continued: true` 时，直接拼接同一页首尾内容的字符串或 `ocr` 值。续读表格按同文件、物理页和表号以 `row` 定位。表单及批注以完整记录分页。预算按整个紧凑 JSON 的 UTF-8 实际字节计算，含末尾换行，允许 4,096–32,768 字节。累计上下文和宿主模型 token 由实际调用决定。
 
@@ -75,7 +72,7 @@ Linux 上用 `-I -B` 启动独立 CLI 时，`--check` 在启用内存和硬超�
 
 `--ocr LANG --pages N` 或 `--pages 1-3` 用预装 Tesseract 离线补读指定物理页。`LANG` 可用加号组合已安装语言库，例如 `chi_sim+eng`。支持同一范围应用于多份文件，每批最多处理两页或失败项，按游标继续。`--crop` 可只补读这一显示区域，页面 `region` 给出范围。`--details` 返回 `ocr_line`，含 `text`、页内 `bbox` 与行内最小的 Tesseract `min_word_confidence`。置信值用于提示核对，表格结构、数值和视觉关系以原页为准。
 
-OCR 使用同一字节预算续读。跨页续读绑定请求范围，页内续读还校验同一页识别结果，变化时返回 `cursor_scope_changed`。`ocr_unavailable` 或 `ocr_language_unavailable` 表示程序或语言不可用。部分语言缺失时保留可用文字及缺口。`ocr_empty` 表示未识别到文字。资源、超时、渲染和识别故障分别通过 `ocr_limit`、`ocr_timeout`、`ocr_render_failed`、`ocr_failed` 反馈。布局数据损坏或超过限制时标记 `ocr_layout_unreadable` 或 `ocr_layout_limit`。默认读取及 `--check` 只需 Python 解析组件。
+仅显式 `--ocr` 和 `--check-ocr` 启动 Tesseract。宿主拒绝启动时，`ocr_subprocess_forbidden` 表示当前环境无法运行外部 OCR 程序。OCR 使用同一字节预算续读。跨页续读绑定请求范围，页内续读还校验同一页识别结果，变化时返回 `cursor_scope_changed`。`ocr_unavailable` 或 `ocr_language_unavailable` 表示程序或语言不可用。部分语言缺失时保留可用文字及缺口。`ocr_empty` 表示未识别到文字。资源、超时、渲染和识别故障分别通过 `ocr_limit`、`ocr_timeout`、`ocr_render_failed`、`ocr_failed` 反馈。布局数据损坏或超过限制时标记 `ocr_layout_unreadable` 或 `ocr_layout_limit`。默认读取及 `--check` 只需 Python 解析组件。
 
 ## 读取缺口
 

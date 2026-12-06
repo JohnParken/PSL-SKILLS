@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -203,7 +204,9 @@ def _capture_tesseract(argv, stdin):
             stderr=subprocess.PIPE,
             env=environment,
         )
-    except OSError:
+    except OSError as exc:
+        if isinstance(exc, PermissionError) or exc.errno in (errno.EPERM, errno.EACCES):
+            return None, b"", b"", "ocr_subprocess_forbidden"
         return None, b"", b"", "ocr_unavailable"
 
     if process.stdin is None or process.stdout is None or process.stderr is None:

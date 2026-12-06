@@ -4,7 +4,6 @@ import argparse
 from bisect import bisect_right
 from contextlib import ExitStack
 from dataclasses import replace
-import errno
 import hashlib
 import importlib
 from importlib.metadata import PackageNotFoundError, version
@@ -13,7 +12,6 @@ import math
 import os
 from pathlib import Path
 import signal
-import subprocess
 import sys
 from time import monotonic
 import unicodedata
@@ -58,7 +56,8 @@ def options(argv):
     modes.add_argument('--render', action='store_true', help='Emit one local PNG to a binary-capable host')
     modes.add_argument('--ocr', metavar='LANG', help='OCR selected pages locally, e.g. --ocr chi_sim+eng --pages 3-5')
     parser.add_argument('--view', choices=('standard', 'compact'), help='Table row representation for reads')
-    parser.add_argument('--no-worker', action='store_true', help='Run basic checks and reads without starting a subprocess')
+    parser.add_argument('--no-worker', action='store_true',
+                        help='Compatibility alias; the protected CLI already runs without a worker')
     parser.add_argument('--details', action='store_true', help='Include form, table, or OCR evidence and positions')
     parser.add_argument('--pages', metavar='RANGE', help='Physical pages for each input, e.g. 1,3-5')
     parser.add_argument('--allow-partial-pages', action='store_true', help='Read existing requested pages and report missing pages (default for --pages)')
@@ -147,11 +146,13 @@ def capabilities():
         'api_version': 1,
         'projection_revision': REVISION,
         'views': ['standard', 'compact'],
+        # Keep bounded_cli_fallback as a compatibility token; the same bounded path is now the default.
         'features': ['batch', 'summary', 'physical_page_ranges', 'tables', 'byte_cursor', 'compact_table_rows',
                      'compact_footer_numbers', 'aligned_text_tables', 'acroform_values', 'text_annotations',
                      'single_page_local_ocr', 'outline', 'keyword_location', 'single_page_png',
                      'ocr_batch', 'ocr_region', 'ocr_line_details', 'table_details', 'form_details',
-                     'partial_page_ranges', 'timeout_resume', 'operation_checks', 'bounded_cli_fallback', 'no_worker'],
+                     'partial_page_ranges', 'timeout_resume', 'operation_checks', 'bounded_cli_fallback',
+                     'protected_in_process_cli', 'no_worker'],
         'render_media_type': 'image/png',
         'limits': {'files': MAX_FILES, 'file_bytes': MAX_FILE_BYTES, 'batch_bytes': MAX_BATCH_BYTES,
                    'pdf_pages': MAX_PAGES, 'pages_per_call': PAGE_WORK,
@@ -205,22 +206,8 @@ def check_render_environment():
         raise InputError('pypdfium2_unusable') from exc
 
 
-def limit_worker():
-    """Apply the Linux address-space limit to the isolated worker when needed."""
-    if sys.platform == 'linux':
-        import resource
-        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
-        if soft == resource.RLIM_INFINITY or soft > LINUX_MEMORY_BYTES:
-            resource.setrlimit(resource.RLIMIT_AS, (LINUX_MEMORY_BYTES, hard))
-
-
-def arm_local_worker_limits():
-    """Report whether the disposable Linux CLI has both required limits in force."""
-    return local_worker_limit_issue() is None
-
-
-def local_worker_limit_issue():
-    """Keep both protections in force until exit and report any fixed failure reason."""
+def local_guard_issue():
+    """Arm a POSIX hard timeout and, on Linux, a hard address-space cap."""
     issue_code = 'hard_timeout_unavailable'
     try:
         # Keep the kernel default disposition: it terminates even a blocked native parser.
@@ -228,16 +215,17 @@ def local_worker_limit_issue():
                 or signal.SIGALRM in signal.pthread_sigmask(signal.SIG_BLOCK, ())
                 or signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0)):
             return issue_code
-        issue_code = 'memory_limit_unavailable'
-        import resource
+        if sys.platform == 'linux':
+            issue_code = 'memory_limit_unavailable'
+            import resource
 
-        limits = resource.getrlimit(resource.RLIMIT_AS)
-        soft = limits[0]
-        cap = LINUX_MEMORY_BYTES if soft == resource.RLIM_INFINITY else min(soft, LINUX_MEMORY_BYTES)
-        if limits != (cap, cap):
-            resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
-            if resource.getrlimit(resource.RLIMIT_AS) != (cap, cap):
-                return issue_code
+            soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+            cap = min((value for value in (soft, hard, LINUX_MEMORY_BYTES)
+                       if value != resource.RLIM_INFINITY), default=LINUX_MEMORY_BYTES)
+            if (soft, hard) != (cap, cap):
+                resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+                if resource.getrlimit(resource.RLIMIT_AS) != (cap, cap):
+                    return issue_code
         issue_code = 'hard_timeout_unavailable'
         signal.setitimer(signal.ITIMER_REAL, TIMEOUT_SECONDS)
         remaining, interval = signal.getitimer(signal.ITIMER_REAL)
@@ -339,8 +327,8 @@ def missing_intervals(pages):
     return intervals
 
 
-def read_content(snapshots, args, write_checkpoint=None):
-    """Read selected pages with bounded pagination, timeout checkpoints, and resume cursors."""
+def read_content(snapshots, args):
+    """Read selected pages with bounded pagination and resumable cursors."""
     fingerprint = batch_fingerprint(snapshots, args.ranges, REVISION)
     scope = [args.view, args.details, args.outline, args.find, args.ocr, args.crop, args.effective_partial_pages]
     fingerprint = hashlib.sha256(encode([fingerprint, scope])).hexdigest()
@@ -355,23 +343,10 @@ def read_content(snapshots, args, write_checkpoint=None):
     def next_cursor(next_position):
         return cursor_for(fingerprint, next_position) if next_position.document < len(snapshots) else None
 
-    def checkpoint(problem_item, next_position):
-        if write_checkpoint is None:
-            return True
-        recovery = [*items, problem_item]
-        if not fits(recovery, args.budget):
-            return False
-        response = envelope(recovery, next_cursor(next_position))
-        response['status'] = 'partial'
-        write_checkpoint(encode(response))
-        return True
-
     while work and position.document < len(snapshots):
         if position != initial and monotonic() >= deadline:
             break
         snapshot = snapshots[position.document]
-        if not checkpoint(issue(snapshot.name, 'document_timeout'), position.next_document()):
-            break
         with ExitStack() as stack:
             doc, problem = open_document(stack, snapshot)
             problem_item = document_issue(snapshot, doc, problem, args.ranges)
@@ -398,7 +373,7 @@ def read_content(snapshots, args, write_checkpoint=None):
             if position.page >= len(selection):
                 raise RequestError('invalid_cursor')
             position, work = read_document(doc, selection, snapshot, args, items, position, work,
-                                           initial, deadline, bookmarks, missing, checkpoint)
+                                           initial, deadline, bookmarks, missing)
     return envelope(items, next_cursor(position))
 
 
@@ -454,7 +429,7 @@ def project_selection(doc, selection, position, snapshot, args, bookmarks):
     return blocks, issues, footer
 
 
-def read_document(doc, selection, snapshot, args, items, position, work, initial, deadline, bookmarks, missing, checkpoint):
+def read_document(doc, selection, snapshot, args, items, position, work, initial, deadline, bookmarks, missing):
     """Append page fragments until the work or response byte budget is exhausted."""
     while work:
         if position != initial and monotonic() >= deadline:
@@ -472,9 +447,6 @@ def read_document(doc, selection, snapshot, args, items, position, work, initial
         if not continued and position.page == 0 and missing:
             page['missing_pages'] = missing
             scope_issues.append('page_range_outside_document')
-        after_page = position.next_document() if position.page + 1 == len(selection) else position.next_page()
-        if not checkpoint({**page, 'issues': [*scope_issues, 'page_timeout'], 'content': []}, after_page):
-            return position, 0
         blocks, issues, footer = project_selection(doc, selection, position, snapshot, args, bookmarks)
         issues = [*scope_issues, *issues]
         digest = ''
@@ -532,9 +504,8 @@ def needs_renderer(args):
     return bool(args.render or args.ocr or args.check_render or args.check_ocr)
 
 
-def worker(args, write_checkpoint):
-    """Run checks or PDF work in the bounded worker and return its payload and status."""
-    limit_worker()
+def execute_request(args):
+    """Run an environment check or PDF request in the protected CLI process."""
     check_environment()
     if needs_renderer(args):
         check_render_environment()
@@ -550,7 +521,7 @@ def worker(args, write_checkpoint):
     if args.summary:
         response = summarize(snapshots)
     else:
-        response = read_content(snapshots, args, write_checkpoint)
+        response = read_content(snapshots, args)
     return encode(response), ERROR_CODES[response['status']]
 
 
@@ -563,10 +534,10 @@ def fail(code, status, stream=None):
     return status
 
 
-def worker_payload(args, write_checkpoint):
-    """Translate parser and runtime exceptions to fixed private result codes."""
+def request_payload(args):
+    """Translate parser and runtime exceptions to fixed result codes."""
     try:
-        return worker(args, write_checkpoint)
+        return execute_request(args)
     except (RequestError, InputError) as exc:
         return str(exc).encode('ascii'), 2
     except MemoryError:
@@ -577,163 +548,57 @@ def worker_payload(args, write_checkpoint):
         return b'pdf_worker_failed', 2
 
 
-def isolated_worker(args):
-    # A private pipe carries bounded results. Mute parser streams at fd level,
-    # so neither native warnings nor repeated parser errors accumulate in memory.
-    """Run the worker with parser output redirected and a private result pipe."""
-    with os.fdopen(os.dup(sys.stdout.fileno()), 'wb') as output, open(os.devnull, 'wb') as sink:
-        os.dup2(sink.fileno(), 1)
-        os.dup2(sink.fileno(), 2)
-
-        def write_checkpoint(data):
-            # A complete private line is recoverable even if the next write is killed.
-            output.write(b'@' + data)
-            output.flush()
-
-        data, code = worker_payload(args, write_checkpoint)
-        output.write(data)
-        return code
+def fail_local_limits(reason, stream=None):
+    """Add the established fixed guard diagnostic for an unsafe in-process call."""
+    return fail('pdf_worker_limits_unavailable\n' + reason, 2, stream)
 
 
-def fallback_worker(args):
-    """Enable the same safeguards for a base read when worker creation was denied."""
-    if not arm_local_worker_limits():
-        return fail('pdf_worker_limits_unavailable', 2)
-    return local_worker(args)
-
-
-def no_worker(args, *, standalone):
-    """Use only the protected current process for an explicitly local request."""
-    if needs_renderer(args):
-        return fail('pdf_worker_required', 2)
-    if not standalone_worker_allowed(standalone):
-        return fail_local_limits(args, 'local_cli_unsupported')
-    problem = local_worker_limit_issue()
-    if problem:
-        return fail_local_limits(args, problem)
-    return local_worker(args)
-
-
-def fail_local_limits(args, reason, stream=None):
-    """Add a fixed guard diagnostic for requests that explicitly forbid a worker."""
-    code = 'pdf_worker_limits_unavailable'
-    if args.no_worker:
-        code += '\n' + reason
-    return fail(code, 2, stream)
-
-
-def local_worker(args):
-    """Run a basic operation in the disposable CLI with its safeguards already armed."""
+def run_protected_cli(args):
+    """Mute parser streams and emit a bounded result from a disposable CLI."""
     with ExitStack() as stack:
         try:
             sink = stack.enter_context(open(os.devnull, 'wb'))
             output = stack.enter_context(os.fdopen(os.dup(1), 'wb'))
             errors = stack.enter_context(os.fdopen(os.dup(2), 'wb'))
         except OSError:
-            return fail_local_limits(args, 'output_isolation_unavailable')
+            return fail_local_limits('output_isolation_unavailable')
         try:
-            # Keep native streams muted through process teardown, just as in the child.
             os.dup2(sink.fileno(), 1)
             os.dup2(sink.fileno(), 2)
         except OSError:
-            return fail_local_limits(args, 'output_isolation_unavailable', errors)
-        # Keep the same budget checks even though a hard kill cannot publish a checkpoint.
-        data, code = worker_payload(args, lambda _checkpoint: None)
-        return emit_worker_result(data, code, args, output, errors)
-
-
-def read_worker_result(output, budget, *, timed_out=False):
-    # Only the worker writes frames. Each frame obeys the public response budget.
-    """Recover the last complete checkpoint or final response from worker output."""
-    if len(output) > (SEARCH_PAGE_WORK + MAX_FILES + 1) * (budget + 1):
-        return b''
-    final = b''
-    checkpoint = b''
-    for line in output.splitlines(keepends=True):
-        if line.startswith(b'@'):
-            if line.endswith(b'\n') and len(line) <= budget + 1:
-                checkpoint = line[1:]
-        else:
-            final += line
-    return checkpoint if timed_out else final
+            return fail_local_limits('output_isolation_unavailable', errors)
+        data, code = request_payload(args)
+        return emit_result(data, code, args, output, errors)
 
 
 def main(argv=None, *, standalone=False):
-    """Run a protected base self-check directly or dispatch to an isolated worker."""
+    """Run the protected PDF CLI without creating a worker process."""
     argv = list(sys.argv[1:] if argv is None else argv)
-    child = bool(argv and argv[0] == '--_worker')
-    if child:
-        argv.pop(0)
     try:
         args = options(argv)
         if args.capabilities:
             write_json(capabilities())
             return 0
-        if args.no_worker:
-            return no_worker(args, standalone=standalone and not child)
-        if child:
-            return isolated_worker(args)
-        allow_local = standalone_worker_allowed(standalone)
-        if args.check and allow_local and arm_local_worker_limits():
-            return local_worker(args)
-        entry = str(Path(__file__).resolve())
+        if not standalone_cli_allowed(standalone):
+            return fail_local_limits('local_cli_unsupported')
+        problem = local_guard_issue()
+        if problem:
+            return fail_local_limits(problem)
+        return run_protected_cli(args)
     except (RequestError, InputError) as exc:
         return fail(str(exc), 2)
     except OSError:
         return fail('pdf_worker_unavailable', 2)
-    return run_isolated_worker(args, argv, entry, allow_local=allow_local)
 
 
-def standalone_worker_allowed(standalone):
-    """Restrict in-process operations to a disposable Linux CLI under -I -B."""
-    return bool(standalone and sys.platform == 'linux' and sys.flags.isolated and sys.flags.dont_write_bytecode)
+def standalone_cli_allowed(standalone):
+    """Allow process limits only inside a disposable isolated CLI entry point."""
+    return bool(standalone and __name__ == '__main__' and os.name == 'posix'
+                and sys.flags.isolated and sys.flags.dont_write_bytecode)
 
 
-def run_isolated_worker(args, argv, entry, *, allow_local):
-    """Start the isolated worker or handle an explicit creation denial."""
-    try:
-        process = subprocess.Popen(
-            [sys.executable, '-I', '-B', entry, '--_worker', *argv],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
-        )
-    except OSError as exc:
-        if exc.errno in (errno.EPERM, errno.EACCES) and allow_local and not needs_renderer(args):
-            if args.check:
-                # The direct self-check already found that its safeguards could not be armed.
-                return fail('pdf_worker_limits_unavailable', 2)
-            return fallback_worker(args)
-        return fail('pdf_worker_unavailable', 2)
-    checkpointed = not (args.preflight or args.summary or args.render)
-    try:
-        with process:
-            try:
-                output, _ = process.communicate(timeout=TIMEOUT_SECONDS)
-            except subprocess.TimeoutExpired:
-                return recover_timed_out_worker(process, args.budget if checkpointed else None)
-    except OSError:
-        return fail('pdf_worker_unavailable', 2)
-    if checkpointed:
-        output = read_worker_result(output, args.budget)
-    return emit_worker_result(output, process.returncode, args, sys.stdout.buffer)
-
-
-def recover_timed_out_worker(process, checkpoint_budget):
-    """Stop the worker and its OCR children and recover a complete checkpoint if present."""
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    output, _ = process.communicate()
-    if checkpoint_budget is not None:
-        recovered = read_worker_result(output, checkpoint_budget, timed_out=True)
-        if recovered:
-            sys.stdout.buffer.write(recovered)
-            return ERROR_CODES['partial']
-    return fail('pdf_read_timeout', 2)
-
-
-def emit_worker_result(output, returncode, args, stream, errors=None):
-    """Apply the public byte budget and diagnostic allowlist for either worker route."""
+def emit_result(output, returncode, args, stream, errors=None):
+    """Apply the public byte budget and fixed-diagnostic allowlist."""
     limit = args.budget
     if args.render:
         from pdf_render import MAX_PREVIEW_BYTES
@@ -743,10 +608,9 @@ def emit_worker_result(output, returncode, args, stream, errors=None):
         return fail('pdf_worker_failed', 2, errors)
     if returncode == 2:
         # Native parser messages and tracebacks can contain sensitive input.
-        # Only a fixed diagnostic from this module may cross the worker boundary.
         codes = {b'unsupported_execution_environment', b'batch_size_limit', b'invalid_cursor',
                  b'cursor_scope_changed', b'output_item_too_large', b'resource_limit', b'runtime_unavailable',
-                 b'reader_unavailable', b'ocr_unavailable', b'ocr_language_unavailable',
+                 b'reader_unavailable', b'ocr_unavailable', b'ocr_subprocess_forbidden', b'ocr_language_unavailable',
                  b'ocr_timeout', b'ocr_limit', b'ocr_failed', b'pypdfium2_missing',
                  b'pypdfium2_version_mismatch', b'pypdfium2_unusable'}
         if args.render:

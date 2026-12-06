@@ -84,8 +84,10 @@ class PDFCommandTests(unittest.TestCase):
     def run_instrumented_cli(self, setup, *args, before_import=''):
         """Run setup code before invoking the CLI entry point in a subprocess."""
         entry = self.work / 'instrumented.py'
-        entry.write_text(f'import sys\nsys.path.insert(0, {str(ENTRY.parent)!r})\n{before_import}\nimport tl_pdf\n'
-                         f'tl_pdf.__file__ = __file__\n{setup}\nraise SystemExit(tl_pdf.main())\n', encoding='utf-8')
+        entry.write_text(f'import runpy\nimport sys\nsys.path.insert(0, {str(ENTRY.parent)!r})\n'
+                         f'{before_import}\nimport tl_pdf\n{setup}\n'
+                         f'sys.argv = [{str(ENTRY)!r}, *{list(args)!r}]\n'
+                         f'runpy.run_path({str(ENTRY)!r}, run_name="__main__")\n', encoding='utf-8')
         return self.run_cli(*args, entry=entry)
 
     def read(self, *args, status=0):
@@ -167,7 +169,7 @@ sys.meta_path.insert(0, ForbiddenRendering())
         self.assertEqual(json.loads(read.stdout)['items'][0]['content'], ['Confirmed text'])
 
     def test_render_and_ocr_preflight_work_without_platform_probe(self):
-        """Forbid attempts before imports in the parent and the isolated worker."""
+        """Forbid platform probes while the protected CLI renders and checks OCR."""
         self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
         guarded = '''
 import os
@@ -185,19 +187,6 @@ sys.meta_path.insert(0, ForbiddenPdfium())
         self.assertTrue(rendered.stdout.startswith(b'\x89PNG\r\n\x1a\n'))
         check = self.run_instrumented_cli('', '--check-ocr', 'eng', before_import=guarded)
         self.assertEqual((check.returncode, check.stdout, check.stderr), (2, b'', b'ocr_unavailable\n'))
-
-    def test_denied_worker_keeps_the_isolation_boundary(self):
-        """Return a fixed diagnostic when the host disallows worker creation."""
-        self.write('sheet.pdf', stream_text(b'Confirmed text', 720))
-        blocked = '''
-def denied(*args, **kwargs):
-    raise PermissionError('private diagnostic')
-tl_pdf.subprocess.Popen = denied
-'''
-        for args in (('--check',), ('--summary', 'sheet.pdf'), ('sheet.pdf',)):
-            with self.subTest(args=args):
-                result = self.run_instrumented_cli(blocked, *args)
-                self.assertEqual((result.returncode, result.stdout, result.stderr), (2, b'', b'pdf_worker_unavailable\n'))
 
     def test_aligned_financial_rows_and_header_are_emitted_once_in_both_views(self):
         """Verify that aligned financial rows and header are emitted once in both views."""
@@ -387,31 +376,6 @@ tl_pdf.subprocess.Popen = denied
         no_hit = self.read('--allow-partial-pages', '--find', 'ABSENT', '--pages', '1-3', 'short.pdf', status=3)
         item, = no_hit['items']
         self.assertEqual((item['page'], item['content'], item['missing_pages']), (1, [], [[3, 3]]))
-
-    def test_timeout_preserves_prior_page_and_resumes_after_the_omission(self):
-        """Verify that timeout preserves prior page and resumes after the omission."""
-        self.write('three.pdf', *(stream_text(text, 720) for text in (b'FIRST', b'SLOW', b'THIRD')))
-        stall_page_two = '''
-from time import sleep
-tl_pdf.TIMEOUT_SECONDS = 7
-project = tl_pdf.project_selection
-def slow_projection(doc, selection, position, *args):
-    if selection[position.page] == 2:
-        sleep(12)
-    return project(doc, selection, position, *args)
-tl_pdf.project_selection = slow_projection
-'''
-        args = ['--max-output-bytes', '4096', 'three.pdf']
-        result = self.run_instrumented_cli(stall_page_two, *args)
-        self.assertEqual((result.returncode, result.stderr), (3, b''))
-        self.assertLessEqual(len(result.stdout), 4096)
-        reply = json.loads(result.stdout)
-        self.assertEqual(reply['status'], 'partial')
-        self.assertEqual([(item['page'], item['content']) for item in reply['items']], [(1, ['FIRST']), (2, [])])
-        self.assertEqual(reply['items'][1]['issues'], ['page_timeout'])
-        follow = self.read('--cursor', reply['next_cursor'], *args)
-        self.assertEqual([(item['page'], item['content']) for item in follow['items']], [(3, ['THIRD'])])
-        self.assertIsNone(follow['next_cursor'])
 
     def test_input_budget_returns_earlier_and_later_pdf_content(self):
         """Verify that input budget returns earlier and later PDF content."""
