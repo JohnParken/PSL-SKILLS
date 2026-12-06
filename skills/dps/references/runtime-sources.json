@@ -1,6 +1,6 @@
 {
   "provider": "PSL-SKILLS/wps",
-  "provider_version": "20261130.2103.3618",
+  "provider_version": "20261206.0033.0320",
   "original_provider_version": "20261122.1022.1078",
   "base": "Repository-relative maintenance provenance; runtime has no dependency on this checkout.",
   "sources": {
@@ -11,7 +11,7 @@
       "license": "Upstream file retains SPDX-License-Identifier: MIT."
     },
     "skills/wps/scripts/wps_ooxml.py": {
-      "sha256": "cc1185e935d31540427505f714705af98b3a90a9259d9b07af76abdc9028f3db",
+      "sha256": "67f05c3a7543fdc4ab16230f72c26bc06a272040f4488e15991afdacf2bbcef5",
       "target": "scripts/dps_package_guards.py",
       "scope": "Only generic ZIP preflight, member checking, shared XML allocation limits and internal OPC URI resolution. In _checked, DPS raises MalformedXmlError instead of ValueError for Expat syntax errors so its reader can distinguish recoverable malformed slides and notes from security and resource failures. In resolve_internal_target, DPS decodes percent escapes once as UTF-8 to support part names such as those containing spaces. Encoded slashes, backslashes and NUL remain disallowed, and decoded paths still use the shared package-relative checks. WPS rejects percent signs in targets. DPS supplies its own PresentationML semantics.",
       "license": "Repository-maintained source with no separate license header; upstream attributes earlier archive/XML helpers to the local docx runtime."

@@ -14,6 +14,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 默认返回内容优先 JSON，聚焦正文、表格文字和图表保存值，隐藏纯结构定义、文档属性、嵌套来源定位、字段指令及重复表示。保留编号、表格合并关系与表头确定性，图表包括保存的标题、轴标题、自定义标签和系列数值；不将保存值冒充实时值或完整渲染标签。看 `status`、`issues`、`coverage`、`has_more`：partial 时先提供可靠内容并明确遗漏，不把未知形状、图片未做 OCR、图表缓存缺失当作已完整读取。诊断默认按代码汇总，`--details` 可查看完整定位和诊断；原完整记录用 `--full`，不作为普通阅读前置步骤。显式选择 `--summary`、`--report` 或其他输出格式会切换专项视图，不同时传 `--content` / `--full`。
 
+只需检查正文顶层表格时，可读取紧凑的表头、行和合并预览：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --tables-only --table-index 0")
+```
+
+省略 `--table-index` 返回所有正文顶层表格；指定索引从 0 开始，与 `edit` 的 `table_index` 及 `python-docx` 的 `Document.tables` 顺序一致，只能和 `--tables-only` 同用。此视图不包括嵌套表格或页眉页脚表格。每张表记录包含表头范围与状态、网格列标签路径、行数、网格跨度、合并关系和诊断；物理 `row_index`、`cell_index` 和 `grid_column` 均从 0 开始。预览最多显示前三个表头行及一个数据行、前 16 个物理单元格；单元格文字超过 128 个字符时标记 `text_truncated`。未展示范围由 `rows_omitted`、`cells_omitted`、`columns_omitted`、`labels_omitted` 等字段说明。stdout 仍受 32 KiB 分页和 `next_arguments` 续读约束；选中单表时，记录、诊断和覆盖范围仅描述该表。完整表格读取继续用默认内容视图。
+
 默认 JSON 内容视图的 `coverage.body_paragraph_count` 统计全文中按 `--paragraph-range` 同一选择器识别的正文直属段落，不含表格单元格和页眉页脚；原有 `coverage.counts.paragraph` 语义不变。每条正文直属 `paragraph` 记录附带 1-based `paragraph_number`；范围选择和分页保留全文中的原编号，表格单元格及附加故事段落不添加该字段。
 
 `coverage.revision_summary` 给出读取视图、已检查故事范围、识别到的修订标记数及检查是否完整。只有 `complete=true` 且 `count=0` 才能确认该范围没有已识别的修订标记；无法审查完整范围时保留已确认计数，计数为零则返回 `null`。章节选录在 `document_coverage` 中保留这项整文档读取证据。只有需要看修订内容时才追加 `--revisions all --details`。

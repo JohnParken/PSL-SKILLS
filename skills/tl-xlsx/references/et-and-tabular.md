@@ -22,6 +22,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 消费 ET/ETT 完整提取 JSON
 
-对 `.et/.ett` 提取产生的完整类型化 JSON（schema 为 `et_oo_xml_v1`、`et_biff8_v1` 或只读 `biff5_readonly_v1`，上限 16 MiB），`xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py` 及银行业务分析脚本可将 JSON 作为输入路径读取；`xlsx_wps_result.py` 校验完整性与覆盖标记：
-- 不接受分页片段（`et_content_page_v1` / `tl_xlsx_content_page_v1`）或摘要视图充当完整工作簿输入；
+对 `.et/.ett` 提取产生的完整类型化只读 JSON（schema 为 `ooxml_spreadsheet_readonly_v1`、`biff8_readonly_v1` 或 `biff5_readonly_v1`，上限 16 MiB），`xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py`、银行业务分析脚本以及多源模板填报（`xlsx_cli.py run workflow` / `run_xlsx_task.py --apply-plan`）均可将该 JSON 作为输入路径读取；`xlsx_wps_result.py` 校验完整性与覆盖标记：
+- 不接受分页片段（`et_content_page_v1` / `et_content_v1` / `wps_read_view_v1` / `tl_xlsx_content_page_v1`）或分析衍生视图（`et_table_analysis_v1`）充当完整工作簿输入；
 - ET 提取结果不支持 `--formulas calculate` 本地重算；源 JSON 为 `status="partial"` 时，除非白名单元数据缺口被显式允许，否则默认拒绝统计以防遗漏。

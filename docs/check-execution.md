@@ -6,32 +6,33 @@
 
 | Skill | 脚本与参数 | 通过条件 |
 |---|---|---|
+| et（适配器 `et`） | `scripts/et_cli.py run --check` | 退出 0，stdout 含 `environment-ok` 和 pandas 版本，另报 lxml 与 OOXML 可用性 |
 | wps（适配器 `wps`） | `scripts/read_wps.py --check` | 退出 0，stdout 含 `environment-ok`；按输入格式核对 OOXML 可用性 |
 | ofd（适配器 `ofd`） | `scripts/read_ofd.py --check` | 退出 0，stdout 含 `environment-ok` |
 | pptx（适配器 `pptx`） | `scripts/pptx.py check` | 退出 0，JSON 含 `ok=true`、`status=environment-ok` 和内存样例通过信息 |
 | tl-docx | `scripts/tl_docx.py check` | 退出 0，`status=environment-ok`、`xml_resource_budget_available=true`；写入加 `--write` 并确认 `task_write_check=passed` |
 | tl-xlsx、tll-xlsx | `scripts/xlsx_cli.py run check` | 退出 0，`status=ready`，实际依赖符合相应 Skill 约束 |
-| table-workflow | `scripts/table_workflow.py check --xlsx-root "<已确认根目录>"` | 退出 0，`status=environment-ok`；ET 来源追加 `--et-root` |
 | skill-development-standards | `scripts/check_skill.py 目标 --strict` | 退出 0，报告目标结构通过 |
 
-TL-DOCX、TL-XLSX 和 TLL-XLSX 由宿主使用各自的预置解释器直接运行，保留 `-I -B`。DPS、ET、TL-PDF、TL-PPTX 及其他按需自检见各主入口。general-writing 与 document-navigation 使用宿主检查，无进程输出。
+TL-DOCX、TL-XLSX 和 TLL-XLSX 由宿主使用各自的预置解释器直接运行，保留 `-I -B`。DPS、TL-PDF、TL-PPTX 及其他按需自检见各主入口。general-writing 与 document-navigation 使用宿主检查，无进程输出。
 
 环境自检的范围是依赖、运行条件及必要的能力探针。业务产物、视觉效果和归档需按实际任务分别验收。导入、语法或参数错误可能只返回 stderr 与非零退出码，仍须保留实际状态和输出。
 
 ## 仓库级回传适配器
 
-`tools/run_skill_check.py`用于仓库维护与宿主接入测试。它调用表中三个固定标准库环境入口，也可以检查完整的 Skill 源码目录，使用启动它的已确认解释器及 `-I -S -B`。TLL-XLSX 的源码是覆盖层，使用解包后的完整目录执行严格检查。 [TLL-XLSX 验收](skills/tll-xlsx.md#验收)
+`tools/run_skill_check.py`用于仓库维护与宿主接入测试。它调用固定环境入口，也可以检查完整的 Skill 源码目录。ET 使用同一解释器的 `-I -B` 以核对 pandas，标准库环境入口及结构检查使用 `-I -S -B`。TLL-XLSX 的源码是覆盖层，使用解包后的完整目录执行严格检查。 [TLL-XLSX 验收](skills/tll-xlsx.md#验收)
 
 在宿主已确认的任务目录运行以下命令，先将`<repo_dir>`替换为已确认的仓库真实路径，不能按独立Skill安装位置猜测仓库路径：
 
 ```console
+python -I -B "<repo_dir>/tools/run_skill_check.py" et --task-dir .
 python -I -S -B "<repo_dir>/tools/run_skill_check.py" wps --task-dir .
 python -I -S -B "<repo_dir>/tools/run_skill_check.py" ofd --task-dir .
 python -I -S -B "<repo_dir>/tools/run_skill_check.py" pptx --task-dir .
 python -I -S -B "<repo_dir>/tools/run_skill_check.py" skill-structure --skill tl-docx --task-dir .
 ```
 
-以上是四次独立调用示例，按需要选择，不要求全部执行。`--task-dir`必填，仅允许当前已确认工作目录及其子目录，不接收绝对/父目录路径；不为适配器另建无用目录。不得把独立Skill安装目录当任务目录。`--timeout`默认30秒，必须大于0且不超过60秒。
+以上是五次独立调用示例，按需要选择，不要求全部执行。`--task-dir`必填，仅允许当前已确认工作目录及其子目录，不接收绝对/父目录路径；不为适配器另建无用目录。不得把独立Skill安装目录当任务目录。`--timeout`默认30秒，必须大于0且不超过60秒。
 
 适配器输出一个JSON，包含：
 

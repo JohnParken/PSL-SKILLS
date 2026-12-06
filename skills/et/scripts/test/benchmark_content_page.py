@@ -1,7 +1,7 @@
 """Maintenance-only repeatable CLI output benchmark; no runtime dependency.
 
 From the repository root, use an available Python >=3.9 with Expat >=2.6:
-python -I -S -B skills/et/scripts/test/benchmark_content_page.py --samples ./public_samples
+python -I -B skills/et/scripts/test/benchmark_content_page.py --samples ./public_samples
 The four optional originals must match docs/maintenance/et/et-real-samples.json.
 Synthetic data is generated in an exclusive temporary directory and cleaned up.
 Numbers include subprocess startup, report bytes (not tokens), and do not measure RSS.
@@ -30,7 +30,7 @@ def measure(directory, name, repeats):
         for _ in range(repeats):
             start = time.perf_counter()
             process = subprocess.run(
-                [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'et_cli.py'), 'run', './' + name, *options],
+                [sys.executable, '-I', '-B', str(SCRIPTS / 'et_cli.py'), 'run', './' + name, *options],
                 cwd=directory, capture_output=True, check=False)
             times.append(time.perf_counter() - start)
             if process.returncode not in (0, 3):

@@ -2,10 +2,10 @@
 
 ## 先选择所需结果
 
-先完成主入口共同自检和任务路径确认；仅Python标准库，不安装、转换、重算或执行宏/外链。退出0/3分别要求status为ok/partial且JSON完整；退出1/2停止分析，不把失败当空表。partial保留全部可用数据与issues/reading_assessment，不能当作完整格式兼容或最新缓存，但也不自动等同于停止：`cell_value_coverage=complete_within_declared_sheets` 且 `omissions_affect_cell_values=false` 时，普通读取、筛选排序和统计可继续，只需说明格式/元数据缺口；只有值遗漏、未读声明表或缺缓存才限制完整数据结论。
+先完成主入口共同自检和任务路径确认；使用已部署的 pandas，不安装、转换、重算或执行宏/外链。退出0/3分别要求status为ok/partial且JSON完整；退出1/2停止分析，不把失败当空表。partial保留全部可用数据与issues/reading_assessment，不能当作完整格式兼容或最新缓存，但也不自动等同于停止：`cell_value_coverage=complete_within_declared_sheets` 且 `omissions_affect_cell_values=false` 时，普通读取、筛选排序和统计可继续，只需说明格式/元数据缺口；只有值遗漏、未读声明表或缺缓存才限制完整数据结论。
 
 - 只看结构、逐格查看或主正文分页：有界输出（`<skill-root>/references/bounded-reading.md`）；`wps_read_view_v1`是投影，不能交给只接受原schema的XLSX分析器，也不能把所有页拼成伪造的原完整schema。
-- 程序分析 ET/ETT：使用 `read_et.py --profile full` 取得完整提取 JSON（Python API 与 read 协议默认仍为 full），接受 `biff5_readonly_v1`、`biff8_readonly_v1` 或 `ooxml_spreadsheet_readonly_v1`；下方消费示例保留同一结果。内置只读分析使用 `<skill-root>/scripts/et_table_analysis.py` 的 `analyze(result, query)`，查询和输出见 `<skill-root>/references/table-analysis.md`。本入口不读取 XLSX 原件，也不负责模板填报或文件写回；外部消费者须自行声明并校验所需 schema 与 partial 边界。
+- 程序分析或向 `tl-xlsx`/`tll-xlsx` 模板填报交接 ET/ETT：使用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）取得完整只读提取 JSON（`biff5_readonly_v1`、`biff8_readonly_v1` 或 `ooxml_spreadsheet_readonly_v1`），任务结束后按临时文件规则清理。内置只读分析使用 `<skill-root>/scripts/et_table_analysis.py` 的 `analyze(result, query)`，查询和输出见 `<skill-root>/references/table-analysis.md`。本入口不读取 XLSX 原件，也不负责模板填报或文件写回；外部消费者须自行声明并校验所需 schema 与 partial 边界。
 - 核对 API 异常、`reading_assessment` 覆盖细节或二进制来源时，阅读结果契约（`<skill-root>/references/reading-assessment.md`）。
 - 未知schema、无效JSON、工具结果截断、status/退出码不符，均停止依赖分析。只有JSON完整并不证明全部单元格、缓存或元数据完整。
 
@@ -17,14 +17,14 @@ JSON CLI：ok/0、partial/3；读取失败为失败JSON/1；参数错误usage写
 
 ## 消费电子表格 JSON
 
-默认容错读取从共同自检开始，不需要先了解 BIFF 记录或旧兼容参数。下例使用标准库调用统一 CLI：先将 `<skill-root>` 替换为已确认的真实 Skill 目录，再在任务目录执行；`./input.et` 可换成允许读取的 `.ett`。它不创建文件，退出 0/3 均接收完整 JSON；退出 3 的数据和原诊断一起交给后续处理。退出 1/2、JSON 无效、状态/退出码不符或 schema 不符均停止，不能把文档或失败字典送入表格分析。
+默认容错读取从共同自检开始，不需要先了解 BIFF 记录或旧兼容参数。下例使用 Python 标准库的 subprocess 启动已声明依赖的读取解释器。先将 `<skill-root>` 替换为已确认的真实 Skill 目录，再在任务目录执行；`./input.et` 可换成允许读取的 `.ett`。它不创建文件，退出 0/3 均接收完整 JSON；退出 3 的数据和原诊断一起交给后续处理。退出 1/2、JSON 无效、状态/退出码不符或 schema 不符均停止，不能把文档或失败字典送入表格分析。
 
 `sheets[].comments`（OOXML 传统批注或 BIFF8 Note）与 `sheets[].hyperlinks`（OOXML 内部链接或 BIFF8 HLink）是只读附加内容：批注含 `cell`/`author`/`text` 等，链接含 `target`/`location`/`tooltip`/`target_resolved=false`/`followed=false` 等；二者都不并入单元格值，不能把未解析目标当已验证链接，也不能据此推断单元格显示。
 
 OOXML 文本值已按 `_xHHHH_` 规则解码；含转义时单元格 `text_encoding` 和共享字符串 `shared_string_encoding` 保留原始编码证据。超出保留文字预算的单元格带 `text_truncated=true`，`text_budget` 说明单位、上限和实际保留字符数，不能把截断文本当完整原值。BIFF8 结果的 `sheet_coverage`/`read_status` 明确声明未读出的工作表，此时 `cell_value_coverage` 不得为完整。公式缓存消费方必须接受 `unverified` 与 `unverified_empty_string`（空文本），同时仍区分 `missing`、错误缓存和未知编码。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B - \"<skill-root>\" input.et <<'PY'\nimport json\nfrom pathlib import Path\nimport subprocess\nimport sys\n\nskill_dir = Path(sys.argv[1]).resolve()\nprocess = subprocess.run(\n    [sys.executable, '-I', '-S', '-B',\n     str(skill_dir / 'scripts' / 'read_et.py'), sys.argv[2], '--profile', 'full'],\n    capture_output=True, text=True, encoding='utf-8', check=False,\n)\nif process.returncode not in (0, 3):\n    raise SystemExit(process.stderr or process.stdout or 'Reading failed')\nresult = json.loads(process.stdout)\nexpected_status = 'ok' if process.returncode == 0 else 'partial'\nif result.get('status') != expected_status:\n    raise SystemExit('Unexpected status/exit-code combination')\nif result.get('schema_version') not in (\n    'biff5_readonly_v1', 'biff8_readonly_v1', 'ooxml_spreadsheet_readonly_v1',\n):\n    raise SystemExit('Spreadsheet schema required')\n# Pass this same result to the chosen consumer; do not rebuild a reduced schema.\nprint(json.dumps(result, ensure_ascii=False, allow_nan=False))\nif process.returncode == 3:\n    print('Partial data retained; report the original issues and reading_assessment.',\n          file=sys.stderr)\nPY\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root>\" input.et <<'PY'\nimport json\nfrom pathlib import Path\nimport subprocess\nimport sys\n\nskill_dir = Path(sys.argv[1]).resolve()\nprocess = subprocess.run(\n    [sys.executable, '-I', '-B',\n     str(skill_dir / 'scripts' / 'read_et.py'), sys.argv[2], '--profile', 'full'],\n    capture_output=True, text=True, encoding='utf-8', check=False,\n)\nif process.returncode not in (0, 3):\n    raise SystemExit(process.stderr or process.stdout or 'Reading failed')\nresult = json.loads(process.stdout)\nexpected_status = 'ok' if process.returncode == 0 else 'partial'\nif result.get('status') != expected_status:\n    raise SystemExit('Unexpected status/exit-code combination')\nif result.get('schema_version') not in (\n    'biff5_readonly_v1', 'biff8_readonly_v1', 'ooxml_spreadsheet_readonly_v1',\n):\n    raise SystemExit('Spreadsheet schema required')\n# Pass this same result to the chosen consumer; do not rebuild a reduced schema.\nprint(json.dumps(result, ensure_ascii=False, allow_nan=False))\nif process.returncode == 3:\n    print('Partial data retained; report the original issues and reading_assessment.',\n          file=sys.stderr)\nPY\n")
 ```
 
 表格消费者按 `type` 解释 `value`：JSON 中的数字字符串保持保存值精度，不与文本长编号混为一类，不先转换成 float。`numeric_interpretation` 是有限数字格式/日期解释的附加字段，不替换 `value`。有 `formula` 的值属于保存缓存；`cache_status=missing` 不能当空值或零，`unverified` 等状态不能证明缓存最新。内置分析默认排除公式并明确计数；显式 cached 才使用已保存且非错误的缓存，错误/缺失缓存保留为不可用于计算的单元格并报告 partial，绝不补零或重算。其他消费者若要求拒绝缺失缓存，仍按其自身契约交接，不通过删诊断规避。

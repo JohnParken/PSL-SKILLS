@@ -357,12 +357,17 @@ def build_parser(doc):
         sub.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'),
                          help='Write the AI notice into an empty cell on a visible sheet; implies --ai-notice')
         sub.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
+    wf = commands.add_parser('workflow', help='Multi-source inspect, names, plan, and template apply')
+    wf.add_argument('workflow_args', nargs=argparse.REMAINDER, help='Subcommand (inspect|names|plan|apply) and options')
     return parser
 
 
 def run_cli(core):
     parser = build_parser(core.__doc__)
     args = parser.parse_args()
+    if args.command == 'workflow':
+        from xlsx_workflow import main as workflow_main
+        return workflow_main(args.workflow_args)
     from tl_read_cache import ReadCache
     cache = ReadCache()
     try:

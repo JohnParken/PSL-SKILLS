@@ -322,9 +322,11 @@ class XmlBudget:
             raise ValueError(f"XML shared {kind.replace('_', ' ')} limit exceeded")
 
 
-def _checked(data, *, budget=None):
+def _checked(data, *, budget=None, namespace_observer=None):
     if budget is not None and not isinstance(budget, XmlBudget):
         raise ValueError("budget must be an XmlBudget instance or None")
+    if namespace_observer is not None and not callable(namespace_observer):
+        raise ValueError("namespace_observer must be callable or None")
     if isinstance(data, str):
         data = data.encode("utf-8")
     if not isinstance(data, bytes):
@@ -366,6 +368,9 @@ def _checked(data, *, budget=None):
             if key == "xmlns" or key.startswith("xmlns:"):
                 if len(value) > MAX_XML_NAMESPACE_URI_CHARS:
                     raise ValueError("XML namespace URI limit exceeded")
+                if (namespace_observer is not None
+                        and any(character.isspace() for character in value)):
+                    namespace_observer()
                 namespace_chars += len(key) + len(value)
                 if namespace_chars > MAX_XML_EXPANDED_NAME_CHARS:
                     raise ValueError("XML expanded name limit exceeded")

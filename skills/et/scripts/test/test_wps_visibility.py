@@ -119,7 +119,7 @@ class VisibilityTests(unittest.TestCase):
             ]
             for args in commands:
                 with self.subTest(entry=args[0], args=args[1:]):
-                    result = subprocess.run([sys.executable, '-I', '-S', '-B', *args],
+                    result = subprocess.run([sys.executable, '-I', '-B', *args],
                                             capture_output=True, text=True, check=False)
                     self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
                     output = json.loads(result.stdout)

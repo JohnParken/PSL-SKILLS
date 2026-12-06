@@ -1,9 +1,9 @@
 # ET 表头与矩形预览
 
-先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 读取与环境边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.9+、`-I -S -B`，仅标准库、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复跑自检；否则先执行以下命令确认退出 0 且 `environment-ok`（OOXML 另需 `ooxml-sheet=available`）：
+先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 读取与环境边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.10+、`-I -B`，使用已部署的 pandas、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复跑自检；否则先执行以下命令确认退出 0 且 `environment-ok`（OOXML 另需 `ooxml-sheet=available`）：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" --check")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" --check")
 ```
 
 默认容错解析；`analyze_et.py` CLI 默认 `--source-diagnostics compact`（将 `source.issues` 按代码和次数聚合，保留 `status`/`partial`/`cell_value_coverage`/`omissions_affect_cell_values` 与 `reading_assessment` 核心结论，省略逐条二进制偏移明细以大幅节省上下文；需完整原始偏移时传 `--source-diagnostics full`）。旧 `--compatibility` / `--salvage-unknown-metadata` 仅为 no-op。仅读 stdout 无需写探针/清单；保留 stdout/stderr/真实退出码，只读本页即可处理此分支，不预读复杂 query。
@@ -13,7 +13,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 先选择较小的明确矩形，查看原始位置和合并关系后再确定表头；`--preview` 不需要声明表头，不自动寻找标题或合计行：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" input.ett --sheet \"数据\" --range A1:G8 --preview")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" input.ett --sheet \"数据\" --range A1:G8 --preview")
 ```
 
 返回 `et_table_preview_v1`，按物理行列列出矩形内保存值、类型、公式存在标记与缓存状态。`value` 保持原精度，blank 与 missing 保持不同。若已有可用的数字显示文本，预览附带 `display_text`。`formula_text` 来自 OOXML 的非空 `<f>` 或受支持的 BIFF8 独立表达式转写。没有可读公式文本的单元格仍展示自身缓存。`merges` 包含整个所选矩形相交的合并范围、锚点、是否被选区裁切及 `anchor_in_page`；锚点不在当前页时不读取或复制其值。预览可说明被裁切的合并，而后续正式表头重建仍拒绝裁切或跨越声明表头边界的合并。

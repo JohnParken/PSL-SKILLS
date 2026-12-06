@@ -70,8 +70,8 @@ class ParityTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(installed).hexdigest(), entry['sha256'])
 
     def test_cleanup_copies_are_exact_and_packaged(self):
-        """Require workflow and TL-PPTX cleanup copies and provenance in the runtime inventory."""
-        for name in ('table-workflow', 'tl-pptx'):
+        """Require TL-PPTX cleanup copies and provenance in the runtime inventory."""
+        for name in ('tl-pptx',):
             root = ROOT / 'skills' / name
             relative = 'references/cleanup-upstream.json'
             metadata = json.loads((root / relative).read_text())

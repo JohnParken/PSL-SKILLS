@@ -22,7 +22,6 @@
 | pptx | create CLI/API校验原始输出字符串；读取、验证与组包内存输出不新增文件出口 |
 | tl-pptx | 正式生成、分析导出、模板、往返工作区交付与显式归档使用裸文件名 |
 | ofd | 只读，从 stdout 返回结果和续读信息，无需文件交付或归档 |
-| table-workflow | `apply` 的 `--output`、`--audit` 各传裸文件名，随后交给已配置的 XLSX 提供方归档 |
 | et | `--output` 使用裸文件名，明确交付时加 `--delivery`，单独归档同样使用裸文件名 |
 | dps | 只从任务顶层读取演示文件并向 stdout 返回有界 JSON，交付形式为内容页与续读游标 |
 | general-writing | 纯文本，无文件写入脚本；授权 DOCX / PPTX 交接只指定裸文件名 |
@@ -30,9 +29,7 @@
 
 ## 跨 Skill 兼容
 
-XLSX capabilities 改为 `interface_version=2`，声明 `delivery_filename_only=true`。table-workflow 要求该版本与标志，旧 XLSX v1 或缺失标志在业务执行前明确拒绝。ET只读能力仍是v1；类型化传输协议 `psl_capabilities_v1` 不变。升级时成套更新XLSX与workflow，旧带路径输出的调用改为已确认任务cwd内裸文件名；不保留允许目录的回退通道。
-
-TL-XLSX v2 另声明 `delivery_expected_sha256=true`。分步交付时用发布回执的实际裸文件名和摘要调用 `delivery`。处理失败回执时保留原发布摘要和逐文件失败码，只重试已验收文件的归档。
+TL-XLSX 与 TLL-XLSX 声明 `delivery_filename_only=true` 与 `delivery_expected_sha256=true`；workflow 模板填报已内聚到 TL-XLSX / TLL-XLSX，并通过 `run_xlsx_task.py` 统一发布与归档。分步交付时用发布回执的实际裸文件名和摘要调用 `delivery`。处理失败回执时保留原发布摘要和逐文件失败码，只重试已验收文件的归档。
 
 ## 同名与安全边界
 

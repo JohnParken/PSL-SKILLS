@@ -83,7 +83,7 @@ class ModelReadBudgetTests(unittest.TestCase):
 
     def test_workflow_inspection_budgets_the_whole_multifile_result(self):
         if sys.version_info < (3, 12):
-            self.skipTest('table-workflow requires Python 3.12 or newer')
+            self.skipTest('tl-xlsx workflow requires Python 3.12 or newer')
         probe = ("from importlib.util import find_spec; import sys; "
                  "sys.exit(3) if not all(find_spec(name) for name in ('openpyxl', 'pandas')) else print(sys.prefix)")
         interpreter = subprocess.run(
@@ -97,13 +97,8 @@ class ModelReadBudgetTests(unittest.TestCase):
         for name in ('copy-a.xlsx', 'copy-b.xlsx'):
             (self.work / name).write_bytes((self.work / 'data.xlsx').read_bytes())
         request = {'files': [{'path': name} for name in ('data.xlsx', 'copy-a.xlsx', 'copy-b.xlsx')]}
-        with tempfile.TemporaryDirectory(prefix='tl-xlsx-budget-provider-') as installation:
-            provider = Path(installation) / 'tl-xlsx'
-            shutil.copytree(ROOT / 'skills/tl-xlsx', provider,
-                            ignore=shutil.ignore_patterns('__pycache__', '.venv', 'test'))
-            (provider / 'scripts/.venv').symlink_to(Path(interpreter.stdout.strip()).resolve())
-            result = self.command('table-workflow', 'table_workflow.py',
-                                  ['inspect', '--xlsx-root', str(provider)], json.dumps(request).encode())
+        result = self.command('tl-xlsx', 'xlsx_cli.py', ['run', 'workflow', 'inspect'],
+                              json.dumps(request).encode())
         self.assertEqual(result.returncode, 0, result.stderr)
         view = json.loads(result.stdout)
         self.assertTrue(view['projection_truncated'])

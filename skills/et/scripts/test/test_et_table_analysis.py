@@ -375,7 +375,7 @@ class AnalysisIntegrationTests(unittest.TestCase):
                 handle.write(data)
             with query.open('x', encoding='utf-8') as handle:
                 json.dump({'formula_policy': 'cached', 'limit': 0}, handle)
-            command = [sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / 'analyze_et.py')), str(source),
+            command = [sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'analyze_et.py')), str(source),
                        '--sheet', '中文表1', '--range', 'A1:A3', '--query', str(query)]
             process = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertEqual(process.returncode, 3, process.stderr + process.stdout)
@@ -393,10 +393,10 @@ class AnalysisIntegrationTests(unittest.TestCase):
 
     def test_cli_selfcheck_usage_and_oversized_query(self):
         script = str((Path(__file__).resolve().parents[1] / 'analyze_et.py'))
-        process = subprocess.run([sys.executable, '-I', '-S', '-B', script, '--check'], capture_output=True, text=True, check=False)
+        process = subprocess.run([sys.executable, '-I', '-B', script, '--check'], capture_output=True, text=True, check=False)
         self.assertEqual(process.returncode, 0)
         self.assertIn('environment-ok', process.stdout)
-        process = subprocess.run([sys.executable, '-I', '-S', '-B', script], capture_output=True, text=True, check=False)
+        process = subprocess.run([sys.executable, '-I', '-B', script], capture_output=True, text=True, check=False)
         self.assertEqual(process.returncode, 2)
         self.assertEqual(process.stdout, '')
         with tempfile.TemporaryDirectory(prefix='et-query-', dir='.') as directory:

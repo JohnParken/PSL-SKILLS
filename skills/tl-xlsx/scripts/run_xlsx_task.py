@@ -1,5 +1,6 @@
 """Run allowlisted XLSX file-producing CLIs with pre-registered stdin JSON configs."""
 import argparse
+from decimal import Decimal
 import json
 import os
 from pathlib import Path
@@ -18,11 +19,13 @@ from xlsx_ai_notice import (RUNNER_OPTIONS_ENV, RUNNER_TARGET_ENV, normalize_opt
 
 SCRIPTS = {'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
            'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
-           'xlsx_customers.py', 'xlsx_reconcile.py', 'xlsx_management_policy.py'}
+           'xlsx_customers.py', 'xlsx_reconcile.py', 'xlsx_management_policy.py',
+           'xlsx_workflow.py'}
 NOTICE_CAPABLE_SCRIPTS = {
     'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
     'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
     'xlsx_customers.py', 'xlsx_reconcile.py', 'xlsx_management_policy.py',
+    'xlsx_workflow.py',
 }
 MAX_SPEC_BYTES = 2 * 1024 * 1024
 
@@ -101,9 +104,24 @@ def output_argument_index(script, arguments):
         return 2
     if script == 'xlsx_result_export.py':
         return 1
+    if script == 'xlsx_workflow.py':
+        if arguments.count('--output') != 1:
+            raise ValueError('Workflow task requires exactly one --output')
+        return arguments.index('--output') + 1
     if arguments.count('--xlsx') != 1:
         raise ValueError('Report task requires exactly one --xlsx output')
     return arguments.index('--xlsx') + 1
+
+
+def audit_argument(script, arguments):
+    if script != 'xlsx_workflow.py':
+        return None
+    if arguments.count('--audit') != 1:
+        raise ValueError('Workflow apply task requires exactly one --audit')
+    index = arguments.index('--audit') + 1
+    if index >= len(arguments):
+        raise ValueError('Missing --audit filename')
+    return arguments[index]
 
 
 def final_argument(script, arguments):
@@ -111,7 +129,8 @@ def final_argument(script, arguments):
 
 
 def _run_task(specification, *, notice_options=None, exact_copy=False):
-    if (not isinstance(specification, dict) or set(specification) - {'script', 'arguments', 'configs', 'output', 'inputs', 'verbose'}
+    if (not isinstance(specification, dict)
+            or set(specification) - {'script', 'arguments', 'configs', 'output', 'audit', 'inputs', 'verbose'}
             or 'arguments' not in specification):
         raise ValueError('Expected arguments and optional script, output, configs/inputs')
     arguments = specification['arguments']
@@ -140,8 +159,24 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
             raise ValueError('AI notice requires a report command that publishes through the native Workbook writer')
         if script == 'xlsx_tabular.py' and arguments[0] != 'import':
             raise ValueError('AI notice cannot be applied to CSV/TSV export')
-        if script == 'stdlib_xlsx.py' and any(item in ('--ai-notice', '--ai-notice-cell') for item in arguments):
+        if script in ('stdlib_xlsx.py', 'xlsx_workflow.py') and any(
+                item in ('--ai-notice', '--ai-notice-cell') for item in arguments):
             raise ValueError('Use the outer --ai-notice option or child CLI notice options, not both')
+    audit_output = None
+    if script == 'xlsx_workflow.py':
+        if not arguments or arguments[0] != 'apply':
+            raise ValueError('Only xlsx_workflow.py apply is a task write')
+        if notice_options is None:
+            raise ValueError('Formal workflow delivery requires outer --ai-notice-cell SHEET CELL or --ai-notice')
+        audit_output = validate_delivery_output(audit_argument(script, arguments))
+        if 'audit' in specification:
+            if not isinstance(specification['audit'], str):
+                raise ValueError('Declared audit must be a bare filename string')
+            declared_audit = validate_delivery_output(specification['audit'])
+            if str(audit_output) != str(declared_audit):
+                raise ValueError('Declared audit must match the command --audit exactly')
+        if str(command_output) == str(audit_output):
+            raise ValueError('Output XLSX and audit JSON must be distinct filenames')
     if 'output' in specification:
         if not isinstance(specification['output'], str):
             raise ValueError('Declared output must be a bare filename string')
@@ -157,16 +192,33 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
     # Existing CLI arguments are inputs, never inferred disposable files.
     protected = list(inputs)
     output_index = output_argument_index(script, arguments)
+    audit_index = arguments.index('--audit') + 1 if script == 'xlsx_workflow.py' else None
     for index, item in enumerate(arguments):
-        if index == output_index:
+        if index in (output_index, audit_index):
             continue
         if not item.startswith(('-', '@')) and Path(item).is_file():
             protected.append(item)
+    if script == 'xlsx_workflow.py' and isinstance(configs.get('plan'), dict):
+        plan_cfg = configs['plan']
+        sources_cfg = plan_cfg.get('sources')
+        if isinstance(sources_cfg, dict):
+            for src in sources_cfg.values():
+                if isinstance(src, dict) and isinstance(src.get('path'), str):
+                    protected.append(src['path'])
+        target_cfg = plan_cfg.get('target')
+        if isinstance(target_cfg, dict) and isinstance(target_cfg.get('path'), str):
+            protected.append(target_cfg['path'])
     protected = list(dict.fromkeys(protected))
     for item in protected:
         _normalize_protected_path(item)  # Validate raw spelling before Path normalizes it.
         validate_output_path(Path(item))
-    if script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate') and arguments[1] == str(output):
+    if script == 'xlsx_workflow.py':
+        validate_delivery_output(command_output, protected)
+        validate_delivery_output(audit_output, protected)
+        if command_output.exists() or audit_output.exists():
+            raise ValueError('Output or audit already exists; choose a new bare filename')
+        output = command_output
+    elif script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate') and arguments[1] == str(output):
         source = arguments[1]
         if '--continue-current' not in arguments:
             output = Path(edit_destination(source, str(output)))
@@ -203,14 +255,19 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
         result.setdefault('task_status', 'no_intermediates')
         result['output_may_exist'] = output.exists()
         return code, result
+    deliverables = [output.as_posix(), audit_output.as_posix()] if audit_output is not None else [output.as_posix()]
     plan_cleanup(manifest, files=list(paths.values()), directories=(),
-                 protected=list(dict.fromkeys(protected)), deliverables=[output.as_posix()])
+                 protected=list(dict.fromkeys(protected)), deliverables=deliverables)
     result = None
     primary_complete = False
     try:
         with TaskFiles() as task:
             for key, path in paths.items():
-                payload = json.dumps(configs[key], ensure_ascii=False, allow_nan=False).encode('utf-8')
+                if script == 'xlsx_workflow.py':
+                    from xlsx_workflow_runtime import encode_plan
+                    payload = encode_plan(configs[key]).encode('utf-8')
+                else:
+                    payload = json.dumps(configs[key], ensure_ascii=False, allow_nan=False).encode('utf-8')
                 with task.parent(path) as (parent, name):
                     descriptor = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
                     with os.fdopen(descriptor, 'wb') as handle:
@@ -226,25 +283,39 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
             return code, result
         delivery = result.get('delivery')
         verified_edit = code == 3 and is_written_partial_edit(result)
+        verified_workflow_partial = (
+            script == 'xlsx_workflow.py' and code == 3
+            and result.get('status') == 'partial'
+            and result.get('output_written') is True
+            and result.get('audit_written') is True
+        )
         verified_incomplete = (
             code == 2 and result.get('status') == 'incomplete'
             and result.get('output_written') is True
             and isinstance(result.get('sha256'), str)
             and re.fullmatch(r'[0-9a-f]{64}', result['sha256']) is not None
         )
-        if (code == 0 or verified_edit or verified_incomplete) and output.is_file() and isinstance(delivery, dict):
+        audit_ready = audit_output is None or (
+            audit_output.is_file()
+            and result.get('audit_written') is True
+            and isinstance(result.get('audit_sha256'), str)
+        )
+        if (code == 0 or verified_edit or verified_workflow_partial or verified_incomplete) and output.is_file() and audit_ready and isinstance(delivery, dict):
             if not verified_incomplete:
                 primary_complete = True
             with TaskFiles() as task:
                 expected = task.inspect(output.as_posix(), contents=True)
+                expected_audit = task.inspect(audit_output.as_posix(), contents=True) if audit_output is not None else None
                 publication_matches = (
-                    not verified_incomplete or result['sha256'] == expected.get('sha256')
+                    (not verified_incomplete or result['sha256'] == expected.get('sha256'))
+                    and (expected_audit is None or result.get('audit_sha256') == expected_audit.get('sha256'))
                 )
                 if publication_matches:
                     primary_complete = True
                     seal_cleanup(manifest, outcome='success', verified=True, archive_status=delivery['archive_status'])
                     cleanup = cleanup_task(manifest)
-                    if task.inspect(output.as_posix(), contents=True) != expected:
+                    if task.inspect(output.as_posix(), contents=True) != expected or (
+                            expected_audit is not None and task.inspect(audit_output.as_posix(), contents=True) != expected_audit):
                         primary_complete = False
                         raise ValueError('Final output changed during cleanup; inspect before delivery')
                     result.update(task_status='completed' if cleanup['cleanup_complete'] else 'cleanup_incomplete',
@@ -307,6 +378,9 @@ def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == 'compute':
+        from xlsx_compute import main as compute_main
+        return compute_main(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--edit', metavar='SOURCE', help='Apply stdin patch to a protected input, creating an exact named copy')
@@ -316,6 +390,10 @@ def main():
     parser.add_argument('--preserve-caches', action='store_true', help='Keep saved formula caches with --edit or --continue-edit')
     mode.add_argument('--create', metavar='OUTPUT.xlsx',
                         help='Read sheets and optional appearance or column_widths from stdin')
+    mode.add_argument('--apply-plan', metavar='OUTPUT.xlsx',
+                        help='Apply a multi-source workflow plan from stdin to an existing XLSX template')
+    parser.add_argument('--audit', metavar='AUDIT.json',
+                        help='Required audit JSON bare filename with --apply-plan')
     parser.add_argument('--ai-notice', action='store_true',
                         help='Add the fixed AI notice to the published XLSX/XLSM workbook')
     parser.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'),
@@ -324,13 +402,29 @@ def main():
     args = parser.parse_args()
     verbose = args.verbose
     try:
+        if (args.apply_plan is None) != (args.audit is None):
+            raise ValueError('Specify --apply-plan OUTPUT.xlsx and --audit AUDIT.json together')
         raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
         if len(raw) > MAX_SPEC_BYTES:
             raise ValueError('Task specification exceeds 2 MiB')
         spec = json.loads(raw, object_pairs_hook=_unique_object,
+                          parse_float=Decimal if args.apply_plan is not None else None,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+        if isinstance(spec, dict) and spec.get('script') == 'xlsx_workflow.py' and args.apply_plan is None:
+            spec = json.loads(raw, object_pairs_hook=_unique_object, parse_float=Decimal,
+                              parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
         if (args.output is None) != (args.edit is None):
             raise ValueError('Specify --edit SOURCE and --output COPY together')
+        if args.apply_plan is not None:
+            validate_delivery_output(args.apply_plan)
+            validate_delivery_output(args.audit)
+            spec = {
+                'script': 'xlsx_workflow.py',
+                'arguments': ['apply', '@plan', '--output', args.apply_plan, '--audit', args.audit],
+                'output': args.apply_plan,
+                'audit': args.audit,
+                'configs': {'plan': spec},
+            }
         if args.edit is not None:
             validate_delivery_output(args.edit)
             arguments = ['edit', args.edit, '@patch', args.output]
@@ -387,7 +481,13 @@ def main():
         delivery = result.get('delivery')
         cleanup = result.get('cleanup')
         written_incomplete = code == 2 and result.get('status') == 'incomplete' and result.get('output_written') is True
-        written_partial = code == 3 and is_written_partial_edit(result)
+        written_partial = code == 3 and (
+            is_written_partial_edit(result)
+            or (result.get('schema_version') == 'table_workflow_receipt_v1'
+                and result.get('status') == 'partial'
+                and result.get('output_written') is True
+                and result.get('audit_written') is True)
+        )
         clean_with_issues = (
             (written_incomplete or written_partial)
             and isinstance(delivery, dict)

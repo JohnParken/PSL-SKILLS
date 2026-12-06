@@ -6,8 +6,9 @@
 
 ## 受控运行器 `run_xlsx_task.py` 与自动归档覆盖
 
-所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出及专项报表在原有自动收尾触发点归档，并在顶层回执保留发布 SHA-256。该摘要必须来自本次 `Workbook.save()` 返回值，或来自实际写入的 UTF-8 CSV/TSV 字节；禁止在归档时从磁盘重算摘要来重建发布身份。当前白名单包含 10 个写文件 CLI：
+所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出、多源模板填报及专项报表在原有自动收尾触发点归档，并在顶层回执保留发布 SHA-256。该摘要必须来自本次 `Workbook.save()` 返回值，或来自实际写入的 UTF-8 CSV/TSV 字节；禁止在归档时从磁盘重算摘要来重建发布身份。当前白名单包含 11 个写文件 CLI：
 - `stdlib_xlsx.py`（`create` / `edit` / `calculate`）
+- `xlsx_workflow.py`（`apply`，或外层快捷参数 `--apply-plan OUTPUT.xlsx --audit AUDIT.json`）
 - `xlsx_tabular.py`（`import` / `export`）
 - `xlsx_result_export.py`
 - 含 `--xlsx` 报告导出的专项脚本：`xlsx_management.py`、`xlsx_dashboard.py`、`xlsx_deposits.py`、`xlsx_deposit_structure.py`、`xlsx_customers.py`、`xlsx_reconcile.py`、`xlsx_management_policy.py`
@@ -55,6 +56,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root
 ## 自定义临时文件登记 `xlsx_lifecycle.py` 与单独归档重试
 
 1. **单独归档重试**。环境恢复后，使用回执中的实际文件名和原发布 SHA-256，只重试归档。每个文件都必须提供 `--sha256`；多文件脚本按文件名顺序重复提供对应摘要。只使用原发布回执中的摘要，不从当前磁盘文件生成替代值。摘要缺失或无效时归档失败且不复制；摘要不符时报告 `archive_digest_mismatch` 并保留现有文件。
+
+模板填报（`--apply-plan OUTPUT.xlsx --audit AUDIT.json`）同样强制外层 `--ai-notice-cell` 或 `--ai-notice`，并将目标 `.xlsx` 与 `audit.json` 作为整批双交付物一次性归档与写入 `same_turn_edit_ready` 台账。需补归档时按原回执摘要对两份文件传 `--sha256`：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/archive_delivery.py\" 报告.xlsx --sha256 回执中的SHA256 --protect-input 原件.xlsx")

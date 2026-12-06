@@ -17,14 +17,16 @@ from tl_contract import ContractError, EDIT_GUARD_FIELDS, EDIT_OPERATION_TYPES, 
 from tl_package import OFFICE_REL, REL, TYPES, Package, parse, rels_member
 from tl_revisions import tracked_replace
 from tl_format_guard import (half_point_val, validate_latin_font_conflict,
-                             verify_cell_text_change, verify_format_change, verify_xml_preserved)
+                             verify_cell_text_change, verify_format_change, verify_table_fill_change,
+                             verify_xml_preserved)
 
 COMMENT_REF = qn('w:commentReference')
 COMMENT_MARKERS = (COMMENT_REF, qn('w:commentRangeStart'), qn('w:commentRangeEnd'))
 FORMAT_KEYS = {'font_east_asia', 'font_latin', 'font_ascii', 'size_pt', 'bold', 'italic', 'underline', 'color'}
 CELL_RUN_KINDS = {'format_cell_run', 'replace_cell_run_text'}
 STORY_RUN_KINDS = {'format_story_run', 'replace_story_run_text'}
-GUARDED_KINDS = {'format_run'} | CELL_RUN_KINDS
+TABLE_FILL_KINDS = {'fill_table_by_key'}
+GUARDED_KINDS = {'format_run'} | CELL_RUN_KINDS | TABLE_FILL_KINDS
 
 
 def fields(mapping, required, optional=()):
@@ -382,8 +384,18 @@ def edit_row(document, operation):
     """Insert or delete a guarded, unmerged data row in a rectangular table."""
     inserting = operation['type'] == 'insert_row'
     required = ('type', 'table_index', 'row_index', 'expected_rows', 'expected_text')
-    fields(operation, required + ('position', 'cells') if inserting else required)
+    if inserting:
+        has_cells, has_rows = 'cells' in operation, 'rows' in operation
+        if has_cells == has_rows:
+            raise ValueError('insert_row requires exactly one of cells or rows')
+        fields(operation, required + ('position', 'cells' if has_cells else 'rows'), ('header_rows',))
+    else:
+        fields(operation, required)
     table = index(document.tables, operation['table_index'])
+    if inserting:
+        from tl_table_edit import insert_template_rows  # pylint: disable=import-outside-toplevel
+        insert_template_rows(table, operation)
+        return
     rows = list(table.rows)
     row = index(rows, operation['row_index'])
     width = len(table.columns)
@@ -404,20 +416,11 @@ def edit_row(document, operation):
     element = row._tr  # pylint: disable=protected-access
     headers = [candidate._tr.find(f'./{qn("w:trPr")}/{header}') for candidate in rows]  # pylint: disable=protected-access
     repeated = [item is not None and item.get(qn('w:val'), '1') not in ('0', 'false', 'off') for item in headers]
-    if repeated[operation['row_index']] or not inserting and repeated.count(False) < 2:
+    if repeated[operation['row_index']] or repeated.count(False) < 2:
         raise ValueError('Cannot edit a repeating header or delete the last data row')
     if [run.text for run in all_runs[operation['row_index']]] != operation['expected_text']:
         raise EditGuardMismatch('expected_text', 'Table row no longer matches the expected cells')
-    if not inserting:
-        element.getparent().remove(element)
-        return
-    position, values = operation['position'], operation['cells']
-    if position not in ('before', 'after') or not isinstance(values, list) or len(values) != width:
-        raise ValueError('Invalid insertion position or row width')
-    new_row = deepcopy(element)
-    for cell, value in zip(new_row.tc_lst, values):
-        cell_run(cell, table).text = text(value, multiline=True)
-    (element.addprevious if position == 'before' else element.addnext)(new_row)
+    element.getparent().remove(element)
 
 
 def replace_image(package, operation, read_image, replacements):
@@ -706,6 +709,7 @@ def edit_document(package, spec, read_image):
     for operation_index, operation in enumerate(operations, start=1):
         kind = operation['type']
         guard = (deepcopy(doc.element), deepcopy(operation)) if kind in GUARDED_KINDS else None
+        table_changes = None
         try:
             if kind == 'tracked_replace_run':
                 tracked_replace(doc, operation)
@@ -713,11 +717,17 @@ def edit_document(package, spec, read_image):
                 replace_image(package, operation, read_image, replacements)
             elif kind in ('update_comment', 'delete_comment'):
                 change_comment(comment_xml, doc.element, operation)
+            elif kind in TABLE_FILL_KINDS:
+                from tl_table_edit import fill_table_by_key  # pylint: disable=import-outside-toplevel
+                table_changes = fill_table_by_key(doc, operation)
             else:
                 edit_body(doc, operation)
             if guard is not None:
-                verifier = verify_cell_text_change if kind == 'replace_cell_run_text' else verify_format_change
-                verifier(guard[0], doc.element, guard[1])
+                if kind in TABLE_FILL_KINDS:
+                    verify_table_fill_change(guard[0], doc.element, table_changes)
+                else:
+                    verifier = verify_cell_text_change if kind == 'replace_cell_run_text' else verify_format_change
+                    verifier(guard[0], doc.element, guard[1])
         except EditGuardMismatch as exc:
             raise guard_failure(exc, operation_index, kind) from exc
     approved_main = deepcopy(doc.element) if GUARDED_KINDS.intersection(kinds) else None

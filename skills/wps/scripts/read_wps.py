@@ -41,7 +41,7 @@ def failure(status, location, message):
 def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
                field_policy=None, object_policy=None, revisions=None, include_related=False,
                hidden_text="include", binary_paragraph_sources=False, text_policy=None,
-               reading_mode='content', include_image_bytes=False, _heading_selection=False):
+               reading_mode='content', include_image_bytes=False, _heading_selection=False, include_body_order=False):
     """Identify content first; the suffix is provenance, never a format selector."""
     require(isinstance(data, bytes) and len(data) <= MAX_FILE_BYTES,
             {'stage': 'input'}, 'Input exceeds byte budget or is not bytes', 'resource_limit')
@@ -99,7 +99,7 @@ def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
             raise ParseError('unsupported', {'stage': 'OOXML package'},
                              'Spreadsheets (.et/.ett) use the et skill; locate its actual SKILL.md and resolve scripts from that skill root.')
         return finish(read_ooxml_bytes(data, revisions=revisions or 'accepted', include_related=include_related,
-                                       hidden_text=hidden_text, recover_textboxes=maximum))
+                                       hidden_text=hidden_text, recover_textboxes=maximum, include_body_order=include_body_order))
     if data.lstrip().startswith(b'{\\rtf'):
         require(hidden_text in ('include', 'exclude', 'annotate'), {'stage': 'options'},
                 'Unknown RTF hidden-text policy', 'unsupported')
@@ -367,6 +367,10 @@ def main():
     parser.add_argument('--max-output-bytes', type=int)
     parser.add_argument('--all-content', action='store_true',
                         help='Return the complete content projection if it fits in 32 KiB; otherwise use default paging')
+    parser.add_argument('--tables-only', action='store_true',
+                        help='Return compact top-level body tables with physical and logical grid coordinates')
+    parser.add_argument('--table-index', type=int,
+                        help='Select one 0-based top-level body table; implies --tables-only')
     cache_options = parser.add_mutually_exclusive_group()
     cache_options.add_argument('--cache', action='store_true', help='Opt into task-local content pagination snapshots')
     cache_options.add_argument('--cache-token', help='Use the cache token from next_arguments only')
@@ -386,6 +390,9 @@ def main():
         args.reading_mode = 'standard' if selection_flags else 'content'
     elif selection_flags and args.reading_mode != 'standard':
         parser.error(f'{selection_flags[0]} requires --reading-mode standard; omit --reading-mode to select it automatically')
+    if ((args.tables_only or args.table_index is not None) and args.reading_mode == 'standard'
+            and args.profile is None):
+        args.profile = 'full'
     from wps_content_view import configure, project_content
     configure(args, parser)
     if args.include_image_bytes and (args.reading_mode != 'maximum' or args.check):
@@ -398,6 +405,58 @@ def main():
         parser.error('--binary-paragraph-sources requires --format json to retain provenance ranges')
     if args.section_index is not None and (args.section is None or args.section_index < 1):
         parser.error('--section-index requires --section and a positive paragraph index')
+    tables_only = args.tables_only or args.table_index is not None
+    if tables_only:
+        if args.table_index is not None and args.table_index < 0:
+            parser.error('--table-index must be nonnegative')
+        if args.format != 'json':
+            parser.error('--tables-only and --table-index require JSON output')
+        if (selection_flags or args.summary or args.sheet is not None or args.page_size is not None
+                or args.cursor is not None or args.all_content or args.include_related
+                or args.binary_paragraph_sources or args.include_image_bytes
+                or args.cache or args.cache_token is not None or args.release_cache is not None):
+            parser.error('Table-only reading cannot be combined with text selection, related stories, or cache options')
+        if args.reading_mode == 'maximum':
+            parser.error('Table-only reading uses standard table extraction; omit --reading-mode maximum')
+        max_chars = DEFAULT_OUTPUT_BUDGET if args.max_output_chars is None else args.max_output_chars
+        max_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
+        if not 512 <= max_chars <= 2097152:
+            parser.error('max-output-chars must be 512..2097152')
+        if not 512 <= max_bytes <= DEFAULT_OUTPUT_BUDGET:
+            parser.error('max-output-bytes must be 512..32768')
+        table_options = dict(
+            compatibility=args.compatibility, chart_policy=args.chart_policy,
+            text_policy=args.text_policy, field_policy=args.field_policy,
+            object_policy=args.object_policy, revisions=args.revisions,
+            include_related=False, hidden_text=args.hidden_text,
+            binary_paragraph_sources=False, reading_mode='standard', include_body_order=True,
+        )
+        try:
+            data = read_input(args.input)
+            table_result = read_bytes(data, source=str(args.input), **table_options)
+            from wps_table_view import project_tables
+            result = project_tables(table_result, args.table_index)
+        except (ParseError, OSError) as exc:
+            result = failure(getattr(exc, 'status', 'io_error'),
+                             getattr(exc, 'location', {'stage': 'table_reading'}), str(exc))
+            result['schema_version'] = 'wps_table_view_v1'
+            result['tables'] = []
+        from wps_read_view import encoded as encode_view, print_json_record
+        encoded = encode_view(result)
+        if len(encoded) + 1 > max_chars or len(encoded.encode('utf-8')) + 1 > max_bytes:
+            result = {
+                'schema_version': 'wps_table_view_v1', 'status': 'output_view_error',
+                'partial': True, 'tables': [], 'table_count': result.get('table_count'),
+                'requested_table_index': args.table_index, 'table_index_base': 0,
+                'omitted_tables': result.get('table_count'),
+                'diagnostics': [{
+                    'code': 'table_view_exceeds_budget',
+                    'message': 'Table preview exceeds this output budget; retry with --table-index N and a larger budget.',
+                }],
+            }
+            encoded = encode_view(result)
+        print_json_record(encoded, max_bytes=max_bytes)
+        return 0 if result['status'] == 'ok' else 3 if result['status'] == 'partial' else 1
     standard_selection = (args.reading_mode == 'standard' and args.format == 'json' and not args.check
                           and bool(selection_flags))
     if (args.compact_selection or args.verbose) and not standard_selection:

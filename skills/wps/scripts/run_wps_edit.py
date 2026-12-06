@@ -13,9 +13,18 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from wps_rtf_builder import build_document_from_spec
+from wps_rtf_edit_support import (
+    RTF_ALIGNMENTS as _RTF_ALIGNMENTS,
+    prepare_rtf_cell_styles as _rtf_cell_styles,
+    remap_rtf_colors as _remap_rtf_colors,
+    replace_cell_style_text as _replace_cell_style_text,
+    replace_text_in_runs as _replace_text_in_runs,
+)
 from read_wps import read_bytes, ParseError
 from wps_selective import detect_heading
 from wps_access import read_input
+from wps_table_fill import edit_cell_coordinates, edit_operation_type, keyed_result_files, prepare_edit_operations
+from wps_table_view import ooxml_reflow_body
 
 
 MAX_EDIT_SPEC_BYTES = 2 * 1024 * 1024  # 2 MiB
@@ -53,18 +62,20 @@ def _normalize_source_text_controls(paragraphs, tables) -> Dict[str, int]:
     return dict(sorted(counts.items()))
 
 
-def load_wps_to_blocks(input_path: Path, parsed=None) -> Any:
+def load_wps_to_blocks(input_path: Path, parsed=None, *, body_paragraphs=None) -> Any:
     """Parse existing WPS document into structured blocks and tables."""
     try:
         if parsed is None:
-            parsed = read_bytes(read_input(input_path), source=str(input_path), reading_mode='standard')
+            parsed = read_bytes(read_input(input_path), source=str(input_path), reading_mode='standard', include_body_order=True)
     except ParseError as exc:
         raise RuntimeError(f"Failed to read input WPS document: {exc}") from exc
 
     if parsed.get("status") not in ("ok", "partial"):
         raise RuntimeError(f"Document parse status rejected: {parsed.get('status')}")
 
-    raw_paragraphs = parsed.get("paragraphs", [])
+    if body_paragraphs is None and parsed.get('format') == 'ooxml-word' and parsed.get('tables'):
+        body_paragraphs, _ = ooxml_reflow_body(parsed)
+    raw_paragraphs = parsed.get("paragraphs", []) if body_paragraphs is None else body_paragraphs
     paragraphs = []
     for p in raw_paragraphs:
         if isinstance(p, dict):
@@ -76,55 +87,21 @@ def load_wps_to_blocks(input_path: Path, parsed=None) -> Any:
     for tbl in parsed.get("tables", []):
         rows = []
         for r in tbl.get("rows", []):
-            row_vals = [c.get("text", "") if isinstance(c, dict) else str(c) for c in r]
+            cells = r.get('cells') if isinstance(r, dict) else r
+            if not isinstance(cells, list) or any(not isinstance(cell, (str, dict)) for cell in cells):
+                raise ValueError('Cannot map source row to physical cells for reflow')
+            row_vals = [c.get("text", "") if isinstance(c, dict) else c for c in cells]
             rows.append(row_vals)
         tables.append(rows)
 
     return paragraphs, tables
 
 
-def _replace_text_in_runs(
-    runs: List[Dict[str, Any]], find_str: str, replace_str: str
-) -> List[Dict[str, Any]]:
-    """Replace occurrences of find_str across runs while keeping per-character formatting."""
-    if not runs or not find_str:
-        return runs
-    full = "".join(r.get("text", "") for r in runs)
-    if find_str not in full:
-        return runs
-    char_styles: List[Dict[str, Any]] = []
-    for r in runs:
-        style = {k: v for k, v in r.items() if k != "text"}
-        for _ in r.get("text", ""):
-            char_styles.append(style)
-    out_chars: List[tuple] = []
-    pos = 0
-    step = len(find_str)
-    while pos < len(full):
-        hit = full.find(find_str, pos)
-        if hit < 0:
-            for idx in range(pos, len(full)):
-                out_chars.append((full[idx], char_styles[idx]))
-            break
-        for idx in range(pos, hit):
-            out_chars.append((full[idx], char_styles[idx]))
-        match_style = char_styles[hit] if hit < len(char_styles) else {}
-        for ch in replace_str:
-            out_chars.append((ch, match_style))
-        pos = hit + step
-    merged: List[Dict[str, Any]] = []
-    for ch, style in out_chars:
-        if merged and {k: v for k, v in merged[-1].items() if k != "text"} == style:
-            merged[-1]["text"] += ch
-        else:
-            merged.append({"text": ch, **style})
-    return merged
-
-
 def apply_edit_operations(
     paragraphs: List[str],
     tables: List[List[List[str]]],
     operations: List[Dict[str, Any]],
+    table_cell_styles=None,
 ) -> Dict[str, Any]:
     """Apply an ordered list of edit operations to paragraphs and tables."""
     stats = {
@@ -136,7 +113,7 @@ def apply_edit_operations(
     }
 
     for op in operations:
-        op_type = op.get("operation") or op.get("op")
+        op_type = edit_operation_type(op)
         if op_type == "replace_text":
             find_str = op.get("find", "")
             replace_str = op.get("replace", "")
@@ -154,7 +131,13 @@ def apply_edit_operations(
                     for c_idx, val in enumerate(row):
                         if find_str in val:
                             count = val.count(find_str)
-                            tables[t_idx][r_idx][c_idx] = val.replace(find_str, replace_str)
+                            updated = val.replace(find_str, replace_str)
+                            tables[t_idx][r_idx][c_idx] = updated
+                            if table_cell_styles is not None:
+                                _replace_cell_style_text(
+                                    table_cell_styles[t_idx][r_idx][c_idx],
+                                    find_str, replace_str, updated,
+                                )
                             stats["text_replacements"] += count
 
         elif op_type == "replace_paragraph":
@@ -176,8 +159,7 @@ def apply_edit_operations(
 
         elif op_type == "update_cell":
             t_idx = int(op.get("table_index", 0))
-            r_idx = int(op.get("row", 0))
-            c_idx = int(op.get("col", 0))
+            r_idx, c_idx = edit_cell_coordinates(op)
             new_val = str(op.get("text", ""))
             if not 0 <= t_idx < len(tables):
                 raise IndexError(f"Table index {t_idx} out of range (0..{len(tables) - 1})")
@@ -188,6 +170,8 @@ def apply_edit_operations(
             if not 0 <= c_idx < len(row):
                 raise IndexError(f"Column index {c_idx} out of range (0..{len(row) - 1})")
             row[c_idx] = new_val
+            if table_cell_styles is not None:
+                _replace_cell_style_text(table_cell_styles[t_idx][r_idx][c_idx], None, None, new_val)
             stats["cells_updated"] += 1
 
         elif op_type == "append_blocks":
@@ -199,13 +183,6 @@ def apply_edit_operations(
 
     return stats
 
-
-_RTF_ALIGNMENTS = {
-    "ql": "left",
-    "qc": "center",
-    "qr": "right",
-    "qj": "justify",
-}
 
 _SKIP_DESTINATIONS = frozenset({
     "fonttbl", "colortbl", "stylesheet", "info", "pict", "object",
@@ -520,6 +497,8 @@ def execute_edit_task(
     from wps_task_paths import delivery_filename
     output_path = delivery_filename(output_path)
     input_path = Path(input_path)
+    if output_path.resolve() in {Path(name).resolve() for name in keyed_result_files(operations)}:
+        raise ValueError('Calculation result is protected; choose a new output filename')
     from wps_output_contract import require_output_path
     require_output_path(output_path, 'rtf')
     if not input_path.is_file():
@@ -533,26 +512,38 @@ def execute_edit_task(
     if input_path.resolve() == output_path.resolve() and not owned_output:
         raise ValueError("Reflow editing requires a new output file; original is protected")
     source_bytes = read_input(input_path)
-    original = read_bytes(source_bytes, reading_mode='standard')
+    original = read_bytes(source_bytes, reading_mode='standard', include_body_order=True)
     if original.get("status") not in ("ok", "partial"):
         raise ValueError("No reliable content available for reflow")
-    order_unknown = bool(original.get("tables") and not original.get("blocks"))
+    ordered_paragraphs = None
+    is_rtf = original.get('format') == 'rtf'
+    if original.get('format') == 'ooxml-word' and original.get('tables'):
+        ordered_paragraphs, order = ooxml_reflow_body(original)
+    else:
+        order = [dict(item) for item in original.get("blocks", [])]
+    order_unknown = bool(original.get("tables") and not order)
     if allow_lossy_reflow and output_path.exists() and not owned_output:
         raise ValueError("Explicit lossy reflow requires an unused output name")
     if original.get("status") == "partial" and not allow_lossy_reflow:
         raise ValueError("Partial input cannot be safely reflow-edited; inspect omissions and prepare an explicit new specification")
     if order_unknown and not allow_lossy_reflow:
         raise ValueError("Input table/paragraph order is unavailable; automatic reconstruction refused")
-    raw_paragraphs = original.get("paragraphs", [])
+    raw_paragraphs = original.get("paragraphs", []) if ordered_paragraphs is None else ordered_paragraphs
     para_meta = [
         (p.get("format", {}) if isinstance(p, dict) else {}, p.get("outline_level") if isinstance(p, dict) else None)
         for p in raw_paragraphs
     ]
-    order = [dict(item) for item in original.get("blocks", [])]
     paragraph_tokens = [item for item in order if item["type"] == "paragraph"]
-    fidelity = _extract_rtf_fidelity(source_bytes) if original.get("format") == "rtf" else {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
+    fidelity = _extract_rtf_fidelity(source_bytes) if is_rtf else {"page_breaks_after": set(), "table_borders": {}, "para_runs": []}
     para_runs = [list(r) for r in fidelity.get("para_runs", [])]
-    paragraphs, tables = load_wps_to_blocks(input_path, parsed=original)
+    paragraphs, tables = load_wps_to_blocks(input_path, parsed=original, body_paragraphs=ordered_paragraphs)
+    table_cell_styles = _rtf_cell_styles(original) if is_rtf else None
+    if is_rtf:
+        color_table = _remap_rtf_colors(original, para_runs, table_cell_styles)
+        if color_table is not None:
+            # The controlled builder keeps its established theme indexes and
+            # appends only referenced source RGBs at remapped indexes.
+            original['_rebuild_color_table'] = color_table
     source_control_counts = _normalize_source_text_controls(paragraphs, tables) if allow_lossy_reflow else {}
     if allow_lossy_reflow:
         # These runs mirror parsed paragraph evidence; normalize them for replacement
@@ -564,8 +555,17 @@ def execute_edit_task(
             ]
             for runs in para_runs
         ]
+        if table_cell_styles is not None:
+            for table in table_cell_styles:
+                if table is None:
+                    continue
+                for row in table:
+                    for cell in row:
+                        for paragraph in cell.get('paragraphs', []):
+                            for run in paragraph.get('runs', []):
+                                run['text'] = _normalize_recovered_text_controls(run.get('text', ''))
     for operation in operations:
-        op_type = operation.get("operation") or operation.get("op")
+        op_type = edit_operation_type(operation)
         if op_type == "replace_text":
             find_str = operation.get("find", "")
             replace_str = operation.get("replace", "")
@@ -585,8 +585,27 @@ def execute_edit_task(
                 para_meta.pop(index)
             if 0 <= index < len(para_runs):
                 para_runs.pop(index)
-    stats = apply_edit_operations(paragraphs, tables, operations)
+    operations = prepare_edit_operations(original, tables, operations)
+    stats = apply_edit_operations(paragraphs, tables, operations, table_cell_styles)
     spec = rebuild_spec_from_edited(paragraphs, tables, stats["appended_blocks"], theme=theme, para_meta=para_meta)
+    table_reflow_diagnostics = []
+    if is_rtf:
+        page_map = {
+            'paperw': 'width_pt', 'paperh': 'height_pt', 'margl': 'margin_left_pt',
+            'margr': 'margin_right_pt', 'margt': 'margin_top_pt', 'margb': 'margin_bottom_pt',
+        }
+        source_page = original.get('page_properties', {})
+        page = {target: source_page[key] / 20 for key, target in page_map.items() if key in source_page}
+        if page:
+            spec['page'] = page
+        if original.get('_rebuild_color_table') is not None:
+            spec['color_table'] = original['_rebuild_color_table']
+        for table_index, source_table in enumerate(original.get('tables', [])):
+            if source_table.get('merge_geometry_status') != 'explicit_grid_recovered':
+                table_reflow_diagnostics.append({
+                    'code': 'rtf_table_grid_not_rebuilt', 'table_index': table_index,
+                    'message': 'Source table has no certified grid; output uses builder column widths and no inferred merges.',
+                })
 
     if order:
         ordered = []
@@ -619,11 +638,15 @@ def execute_edit_task(
                 if item["index"] in fidelity["table_borders"]:
                     table_spec["borders"] = fidelity["table_borders"][item["index"]]
                 source_table = original['tables'][item['index']]
-                if source_table.get('merge_geometry_status') == 'explicit_grid_recovered' and original.get('status') == 'ok':
+                if source_table.get('merge_geometry_status') == 'explicit_grid_recovered':
                     table_spec['merges'] = source_table.get('merges', [])
                     table_spec['repeat_header'] = False
                     bounds = source_table['cell_boundaries_twips']
                     table_spec['col_widths'] = [(right - left) / 20 for left, right in zip([0] + bounds[:-1], bounds)]
+                if table_cell_styles is not None and table_cell_styles[item['index']] is not None:
+                    table_spec['cell_styles'] = table_cell_styles[item['index']]
+                if is_rtf or ordered_paragraphs is not None:
+                    table_spec['header_rows'] = source_table.get('header_rows', [])
                 ordered.append(table_spec)
             if order_idx in fidelity["page_breaks_after"]:
                 ordered.append({"type": "page_break"})
@@ -674,6 +697,7 @@ def execute_edit_task(
         "partial": original.get("status") == "partial" or read_res.get("status") == "partial" or order_unknown or bool(source_control_counts) or bool(doc.spec_warning_count),
         "spec_warnings": doc.spec_warnings,
         "spec_warning_count": doc.spec_warning_count,
+        "reflow_diagnostics": table_reflow_diagnostics,
         "lossy_reflow_authorized": allow_lossy_reflow,
         "order_status": "unknown_paragraphs_then_tables" if order_unknown else "available_source_order",
         "losses": ["Original formatting, fields, objects and pagination are not preserved"]
@@ -834,7 +858,7 @@ def _run_edit(args, parser):
         with deferred_cleanup_scope() as cleanup:
             res = execute_edit_task(input_file, output_file, operations, theme=theme,
                                     allow_lossy_reflow=args.allow_lossy_reflow, ai_notice=args.ai_notice)
-            inputs = [input_file]
+            inputs = [input_file, *keyed_result_files(operations)]
             if args.command == 'batch' and args.spec and Path(args.spec).is_file():
                 inputs.append(args.spec)
             finish_delivery(res, output_file, inputs)

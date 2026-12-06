@@ -1,9 +1,9 @@
 # ET 基础区域统计
 
-先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 与读取边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.9+、`-I -S -B`，仅标准库、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复自检；否则先运行：
+先完成主入口的任务目录、路径、宿主 `/large_tool_results/` 与读取边界核对（`<skill-root>/SKILL.md#执行环境约束与首步自检`）；使用已确认 Python 3.10+、`-I -B`，使用已部署的 pandas、离线、不调用办公软件。同任务中若 `et_cli.py run --check` 已通过且环境未变，无需重复自检；否则先运行：
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" --check")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" --check")
 ```
 
 `analyze_et.py` 默认容错解析并使用 `--source-diagnostics compact`（聚合 `source.issues` 与 `reading_assessment` 核心结论，保留 `status`/`partial`/`cell_value_coverage`；需完整原始偏移时传 `--source-diagnostics full`）。旧 `--compatibility` / `--salvage-unknown-metadata` 仅为 no-op。仅读 stdout 无需写探针/清单；确需保存查询/输出时按主入口生命周期规则处理。只读本页即可处理基础统计，不预读复杂 query。
@@ -11,7 +11,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ## 最小操作与口径
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/analyze_et.py\" input.et --sheet \"数据\" --range A1:D100 --header-rows 1")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/analyze_et.py\" input.et --sheet \"数据\" --range A1:D100 --header-rows 1")
 ```
 
 工作表、矩形和表头由任务明确；`--header-rows` 指原物理行号或行号范围（如3:5），不是数量；无 --header-rows 时首行也是数据。默认不填充合并、不自动应用隐藏/筛选，不识别小计/总计。先确认金额单位、日期意义、统计期间和分母；不能把明细和合计同时求和。需要非连续 exclude_rows、筛选/分组/去重/排序/fill_text 或 API 时改读 `<skill-root>/references/table-analysis.md`；只查看表头改读 `<skill-root>/references/table-preview.md`。

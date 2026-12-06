@@ -44,6 +44,10 @@ FONT_MAP = {
 # Standard A4 paper in twips (1 inch = 1440 twips = 25.4mm)
 A4_WIDTH_TWIPS = 11906  # 210mm
 A4_HEIGHT_TWIPS = 16838  # 297mm
+DEFAULT_COLOR_TABLE = [
+    (0, 0, 0), (255, 0, 0), (0, 112, 192), (112, 48, 160),
+    (128, 128, 128), (240, 240, 240),
+]
 
 
 def escape_rtf_text(text: str) -> str:
@@ -489,6 +493,7 @@ class RtfDocument:
         self.official_typography = official_typography
         self.header_distance_twips = header_distance_twips
         self.footer_distance_twips = footer_distance_twips
+        self.color_table = None
         self.page_width_twips = A4_WIDTH_TWIPS
         self.page_height_twips = A4_HEIGHT_TWIPS
         self.spec_warnings = []
@@ -565,9 +570,13 @@ class RtfDocument:
             "{\\f10\\fnil\\fcharset134 KaiTi_GB2312;}",
             "}",
             # Color table
-            "{\\colortbl ;\\red0\\green0\\blue0;\\red255\\green0\\blue0;\\red0\\green112\\blue192;"
-            "\\red112\\green48\\blue160;\\red128\\green128\\blue128;\\red240\\green240\\blue240;}",
         ]
+        color_table = self.color_table or DEFAULT_COLOR_TABLE
+        colors = ''.join(
+            f'\\red{red}\\green{green}\\blue{blue};'
+            for red, green, blue in color_table
+        )
+        parts.append('{\\colortbl ;' + colors + '}')
         style_sheet = self.named_style_sheet()
         if style_sheet:
             parts.append(style_sheet)

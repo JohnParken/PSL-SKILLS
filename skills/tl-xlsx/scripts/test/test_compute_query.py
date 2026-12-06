@@ -1,0 +1,206 @@
+"""Independent expectations for native workbook calculation and handoff."""
+from datetime import date
+from decimal import Decimal
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+from openpyxl import Workbook
+from openpyxl.utils.datetime import CALENDAR_MAC_1904
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+
+from tabular_compute_query import as_date, prepare_condition
+
+
+def condition(column, op, value):
+    """Create a scalar condition for the test query."""
+    return {'column': column, 'op': op, 'value': value}
+
+
+def source(file, sheet, selection, types=None):
+    """Declare a source in an independently generated workbook."""
+    return {'file': file, 'sheet': sheet, 'range': selection, 'header_rows': 1, 'types': types or {}}
+
+
+class TestTypedPredicates(unittest.TestCase):
+    def test_mixed_values_and_exact_numeric_comparisons(self):
+        columns = {'value'}
+        equals_text = prepare_condition(condition('value', 'eq', '延期'), columns)
+        self.assertFalse(equals_text({'value': Decimal('1.5')}))
+        self.assertTrue(equals_text({'value': '延期'}))
+        membership = prepare_condition(condition('value', 'in', ['延期', Decimal('1.5')]), columns)
+        self.assertTrue(membership({'value': Decimal('1.5')}))
+        self.assertFalse(membership({'value': True}))
+        numeric_text = condition('value', 'lt', '1.5')
+        self.assertFalse(prepare_condition(numeric_text, columns)({'value': 1}))
+        numeric = prepare_condition(numeric_text, columns, column_types={'value': 'decimal'})
+        self.assertTrue(numeric({'value': 1}))
+        self.assertTrue(prepare_condition(condition('value', 'lt', Decimal('1.5')), columns)({'value': 1}))
+
+    def test_epoch_specific_date_bounds(self):
+        self.assertEqual(as_date(1, '1900'), date(1900, 1, 1))
+        self.assertEqual(as_date(0, '1904'), date(1904, 1, 1))
+        self.assertEqual(as_date(Decimal('2957003.5'), '1904'), date.max)
+        self.assertEqual(as_date(2958465, '1900'), date.max)
+        for serial, epoch in ((0, '1900'), (60, '1900'), (2958466, '1900'), (2957004, '1904')):
+            with self.subTest(serial=serial, epoch=epoch):
+                with self.assertRaisesRegex(ValueError, 'date serial|serial 60'):
+                    as_date(serial, epoch)
+
+
+class TestComputeCli(unittest.TestCase):
+    """Exercise production adapters and decimal/statistical contracts together."""
+
+    def setUp(self):
+        task = tempfile.TemporaryDirectory()
+        self.addCleanup(task.cleanup)
+        self.task = Path(task.name)
+        self.command = [sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), 'compute']
+
+    def invoke(self, query=None, *arguments, expected=0):
+        result = subprocess.run([*self.command, *arguments], cwd=self.task, input=json.dumps(query),
+                                capture_output=True, text=True, timeout=35, check=False)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def test_large_conditioned_group_and_pivot(self):
+        book = Workbook()
+        book.epoch = CALENDAR_MAC_1904
+        detail = book.active
+        detail.title = '明细'
+        detail.append(['编号', '日期', '金额', '状态', '类别', '业务号'])
+        for idx in range(1250):
+            for key, date, amount, status, kind, ticket in (
+                ('001', 44196, .1, '完成', '专项1', idx),
+                ('001', '2026-01-01', .2, '完成', '专项2', idx),
+                ('002', '2026-01-01', .4, '完成', '正常', idx),
+                ('002', '2026-01-01', 500, 9, '正常', idx),
+            ):
+                detail.append([key, date, amount, status, kind, ticket])
+        book.save(self.task / 'fact.xlsx')
+        dim_book = Workbook()
+        dim = dim_book.active
+        dim.title = '机构'
+        dim.append(['编号', '区域'])
+        dim.append(['001', '东部'])
+        dim.append(['002', '东部'])
+        dim_book.save(self.task / 'dim.xlsx')
+        query = {
+            'schema_version': 'tabular_compute_v1',
+            'sources': {'fact': source('fact.xlsx', '明细', 'A1:F5001', {'编号': 'text', '金额': 'decimal', '日期': 'date'}),
+                        'dim': source('dim.xlsx', '机构', 'A1:B3', {'编号': 'text'})},
+            'from': 'fact', 'lookups': [{'source': 'dim', 'on': [{'left': '编号', 'right': '编号'}],
+                                       'cardinality': 'many_to_one', 'select': {'区域': '区域'}}],
+            'where': {'and': [{'column': '编号', 'op': 'not_blank'},
+                              {'or': [condition('类别', 'startswith', '专项'), condition('类别', 'in', ['正常'])]}]},
+            'date_buckets': [{'column': '日期', 'as': '月份', 'unit': 'month'}],
+            'group_by': ['编号', '月份'],
+            'aggregates': {'入账额': {'op': 'sum', 'column': '金额', 'where': condition('状态', 'eq', '完成')},
+                           '唯一': {'op': 'count_distinct', 'column': '业务号'},
+                           '中位': {'op': 'median', 'column': '金额'},
+                           '分位': {'op': 'quantile', 'column': '金额', 'q': '0.25'}},
+            'derived': {'同比': {'op': 'period_change', 'metric': '入账额', 'period': '月份',
+                                  'offset': 12, 'partition_by': ['编号'], 'on_missing': 'blank'},
+                        '份额': {'op': 'share', 'metric': '入账额', 'partition_by': ['月份']},
+                        '排名': {'op': 'rank', 'metric': '入账额', 'partition_by': ['月份']}},
+            'formats': {'入账额': {'decimals': 2}, '同比': {'decimals': 2, 'percent': True}},
+            'output': {'layout': 'keyed', 'key_by': ['编号', '月份']},
+            'pivot': {'rows': ['区域'], 'columns': ['月份'], 'metrics': ['入账额', '唯一']},
+        }
+        # 1904-01-01 plus 44196 days is 2025-01-01.
+        start = time.monotonic()
+        result = self.invoke(query)
+        print(f'compute 5000 rows: {time.monotonic() - start:.3f}s')
+        self.assertEqual(result['matched_rows'], 5000)
+        self.assertEqual(result['sources']['fact']['date_system'], '1904')
+        previous = result['by_key']['["001","2025-01"]']['values']
+        current = result['by_key']['["001","2026-01"]']['values']
+        self.assertEqual(previous['入账额']['display'], '125.00')
+        self.assertEqual(current['入账额']['display'], '250.00')
+        self.assertEqual(current['同比'], {'raw': '1', 'display': '100.00%'})
+        self.assertEqual(current['唯一']['raw'], 1250)
+        self.assertEqual(current['排名']['raw'], 2)
+        other = result['by_key']['["002","2026-01"]']['values']
+        self.assertEqual(other['中位']['raw'], '250.20')
+        self.assertEqual(other['分位']['raw'], '0.400')
+        self.assertEqual(result['pivot']['rows'][0]['cells'][1]['入账额']['display'], '750.00')
+        query['top_n'] = {'metric': '入账额', 'n': 1, 'partition_by': ['月份']}
+        limited = self.invoke(query)
+        self.assertNotIn('["001","2026-01"]', limited['by_key'])
+        self.assertEqual(limited['pivot'], result['pivot'])
+
+    def test_exact_handoff_and_conflict_protection(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.append(['编号', '金额'])
+        sheet.append([1, 0.1])
+        sheet.append([1, 0.2])
+        sheet['A2'].number_format = sheet['A3'].number_format = '000'
+        book.save(self.task / 'fact.xlsx')
+        spec = source('fact.xlsx', 'Sheet', 'A1:B3', {'编号': 'text'})
+        query = {'schema_version': 'tabular_compute_v1', 'sources': {'f': spec}, 'from': 'f',
+                 'group_by': ['编号'], 'aggregates': {'合计': {'op': 'sum', 'column': '金额'}},
+                 'output': {'layout': 'keyed', 'key_by': ['编号']}}
+        receipt = self.invoke(query, '--output-temp', 'result.json')
+        data = (self.task / 'result.json').read_bytes()
+        self.assertEqual(json.loads(data)['by_key']['["001"]']['values']['合计']['raw'], '0.3')
+        self.invoke(query, '--output-temp', 'result.json', expected=1)
+        self.assertEqual((self.task / 'result.json').read_bytes(), data)
+        closed = self.invoke(None, '--cleanup', receipt['cleanup_manifest'])
+        self.assertTrue(closed['cleanup_complete'])
+        self.assertEqual(sorted(path.name for path in self.task.iterdir()), ['fact.xlsx'])
+
+        second = self.invoke(query, '--output-temp', 'changed.json')
+        changed = self.task / 'changed.json'
+        changed.write_text('replacement content', encoding='utf-8')
+        refused = self.invoke(None, '--cleanup', second['cleanup_manifest'], expected=1)
+        self.assertFalse(refused['cleanup_complete'])
+        self.assertEqual(changed.read_text(encoding='utf-8'), 'replacement content')
+
+    def test_date_1900_zero_policies_and_lookup_cardinality(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.append(['编号', '日期', '金额'])
+        sheet.append(['001', 61, 0])
+        sheet.append(['001', '1900-03-02', 0])
+        dim = book.create_sheet('维表')
+        dim.append(['编号', '区域'])
+        dim.append(['001', '甲'])
+        book.save(self.task / 'fact.xlsx')
+        query = {'schema_version': 'tabular_compute_v1',
+                 'sources': {'f': source('fact.xlsx', 'Sheet', 'A1:C3', {'日期': 'date'}),
+                             'd': source('fact.xlsx', '维表', 'A1:B2')},
+                 'from': 'f', 'lookups': [{'source': 'd', 'on': [{'left': '编号', 'right': '编号'}],
+                                          'cardinality': 'many_to_one', 'select': {'区域': '区域'}}],
+                 'date_buckets': [{'column': '日期', 'as': '季度', 'unit': 'quarter'}], 'group_by': ['季度', '区域'],
+                 'where': {'and': [condition('编号', 'contains', '00'), condition('区域', 'not_in', ['乙'])]},
+                 'aggregates': {'合计': {'op': 'sum', 'column': '金额'}},
+                 'derived': {'占比': {'op': 'share', 'metric': '合计', 'zero_denominator': 'blank'}}}
+        result = self.invoke(query)
+        self.assertEqual(result['groups'][0]['key'], {'季度': '1900-Q1', '区域': '甲'})
+        self.assertIsNone(result['groups'][0]['values']['占比']['raw'])
+        query['derived']['占比']['zero_denominator'] = 'reject'
+        self.assertIn('Zero denominator', self.invoke(query, expected=1)['error'])
+        query['lookups'][0]['cardinality'] = 'one_to_one'
+        self.assertIn('Duplicate left', self.invoke(query, expected=1)['error'])
+
+    def test_missing_formula_cache_is_partial(self):
+        book = Workbook()
+        book.active.append(['金额'])
+        book.active.append(['=1+2'])
+        book.save(self.task / 'fact.xlsx')
+        query = {'schema_version': 'tabular_compute_v1', 'sources': {'f': source('fact.xlsx', 'Sheet', 'A1:A2')},
+                 'from': 'f', 'aggregates': {'合计': {'op': 'sum', 'column': '金额'}}}
+        result = self.invoke(query, expected=3)
+        self.assertEqual(result['sources']['f']['unavailable'], {'missing_cache': 1})
+        self.assertIsNone(result['groups'][0]['values']['合计']['raw'])
+
+
+if __name__ == '__main__':
+    unittest.main()

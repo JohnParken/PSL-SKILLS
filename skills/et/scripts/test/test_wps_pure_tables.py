@@ -176,7 +176,7 @@ class PureTableTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir='.') as directory:
             path = Path(directory) / 'table.et'
             path.write_bytes(data)
-            command = [sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / 'read_wps.py')), str(path)]
+            command = [sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'read_wps.py')), str(path)]
             result = subprocess.run(command, capture_output=True, text=True, encoding='utf8')
             self.assertEqual(result.returncode, 3, result.stderr)
             page = json.loads(result.stdout)

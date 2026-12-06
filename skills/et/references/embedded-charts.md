@@ -16,14 +16,14 @@ before using this reference; internal resources and task data have different pat
 
 Run the skill self-check first. Confirm the task-relative input is readable.
 This route reads only and needs no write probe unless saving stdout to a report.
-Use Python 3.9+ with its standard library and replace `<skill-root>` with the
+Use Python 3.10+ with the declared dependencies and replace `<skill-root>` with the
 directory of the actual SKILL.md read by the harness.
 
 ## Explicit policy
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_et.py\" Schedule.ett --profile full")
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/wps_biff8.py\" Schedule.ett")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/read_et.py\" Schedule.ett --profile full")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/wps_biff8.py\" Schedule.ett")
 ```
 
 The tolerant reader always retains supported chart bytes as bounded opaque evidence;

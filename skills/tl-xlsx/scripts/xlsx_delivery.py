@@ -83,7 +83,10 @@ def compact_write_receipt(result):
             and isinstance(notice.get('sheet'), str) and isinstance(notice.get('cell'), str)):
         receipt['ai_notice'] = {'status': notice['status'], 'sheet': notice['sheet'], 'cell': notice['cell']}
     receipt.update(archive_receipt(
-        delivery, outputs, attempted=attempted, sha256=published_sha256))
+        delivery, outputs, attempted=attempted,
+        sha256=published_sha256 if len(outputs) == 1 else None))
+    if valid_publication_sha256(published_sha256) and 'sha256' not in receipt:
+        receipt['sha256'] = published_sha256
     cleanup = result.get('cleanup')
     if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
         receipt['cleanup_complete'] = cleanup['cleanup_complete']
@@ -168,6 +171,17 @@ def compact_write_receipt(result):
         for key in ('calculation_status', 'output_written', 'retained_unverified_formula_cache_count'):
             if key in result:
                 receipt[key] = result[key]
+    if result.get('schema_version') == 'table_workflow_receipt_v1' or 'audit' in result:
+        for key in (
+            'schema_version', 'verification', 'audit', 'audit_sha256',
+            'output_written', 'audit_written', 'write_count', 'warning_count',
+            'warnings_preview', 'warnings_omitted', 'checks_failed',
+            'checks_unassessed', 'lookup_count', 'check_count',
+        ):
+            if key in result:
+                receipt[key] = result[key]
+        if 'same_turn_edit_ready' in result:
+            receipt['same_turn_edit_ready'] = result['same_turn_edit_ready']
     return receipt
 
 

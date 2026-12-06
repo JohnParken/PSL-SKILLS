@@ -97,7 +97,7 @@ class DxfSemanticTests(unittest.TestCase):
             path = Path(temporary) / 'input.et'
             path.write_bytes(synthetic_cfb({'Workbook': workbook(extra_global=rec(0x088D, EMPTY_DXF))}))
             for script in ('read_wps.py', 'wps_biff8.py'):
-                child = subprocess.run([sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / script)), './input.et',
+                child = subprocess.run([sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / script)), './input.et',
                                         '--compatibility', 'strict'], cwd=temporary, capture_output=True, text=True)
                 self.assertEqual(child.returncode, 3)
                 result = json.loads(child.stdout)

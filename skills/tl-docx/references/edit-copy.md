@@ -38,7 +38,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | `replace_cell_text` | `table_index`、`row_index`、物理 `cell_index`、`expected_text`、`text`。目标为未合并的单段单 run 单元格。 |
 | `format_cell_run`、`replace_cell_run_text` | `table_index`、`row_index`、物理 `cell_index`，再用该单元格内的 `paragraph_index`、`run_index`、段落 `expected_text` 和 `expected_run_text` 定位。前者传与 `format_run` 相同的 `format`，后者传新 `text`；支持未合并单元格的多个普通段落和多个普通 run；合并原点另须传下述 `expected_merge`，只改所选 run。 |
 | `format_story_run`、`replace_story_run_text` | 实际 `part`，以及该部件直属 `paragraph_index`、`run_index`、段落 `expected_text` 和 `expected_run_text`。前者传 `format`，后者传新 `text`。仅支持下述单节、明确引用的现存纯文本默认页眉/页脚，必须作为独立批次提交。 |
-| `insert_row`、`delete_row` | `table_index`、`row_index`、`expected_rows`、目标行文本数组 `expected_text`。插入另需 `position` 和新行 `cells`。限未合并的规则表格，保留重复表头及至少一个数据行。 |
+| `insert_row`、`delete_row` | `table_index`、`row_index`、`expected_rows`、目标行文本数组 `expected_text`。插入另需 `position` 和 `cells` 或 `rows`（二选一）；可选 `header_rows` 声明零基表头行。批量行按数组顺序插入并克隆同一数据行模板。删除仍限未合并表格。 |
+| `fill_table_by_key` | 按完整计算结果中的业务键定位正文顶层表格行，并把指定指标填入唯一匹配的表头列。要求完整表头路径、结果文件名与 SHA-256。 |
 | `replace_image` | 包内 `part`、原图二进制的 `expected_sha256` 和新图相对 `path`。保留媒体类型和现有布局，`allow_shared=true` 才能替换被多处引用的图片。 |
 | `add_comment` | 段落和 run 同 `format_run` 定位，加 `text`、`author`，可选 `initials`。 |
 | `update_comment`、`delete_comment` | `comment_id`、`expected_text`，更新再传 `text`。限简单经典批注，涉及更新或删除时单独提交新增批注。 |
@@ -48,6 +49,24 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 字体只改指定通道，移除该通道 theme 引用，保留其他字体通道。显式 RGB 同时清除 `themeColor`、`themeTint`、`themeShade`，保留其他属性；下划线只改 `val`，保留颜色等属性。字号须为 `1..400` 范围内的 0.5 磅步进值，普通字号 `w:sz` 与已存在的复杂文字字号 `w:szCs` 写入相同的半磅整数，不新增原本没有的 `szCs`；非 0.5 步进小数拒绝。守卫验证 XML 结构和属性，不承诺修改部件的 XML 字节、格式化缩进、声明或属性排列不变，也不代替完整 OOXML schema 或阅读器视觉验收。
 
 表格 run 编辑只定位正文直属表格的物理行/单元格，不把合并后的视觉列当物理索引。目标单元格须仅含普通段落和文本 run，允许空段、空 run、制表符与普通换行；默认拒绝合并；始终拒绝嵌套表格、内容控件、字段、超链接、范围锚点和修订，以及目标行/表格的修订属性。不重建整格，不增删段落，不扩大旧 `replace_cell_text` 和行增删的单段单 run 限制。`format_cell_run` 复用独立属性差异守卫；`replace_cell_run_text` 独立核对新文字对应的文本/制表/换行节点序列，保留 run 属性、原 `rPr` 与其余整棵正文树。两者均核对源树加载与最终序列化读回；文字替换可以重建目标 run 的文字载荷及必要 `xml:space`，不承诺原文字节点拆分不变。不将表格定位用于其他部件。
+
+## 按业务键填充表格
+
+先用 `<skill-root>/scripts/tl_docx.py` 的 `read` 子命令配合 `--tables-only --table-index N` 检查正文顶层表格；`table_index`、物理行和单元格索引均从 0 开始，并与编辑器一致。`header_rows` 是按顺序列出的零基物理表头行；列路径按这些行的非空文字组成，例如 `['本期', '收入']`。`row_key_columns` 将结果中的键字段映射到唯一表头路径，也可用直接字符串表示单层表头。`fixed_key_values` 可为其余键字段提供固定值。
+
+`fill_table_by_key` 输入 `tabular_compute_result_v1` 完整结果：`status` 必须为 `ok`，`key_fields` 给出键字段顺序，`by_key` 用紧凑 JSON 数组键索引记录，每个记录在 `values` 中按指标提供 `raw` 和 `display`。表格键按 DOCX 原文字符串精确匹配，不转换数字、不去空格；固定值保留其 JSON 类型。表格键与结果键必须一一对应，拒绝重复键、缺失/多余键、重复或不存在的表头路径、缺少指标、复杂内容、数据区合并和合并续格。选定的指标值若显式为 `null`，写为空单元格；指标字段缺失仍拒绝。目标单元格写成一个普通段落和文本 run，保留原首段 `pPr` 和首 run `rPr`，其他段落和文字 run 会被目标单元格替换。独立差异守卫仅允许这些目标格的文字载荷改变。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" edit \"模板.docx\" \"已填报.docx\" --exact-name --ai-notice <<'JSON'\n{\"operations\":[{\"type\":\"fill_table_by_key\",\"table_index\":0,\"header_rows\":[0,1],\"row_key_columns\":{\"unit\":[\"编号\"]},\"fixed_key_values\":{\"year\":\"2026\"},\"columns\":[{\"header\":[\"本期\",\"收入\"],\"metric\":\"revenue\",\"use\":\"display\"}],\"result_file\":\"calculation.json\",\"expected_result_sha256\":\"<64位小写SHA-256>\"}]}\nJSON\n")
+```
+
+`result_file` 只能是任务目录 `./` 顶层的裸文件名。读取前核对普通单链接文件身份和 SHA-256；处理文件大小及 JSON 结构均有上限。编辑成功后仍由正常 `edit` 路径验证、写入 `--ai-notice`、发布、归档并清理。写入回执与归档按本文档前述流程核验。
+
+## 插入模板行
+
+单行继续使用现有 `cells`。一次插入多行时改用 `rows` 数组，必须与 `cells` 二选一；每行宽度和文字都在修改前核对，所有行克隆同一未合并数据模板，并按数组顺序插在锚点前或后。每个操作的 `expected_rows` 指该步开始时的当前行数。
+
+普通未合并表格可省略 `header_rows`。要在存在合并表头的表格中插入，须提供连续的零基表头前缀，例如 `header_rows: [0,1]`；没有 Word 重复表头标记时必须显式提供，有标记时若同时提供须包含每个已标记行。合并单元格必须完全位于所选表头，不能延伸到数据行；插入模板仍须是未合并数据行。行删除保持原有未合并表格限制。
 
 
 合并原点编辑必须显式加 `expected_merge`，例如 `{"grid_column":1,"colspan":2,"rowspan":2}`：`grid_column` 是零基视觉网格起列，`colspan`、`rowspan` 是预期完整矩形跨度；三项必须为整数，不接受布尔值，且实际至少一项跨度大于 1。原 `row_index`、`cell_index` 仍指物理 XML 行/格，不是视觉列；不自动把续格映射回原点。只支持有明确 `tblGrid`、每行完整覆盖同一网格的标准 `gridSpan` 横向原点、`vMerge restart` 竖向原点及两者组合；纵向链必须逐行同列同宽，所有续格必须为简单空段，不能有隐藏文字、字段或编号。缺少或错误的几何声明、续格目标、旧式 `hMerge`、缺格/行偏移、网格歧义、宽度不一致、孤立续格或相关修订均拒绝。先完整证明物理拓扑，再由独立差异守卫复核原点和跨度；合并属性、续格及其他非目标节点保持不变。不传 `expected_merge` 时保留此前合并格拒绝行为；旧整格替换和行增删仍不支持合并格。此能力不增删、重组或修复合并，不保证非规范来源文档或阅读器视觉结果。

@@ -65,12 +65,15 @@ def encode_error(identity, error):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == 'compute':
+        from et_compute import main as compute_main
+        return compute_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == 'run':
         from read_et import main as read_main
         sys.argv = [str(Path(__file__).with_name('read_et.py')), *sys.argv[2:]]
         return read_main()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('capabilities', 'read', 'metadata', 'run'))
+    parser.add_argument('command', choices=('capabilities', 'read', 'metadata', 'run', 'compute'))
     args, remaining = parser.parse_known_args()
     if remaining:
         parser.error('Unexpected arguments')

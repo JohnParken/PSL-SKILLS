@@ -251,7 +251,7 @@ class TablePreviewTests(unittest.TestCase):
             source = directory / 'source.et'
             with source.open('xb') as handle:
                 handle.write(data)
-            command = [sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / 'analyze_et.py')), str(source),
+            command = [sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'analyze_et.py')), str(source),
                        '--sheet', '中文表1', '--range', 'A1:B3', '--preview']
             process = subprocess.run(command, capture_output=True, text=True, check=False)
             self.assertEqual(process.returncode, 0)
@@ -267,7 +267,7 @@ class TablePreviewTests(unittest.TestCase):
             self.assertEqual(invalid.stdout, '')
             output = io.StringIO()
             with patch('read_et.MAX_JSON_OUTPUT_BYTES', 100), redirect_stdout(output):
-                code = main(command[5:])
+                code = main(command[4:])
             self.assertEqual(code, 1)
             self.assertEqual(json.loads(output.getvalue())['status'], 'resource_limit')
             self.assertEqual(source.read_bytes(), data)

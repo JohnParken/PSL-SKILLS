@@ -34,7 +34,7 @@ class FinalDeliveryTests(unittest.TestCase):
         if question_id is not None:
             env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [
                 {'name': 'questionId', 'value': question_id}]})
-        return subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS / script), *arguments],
+        return subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / script), *arguments],
                               cwd=self.task, env=env, capture_output=True, text=True, timeout=30)
 
     def test_intermediate_file_never_archived_and_final_partial_retained(self):

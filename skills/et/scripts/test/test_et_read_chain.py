@@ -21,7 +21,7 @@ from test_wps_ooxml_sheet import package, T, R
 
 def run_cli(task, script, *arguments):
     """Capture all channels and parse complete JSON even on source partial/3."""
-    process = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS / script), *arguments],
+    process = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / script), *arguments],
                              cwd=task, capture_output=True, check=False)
     return process, json.loads(process.stdout)
 
@@ -257,7 +257,7 @@ class PublicReadChainTests(unittest.TestCase):
 
     def test_partial_three_is_not_a_shell_success_and_budget_failure_is_explicit(self):
         sheet, _ = self.public('Balance_Sheet.ett')
-        command = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'et_cli.py'), 'run', 'Balance_Sheet.ett', '--summary']
+        command = [sys.executable, '-I', '-B', str(SCRIPTS / 'et_cli.py'), 'run', 'Balance_Sheet.ett', '--summary']
         process = subprocess.run(shlex.join(command) + ' && printf SHOULD_NOT_RUN', shell=True, cwd=PUBLIC, capture_output=True, check=False)
         self.assertEqual(process.returncode, 3)
         self.assertNotIn(b'SHOULD_NOT_RUN', process.stdout)

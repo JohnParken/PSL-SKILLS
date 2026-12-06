@@ -1,0 +1,425 @@
+"""Read-only, typed grouped calculation shared by the spreadsheet providers."""
+from collections import defaultdict
+from datetime import date
+from decimal import Context, Decimal, Inexact, ROUND_HALF_EVEN, localcontext
+import operator
+
+from tabular_compute_query import (QUERY_SCHEMA, blank, decimal_value, fields, labels,
+                                   prepare_condition, read_source_spec, require)
+from tabular_result_input import RESULT_SCHEMA, encode_key
+
+MAX_GROUPS = 10000
+MAX_POSITIONS = 400000
+MAX_METRICS = 64
+ARITHMETIC = {'add': operator.add, 'subtract': operator.sub, 'multiply': operator.mul}
+AGGREGATES = frozenset(('sum', 'count', 'count_distinct', 'min', 'max', 'mean', 'median', 'quantile'))
+
+
+def typed_key(row, names):
+    """Keep bool, text, date and decimal key components distinct."""
+    return tuple((type(row[name]), row[name]) for name in names)
+
+
+def group_rows(rows, names, *, reject_blank=False):
+    """Group in source order and cap the result cardinality."""
+    groups = {(): []} if not names else {}
+    for row in rows:
+        key = typed_key(row, names)
+        if reject_blank:
+            require(not any(blank(value) for _, value in key), 'Lookup keys may not be blank')
+        groups.setdefault(key, []).append(row)
+        require(len(groups) <= MAX_GROUPS, 'Group count exceeds 10000')
+    return groups
+
+
+def apply_lookup(rows, names, specs, sources):
+    """Apply stable left-only joins, rejecting ambiguous keys and column collisions."""
+    diagnostics = []
+    for spec in specs:
+        fields(spec, ('source', 'on', 'cardinality', 'select'), ('on_missing',))
+        require(spec['source'] in sources and spec['cardinality'] in ('many_to_one', 'one_to_one'),
+                'Invalid lookup source or cardinality')
+        policy = spec.get('on_missing', 'reject')
+        require(policy in ('reject', 'blank'), 'Invalid lookup missing-key policy')
+        right, right_names = sources[spec['source']]
+        on = spec['on']
+        require(isinstance(on, list) and on, 'Lookup requires explicit key mappings')
+        for item in on:
+            fields(item, ('left', 'right'))
+        left_keys = labels([item['left'] for item in on], names)
+        right_keys = labels([item['right'] for item in on], right_names)
+        select = spec['select']
+        require(isinstance(select, dict) and select, 'Lookup requires at least one selected dimension column')
+        labels(list(select.values()), right_names)
+        require(all(alias and alias not in names for alias in select), 'Lookup column collides with an existing column')
+        indexed = group_rows(right, right_keys, reject_blank=True)
+        require(all(len(group) == 1 for group in indexed.values()), 'Duplicate right-side lookup key')
+        if spec['cardinality'] == 'one_to_one':
+            require(all(len(group) == 1 for group in group_rows(rows, left_keys, reject_blank=True).values()),
+                    'Duplicate left-side lookup key')
+        missing = 0
+        for row in rows:
+            identity = typed_key(row, left_keys)
+            require(not any(blank(value) for _, value in identity), 'Lookup keys may not be blank')
+            match = indexed.get(identity)
+            require(match is not None or policy == 'blank', 'No dimension row for a fact key')
+            missing += match is None
+            row.update({alias: match[0][column] if match else None for alias, column in select.items()})
+        names.update(select)
+        diagnostics.append({'source': spec['source'], 'unmatched_rows': missing, 'on_missing': policy})
+    return diagnostics
+
+
+def add_buckets(rows, columns, specs):
+    """Add stable calendar labels for explicitly typed dates."""
+    buckets = {}
+    for spec in specs:
+        fields(spec, ('column', 'as', 'unit'))
+        column, alias, unit = spec['column'], spec['as'], spec['unit']
+        labels([column], columns)
+        require(isinstance(alias, str) and alias and alias not in columns, 'Invalid or duplicate date bucket name')
+        require(unit in ('year', 'quarter', 'month'), 'Unsupported date bucket unit')
+        for row in rows:
+            value = row[column]
+            require(value is None or type(value) is date, 'Bucket columns require a declared date type')
+            if value is None:
+                row[alias] = None
+            elif unit == 'year':
+                row[alias] = f'{value.year:04}'
+            elif unit == 'quarter':
+                row[alias] = f'{value.year:04}-Q{(value.month - 1) // 3 + 1}'
+            else:
+                row[alias] = f'{value.year:04}-{value.month:02}'
+        columns.add(alias)
+        buckets[alias] = unit
+    return buckets
+
+
+def exact_sum(values):
+    """Sum bounded decimal inputs with a trap for unintended rounding."""
+    with localcontext(Context(prec=4096)) as context:
+        context.traps[Inexact] = True
+        return sum(values, Decimal(0))
+
+
+def percentile(values, quantile):
+    """Use linear interpolation between adjacent sorted order statistics."""
+    ordered = sorted(values)
+    with localcontext(Context(prec=4096)) as context:
+        context.traps[Inexact] = True
+        position = quantile * (len(ordered) - 1)
+        low = int(position)
+        return ordered[low] + (ordered[min(low + 1, len(ordered) - 1)] - ordered[low]) * (position - low)
+
+
+def prepare_metrics(specs, columns, *, column_types=None):
+    """Resolve and validate all measures, including empty-result queries."""
+    require(isinstance(specs, dict) and 1 <= len(specs) <= MAX_METRICS, 'Provide 1..64 aggregates')
+    output = {}
+    for name, spec in specs.items():
+        fields(spec, ('op',), ('column', 'where', 'q'))
+        require(bool(name), 'Aggregate aliases may not be blank')
+        op = spec['op']
+        require(op in AGGREGATES, 'Unsupported aggregate: ' + str(op))
+        column = spec.get('column')
+        if column is not None or op != 'count':
+            labels([column], columns)
+        require(('q' in spec) == (op == 'quantile'), 'Only quantile requires q')
+        quantile = decimal_value(spec['q']) if op == 'quantile' else Decimal('0.5')
+        require(0 <= quantile <= 1, 'Quantile q must be between zero and one')
+        predicate = prepare_condition(spec['where'], columns, column_types=column_types) if 'where' in spec else None
+        output[name] = op, column, predicate, quantile
+    return output
+
+
+def aggregates(rows, specs):
+    """Compute conditional metrics with exact sums and typed distinct counts."""
+    result = {}
+    for name, (op, column, predicate, quantile) in specs.items():
+        selected = rows if predicate is None else [row for row in rows if predicate(row)]
+        values = [row[column] for row in selected if not blank(row[column])] if column is not None else selected
+        if op == 'count':
+            result[name] = len(values)
+        elif op == 'count_distinct':
+            result[name] = len({(type(value), value) for value in values})
+        elif not values:
+            result[name] = None
+        else:
+            require(all(type(value) in (int, Decimal) for value in values),
+                    'Numeric aggregates require numeric cells or an explicitly declared decimal column')
+            numbers = [decimal_value(value) for value in values]
+            if op == 'sum':
+                result[name] = exact_sum(numbers)
+            elif op == 'mean':
+                with localcontext(Context(prec=34, rounding=ROUND_HALF_EVEN)):
+                    result[name] = exact_sum(numbers) / len(numbers)
+            elif op in ('median', 'quantile'):
+                result[name] = percentile(numbers, quantile)
+            else:
+                result[name] = (min if op == 'min' else max)(numbers)
+    return result
+
+
+def divide(left, right, policy):
+    """Keep blank and zero-denominator handling explicit."""
+    if left is None or right is None:
+        return None
+    if not right:
+        require(policy == 'blank', 'Zero denominator in derived calculation')
+        return None
+    with localcontext(Context(prec=34, rounding=ROUND_HALF_EVEN)):
+        return Decimal(left) / Decimal(right)
+
+
+def previous_bucket(label, unit, offset):
+    """Find a previous calendar bucket without assuming observed periods are contiguous."""
+    if label is None:
+        return None
+    year = int(label[:4])
+    if unit == 'year':
+        return f'{year - offset:04}'
+    span = 12 if unit == 'month' else 4
+    year, part = divmod(year * span + int(label[-2:] if unit == 'month' else label[-1]) - 1 - offset, span)
+    return f'{year:04}-{part + 1:02}' if unit == 'month' else f'{year:04}-Q{part + 1}'
+
+
+def derived_partition(rows, settings, groups, buckets, name, available):
+    """Compute the partitioned share, calendar change or competition rank."""
+    fields(settings, ('op', 'metric'), ('period', 'offset', 'partition_by', 'on_missing', 'zero_denominator', 'descending'))
+    op, metric = settings['op'], settings['metric']
+    require(metric in available, 'Unknown derived metric reference')
+    partition = labels(settings.get('partition_by', []), groups)
+    policy = zero_policy(settings)
+    if op == 'period_change':
+        require(set(settings) <= {'op', 'metric', 'period', 'offset', 'partition_by', 'on_missing', 'zero_denominator'},
+                'Invalid period_change fields')
+        period, offset = settings.get('period'), settings.get('offset')
+        require(period in buckets and period in groups and period not in partition
+                and type(offset) is int and 1 <= offset <= 1200 and set(partition + [period]) == set(groups),
+                'period_change requires a grouped date bucket and all remaining grouping fields')
+        missing = settings.get('on_missing', 'reject')
+        require(missing in ('reject', 'blank'), 'Invalid missing period policy')
+        index = {(typed_key(row['group'], partition), row['group'][period]): row['values'][metric] for row in rows}
+        for row in rows:
+            prior = previous_bucket(row['group'][period], buckets[period], offset)
+            key = typed_key(row['group'], partition), prior
+            require((prior is not None and key in index) or missing == 'blank', 'Missing comparison period')
+            base, current = index.get(key) if prior is not None else None, row['values'][metric]
+            change = exact_sum([Decimal(current), Decimal(base).copy_negate()]) if current is not None and base is not None else None
+            row['values'][name] = divide(change, base, policy)
+        return
+    if op == 'share':
+        require(set(settings) <= {'op', 'metric', 'partition_by', 'zero_denominator'}, 'Invalid share fields')
+    else:
+        require(set(settings) <= {'op', 'metric', 'partition_by', 'descending'}
+                and type(settings.get('descending', True)) is bool, 'Invalid rank fields')
+    indexed = defaultdict(list)
+    for row in rows:
+        indexed[typed_key(row['group'], partition)].append(row)
+    for members in indexed.values():
+        ready = [row for row in members if row['values'][metric] is not None]
+        for row in members:
+            row['values'][name] = None
+        if op == 'share':
+            denominator = exact_sum([Decimal(row['values'][metric]) for row in ready])
+            for row in ready:
+                row['values'][name] = divide(row['values'][metric], denominator, policy)
+        else:
+            ordered = sorted(ready, key=lambda row: row['values'][metric], reverse=settings.get('descending', True))
+            last, rank = None, 0
+            for position, row in enumerate(ordered, 1):
+                value = row['values'][metric]
+                if value != last:
+                    last, rank = value, position
+                row['values'][name] = rank
+
+
+def zero_policy(settings):
+    """Resolve the explicit division-by-zero policy."""
+    policy = settings.get('zero_denominator', 'reject')
+    require(policy in ('reject', 'blank'), 'Invalid zero denominator policy')
+    return policy
+
+
+def calculate_derived(rows, specs, groups, buckets, available):
+    """Evaluate named derived values in declared order."""
+    require(isinstance(specs, dict) and len(specs) <= MAX_METRICS, 'Invalid derived measures')
+    for name, settings in specs.items():
+        require(name and name not in available and isinstance(settings, dict), 'Invalid or duplicate derived metric name')
+        op = settings.get('op')
+        if op in ('period_change', 'share', 'rank'):
+            derived_partition(rows, settings, groups, buckets, name, available)
+        else:
+            fields(settings, ('op', 'left', 'right'), ('zero_denominator',) if op == 'divide' else ())
+            require(op in (*ARITHMETIC, 'divide'), 'Unsupported derived operation')
+            operands = [settings['left'], settings['right']]
+            for arg in operands:
+                if isinstance(arg, dict):
+                    fields(arg, ('metric',))
+                    require(arg['metric'] in available, 'Unknown derived metric reference')
+                else:
+                    decimal_value(arg)
+            policy = zero_policy(settings)
+            for row in rows:
+                left, right = (row['values'][arg['metric']] if isinstance(arg, dict) else decimal_value(arg) for arg in operands)
+                with localcontext(Context(prec=4096)) as context:
+                    context.traps[Inexact] = True
+                    if op == 'divide':
+                        value = divide(left, right, policy)
+                    else:
+                        value = None if left is None or right is None else ARITHMETIC[op](Decimal(left), Decimal(right))
+                row['values'][name] = value
+        available.add(name)
+
+
+def top_rows(rows, spec, groups, metrics):
+    """Apply per-partition TopN after all totals and derived metrics are available."""
+    fields(spec, ('metric', 'n'), ('partition_by', 'descending', 'ties'))
+    metric, count = spec['metric'], spec['n']
+    names = labels(spec.get('partition_by', []), groups)
+    descending, ties = spec.get('descending', True), spec.get('ties', 'include')
+    require(metric in metrics and type(count) is int and 1 <= count <= MAX_GROUPS
+            and type(descending) is bool and ties in ('include', 'truncate'), 'Invalid top_n configuration')
+    partitions = defaultdict(list)
+    for row in rows:
+        if row['values'][metric] is not None:
+            partitions[typed_key(row['group'], names)].append(row)
+    selected = []
+    for members in partitions.values():
+        ordered = sorted(members, key=lambda row: row['values'][metric], reverse=descending)
+        boundary = ordered[min(count, len(ordered)) - 1]['values'][metric]
+        selected.extend(row for idx, row in enumerate(ordered)
+                        if idx < count or ties == 'include' and row['values'][metric] == boundary)
+    return selected
+
+
+def scalar(value):
+    """Preserve raw decimals as exact JSON text and dates as ISO text."""
+    if isinstance(value, Decimal):
+        require(abs(value.as_tuple().exponent) <= 4096, 'Derived value exceeds the serialized decimal exponent limit')
+        return format(value, 'f')
+    return value.isoformat() if type(value) is date else value
+
+
+def format_values(values, formats):
+    """Produce raw and display scalars independently."""
+    output = {}
+    for name, value in values.items():
+        raw = scalar(value)
+        display = None if raw is None else str(raw)
+        if name in formats and raw is not None:
+            spec = formats[name]
+            scale = decimal_value(spec.get('scale', '1'))
+            with localcontext(Context(prec=4096, rounding=ROUND_HALF_EVEN)):
+                shown = value * scale * (100 if spec.get('percent') else 1)
+                decimals = spec.get('decimals')
+                grouping = ',' if spec.get('thousands') else ''
+                template = grouping + ('f' if decimals is None else f'.{decimals}f')
+                display = format(shown, template) + ('%' if spec.get('percent') else '') + spec.get('suffix', '')
+        output[name] = {'raw': raw, 'display': display}
+    return output
+
+
+def validate_formats(formats, available):
+    """Reject ambiguous or unbounded formatting settings."""
+    require(isinstance(formats, dict) and formats.keys() <= available, 'Invalid formats or unknown metric')
+    for spec in formats.values():
+        fields(spec, (), ('scale', 'decimals', 'thousands', 'percent', 'suffix'))
+        decimal_value(spec.get('scale', '1'))
+        require(type(spec.get('decimals', 0)) is int and 0 <= spec.get('decimals', 0) <= 20
+                and all(type(spec.get(name, False)) is bool for name in ('thousands', 'percent'))
+                and isinstance(spec.get('suffix', ''), str) and len(spec.get('suffix', '')) <= 40,
+                'Invalid metric formatting options')
+
+
+def render_pivot(rows, spec, columns, metrics, formats):
+    """Render a bounded row/column matrix over observed date or text keys."""
+    fields(spec, ('rows', 'columns', 'metrics'))
+    row_names = labels(spec['rows'], columns)
+    column_names = labels(spec['columns'], columns)
+    chosen = labels(spec['metrics'], metrics)
+    require(row_names and column_names and chosen and not set(row_names) & set(column_names),
+            'Pivot axes must be nonempty and disjoint; select at least one measure')
+    first = group_rows(rows, row_names)
+    second = group_rows(rows, column_names)
+    require(len(first) * len(second) * len(chosen) <= 100000, 'Pivot exceeds 100000 output positions')
+    cross = group_rows(rows, row_names + column_names)
+    selected_metrics = {name: metrics[name] for name in chosen}
+    return {'row_fields': row_names, 'column_fields': column_names, 'metrics': chosen,
+            'columns': [[scalar(value) for _, value in key] for key in second],
+            'rows': [{'key': [scalar(value) for _, value in row],
+                      'cells': [format_values(aggregates(cross[row + col], selected_metrics), formats)
+                                if row + col in cross else None for col in second]} for row in first]}
+
+
+def compute(query, load):
+    """Evaluate the full declared selection once and retain source diagnostics."""
+    fields(query, ('schema_version', 'sources', 'from', 'aggregates'),
+           ('lookups', 'where', 'date_buckets', 'group_by', 'derived', 'top_n', 'formats', 'pivot', 'output'))
+    require(query['schema_version'] == QUERY_SCHEMA, 'Unsupported calculation query schema')
+    sources = query['sources']
+    require(isinstance(sources, dict) and 1 <= len(sources) <= 16 and query['from'] in sources,
+            'Declare 1..16 sources and an existing fact source')
+    related = query.get('lookups', [])
+    bucket_specs = query.get('date_buckets', [])
+    require(isinstance(related, list) and len(related) <= 16 and isinstance(bucket_specs, list) and len(bucket_specs) <= 16,
+            'Too many lookups or date buckets')
+    diagnostics, frames, positions = {}, {}, 0
+    for alias, spec in sources.items():
+        read_source_spec(spec)
+        frame, evidence = load(spec)
+        positions += frame.size
+        require(positions <= MAX_POSITIONS, 'Overall selection exceeds 400000 positions')
+        frames[alias] = frame.to_dict('records'), set(frame.columns)
+        diagnostics[alias] = evidence
+    rows, columns = frames[query['from']]
+    rows = [row.copy() for row in rows]
+    columns = set(columns)
+    lookup_evidence = apply_lookup(rows, columns, related, frames)
+    column_types = dict(sources[query['from']].get('types', {}))
+    for spec in related:
+        dimension_types = sources[spec['source']].get('types', {})
+        column_types.update({alias: dimension_types[column] for alias, column in spec['select'].items() if column in dimension_types})
+    buckets = add_buckets(rows, columns, bucket_specs)
+    if 'where' in query:
+        predicate = prepare_condition(query['where'], columns, column_types=column_types)
+        rows = [row for row in rows if predicate(row)]
+    groups = labels(query.get('group_by', []), columns)
+    metrics = prepare_metrics(query['aggregates'], columns, column_types=column_types)
+    records = [{'group': dict(zip(groups, (value for _, value in key))),
+                'values': aggregates(members, metrics), 'row_count': len(members)}
+               for key, members in group_rows(rows, groups).items()]
+    available = set(metrics)
+    calculate_derived(records, query.get('derived', {}), groups, buckets, available)
+    formats = query.get('formats', {})
+    validate_formats(formats, available)
+    if 'top_n' in query:
+        records = top_rows(records, query['top_n'], groups, available)
+    partial = any(meta['status'] != 'ok' for meta in diagnostics.values())
+    result = {'schema_version': RESULT_SCHEMA, 'status': 'partial' if partial else 'ok',
+              'partial': partial, 'sources': diagnostics, 'lookups': lookup_evidence, 'matched_rows': len(rows),
+              'group_count': len(records), 'rounding': 'half_even; divisions and means use 34 significant digits'}
+    output = query.get('output', {})
+    fields(output, (), ('layout', 'key_by'))
+    layout = output.get('layout', 'groups')
+    require(layout in ('groups', 'keyed'), 'Invalid result layout')
+    if layout == 'keyed':
+        fields(output, ('layout', 'key_by'))
+        key_fields = labels(output['key_by'], groups)
+        require(key_fields, 'Keyed output requires key_by')
+        indexed = {}
+        for record in records:
+            key_values = [record['group'][name] for name in key_fields]
+            require(all(type(value) in (str, date) and not blank(value) for value in key_values),
+                    'Keyed output requires nonblank text or date keys to protect identifier identity')
+            key = encode_key([scalar(value) for value in key_values])
+            require(key not in indexed, 'Output business key is not unique')
+            indexed[key] = {'values': format_values(record['values'], formats)}
+        result.update(key_fields=key_fields, by_key=indexed)
+    else:
+        require('key_by' not in output, 'key_by requires layout keyed')
+        result['groups'] = [{'key': {name: scalar(value) for name, value in row['group'].items()},
+                             'values': format_values(row['values'], formats), 'row_count': row['row_count']} for row in records]
+    if 'pivot' in query:
+        result['pivot'] = render_pivot(rows, query['pivot'], columns, metrics, formats)
+    return result

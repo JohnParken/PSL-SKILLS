@@ -67,7 +67,7 @@
 - 归档复制失败保留主文件，不重跑生成。归档成功即提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”，无需等待宿主云空间映射确认，不宣称已验证上传完成或展示时效。核对非空完整清单，汇总 success 且全部项 copied/already_archived 才是全部成功；保留 archive_message，按实际结果展示 archive_user_notice。失败、部分成功、跳过、待交接和未知分别如实报告，不套用全部成功；业务与清理状态独立，主业务失败不称生成成功。
 - **模型可见与用户可见。** 面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。失败时向用户说明已确认的原因与影响，存疑内容标为未确认。
 - **宿主交接与挂载。** 宿主等待生成进程退出并核对归档和清理回执，确认所需收尾完成后，再将已验收的主文件复制为独立普通文件交给下一任务。任务根目录和归档目录须位于同一挂载点。保留各 Skill 对交付裸文件名、符号链接、硬链接数及文件身份的现有校验。
-- 公共技能只依赖Python标准库，独立包自包含；运行时按真实平台能力自检，缺少安全文件操作能力时停止，不降级删除。目标 openEuler 环境与其他平台验证分别记录，不将本机通过视为跨平台保证。
+- 随包归档与清理公共运行时仅依赖 Python 标准库，独立包自包含；运行时按真实平台能力自检，缺少安全文件操作能力时停止，不降级删除。目标 openEuler 环境与其他平台验证分别记录，不将本机通过视为跨平台保证。
 - 已接入专用自动收尾的流程（如 DOCX runner）继续使用原流程，勿重复登记或清理。随包收尾入口不可用时报告缺失，不猜相邻安装位置。归档与清理的仓库维护基线位于 `tools/artifact_lifecycle/`，业务运行包不依赖该目录。更新基线或随包副本时运行生命周期一致性回归，审阅差异并同步来源记录、版本及独立包。
 
 ## Skill 标头必填字段
@@ -87,7 +87,7 @@
 
 - 项目中名称以 `tl-` 开头的 Skill 允许按功能需要使用第三方组件，不再限定为 Python 标准库；只引入实际需要的组件，不因允许依赖而默认增加依赖。
 - 新增或调整组件时，同步声明实际直接依赖、必要版本约束、传递依赖及部署条件；Python 包写入目标 Skill 的 `requirements.txt`，并与入口元信息、自检、README 和 docs 保持一致。外部程序或服务另行明确声明，不暗中调用或安装。
-- 每个 Skill 独立说明自身能力、输入格式、操作和实际限制。名称和前缀不设选用优先级。同类入口均可按自身公开能力直接使用。显式文件交接按用户授权执行，组合流程的必要依赖通过公开接口和已配置的提供方核验。
+- ET 按其依赖清单使用 pandas 并可选 lxml，WPS 仍仅使用 Python 标准库。每个 Skill 独立说明自身能力、输入格式、操作和实际限制。名称和前缀不设选用优先级。同类入口均可按自身公开能力直接使用。显式文件交接按用户授权执行，组合流程的必要依赖通过公开接口和已配置的提供方核验。
 
 ## 生产命令与本地测试解释器
 
@@ -97,12 +97,13 @@
   ```sh
   uv sync --locked --no-default-groups --no-python-downloads --python 3.12
   uv run --locked --no-default-groups --no-python-downloads --python 3.12 python -I -S -B -c "import sys, pyexpat; print(sys.version, pyexpat.EXPAT_VERSION); assert pyexpat.version_info >= (2, 6, 0)"
-  # 每个套件独立运行；将 wps 替换为 et、ofd 可分别复验。
+  # 标准库套件独立运行；将 wps 替换为 ofd 可分别复验。
   uv run --locked --no-default-groups --no-python-downloads --python 3.12 python -I -S -B tools/run_skill_tests.py skills/wps/scripts/test
   uv run --locked --no-default-groups --no-python-downloads --python 3.12 python -I -S -B tools/run_skill_tests.py tests -p test_skill_loading_benchmark.py
   ```
+  ET 的业务入口使用 `-I -B` 并依赖 pandas。项目验收可用 `uv run --locked --group et --python 3.12 python -I -B tools/run_skill_tests.py skills/et/scripts/test`，测试可选 XML 路径时同时加 `--group et-xml`。
   TL 套件按需用独立组，如 `uv run --locked --group tl-docx --python 3.12 python -I -B tools/run_skill_tests.py skills/tl-docx/scripts/test`；TL-PPTX 同理选 `tl-pptx`，专项独立安装验收仍按其要求预置环境。不要在需导入第三方包的路径加 `-S`，也不要为标准库 Skill 移除 `-S`。更新任一 TL Skill 的直接依赖时，同步根配置的对应组并运行 `uv lock`；生产依赖仍以该 Skill 的 requirements.txt 为准。
-- 使用独立部署解释器不改变非 `tl-` Skill 原有的标准库、外部软件或安装限制，也不放宽独立运行、路径、输入保护、归档清理、代码质量和测试验收要求。组件依赖与维护工具分开管理；随包公共运行时仍遵守其来源契约。
+- 使用独立部署解释器仍须遵守各 Skill 声明的标准库、第三方组件、外部软件及安装约束，也不放宽独立运行、路径、输入保护、归档清理、代码质量和测试验收要求。组件依赖与维护工具分开管理；随包公共运行时仍遵守其来源契约。
 
 ## 更新时的依赖与说明一致性
 

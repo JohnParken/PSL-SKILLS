@@ -318,7 +318,7 @@ class ContentPageTests(unittest.TestCase):
         raw = package(''.join(f'<c r="A{i}" t="inlineStr"><is><t>row{i}</t></is></c>' for i in range(1, 501)))
         with tempfile.TemporaryDirectory() as task:
             Path(task, 'input.et').write_bytes(raw)
-            command = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'et_cli.py'), 'run', 'input.et']
+            command = [sys.executable, '-I', '-B', str(SCRIPTS / 'et_cli.py'), 'run', 'input.et']
             def invoke(*args, input_name='input.et'):
                 cli = list(command)
                 cli[cli.index('input.et')] = input_name

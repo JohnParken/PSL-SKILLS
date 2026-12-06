@@ -1,0 +1,69 @@
+# 跨工作表统计与文档交接
+
+完成主入口只读自检后，在任务目录执行一次计算。stdin 为完整查询 JSON，也可用 `--query 查询.json`。几百行以上只预读必要表头和取数规则，再把完整范围提交给脚本。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/et_cli.py\" compute --query \"月报查询.json\" --output-temp \"月报计算.json\"")
+```
+
+`compute --capabilities` 返回接口版本、输入输出 schema 和可用选项。下例先按机构编号补充区域，然后按机构和月份汇总，单位转换只作用于显示值。
+
+```json
+{
+  "schema_version": "tabular_compute_v1",
+  "sources": {
+    "fact": {"file": "明细.et", "sheet": "明细", "range": "A1:E5001", "header_rows": 1,
+      "types": {"机构编号": "text", "金额": "decimal", "日期": "date"}},
+    "dim": {"file": "明细.et", "sheet": "机构", "range": "A1:B101", "header_rows": 1,
+      "types": {"机构编号": "text"}}
+  },
+  "from": "fact",
+  "lookups": [{"source": "dim", "on": [{"left": "机构编号", "right": "机构编号"}],
+    "cardinality": "many_to_one", "select": {"区域": "区域"}, "on_missing": "reject"}],
+  "where": {"and": [
+    {"column": "机构编号", "op": "not_blank"},
+    {"column": "业务类型", "op": "in", "value": ["对公", "零售"]}
+  ]},
+  "date_buckets": [{"column": "日期", "as": "月份", "unit": "month"}],
+  "group_by": ["机构编号", "月份"],
+  "aggregates": {
+    "金额": {"op": "sum", "column": "金额", "where": {"column": "状态", "op": "eq", "value": "已入账"}},
+    "笔数": {"op": "count"}
+  },
+  "derived": {
+    "同比": {"op": "period_change", "metric": "金额", "partition_by": ["机构编号"],
+      "period": "月份", "offset": 12, "on_missing": "blank", "zero_denominator": "blank"}
+  },
+  "formats": {
+    "金额": {"scale": "0.0001", "decimals": 2, "thousands": true, "suffix": "万元"},
+    "同比": {"percent": true, "decimals": 2}
+  },
+  "output": {"layout": "keyed", "key_by": ["机构编号", "月份"]}
+}
+```
+
+## 输入与计算
+
+| 字段 | 约定 |
+|---|---|
+| `sources`、`from` | 提供 1–16 个命名来源和事实来源名。每个来源要求 `file`、`sheet`、A1 `range`、物理 `header_rows`（整数或如 `"2:3"`）。输入为任务顶层裸文件名。可用 `sha256` 绑定输入，`formulas` 选 `cached`（默认）或 `reject`。范围包括保存时隐藏与筛掉的物理行。 |
+| 列名和类型 | 使用唯一表头路径，路径分量用 ` / ` 连接。无表头或重名使用输出于物理预览的列号，例如 `col:A`。可声明 `text`、`decimal`、`date`、`boolean`。文本编号原样保留；数字编号仅在已识别简单零掩码或声明 `{"type":"text","zero_pad":6}` 时补零。数值用原读取得到的精确保存值，明确使用的公式缓存时效未核验。 |
+| `lookups` | 按序补列，`select` 为“新列名 → 维表列名”。维表键唯一；`one_to_one` 同时验证事实键唯一。空键拒绝。缺配默认 `reject`，可显式选 `blank` 并核对未匹配行数。 |
+| `where` | `and` 或 `or` 包含子条件数组，可嵌套。条件含 `column`、`op`、可选 `value`。比较支持 `eq/ne/lt/le/gt/ge`，列表支持 `in/not_in`，文本支持文字字面量 `contains/startswith`，无值条件为 `is_blank/not_blank`。空格和大小写原样比较；空值不满足普通比较。未声明类型时维持保存值与条件各自的类型，整数和十进制数可精确比较，文字与数字不会互相强转。不同类型的非空值不满足标量比较。声明 `decimal` 时支持十进制字符串常量。 |
+| `date_buckets` | 日期类型接受 ISO `YYYY-MM-DD` 文本与工作簿 1900/1904 的保存序列。序列的小数时间部分不影响日期分桶；1900 系统从序列 1 起算并拒绝伪日期 60，1904 系统从序列 0 起算。超出各纪元可表示日期范围或未知纪元时拒绝。桶单位为 `year/quarter/month`。 |
+| `aggregates` | `sum/count/count_distinct/min/max/mean/median/quantile`。`count` 省略 `column` 时计行，指定列时计非空。分位数传 0–1 的 `q`，相邻排序值线性插值。无可用数字时数值指标为空。指标级 `where` 作用于全局筛选后的组。 |
+| `derived` | 依声明顺序计算。四则 `add/subtract/multiply/divide` 的 `left/right` 接收十进制常量或 `{"metric":"金额"}`。同比与环比共用 `period_change`，按日历桶回看 `offset`，声明其余组键为 `partition_by`。缺期 `on_missing` 默认 `reject`，可设 `blank`。比率与 `share` 的零分母默认 `reject`，可设 `blank`。 |
+| 排名与 TopN | `derived` 的 `{"op":"rank","metric":"金额","partition_by":["月份"]}` 产生竞争排名，同值同名次。顶层 `top_n` 含 `metric`、`n`、可选 `partition_by`、`descending`、`ties`（`include` 或 `truncate`），在派生完成后应用；并列截断沿源分组顺序。 |
+| `pivot` | 可选 `{"rows":["区域"],"columns":["月份"],"metrics":["金额","笔数"]}`。在匹配事实行上按两轴重新聚合，支持基础指标及其条件，空交叉为 null。按轴首次出现顺序输出；顶层 TopN 只作用于分组结果。 |
+| `formats` | 可选十进制 `scale`、0–20 位 `decimals`、`thousands`、`percent`、`suffix`。保留未放缩的 `raw`；`display` 执行设置。金额求和使用精确十进制，均值和除法使用 34 位有效数字，格式化采用 half-even。 |
+
+## 输出、使用和清理
+
+- `tabular_compute_result_v1` 输出完整分组或按键结果、可选透视矩阵、来源范围、摘要、覆盖和公式缓存依据。按键字段应为非空文本或日期，必须唯一。索引用有序 JSON 数组编码，例如 `["001","2026-11"]`。每项 `values` 以指标名定位，含 `raw` 和 `display`。十进制 `raw` 为字符串。
+- 退出 0 为 `ok`，退出 3 为 `partial`，退出 1 为拒绝或失败，CLI 参数错误为 2。核对来源局部缺口；文档回填只接受 `ok`。若 stdout 的完整结果超过 32 KiB，计算命令返回预算错误，不返回截断 JSON。
+- 预计输出较大或需要直接回填时，在同一调用给 `--output-temp`（上限 16 MiB）。文件预登记并独占创建，回执含 `result_file`、`sha256`、`bytes`、`cleanup_manifest`。将前两个字段交给文档编辑脚本。该文件仅用于任务交接。
+- 消费、停止或失败后，调用原提供方的 `compute --cleanup <回执中的清理清单裸文件名>`。要求 `cleanup_complete=true`；文件身份变化报告清理未完成。清单只登记计算中间件，文档的发布和归档仍由文档入口处理。
+
+ET 接受当前解析器支持的 ET/ETT 及有限兼容旧 XLS。BIFF 数字受保存的二进制精度约束。可选 lxml 为已通过安全校验的较大工作表提供流式解析，包含空白命名空间 URI 的工作表走标准库。lxml 在交付首行前拒绝已通过安全校验的 XML 时，自动用标准库重读同一部件。已交付行后发生解析错误时，报告工作表读取缺口。经确认有损坏 XML 需核查时可显式加 `--recover-xml`，恢复仅处理可安全解析的工作表语法错误，结论固定为 `partial`。解析与恢复共用同一资源预算，超限按资源错误返回。
+
+来源报告保留原 `source_status` 及诊断。若仅有元数据缺口、解析器确认工作簿单元格值覆盖完整，且所选区域没有不可用值或合并问题，计算可返回 `ok`。已保存且可用的公式缓存计入 `formula_caches_used`，时效仍未经核验。缺失或错误缓存、值覆盖缺口及实际修复 XML 后的结果仍为 `partial`。

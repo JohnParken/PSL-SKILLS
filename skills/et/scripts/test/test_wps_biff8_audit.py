@@ -175,7 +175,7 @@ class Biff8AuditTests(unittest.TestCase):
             original = synthetic_cfb({'Workbook': workbook()})
             path.write_bytes(original)
             result = subprocess.run(
-                [sys.executable, '-I', '-S', '-B',
+                [sys.executable, '-I', '-B',
                  str((Path(__file__).resolve().parents[1] / 'wps_biff8_audit.py')), str(path)],
                 capture_output=True, text=True, timeout=20)
             self.assertIn(result.returncode, (0, 3), result.stdout + result.stderr)

@@ -21,7 +21,7 @@ class EtCliTests(unittest.TestCase):
     def test_cli_check_flag(self):
         script = Path(__file__).resolve().parents[1] / 'read_et.py'
         proc = subprocess.run(
-            [sys.executable, '-I', '-S', '-B', str(script), '--check'],
+            [sys.executable, '-I', '-B', str(script), '--check'],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -39,7 +39,7 @@ class EtCliTests(unittest.TestCase):
             file_path.write_bytes(cfb_data)
             script = Path(__file__).resolve().parents[1] / 'read_et.py'
             proc = subprocess.run(
-                [sys.executable, '-I', '-S', '-B', str(script), str(file_path)],
+                [sys.executable, '-I', '-B', str(script), str(file_path)],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,

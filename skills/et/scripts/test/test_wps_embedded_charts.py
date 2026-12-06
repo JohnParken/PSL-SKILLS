@@ -153,7 +153,7 @@ class EmbeddedChartTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'chart.et'
             path.write_bytes(data)
-            process = subprocess.run([sys.executable, '-I', '-S', '-B',
+            process = subprocess.run([sys.executable, '-I', '-B',
                                       str(Path(__file__).resolve().parents[1] / 'read_et.py'),
                                       str(path)],
                                      capture_output=True, text=True, check=False)

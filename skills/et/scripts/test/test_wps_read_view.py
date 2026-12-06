@@ -97,7 +97,7 @@ class WpsViewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.et'
             path.write_bytes(payload(1))
-            command = [sys.executable, '-I', '-S', '-B', script, './source.et', '--page-size', '1']
+            command = [sys.executable, '-I', '-B', script, './source.et', '--page-size', '1']
             first = subprocess.run(command, cwd=tmp, capture_output=True, text=True)
             self.assertEqual(first.returncode, 3)
             result = json.loads(first.stdout)
@@ -119,7 +119,7 @@ class WpsViewTests(unittest.TestCase):
             for suffix in ('et', 'ett'):
                 name = 'source.' + suffix
                 (Path(tmp) / name).write_bytes(raw)
-                command = [sys.executable, '-I', '-S', '-B', script, './' + name]
+                command = [sys.executable, '-I', '-B', script, './' + name]
                 result = subprocess.run(command + ['--summary'], cwd=tmp, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 3, result.stderr)
                 self.assertEqual(json.loads(result.stdout)['total_items'], 3)
@@ -138,13 +138,13 @@ class WpsViewTests(unittest.TestCase):
                         break
                 self.assertEqual(refs, ['A1', 'A2', 'A3'])
             (Path(tmp) / 'word.wps').write_bytes(synthetic_cfb({'WordDocument': b'not a workbook'}))
-            result = subprocess.run([sys.executable, '-I', '-S', '-B', script, './word.wps', '--summary'], cwd=tmp, capture_output=True, text=True)
+            result = subprocess.run([sys.executable, '-I', '-B', script, './word.wps', '--summary'], cwd=tmp, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertNotEqual(json.loads(result.stdout).get('status'), 'ok')
 
     def test_check_options_refused_and_schema_is_not_full_adapter_input(self):
         script = str((Path(__file__).resolve().parents[1] / 'read_wps.py'))
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', script, '--check', '--summary'], capture_output=True, text=True)
+        child = subprocess.run([sys.executable, '-I', '-B', script, '--check', '--summary'], capture_output=True, text=True)
         self.assertEqual(child.returncode, 2)
         self.assertEqual(child.stdout, '')
         self.assertEqual(project(source(), b'x', {})['schema_version'], 'wps_read_view_v1')
@@ -155,7 +155,7 @@ class WpsViewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'source.et').write_bytes(raw)
             def run(*args):
-                return subprocess.run([sys.executable, '-I', '-S', '-B', script, './source.et', *args], cwd=tmp, capture_output=True, text=True)
+                return subprocess.run([sys.executable, '-I', '-B', script, './source.et', *args], cwd=tmp, capture_output=True, text=True)
             child = run('--profile', 'full')
             self.assertIn(child.returncode, (0, 3))
             self.assertEqual(json.loads(child.stdout)['schema_version'], read_bytes(raw)['schema_version'])

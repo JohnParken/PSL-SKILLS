@@ -348,7 +348,7 @@ class SheetTests(unittest.TestCase):
             path = Path(tmp) / 'source.et'
             path.write_bytes(package('<c r="A1"><v>0.1234567890123456789</v></c>'))
             process = subprocess.run(
-                [sys.executable, '-I', '-S', '-B',
+                [sys.executable, '-I', '-B',
                  str((Path(__file__).resolve().parents[1] / 'read_wps.py')), str(path)],
                 capture_output=True, text=True, env={'PATH': ''}, timeout=10)
             self.assertIn(process.returncode, (0, 3), process.stderr)

@@ -9,7 +9,7 @@ import unittest
 from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
-READERS = ("dps", "tl-docx", "et", "ofd", "pptx", "tl-pptx", "wps", "table-workflow")
+READERS = ("dps", "tl-docx", "et", "ofd", "pptx", "tl-pptx", "wps")
 AUDIT = r"""
 import os, runpy, sys
 script, *args = sys.argv[1:]
@@ -68,7 +68,7 @@ class MinimalRuntimeChecks(unittest.TestCase):
                      "不递归", "不保证宿主的实际加载顺序"):
             self.assertIn(rule, navigation)
         self.assertFalse((ROOT / "skills/artifact-lifecycle").exists())
-        for skill, reference in (("tl-pptx", "workflows.md"), ("table-workflow", "plan-contract.md")):
+        for skill, reference in (("tl-pptx", "workflows.md"),):
             lifecycle = (ROOT / "skills" / skill / "references" / reference).read_text(encoding="utf-8")
             for marker in ('/scripts/lifecycle.py" check', "status=environment-ok", "task_writable=true"):
                 self.assertIn(marker, lifecycle)
@@ -95,7 +95,8 @@ class MinimalRuntimeChecks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for name, script, args, marker in commands:
                 with self.subTest(skill=name):
-                    command = [sys.executable, "-I", "-S", "-B", "-c", AUDIT,
+                    flags = ["-I", "-B"] if name == "et" else ["-I", "-S", "-B"]
+                    command = [sys.executable, *flags, "-c", AUDIT,
                                str(ROOT / "skills" / name / "scripts" / script), *args]
                     result = subprocess.run(command, cwd=directory, capture_output=True, text=True, check=False, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -113,28 +114,6 @@ class MinimalRuntimeChecks(unittest.TestCase):
     def test_pptx_write_probe_remains_not_requested(self):
         with tempfile.TemporaryDirectory() as directory:
             self.assert_write_probe_not_requested(directory, "pptx", "pptx.py", ["check"], "write_probe", "not_run")
-
-    def test_workflow_write_probe_remains_not_requested(self):
-        if sys.version_info < (3, 12) or expat.version_info < (2, 6, 0):
-            self.skipTest("Workflow requires Python >=3.12 and Expat >=2.6")
-        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory(prefix="tl-xlsx-provider-") as installation:
-            probe = ("from importlib.util import find_spec; import sys; "
-                     "sys.exit(3) if not all(find_spec(name) for name in ('openpyxl', 'pandas')) else print(sys.prefix)")
-            interpreter = subprocess.run(
-                [sys.executable, "-I", "-B", "-c", probe], capture_output=True, text=True, timeout=20,
-            )
-            if interpreter.returncode == 3:
-                self.skipTest("Workflow requires the TL-XLSX test interpreter with openpyxl and pandas")
-            self.assertEqual(interpreter.returncode, 0, interpreter.stderr)
-            provider = Path(installation) / "tl-xlsx"
-            shutil.copytree(ROOT / "skills/tl-xlsx", provider,
-                            ignore=shutil.ignore_patterns("__pycache__", ".venv", "test"))
-            (provider / "scripts" / ".venv").symlink_to(Path(interpreter.stdout.strip()).resolve())
-            self.assert_write_probe_not_requested(
-                directory, "table-workflow", "table_workflow.py",
-                ["check", "--xlsx-root", str(provider), "--et-root", str(ROOT / "skills/et")],
-                "task_writable", "not_checked",
-            )
 
 
 if __name__ == "__main__":

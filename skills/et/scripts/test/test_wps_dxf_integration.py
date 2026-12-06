@@ -66,7 +66,7 @@ class DxfIntegrationTests(unittest.TestCase):
             path.write_bytes(data)
             for script in ('read_wps.py', 'wps_biff8.py'):
                 process = subprocess.run(
-                    [sys.executable, '-I', '-S', '-B',
+                    [sys.executable, '-I', '-B',
                      str((Path(__file__).resolve().parents[1] / script)), str(path)],
                     capture_output=True, text=True, timeout=5, env={'PATH': ''})
                 self.assertEqual(process.returncode, 3, process.stderr)

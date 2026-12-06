@@ -150,7 +150,7 @@ class ContentProfileTests(unittest.TestCase):
         raw = synthetic_cfb({'Workbook': workbook()})
         with tempfile.TemporaryDirectory() as task:
             Path(task, 'input.et').write_bytes(raw)
-            command = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'read_et.py'), 'input.et']
+            command = [sys.executable, '-I', '-B', str(SCRIPTS / 'read_et.py'), 'input.et']
             def invoke(*args):
                 run = subprocess.run(command + list(args), cwd=task, capture_output=True, text=True, check=False)
                 self.assertIn(run.returncode, (0, 1, 3), run.stderr)

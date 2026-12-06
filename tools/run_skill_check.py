@@ -18,9 +18,10 @@ import secrets
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_LIMIT = 65536
 SKILLS = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
-          'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf',
+          'skill-development-standards', 'tl-docx', 'tl-pdf',
           'tl-pptx', 'tl-xlsx', 'wps')
 CHECKS = {
+    'et': ('et/scripts/et_cli.py', ['run', '--check'], 'environment-ok'),
     'wps': ('wps/scripts/read_wps.py', ['--check'], 'environment-ok'),
     'ofd': ('ofd/scripts/read_ofd.py', ['--check'],
             'environment-ok Python>=3.10 Expat>=2.6.0 stdlib-only'),
@@ -103,7 +104,8 @@ def run_check(check_id, *, task_dir='.', skill=None, timeout=30):
             script = ROOT / 'skills' / relative
         else:
             raise ValueError('Unknown check; general-writing has manual prerequisites, not a script')
-        report['argv'] = [sys.executable, '-I', '-S', '-B', str(script), *args]
+        flags = ['-I', '-B'] if check_id == 'et' else ['-I', '-S', '-B']
+        report['argv'] = [sys.executable, *flags, str(script), *args]
         report['task_dir'] = str(directory)
         if not script.is_file():
             raise ValueError('Check entry is missing')

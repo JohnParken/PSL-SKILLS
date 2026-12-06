@@ -1,5 +1,26 @@
 """Conservative merge geometry for explicit, matching physical RTF cell grids."""
 
+
+def verify_tail_row_definitions(row, definitions):
+    """Confirm one-to-one physical cells and ordered cellx definitions for a tail row."""
+    if not row or len(row) != len(definitions):
+        return False
+    boundaries = []
+    origin = None
+    for definition in definitions:
+        right = definition.get('right')
+        row_left = definition.get('row_left', 0)
+        if type(right) is not int or type(row_left) is not int:
+            return False
+        if origin is None:
+            origin = row_left
+        elif row_left != origin:
+            return False
+        boundaries.append(right)
+    if not boundaries or boundaries[0] <= origin:
+        return False
+    return all(left < right for left, right in zip(boundaries, boundaries[1:]))
+
 def recover_merges(rows, definitions):
     """Return inclusive merge rectangles; never alter or concatenate cell text."""
     if len(rows) != len(definitions) or not rows:

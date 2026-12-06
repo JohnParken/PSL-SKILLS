@@ -1,6 +1,8 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261205.2047.4765`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.0033.0320`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+
+`run_xlsx_task.py compute` 在类型保真读取后执行条件聚合、日期分桶、透视、维表关联和组后派生；按键 JSON 可用于文档填表。混合类型谓词保留文字编号和十进制数的区别，日期序列按工作簿纪元校验。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
 主入口提供有界概况和两张工作表的创建示例。概况预览行数随 `read --summary` 传入。新建校验报告错误工作表的索引、字段和允许字段。 [常用入口](../../skills/tl-xlsx/SKILL.md)
 
@@ -57,9 +59,9 @@
 2. **二维布局预览、pandas 画像与静态公式审计（`preview` / `pandas-profile` / `audit-formulas`）**
    - [tl_xlsx_preview_audit.py](../../skills/tl-xlsx/scripts/tl_xlsx_preview_audit.py) 提供二维有界预览 `preview`（`tl_xlsx_table_preview_v1`，`--max-rows` 1..50，最多 64 列，附交叠合并、结构表与公式格摘要）与只读静态公式审计 `audit-formulas`（`tl_xlsx_formula_audit_v1`，回报缺缓存总数、最多 100 个坐标和省略数，另报公式错误与告警）；
    - [tl_pandas_tabular.py](../../skills/tl-xlsx/scripts/tl_pandas_tabular.py) 提供安全校验后的 `pandas-profile`（`tl_xlsx_pandas_profile_v1`）结构与数据质量画像。
-3. **`openpyxl` 增强写入与 `table-workflow` 协同**
+3. **`openpyxl` 增强写入与内聚模板填报（`workflow`）**
    - [tl_openpyxl_write.py](../../skills/tl-xlsx/scripts/tl_openpyxl_write.py) 为 `create`/`edit` 新增单元格直设 `number_format`（保留原有字体/填充/边框并派生数字格式槽位），为 `create` 新增原生可编辑 `sheets[].charts`（`bar`/`column`/`line`/`pie`/`area`/`scatter` 并同步回填 `numCache`/`strCache`），并为 `edit` 提供受控 `--allow-shared-formulas` 选项（允许编辑含未触碰共享/数组公式的工作表上的普通单元格，同时拒绝覆写共享/数组公式格）；
-   - 通过 [xlsx_cli.py](../../skills/tl-xlsx/scripts/xlsx_cli.py) 与 `table-workflow`（`--xlsx-root` 指向本技能）无缝对接。
+   - 内置 `xlsx_workflow.py`（经 [xlsx_cli.py](../../skills/tl-xlsx/scripts/xlsx_cli.py) `run workflow` 与 [run_xlsx_task.py](../../skills/tl-xlsx/scripts/run_xlsx_task.py) `--apply-plan` 调用），在进程内完成多源去重聚合、维表补列、勾稽与既有 XLSX 模板受控回填，并可消费 `et` 导出的完整只读 JSON。
 
 ## 构建、分发与回归
 

@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 纯指导 | general-writing、document-navigation | 素材与入口可读即推进，不执行探针或环境命令；按需交接 |
 | PDF 仅读 | tl-pdf | 自检解释器与依赖，核对顶层普通文件后直接读取，JSON 仅写 stdout |
-| 读取/可选写出 | docx、tl-docx、xlsx、et、ofd、pptx、wps、table-workflow | 指定最小读取自检，附件仅定位任务顶层；生成、编辑、导出、缓存或实际临时写入才核对写入能力 |
+| 读取/可选写出 | docx、tl-docx、xlsx、et、ofd、pptx、wps | 指定最小读取自检，附件仅定位任务顶层；生成、编辑、导出、缓存或实际临时写入才核对写入能力 |
 | 有副作用生命周期 | 各 Skill 的随包入口 | 归档、登记及清理按各入口执行写入自检；纯读取不调用 |
 | 仓库维护 | skill-development-standards | 只读检查不建写探针；目标是明确仓库位置，不限业务附件顶层 |
 
@@ -17,3 +17,5 @@ DOCX 报告分页可按既有契约尝试受控缓存，缓存不可写时仍退
 检查器的结构通过不证明模型未调用其他工具。本轮未修改 DeepAgents 宿主，无法由 Skill 强制禁止侦察、重复加载或保证工具回传；生产日志里的重复加载和挂载输出也不足以证明解析失败。真实容器、模型执行轨迹、Office视觉和用户附件验收须分别记录。
 
 验收记录见 [本轮验证](maintenance/minimal-runtime-checks-20261114.md)。
+
+ET 的仅读自检使用 `-I -B`，核对必需的 pandas 与可选的 lxml。统计 stdout 不触发写入；指定 `compute --output-temp` 后才登记并写入任务内交接文件。

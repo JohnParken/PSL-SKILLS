@@ -7,6 +7,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from wps_access import ParseError
+from wps_rtf_cell_format import build_cell_format
 from wps_rtf_visibility import RtfVisibility
 
 
@@ -53,6 +54,7 @@ class RtfStreamParser:
 
         self.group_depth = 0
         self.paragraph_format: Dict[str, Any] = {}
+        self.character_format: Dict[str, Any] = {'bold': False, 'size_pt': 12.0, 'color_idx': 0}
         self.page_properties: Dict[str, int] = {}
         self.skip_group_depth: Optional[int] = None
         self.skip_destination: Optional[str] = None
@@ -66,14 +68,26 @@ class RtfStreamParser:
         self.in_table = False
         self.current_row: List[Dict[str, str]] = []
         self.current_cell: List[str] = []
+        self.current_row_formats: List[Dict[str, Any]] = []
+        self.current_cell_runs: List[Dict[str, Any]] = []
+        self.current_cell_paragraphs: List[Dict[str, Any]] = []
+        self.current_cell_alignment: Optional[str] = None
         self.current_table: List[List[Dict[str, str]]] = []
+        self.current_table_cell_formats: List[List[Dict[str, Any]]] = []
+        self.current_header_rows: List[int] = []
+        self.current_row_header = False
         self.tables: List[Dict[str, Any]] = []
+        self.color_table: List[tuple] = []
+        self.current_color: Dict[str, int] = {}
+        self.current_color_invalid = False
+        self.color_table_started = False
         self.merge_markers = 0
         self.captured_merge_markers = 0
         self.row_definitions: List[List[Dict[str, Any]]] = []
         self.current_definitions: List[Dict[str, Any]] = []
         self.current_definition: Dict[str, Any] = {}
         self.row_left = 0
+        self.tail_row_pending = False
 
         self.geometry_issues: List[Dict[str, Any]] = []
         self.pinned_issues: Dict[str, Dict[str, Any]] = {}
@@ -139,10 +153,101 @@ class RtfStreamParser:
             return raw.decode('utf-16le', errors='replace')
 
     def emit_text(self, value, start, end):
+        if self.tail_row_pending and value:
+            self._finish_tail_row(carry_definitions=True)
         retained = self.visibility.emit(value, start, end, 'table_cell' if self.in_table else 'paragraph')
         if retained:
-            (self.current_cell if self.in_table else self.current_para).append(value)
+            if self.in_table:
+                self.current_cell.append(value)
+                self._append_table_run(value)
+            else:
+                self.current_para.append(value)
         return retained
+
+    def _append_table_run(self, value):
+        """Retain bold and size changes alongside the decoded cell text."""
+        if self.current_cell_alignment is None:
+            self.current_cell_alignment = self.paragraph_format.get('alignment', 'ql')
+        style = dict(self.character_format)
+        if self.current_cell_runs and {
+                key: value for key, value in self.current_cell_runs[-1].items() if key != 'text'
+        } == style:
+            self.current_cell_runs[-1]['text'] += value
+        else:
+            self.current_cell_runs.append({'text': value, **style})
+
+    def _finish_table_paragraph(self, *, force=False):
+        if not self.current_cell_runs and not force:
+            return
+        alignment = self.current_cell_alignment or self.paragraph_format.get('alignment', 'ql')
+        runs = self.current_cell_runs
+        if not runs:
+            runs = [{'text': '', **self.character_format}]
+        self.current_cell_paragraphs.append({
+            'alignment': alignment,
+            'runs': runs,
+        })
+        self.current_cell_runs = []
+        self.current_cell_alignment = None
+
+    def _append_cell_format(self, cell_text):
+        self._finish_table_paragraph()
+        self.current_row_formats.append(build_cell_format(
+            cell_text,
+            self.current_cell_paragraphs,
+            self.current_definitions,
+            len(self.current_row),
+            self.character_format,
+        ))
+        self.current_cell_paragraphs = []
+
+    @staticmethod
+    def _apply_row_definitions(cell_formats, definitions):
+        for cell_index, cell_format in enumerate(cell_formats):
+            background = definitions[cell_index].get('bg_color_idx', 0) if cell_index < len(definitions) else 0
+            if background:
+                cell_format['bg_color_idx'] = background
+            else:
+                cell_format.pop('bg_color_idx', None)
+
+    def _finish_tail_row(self, *, accepted=False, carry_definitions=False):
+        """Resolve cells followed by row definitions without guessing on ambiguous input."""
+        if not self.tail_row_pending:
+            return
+        definitions = self.current_definitions
+        pending_definition = self.current_definition
+        row_left = self.row_left
+        row_header = self.current_row_header
+        verified = False
+        for definition in definitions:
+            definition['row_left'] = row_left
+        if accepted and not pending_definition:
+            from wps_rtf_geometry import verify_tail_row_definitions
+            verified = verify_tail_row_definitions(self.current_row, definitions)
+        if verified:
+            self._apply_row_definitions(self.current_row_formats, definitions)
+            self.append_row()
+            self.in_table = False
+        else:
+            code = 'rtf_tail_row_definitions_ambiguous' if carry_definitions else 'rtf_tail_row_definitions_unverified'
+            self.add_geometry_issue({
+                'code': code,
+                'table': len(self.tables),
+                'message': 'Tail row definitions were not attached because physical cells and definitions could not be verified',
+            })
+            self.current_definitions = []
+            self.current_definition = {}
+            self.current_row_header = False
+            self.row_left = 0
+            self.append_row()
+            if carry_definitions:
+                self.current_definitions = definitions
+                self.current_definition = pending_definition
+                self.current_row_header = row_header
+                self.row_left = row_left
+                self.in_table = True
+            else:
+                self.in_table = False
 
     def begin_object(self, kind, start, destination_start):
         if not destination_start or not self.group_frames or self.group_depth < 2:
@@ -216,12 +321,20 @@ class RtfStreamParser:
             self.row_definitions = []
             return
         item: Dict[str, Any] = {'rows': self.current_table}
-        has_merges = any(cell.get('h') or cell.get('v') for row in self.row_definitions for cell in row)
-        if has_merges:
+        if self.current_table_cell_formats:
+            item['cell_formats'] = self.current_table_cell_formats
+        if self.current_header_rows:
+            item['header_rows'] = self.current_header_rows
+        if any(self.row_definitions):
             from wps_rtf_geometry import recover_merges
+            has_merge_markers = any(
+                cell.get('h') or cell.get('v')
+                for row in self.row_definitions for cell in row
+            )
             try:
                 merges, boundaries = recover_merges(self.current_table, self.row_definitions)
                 item.update(merges=merges, cell_boundaries_twips=boundaries,
+                            grid_columns=len(boundaries),
                             merge_geometry_status='explicit_grid_recovered')
                 for r0, c0, r1, c1 in merges:
                     if any(self.current_table[r][c]['text']
@@ -233,12 +346,15 @@ class RtfStreamParser:
                         })
             except ValueError as exc:
                 item['merge_geometry_status'] = 'unknown'
-                self.add_geometry_issue({
-                    'code': 'rtf_merge_geometry_not_reconstructed',
-                    'table': len(self.tables), 'message': str(exc),
-                })
+                if has_merge_markers:
+                    self.add_geometry_issue({
+                        'code': 'rtf_merge_geometry_not_reconstructed',
+                        'table': len(self.tables), 'message': str(exc),
+                    })
         self.tables.append(item)
         self.row_definitions = []
+        self.current_table_cell_formats = []
+        self.current_header_rows = []
         self.blocks.append({'type': 'table', 'index': len(self.tables) - 1})
         self.current_table = []
 
@@ -262,19 +378,33 @@ class RtfStreamParser:
 
     def append_cell(self):
         self.require_budget(self.total_cells < self.limits['max_table_cells'], 'RTF table cell budget exceeded')
-        self.current_row.append({'text': self.joined(self.current_cell).strip()})
+        cell_text = self.joined(self.current_cell).strip()
+        self._append_cell_format(cell_text)
+        self.current_row.append({'text': cell_text})
         self.current_cell = []
+        self.current_cell_runs = []
+        self.current_cell_paragraphs = []
+        self.current_cell_alignment = None
         self.total_cells += 1
 
     def append_row(self):
         self.require_budget(self.total_rows < self.limits['max_table_rows'], 'RTF table row budget exceeded')
+        row_index = len(self.current_table)
         self.current_table.append(self.current_row)
+        self.current_table_cell_formats.append(self.current_row_formats)
+        if self.current_row_header:
+            self.current_header_rows.append(row_index)
         self.row_definitions.append(self.current_definitions)
         self.current_row = []
+        self.current_row_formats = []
         self.current_definitions = []
+        self.current_row_header = False
+        self.tail_row_pending = False
         self.total_rows += 1
 
     def recover_pending_row(self):
+        if self.tail_row_pending:
+            self._finish_tail_row()
         incomplete = bool(self.current_cell or self.current_row or self.in_table)
         if self.current_cell or self.current_row:
             if self.current_cell:
@@ -289,6 +419,23 @@ class RtfStreamParser:
 
     def _consume_skipped_escape(self):
         text, length, idx = self.text, self.length, self.idx
+        if self.skip_destination == 'colortbl':
+            color_control = re.match(r'\\(red|green|blue)([0-9]{1,3})(?![0-9A-Za-z])', text[idx:idx + 24])
+            if color_control:
+                component, value = color_control.groups()
+                value = int(value)
+                if value <= 255:
+                    self.current_color[component] = value
+                else:
+                    self.current_color_invalid = True
+                    self.add_geometry_issue({
+                        'code': 'rtf_color_table_invalid',
+                        'message': 'Color table component outside 0..255; shading color is unresolved',
+                    })
+                self.idx += len(color_control.group(0))
+                if self.idx < length and self.text[self.idx] == ' ':
+                    self.idx += 1
+                return
         if self.skip_destination in ('pict', 'object') and text.startswith('\\bin', idx) and (
                 idx + 4 == length or not text[idx + 4].isascii() or not text[idx + 4].isalpha()):
             stop = idx + 4
@@ -380,6 +527,7 @@ class RtfStreamParser:
         self.stack.append((
             self.skip_group_depth, self.skip_destination, self.uc,
             self.codepage, self.codepage_declared, dict(self.paragraph_format),
+            dict(self.character_format),
         ))
         self.visibility.push()
         self.idx += 1
@@ -401,7 +549,8 @@ class RtfStreamParser:
                     self.omitted_related_groups += 1
             pending_format = self.paragraph_format if self.group_depth == 1 and self.current_para else None
             (self.skip_group_depth, self.skip_destination, self.uc,
-             self.codepage, self.codepage_declared, self.paragraph_format) = self.stack.pop()
+             self.codepage, self.codepage_declared, self.paragraph_format,
+             self.character_format) = self.stack.pop()
             self.visibility.pop()
             if pending_format is not None:
                 self.paragraph_format = pending_format
@@ -473,6 +622,11 @@ class RtfStreamParser:
             })
         self.skip_destination = destination
         self.skip_group_depth = self.group_depth
+        if destination == 'colortbl':
+            self.color_table = []
+            self.current_color = {}
+            self.current_color_invalid = False
+            self.color_table_started = False
         self.idx += 1
 
     def _handle_hex_escapes(self):
@@ -524,6 +678,26 @@ class RtfStreamParser:
     def _dispatch_control_word(self, word, num_val, control_start, destination_start, unicode_operand_truncated):
         if word in ('object', 'pict'):
             self.begin_object(word, control_start, destination_start)
+        elif word == 'plain':
+            self.character_format = {'bold': False, 'size_pt': 12.0, 'color_idx': 0}
+        elif word == 'b':
+            self.character_format['bold'] = num_val != 0
+        elif word == 'fs' and num_val is not None:
+            if 2 <= num_val <= 400:
+                self.character_format['size_pt'] = num_val / 2
+            else:
+                self.add_geometry_issue({
+                    'code': 'rtf_invalid_control_operand',
+                    'message': 'Table font size is outside supported bounds',
+                })
+        elif word == 'cf' and num_val is not None:
+            if 0 <= num_val <= 256:
+                self.character_format['color_idx'] = num_val
+            else:
+                self.add_geometry_issue({
+                    'code': 'rtf_color_index_invalid',
+                    'message': 'Character color index is outside the supported range',
+                })
         elif word in {'paperw', 'paperh', 'margl', 'margr', 'margt', 'margb'} and num_val is not None:
             self.page_properties[word] = num_val
         elif word == 'pard':
@@ -553,6 +727,11 @@ class RtfStreamParser:
                     'code': 'rtf_destination_skipped', 'destination': word,
                     'message': 'Object omitted from main content',
                 })
+            if word == 'colortbl':
+                self.color_table = []
+                self.current_color = {}
+                self.current_color_invalid = False
+                self.color_table_started = False
             self.skip_group_depth = self.group_depth
             self.skip_destination = word
         elif word in {'object', 'objdata', 'fldinst'}:
@@ -639,16 +818,34 @@ class RtfStreamParser:
     def _dispatch_table_or_par_word(self, word, num_val, control_start):
         if word == 'par':
             self.flush_hex()
+            if self.tail_row_pending:
+                self._finish_tail_row(carry_definitions=True)
             if self.in_table:
-                self.emit_text('\n', control_start, self.idx)
+                self._finish_table_paragraph(force=True)
+                retained = self.visibility.emit('\n', control_start, self.idx, 'table_cell')
+                if retained:
+                    self.current_cell.append('\n')
                 return
             self.flush_table_if_needed()
             self.append_paragraph()
         elif word == 'trowd':
-            self.recover_pending_row()
+            if self.tail_row_pending:
+                self._finish_tail_row()
+            elif self.current_row and not self.current_cell and not self.current_definitions and not self.current_definition:
+                self.tail_row_pending = True
+                self.row_left = 0
+                self.current_definitions = []
+                self.current_definition = {}
+                self.current_row_header = False
+                return
+            else:
+                self.recover_pending_row()
             self.row_left = 0
             self.current_definitions = []
             self.current_definition = {}
+            self.current_row_header = False
+        elif word == 'trhdr':
+            self.current_row_header = True
         elif word in ('clmgf', 'clmrg', 'clvmgf', 'clvmrg'):
             self.merge_markers += 1
             axis = 'h' if word in ('clmgf', 'clmrg') else 'v'
@@ -662,6 +859,8 @@ class RtfStreamParser:
             self.current_definition[axis] = state
         elif word == 'trleft':
             self.row_left = num_val
+        elif word == 'clcbpat' and num_val is not None:
+            self.current_definition['bg_color_idx'] = num_val
         elif word == 'cellx':
             self.require_budget(self.total_definitions < self.limits['max_cell_definitions'],
                                 'RTF cell definition budget exceeded')
@@ -673,16 +872,25 @@ class RtfStreamParser:
         elif word == 'intbl':
             self.in_table = True
         elif word == 'cell':
+            if self.tail_row_pending:
+                self._finish_tail_row(carry_definitions=True)
             self.flush_hex()
             self.append_cell()
         elif word == 'row':
             self.flush_hex()
+            if self.tail_row_pending:
+                self._finish_tail_row(accepted=True)
+                return
             if self.current_cell:
                 self.recover_pending_row()
             if self.current_row:
                 for definition in self.current_definitions:
                     definition['row_left'] = self.row_left
                 self.append_row()
+            else:
+                self.current_definitions = []
+                self.current_definition = {}
+                self.current_row_header = False
             self.in_table = False
 
     def _handle_plain_char(self, ch):
@@ -707,6 +915,22 @@ class RtfStreamParser:
         """Parse the full RTF stream and update all accumulated state in place."""
         while self.idx < self.length:
             ch = self.text[self.idx]
+            if self.skip_group_depth is not None and self.skip_destination == 'colortbl' and ch == ';':
+                if self.color_table_started:
+                    self.require_budget(len(self.color_table) < 256,
+                                        'RTF color table entry budget exceeded')
+                    self.color_table.append(
+                        None if self.current_color_invalid else tuple(
+                            self.current_color.get(component, 0)
+                            for component in ('red', 'green', 'blue')
+                        )
+                    )
+                else:
+                    self.color_table_started = True
+                self.current_color = {}
+                self.current_color_invalid = False
+                self.idx += 1
+                continue
             if self.skip_group_depth is not None and ch == '\\':
                 self._did_skip_advance = True
                 self._consume_skipped_escape()

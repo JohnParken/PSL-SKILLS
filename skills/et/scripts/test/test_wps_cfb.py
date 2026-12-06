@@ -260,7 +260,7 @@ class CompoundTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'synthetic-container.cfb'
             path.write_bytes(synthetic_cfb())
-            command=[sys.executable,'-I','-S','-B',str((Path(__file__).resolve().parents[1] / 'wps_cfb.py')),str(path)]
+            command=[sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / 'wps_cfb.py')),str(path)]
             before=path.read_bytes()
             run=subprocess.run(command,capture_output=True,text=True,env={'PATH':''})
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
@@ -291,7 +291,7 @@ class FileBoundaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'pipe.et'
             os.mkfifo(path)
-            result = subprocess.run([sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / 'wps_cfb.py')), str(path)], capture_output=True, text=True, timeout=5)
+            result = subprocess.run([sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'wps_cfb.py')), str(path)], capture_output=True, text=True, timeout=5)
             self.assertEqual(result.returncode, 1)
             self.assertIn('regular file', result.stdout)
 

@@ -1,6 +1,6 @@
 # dps · WPS 演示与旧版 PowerPoint 只读提取
 
-Skill 版本 `20261203.1123.4900`。独立安装入口见 [SKILL.md](../../skills/dps/SKILL.md)，分发内容见[运行清单](../../packaging/runtime-manifests/dps.json)。
+Skill 版本 `20261206.0033.0320`。独立安装入口见 [SKILL.md](../../skills/dps/SKILL.md)，分发内容见[运行清单](../../packaging/runtime-manifests/dps.json)。
 
 ## 使用范围
 

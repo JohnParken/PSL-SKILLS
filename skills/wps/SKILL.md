@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261205.0809.5163"
+version: "20261206.0637.5430"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本框及可读图表保存值，支持创建 RTF 内容的 .wps/.rtf、按已读内容重排生成副本，以及将 .docx 导出为 .wps/.rtf/.doc。结果报告读取和格式缺口，编辑限于受控重排，不支持原位无损编辑或 OCR。
 ---
 
@@ -76,10 +76,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 | 分片校验实现、预算范围或 API | `<skill-root>/references/maximum-pagination.md` |
 | 显式 standard 主文预算/续读 | `<skill-root>/references/bounded-reading.md` |
 | 投影、保存修订或详细对象字段 | `<skill-root>/references/content-reading.md` |
+| 紧凑表格预览、按表格索引定向读取 | `<skill-root>/references/content-reading.md#紧凑表格预览` |
 | partial/失败原因、格式能力与专项对象参考 | `<skill-root>/references/reading-assessment.md`；只追当前问题相关链接 |
 | 应用与 DOC 格式版本兼容 | `<skill-root>/references/doc-versions.md` |
 | 自定义版式、列表、页眉页脚、复杂表格 | `<skill-root>/references/generation.md` |
-| 其他文字替换、单元格或批量重排 | `<skill-root>/references/editing.md` |
+| 其他文字替换、单元格、按键值填表或批量重排 | `<skill-root>/references/editing.md` |
 | DOCX 导出兼容格式或二进制 DOC | `<skill-root>/references/exporting.md` |
 | 落盘配置、归档异常、失败收尾或恢复 | `<skill-root>/references/delivery.md` |
 

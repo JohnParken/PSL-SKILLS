@@ -207,7 +207,7 @@ class ReportRowsTests(unittest.TestCase):
                 handle.write(data)
             with query.open('x', encoding='utf-8') as handle:
                 json.dump({'formula_policy': 'cached', 'exclude_rows': [2], 'limit': 0}, handle)
-            process = subprocess.run([sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / 'analyze_et.py')),
+            process = subprocess.run([sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'analyze_et.py')),
                                       str(source), '--sheet', '中文表1', '--range', 'A1:A3', '--query', str(query)],
                                      capture_output=True, text=True, check=False, env={**os.environ, 'PATH': ''})
             self.assertEqual(process.returncode, 3, process.stderr + process.stdout)

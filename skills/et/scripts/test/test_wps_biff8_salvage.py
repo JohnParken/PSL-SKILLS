@@ -186,7 +186,7 @@ class Biff8ToleranceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder)/'example.et'
             p.write_bytes(raw)
-            cmd=[sys.executable,'-I','-S','-B',str((Path(__file__).resolve().parents[1] / 'wps_biff8.py')),str(p)]
+            cmd=[sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / 'wps_biff8.py')),str(p)]
             result=subprocess.run(cmd+['--salvage-unknown-metadata'],text=True,capture_output=True,timeout=20)
             self.assertEqual(result.returncode,3,result.stdout+result.stderr)
             obj=json.loads(result.stdout)
@@ -201,7 +201,7 @@ class Biff8ToleranceTests(unittest.TestCase):
             self.assertNotIn('salvage_requested', default)
             self.assertIn('salvage_option_ignored', [x['code'] for x in obj['issues']])
             entry = Path(__file__).resolve().parents[1] / 'et_cli.py'
-            unified = subprocess.run([sys.executable, '-I', '-S', '-B', str(entry), 'run', str(p), '--profile', 'full'],
+            unified = subprocess.run([sys.executable, '-I', '-B', str(entry), 'run', str(p), '--profile', 'full'],
                                      text=True, capture_output=True, timeout=20)
             self.assertEqual(unified.returncode, 3, unified.stdout + unified.stderr)
             self.assertEqual(json.loads(unified.stdout)['sheets'], default['sheets'])

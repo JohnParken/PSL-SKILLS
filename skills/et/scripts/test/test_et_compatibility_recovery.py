@@ -294,7 +294,7 @@ class OutputIntegrityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as task:
             Path(task, 'source.et').write_bytes(raw)
             script = Path(__file__).resolve().parents[1] / 'et_cli.py'
-            proc = subprocess.run([sys.executable, '-I', '-S', '-B', str(script), 'run', 'source.et',
+            proc = subprocess.run([sys.executable, '-I', '-B', str(script), 'run', 'source.et',
                                    '--profile', 'full', '--summary', '--max-output-chars', '6000', '--max-output-bytes', '6000'],
                                   cwd=task, capture_output=True, timeout=20, check=False)
             self.assertEqual(proc.returncode, 3, proc.stderr + proc.stdout)

@@ -224,7 +224,7 @@ class OutputBudgetTests(unittest.TestCase):
             (work / 'input.et').write_bytes(raw)
             for script, arguments in [('read_et.py', ['--max-output-bytes', '3000']),
                                       ('analyze_et.py', ['--sheet', 'Data', '--range', 'A1:A1', '--preview', '--max-output-bytes', '3000'])]:
-                proc = subprocess.run([sys.executable, '-I', '-S', '-B', str(install / script), './input.et', *arguments],
+                proc = subprocess.run([sys.executable, '-I', '-B', str(install / script), './input.et', *arguments],
                                       cwd=work, capture_output=True, check=False)
                 self.assertIn(proc.returncode, (0, 3), proc.stderr + proc.stdout)
                 self.assertLessEqual(len(proc.stdout), 3000)
@@ -233,11 +233,11 @@ class OutputBudgetTests(unittest.TestCase):
                 argv = [str(install / script), './input.et', *arguments]
                 wrapper = ("import runpy,sys; sys.stdout.reconfigure(encoding='ascii', newline='\\r\\n'); "
                            + 'sys.argv=' + repr(argv) + '; runpy.run_path(sys.argv[0], run_name="__main__")')
-                translated = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', wrapper], cwd=work, capture_output=True, check=False)
+                translated = subprocess.run([sys.executable, '-I', '-B', '-c', wrapper], cwd=work, capture_output=True, check=False)
                 self.assertEqual(translated.returncode, proc.returncode, translated.stderr)
                 self.assertEqual(translated.stdout, proc.stdout)
 
-            command = [sys.executable, '-I', '-S', '-B', str(install / 'analyze_et.py'), './input.et', '--sheet', 'Data', '--range', 'A1:A1', '--preview']
+            command = [sys.executable, '-I', '-B', str(install / 'analyze_et.py'), './input.et', '--sheet', 'Data', '--range', 'A1:A1', '--preview']
             plain = subprocess.run(command, cwd=work, capture_output=True, check=False)
             self.assertNotIn('next_cursor', json.loads(plain.stdout))
             too_small = subprocess.run(command + ['--max-output-bytes', '512'], cwd=work, capture_output=True, check=False)
@@ -254,7 +254,7 @@ class OutputBudgetTests(unittest.TestCase):
             work = Path(directory)
             (work / 'input.et').write_bytes(raw)
             script = Path(__file__).resolve().parents[1] / 'analyze_et.py'
-            command = [sys.executable, '-I', '-S', '-B', str(script), 'input.et',
+            command = [sys.executable, '-I', '-B', str(script), 'input.et',
                        '--sheet', 'Data', '--range', 'A1:A25', '--preview']
             first = subprocess.run([*command, '--max-output-bytes', '5000'], cwd=work, capture_output=True, check=False)
             self.assertIn(first.returncode, (0, 3), first.stderr + first.stdout)

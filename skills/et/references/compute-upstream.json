@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "source_skill_version": "20261206.0033.0320",
+  "license": "Calculation source and copies share the repository source terms. No separate license is declared for these new internal modules. The copied cleanup runtime retains its existing source terms.",
+  "files": {
+    "tabular_compute.py": {
+      "source": "skills/tl-xlsx/scripts/tabular_compute.py",
+      "sha256": "61a445b78084b6d87de0041b638447bcc3c2e5aab7fbe740c8470d8775423c6d"
+    },
+    "tabular_compute_query.py": {
+      "source": "skills/tl-xlsx/scripts/tabular_compute_query.py",
+      "sha256": "521166b887e197da385a8d45ce82e6320713140132149491b956dacfebb17c79"
+    },
+    "tabular_compute_result.py": {
+      "source": "skills/tl-xlsx/scripts/tabular_compute_result.py",
+      "sha256": "a293e492d488ac0e4a92194c8fd98ea300e8b6325636f1bd2d812dac902ec0ec"
+    },
+    "tabular_result_input.py": {
+      "source": "skills/tl-xlsx/scripts/tabular_result_input.py",
+      "sha256": "23024239733097ed02b9469e42428969893e2ec8b6370c7b583700be26adef7c"
+    },
+    "controlled_cleanup.py": {
+      "source": "skills/tl-xlsx/scripts/_artifact_runtime/controlled_cleanup.py",
+      "sha256": "5c76187da59065040112a90431fecb52a40c2f8652a8c9c4d9e08f2f84c0aedb"
+    }
+  }
+}

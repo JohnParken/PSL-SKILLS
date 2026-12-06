@@ -85,7 +85,7 @@ def region(source, sheet, cell_range=None, header=True, formulas='reject',
 
 
 def region_from_book(book, sheet, cell_range=None, header=True, formulas='reject',
-                     header_rows=None, header_exclude=(), include_spanning_headings=False):
+                     header_rows=None, header_exclude=(), include_spanning_headings=False, *, allow_unavailable=False):
     """Analyze an already validated Workbook or load_result_bytes result in memory.
 
     This is not a deserializer: callers must use the native Workbook or the WPS
@@ -128,15 +128,23 @@ def region_from_book(book, sheet, cell_range=None, header=True, formulas='reject
         raise ValueError('Header exclusions/spanning policy require --header-rows')
     cached_refs = set()
     calculated_refs = set()
+    unavailable = Counter()
+    reading_data = False
     def read_cell(ref):
         cell = cells.get(ref, {})
         if cell.get('formula') is not None:
             if formulas == 'reject':
                 raise ValueError('Formula at ' + ref + '; explicitly choose --formulas cached, or recalculate with xlsx_analysis.py --formulas calculate')
             if cell.get('cache_status') != 'unverified' or cell.get('value') is None:
+                if allow_unavailable and reading_data:
+                    unavailable['missing_cache'] += 1
+                    return 'blank', None
                 raise ValueError('Missing formula cache at ' + ref)
             (calculated_refs if calculation is not None else cached_refs).add(ref)
         if cell.get('type') == 'e':
+            if allow_unavailable and reading_data:
+                unavailable['cell_error'] += 1
+                return 'blank', None
             raise ValueError('Excel error at ' + ref + ': ' + str(cell.get('value')))
         return typed_value(cell)
     schema = None
@@ -146,6 +154,7 @@ def region_from_book(book, sheet, cell_range=None, header=True, formulas='reject
                              header_exclude, include_spanning_headings,
                              merge_nodes=book.wps_merges[sheet] if hasattr(book, 'wps_merges') else None)
         data_start = schema['data_first_row']
+    reading_data = True
     rows = [(row, [read_cell(column_name(col)+str(row)) for col in range(c1,c2+1)])
             for row in range(data_start,r2+1)]
     columns = [column_name(col) for col in range(c1,c2+1)]
@@ -161,6 +170,8 @@ def region_from_book(book, sheet, cell_range=None, header=True, formulas='reject
                 'precision': 'exact sums up to 1000 digits; means 34 significant digits, ROUND_HALF_EVEN',
                 'decimals': 'JSON strings; use type tags to distinguish numbers from text',
                 'visibility': 'includes hidden rows/columns and filtered-out rows; merges are not expanded'}
+    if allow_unavailable:
+        metadata['unavailable_cells'] = dict(unavailable)
     if calculation is not None:
         metadata['formula_calculation'] = calculation
         metadata['recalculated_formula_cells'] = len(calculated_refs)

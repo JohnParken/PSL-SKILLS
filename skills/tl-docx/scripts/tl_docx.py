@@ -16,22 +16,12 @@ from zipfile import BadZipFile
 if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from tl_contract import MAX_SPEC, ContractError, ContractParser, UsageError, draft_arguments, failure, read_continuation
+from tl_contract import (CAPABILITIES, MAX_SPEC, ContractError, ContractParser, UsageError, draft_arguments, failure,
+                         read_continuation, table_read_arguments, validate_table_read_arguments)
 
 API_VERSION = 1
 MIN_BUDGET = 512
 DEFAULT_OUTPUT_BUDGET = 32_768
-CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', 'edit-docx', 'validate', 'archive',
-                'threaded-comments', 'official-signature', 'nested-section-page', 'classic-comment-add',
-                'modern-thread-status', 'named-list-start', 'versioned-output', 'resume-cleanup', 'pagination-audit',
-                'raw-ooxml', 'revision-views', 'report-export', 'table-header-mapping', 'template-replacement',
-                'native-role-styles', 'parse-cache', 'tracked-text-replacement', 'part-bundle-roundtrip', 'layout-audit', 'lossless-record-fragments', 'content-first-read',
-                'default-content-read', 'full-record-read', 'visible-content-v2', 'stored-chart-annotations',
-                'creation-content-verification', 'format-run-preservation-guard', 'cache-output-handoff', 'addressed-cell-run-edit',
-                'addressed-header-footer-run-edit', 'structured-errors', 'complete-read-continuation', 'external-format-check',
-                'guarded-merged-cell-origin-edit', 'bounded-resource-screening', 'edit-paragraph-postcondition', 'create-draft']
-
-
 def encode(payload):
     """Encode one complete JSON response using the byte-budget representation."""
     return (json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(',', ':')) + '\n').encode('utf-8')
@@ -147,7 +137,7 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     # Injected/cached reports and structure extraction receive the same limits.
     if raw_report is not None or args.format == 'structure':
         validate_report((records, issues, coverage))
-    enhanced = args.report or args.compact_json or args.table_header or getattr(args, 'content', False)
+    enhanced = args.report or args.compact_json or args.table_header or getattr(args, 'tables_only', False) or getattr(args, 'content', False)
     if enhanced:
         from tl_read_tables import enrich_tables, table_header_arg  # pylint: disable=import-outside-toplevel
         from copy import deepcopy  # pylint: disable=import-outside-toplevel
@@ -157,12 +147,15 @@ def read_result(package, args, raw_report=None, cache_meta=None):
             raise ValueError('A table header may be overridden only once')
         issues = issues + enrich_tables(package, records, overrides)
         records = enhanced_records(package, records, compact=args.compact_json and args.tables != 'rows', points=args.report or getattr(args, 'content', False))
+    if getattr(args, 'tables_only', False):
+        from tl_read_tables import tables_only_projection  # pylint: disable=import-outside-toplevel
+        records, issues, coverage = tables_only_projection(package, records, issues, getattr(args, 'table_index', None))
     document_coverage = coverage
     document_issues = issues
     document_counts = dict(Counter(record['type'] for record in records))
     body_numbers = body_paragraph_numbers(records, package.main) if getattr(args, 'content', False) else {}
     body_paragraph_count = len(body_numbers)
-    selection = args.paragraph_range or args.section or ('headings' if args.headings else 'summary' if args.summary else 'full')
+    selection = 'tables' if getattr(args, 'tables_only', False) else args.paragraph_range or args.section or ('headings' if args.headings else 'summary' if args.summary else 'full')
     if args.headings or args.summary:
         records = [item for _, item in body_paragraphs(records, package.main) if item.get('heading_level') is not None]
     elif args.paragraph_range or args.section:
@@ -191,7 +184,8 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     if enhanced or args.revisions or args.include_related is not None or args.format == 'structure' or args.section_occurrence:
         options = {'format': args.format, 'revisions': args.revisions, 'include_related': args.include_related,
                    'parts': args.xml_part, 'report': args.report, 'compact': args.compact_json, 'tables': args.tables,
-                   'table_header': args.table_header, 'section_occurrence': args.section_occurrence}
+                   'table_header': args.table_header, 'section_occurrence': args.section_occurrence,
+                   **({'tables_only': True, 'table_index': args.table_index} if getattr(args, 'tables_only', False) else {})}
         meta.update(options=options)
         binding_fields.append(options)
     if getattr(args, 'content', False):
@@ -221,8 +215,10 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     if args.format == 'structure':
         meta['view'] = 'structure'
     elif enhanced and not getattr(args, 'content', False):
-        meta['view'] = 'compact' if args.compact_json and args.tables != 'rows' else 'report'
-    if args.compact_json and args.tables != 'rows':
+        meta['view'] = 'tables' if getattr(args, 'tables_only', False) else 'compact' if args.compact_json and args.tables != 'rows' else 'report'
+    if getattr(args, 'tables_only', False):
+        meta['table_rows_omitted'] = coverage['tables']['omitted_rows']
+    elif args.compact_json and args.tables != 'rows':
         meta['table_rows_omitted'] = sum(item['row_count'] for item in records if item['type'] == 'table') - counts.get('table_row', 0)
     if cache_meta is not None:
         meta['cache'] = cache_meta
@@ -810,6 +806,7 @@ def arguments(argv):
     report_view.add_argument('--report', action='store_true')
     report_view.add_argument('--compact-json', action='store_true')
     reader.add_argument('--tables', choices=('summary', 'rows'))
+    table_read_arguments(reader)
     reader.add_argument('--table-header', action='append', default=[])
     reader.add_argument('-o', '--output')
     reader.add_argument('--delivery', action='store_true')
@@ -864,7 +861,7 @@ def arguments(argv):
     if args.action == 'create' and (args.draft is None) != (args.draft_bytes is None):
         parser.error('--draft and --draft-bytes must be supplied together')
     if args.action == 'read':
-        alternate_view = args.format != 'json' or any((args.report, args.compact_json, args.summary, args.headings, args.tables))
+        alternate_view = args.format != 'json' or any((args.report, args.compact_json, args.summary, args.headings, args.tables, args.tables_only))
         if args.content and alternate_view:
             parser.error('--content cannot be combined with another explicit output view')
         if args.full and alternate_view:
@@ -902,6 +899,7 @@ def arguments(argv):
             parser.error('Report table options require JSON output')
         if args.tables and not args.compact_json:
             parser.error('--tables requires --compact-json')
+        validate_table_read_arguments(args, parser)
         args._bounded_stdio = args.output is None
         if args._bounded_stdio and args.max_output_bytes is not None and args.max_output_bytes > DEFAULT_OUTPUT_BUDGET:
             parser.error('Stdout byte budget must be at most 32768')

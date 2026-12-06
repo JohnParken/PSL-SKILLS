@@ -259,3 +259,87 @@ def verify_cell_text_change(before, after, operation):
         _require((node.tag, dict(node.attrib), node.text) == (tag, attributes, content))
         _require(node.tail is None and len(node) == 0 and node.nsmap == new_run.nsmap)
     verify_xml_preserved(before, after, target_pair=(old_run, new_run))
+
+
+def _table_cell(root, table_index, row_index, cell_index):
+    """Select a physical top-level body cell without merged-cell aliases."""
+    body = root.find(qn('w:body'))
+    _require(body is not None)
+    tables = body.findall(qn('w:tbl'))
+    _require(type(table_index) is int and 0 <= table_index < len(tables))
+    rows = tables[table_index].findall(qn('w:tr'))
+    _require(type(row_index) is int and 0 <= row_index < len(rows))
+    cells = rows[row_index].findall(qn('w:tc'))
+    _require(type(cell_index) is int and 0 <= cell_index < len(cells))
+    return cells[cell_index]
+
+
+def _verify_filled_cell(before, after, expected_text):
+    """Permit only cell text flattening while retaining first paragraph/run formatting."""
+    _require(_metadata(before) == _metadata(after))
+    old_props, new_props = before.findall(qn('w:tcPr')), after.findall(qn('w:tcPr'))
+    _require(len(old_props) <= 1 and len(new_props) == len(old_props))
+    if old_props:
+        verify_xml_preserved(old_props[0], new_props[0])
+    old_paragraphs, new_paragraphs = before.findall(qn('w:p')), after.findall(qn('w:p'))
+    _require(bool(old_paragraphs) and len(new_paragraphs) == 1)
+    old_paragraph, new_paragraph = old_paragraphs[0], new_paragraphs[0]
+    _require(_metadata(old_paragraph) == _metadata(new_paragraph))
+    old_ppr, new_ppr = _one(old_paragraph, 'pPr'), _one(new_paragraph, 'pPr')
+    _require((old_ppr is None) == (new_ppr is None))
+    if old_ppr is not None:
+        verify_xml_preserved(old_ppr, new_ppr)
+    old_runs, new_runs = old_paragraph.findall(qn('w:r')), new_paragraph.findall(qn('w:r'))
+    _require(len(new_runs) == 1)
+    old_run = old_runs[0] if old_runs else None
+    new_run = new_runs[0]
+    if old_run is not None:
+        _require(_metadata(old_run) == _metadata(new_run))
+        old_rpr, new_rpr = _one(old_run, 'rPr'), _one(new_run, 'rPr')
+        _require((old_rpr is None) == (new_rpr is None))
+        if old_rpr is not None:
+            _require(list(old_run).index(old_rpr) == 0 and list(new_run).index(new_rpr) == 0)
+            verify_xml_preserved(old_rpr, new_rpr)
+    else:
+        _require(_metadata(new_run) == (qn('w:r'), {}, None, None, new_paragraph.nsmap))
+        _require(_one(new_run, 'rPr') is None)
+    allowed_paragraph_children = {qn('w:pPr'), qn('w:r')}
+    _require(all(node.tag in allowed_paragraph_children for node in new_paragraph))
+    _require(len(new_paragraph.findall(qn('w:pPr'))) <= 1)
+    _require([node.tag for node in new_paragraph].count(qn('w:r')) == 1)
+    allowed_cell_children = {qn('w:tcPr'), qn('w:p')}
+    _require(all(node.tag in allowed_cell_children for node in after))
+    _require(len(after.findall(qn('w:tcPr'))) <= 1)
+    _require(len(after.findall(qn('w:p'))) == 1)
+    new_props_index = after.find(qn('w:tcPr'))
+    _require(new_props_index is None or list(after).index(new_props_index) == 0)
+    paragraph_index = list(after).index(new_paragraph)
+    _require(paragraph_index == (1 if new_props_index is not None else 0))
+    payload = [node for node in new_run if node is not _one(new_run, 'rPr')]
+    expected = _text_payload(expected_text)
+    _require(len(payload) == len(expected))
+    for node, (tag, attributes, content) in zip(payload, expected):
+        _require((node.tag, dict(node.attrib), node.text) == (tag, attributes, content))
+        _require(node.tail is None and len(node) == 0 and node.nsmap == new_run.nsmap)
+
+
+def verify_table_fill_change(before, after, changes):
+    """Independently protect the full body except declared table-cell text."""
+    targets = {}
+    for item in changes:
+        cell = _table_cell(before, item['table_index'], item['row_index'], item['cell_index'])
+        if id(cell) in targets:
+            raise ValueError(ERROR)
+        targets[id(cell)] = (cell, _table_cell(after, item['table_index'], item['row_index'], item['cell_index']),
+                             item['text'])
+    _require(bool(targets))
+    pending = [(before, after)]
+    while pending:
+        left, right = pending.pop()
+        target = targets.get(id(left))
+        if target is not None:
+            _require(target[1] is right)
+            _verify_filled_cell(left, right, target[2])
+            continue
+        _require(_metadata(left) == _metadata(right) and len(left) == len(right))
+        pending.extend(zip(left, right))

@@ -22,7 +22,7 @@ class MetadataTests(unittest.TestCase):
     def invoke(self, raw, command='metadata', params=None):
         request = {'protocol': PROTOCOL, 'id': 91, 'operation': command,
                    'parameters': {'raw': raw, 'source': 'source.et'} if params is None else params}
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS/'et_cli.py'), command],
+        child = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'et_cli.py'), command],
                                input=dumps(request), capture_output=True)
         self.assertEqual(child.stderr, b'')
         return child, loads(child.stdout.strip())

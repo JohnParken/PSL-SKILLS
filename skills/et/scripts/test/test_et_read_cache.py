@@ -23,7 +23,7 @@ class ReadCacheTests(unittest.TestCase):
                         '--max-output-chars', '2900', '--max-output-bytes', '2900']
 
     def run_et(self, *args, status=(0, 3), direct=False):
-        command = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / ('read_et.py' if direct else 'et_cli.py'))]
+        command = [sys.executable, '-I', '-B', str(SCRIPTS / ('read_et.py' if direct else 'et_cli.py'))]
         if not direct:
             command.append('run')
         proc = subprocess.run(command + list(args), cwd=self.root, capture_output=True, check=False, timeout=30)
@@ -152,7 +152,7 @@ class ReadCacheTests(unittest.TestCase):
         read_fd, write_fd = os.pipe()
         os.close(read_fd)
         try:
-            process = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'read_et.py'),
+            process = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'read_et.py'),
                                       self.source.name, '--cache', *self.initial], cwd=self.root,
                                      stdout=write_fd, stderr=subprocess.PIPE, timeout=30, check=False)
         finally:

@@ -48,7 +48,7 @@ class UnknownDrawingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'input.et'
             path.write_bytes(data)
-            process = subprocess.run([sys.executable, '-I', '-S', '-B',
+            process = subprocess.run([sys.executable, '-I', '-B',
                                       str(Path(__file__).resolve().parents[1] / 'read_et.py'), 'input.et'],
                                      cwd=directory, capture_output=True, text=True, check=False)
             self.assertEqual(process.returncode, 3)

@@ -39,11 +39,42 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ### 4. 批量操作（Batch Editing）
 
-通过 JSON 规范一次性执行多个复合修改操作：
+通过 JSON 规范一次性执行多个复合修改操作。每项操作为对象，操作名可用 `operation`、`op` 或 `type`。逐格更新的 `row` 和 `col` 使用从 0 开始的坐标，接受整数字符串，省略时为 0。同一批次的显式单元格更新与按键填表按实际目标单元格判重。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原文档.wps\" \"原文档.wps\" --ai-notice <<'JSON'\n{\n  \"operations\": [\n    {\"operation\": \"replace_text\", \"find\": \"旧计划\", \"replace\": \"新战略\"},\n    {\"operation\": \"update_cell\", \"table_index\": 0, \"row\": 1, \"col\": 1, \"text\": \"通过\"},\n    {\"operation\": \"append_blocks\", \"blocks\": [{\"type\": \"paragraph\", \"text\": \"附件：推进时间表\"}]}\n  ]\n}\nJSON\n")
 ```
+
+### 5. 按业务键填充表格（Fill Table by Key）
+
+批量配置可使用 `type=fill_table_by_key`，按唯一表头路径将计算结果映射到正文顶层表格。先用 `<skill-root>/scripts/read_wps.py` 的 `--tables-only` / `--table-index N` 确认从 0 开始的表格索引、`header_rows` 和精确表头路径。传入的 `header_rows` 必须包含文档显式标记的全部重复表头行。多行表头按从上到下的非空文本组成路径，纵向合并的锚点只计一次，合并范围不得跨入数据区。
+
+```json
+{
+  "operations": [{
+    "type": "fill_table_by_key",
+    "table_index": 0,
+    "header_rows": [0, 1],
+    "row_key_columns": {"地区": ["地区"], "年度": ["年度"]},
+    "fixed_key_values": {"类别": "贷款余额"},
+    "columns": [
+      {"header": ["2025", "贷款余额"], "metric": "balance", "use": "display"}
+    ],
+    "result_file": "calculation.json",
+    "expected_result_sha256": "<计算结果文件的64位小写SHA-256>"
+  }]
+}
+```
+
+将该 JSON 保存为任务目录顶层的 `fill.json`，使用现有 batch 入口执行；`--ai-notice` 可与批量填表同时使用：
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原文档.wps\" \"修订副本.wps\" --spec fill.json --ai-notice")
+```
+
+`row_key_columns` 按结果 `key_fields` 指定由表格单元格提供的键；其余键必须在 `fixed_key_values` 中指定，且两者合计覆盖结果键字段。固定条件以类型和值精确匹配；条件以外的结果记录不计入覆盖。每个非表头数据行和每条匹配结果必须一一对应。选中的 `columns[].metric` 必须存在；`use` 只能是 `raw` 或 `display`。已声明的空结果（JSON `null`）写为空单元格，缺失 metric 或 raw/display 字段会拒绝整次编辑。
+
+填写前会验证计算文件的 schema、完整状态和 SHA-256，再核对表头唯一性、键与结果的重复/缺失/多余、目标单元格、合并范围及可证实网格。模糊表头、重复或未匹配键、缺失目标、合并单元格、未知网格、MS-DOC 只读分组或结果校验失败都会在候选文件写入前停止。批量操作按配置顺序在内存中执行，可先修改键或表头、再据新值匹配。同一指标的原值与显示值可映射到不同目标列。原件及计算结果文件均受保护。
 
 ## 质量与安全性保障
 
@@ -57,11 +88,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 这不是原始输入规格到所有排版的完整认证：规范化阶段、样式、附加区域、域新鲜度、非文字换页和客户端布局不在此账本认证范围。partial及显式有损重排仍保留原缺口；账本验证的是已授权重排计划的可读内容，不证明原件未读内容已恢复。
 
-输入继续按内容识别受支持的 RTF、MS-DOC 和 OOXML（包括 `.doc`）；输出只允许 `.wps/.rtf`，不能原格式写回 DOC。CLI 与 execute_edit_task API 均在写入前校验后缀，回执 `output_format=rtf`、`binary_doc=false`。partial 输入的既有显式有损重排要求保持不变。
+输入继续按内容识别受支持的 RTF、MS-DOC 和 OOXML（包括 `.doc`）；输出只允许 `.wps/.rtf`，不能原格式写回 DOC。CLI 与 execute_edit_task API 均在写入前校验后缀，回执 `output_format=rtf`、`binary_doc=false`。OOXML 输入仅重排正文顺序可核验且结构规则的无合并、无嵌套表格。顺序或几何无法证明时，即使显式允许有损重排也会拒绝发布。partial 输入仍需显式有损授权。
 
 ## 部分输入与回执
 
-首次编辑前完成主入口的读取与生成环境自检。默认拒绝partial输入或无法确认表格顺序的重排；用户明确接受损失后才给操作添加 `--allow-lossy-reflow`，输出仍为未占用的新文件。保留已读内容及原issues/diagnostics/omitted_regions/assessment；未知顺序采用正文段落后接表格，不宣称原位置已恢复。副本正文含部分内容重排提示，回执partial=true、losses列损失、退出3；不绕过安全或资源检查。
+首次编辑前完成主入口的读取与生成环境自检。默认拒绝partial输入或无法确认表格顺序的重排；用户明确接受损失后才给操作添加 `--allow-lossy-reflow`，输出仍为未占用的新文件。保留已读内容及原issues/diagnostics/omitted_regions/assessment；未知顺序采用正文段落后接表格，不宣称原位置已恢复。对可证实的 RTF 表格网格，重排保留物理列宽、单元格段落对齐、明确的底色、字符加粗/字号、已支持合并和显式表头行。源 RTF 无表头标记时不会为首行增添表头样式。构建器验证被保留的颜色索引在输出调色板中有效。无可靠网格时输出 `reflow_diagnostics`，不推断列宽或合并。副本正文含部分内容重排提示，回执partial=true、losses列损失、退出3；不绕过安全或资源检查。
 
 显式授权有损重排时，先转换从源段落和单元格恢复的控制字符。`U+000B` 和 `U+000C` 转为软换行，`U+0007` 转为制表符，其余 RTF 写入不支持的 C0 控制字符以 `U+FFFC` 标示。该转换保留可见文字的分隔，原分页与未识别标记语义仍有损失。精简及详细回执均在 `source_text_controls_normalized` 中按码位统计本次转换，详细回执另在 `losses` 说明损失。新填入的文字仍执行原有控制字符校验。
 

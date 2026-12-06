@@ -9,8 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SPLIT_REFERENCES = {
-    'table-workflow': ('references/cli-contract.md', '现场恢复、预算与整批交付',
-                       ('names', 'SHA', 'apply')),
     'tl-pptx': ('references/usage.md', '预算、回执与恢复', ('inspect', '应用游标', '重跑写入')),
 }
 

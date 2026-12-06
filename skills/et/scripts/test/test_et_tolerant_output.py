@@ -88,10 +88,10 @@ class TolerantOutputTests(unittest.TestCase):
             path = Path(task) / 'source.et'
             path.write_bytes(raw)
             script = str(SCRIPTS / 'read_et.py')
-            full = subprocess.run([sys.executable, '-I', '-S', '-B', script, 'source.et'],
+            full = subprocess.run([sys.executable, '-I', '-B', script, 'source.et'],
                                   cwd=task, capture_output=True, text=True, timeout=20)
             self.assertIn(full.returncode, (0, 3), full.stderr)
-            out = subprocess.run([sys.executable, '-I', '-S', '-B', script, 'source.et',
+            out = subprocess.run([sys.executable, '-I', '-B', script, 'source.et',
                                   '--compact', '--output', 'extraction.json'],
                                  cwd=task, capture_output=True, text=True, timeout=20)
             self.assertIn(out.returncode, (0, 3), out.stderr)
@@ -105,7 +105,7 @@ class TolerantOutputTests(unittest.TestCase):
 
     def test_bad_json_budget_is_a_usage_error(self):
         script = str(SCRIPTS / 'read_et.py')
-        proc = subprocess.run([sys.executable, '-I', '-S', '-B', script, 'input.et', '--max-json-bytes', '1'],
+        proc = subprocess.run([sys.executable, '-I', '-B', script, 'input.et', '--max-json-bytes', '1'],
                               capture_output=True, text=True, timeout=20)
         self.assertEqual(proc.returncode, 2)
         self.assertIn('max-json-bytes', proc.stderr)

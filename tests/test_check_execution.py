@@ -15,7 +15,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_SKILLS = {
     'document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
-    'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf',
+    'skill-development-standards', 'tl-docx', 'tl-pdf',
     'tl-pptx', 'tl-xlsx', 'wps',
 }
 SPEC = importlib.util.spec_from_file_location('check_execution', ROOT / 'tools/run_skill_check.py')
@@ -122,7 +122,7 @@ class ExecutionTests(unittest.TestCase):
                 self.assertIsNone(report['exit_code'])
 
     def test_adapter_registers_live_checks_and_all_current_skills(self):
-        self.assertEqual(set(ADAPTER.CHECKS), {'wps', 'ofd', 'pptx'})
+        self.assertEqual(set(ADAPTER.CHECKS), {'et', 'wps', 'ofd', 'pptx'})
         self.assertEqual(set(ADAPTER.SKILLS), CURRENT_SKILLS)
 
     def test_parser_error_returns_envelope_without_faking_child_stderr(self):

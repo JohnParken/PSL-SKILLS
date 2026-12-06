@@ -23,6 +23,7 @@ from wps_rtf_builder import (
     TITLE_STYLE_ID,
     RtfDocument,
     RtfParagraph,
+    RtfRun,
     RtfTable,
     RtfTableCell,
     RtfTableRow,
@@ -53,7 +54,7 @@ _BLOCK_OPTIONS = {
     "paragraph": {"type", "text", "runs", *set(_PARAGRAPH_OPTIONS)},
     "list": {"type", "items", "ordered", "start"},
     "table": {"type", "rows", "header", "col_widths", "col_alignments", "repeat_header",
-              "row_keep_together", "merges", "borders", "border_width_pt"},
+              "row_keep_together", "merges", "borders", "border_width_pt", "cell_styles", "header_rows"},
     "callout": {"type", "text"},
     "signature": {"type", "text"} | set(_PARAGRAPH_OPTIONS),
     "date": {"type", "text"} | set(_PARAGRAPH_OPTIONS),
@@ -87,6 +88,52 @@ def _validate_spec(spec: Dict[str, Any]) -> None:
                     or not all(isinstance(row, list) and row for row in rows)
                     or len({len(row) for row in rows}) != 1):
                 raise ValueError("Tables require nonempty rectangular rows")
+            cell_styles = block.get("cell_styles")
+            if cell_styles is not None:
+                if (not isinstance(cell_styles, list) or len(cell_styles) != len(rows)
+                        or any(not isinstance(row, list) or len(row) != len(rows[0]) for row in cell_styles)):
+                    raise ValueError("cell_styles must match the table rows and columns")
+                for row_index, style_row in enumerate(cell_styles):
+                    for column_index, cell_style in enumerate(style_row):
+                        if not isinstance(cell_style, dict) or set(cell_style) - {"bg_color_idx", "paragraphs"}:
+                            raise ValueError("Invalid table cell style")
+                        background = cell_style.get("bg_color_idx", 0)
+                        if type(background) is not int or not 0 <= background <= 256:
+                            raise ValueError("bg_color_idx must be an integer from 0 to 256")
+                        paragraphs = cell_style.get("paragraphs", [])
+                        if not isinstance(paragraphs, list) or len(paragraphs) > 64:
+                            raise ValueError("Cell paragraphs must contain at most 64 items")
+                        for paragraph in paragraphs:
+                            if (not isinstance(paragraph, dict)
+                                    or set(paragraph) - {"align", "runs"}
+                                    or paragraph.get("align", "left") not in ("left", "right", "center", "justify")):
+                                raise ValueError("Invalid table cell paragraph style")
+                            runs = paragraph.get("runs")
+                            if not isinstance(runs, list) or len(runs) > 1024:
+                                raise ValueError("Cell runs must contain at most 1024 items")
+                            for run in runs:
+                                if (not isinstance(run, dict) or set(run) - {"text", "bold", "size_pt", "color_idx"}
+                                        or not isinstance(run.get("text"), str)
+                                        or type(run.get("bold", False)) is not bool):
+                                    raise ValueError("Invalid table cell text run")
+                                size = run.get("size_pt", 12)
+                                if type(size) not in (int, float) or not math.isfinite(size) or not 1 <= size <= 200:
+                                    raise ValueError("Invalid table cell font size")
+                                color_index = run.get('color_idx', 0)
+                                if type(color_index) is not int or not 0 <= color_index <= 256:
+                                    raise ValueError('Invalid table cell text color index')
+                        styled_text = "\n".join(
+                            "".join(run["text"] for run in paragraph.get("runs", []))
+                            for paragraph in paragraphs
+                        )
+                        if styled_text != str(rows[row_index][column_index]):
+                            raise ValueError("Styled table text does not match its cell value")
+            if block.get('type') == 'table':
+                header_rows = block.get("header_rows", [])
+                if (not isinstance(header_rows, list) or len(header_rows) > len(rows)
+                        or any(type(index) is not int or not 0 <= index < len(rows) for index in header_rows)
+                        or len(set(header_rows)) != len(header_rows)):
+                    raise ValueError("header_rows must be unique zero-based row indexes")
         if "align" in block and block["align"] not in ("left", "right", "center", "justify"):
             raise ValueError("Unsupported alignment")
         if block.get("type") == "heading" and (type(block.get("level", 1)) is not int or not 1 <= block.get("level", 1) <= 9):
@@ -111,6 +158,9 @@ def _validate_spec(spec: Dict[str, Any]) -> None:
             size = run.get("size_pt", 14)
             if type(size) not in (int, float) or not math.isfinite(size) or not 1 <= size <= 200:
                 raise ValueError("Invalid run font size")
+            color_index = run.get('color_idx', 0)
+            if type(color_index) is not int or not 0 <= color_index <= 256:
+                raise ValueError('Invalid run color index')
         for key in ("space_before_pt", "space_after_pt", "indent_chars", "line_spacing_exact_pt",
                     "line_spacing_mult", "left_indent_pt", "right_indent_pt", "first_line_indent_pt"):
             if key in ("line_spacing_exact_pt", "line_spacing_mult") and block.get(key, 0) is None:
@@ -171,7 +221,7 @@ def _create_themed_document(spec: Dict[str, Any]):
 
 
 def _apply_page_spec(doc: RtfDocument, spec: Dict[str, Any]) -> None:
-    _warn_unknown(doc, spec, {"theme", "header_text", "header", "footer_text", "footer", "page_numbering", "blocks", "page"}, "")
+    _warn_unknown(doc, spec, {"theme", "header_text", "header", "footer_text", "footer", "page_numbering", "blocks", "page", "color_table"}, "")
     page = spec.get("page", {})
     if not isinstance(page, dict):
         raise ValueError("page must be an object")
@@ -189,6 +239,17 @@ def _apply_page_spec(doc: RtfDocument, spec: Dict[str, Any]) -> None:
     if (doc.page_width_twips <= doc.margin_left_twips + doc.margin_right_twips
             or doc.page_height_twips <= doc.margin_top_twips + doc.margin_bottom_twips):
         raise ValueError("Page margins leave no printable area")
+    colors = spec.get("color_table")
+    if colors is not None:
+        if not isinstance(colors, list) or len(colors) > 256:
+            raise ValueError("color_table must contain at most 256 RGB values")
+        normalized = []
+        for color in colors:
+            if (not isinstance(color, (list, tuple)) or len(color) != 3
+                    or any(type(value) is not int or not 0 <= value <= 255 for value in color)):
+                raise ValueError("color_table entries must be RGB integer triplets")
+            normalized.append(tuple(color))
+        doc.color_table = normalized
 
 
 def _apply_heading_options(paragraph: RtfParagraph, block: dict) -> None:
@@ -343,7 +404,10 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
     theme = style["theme"]
     latin_font = style["latin_font"]
     rows_data = block.get("rows", [])
-    has_header = bool(block.get("header", True))
+    explicit_headers = "header_rows" in block
+    header_rows = set(block.get("header_rows", []))
+    has_header = bool(header_rows) if explicit_headers else bool(block.get("header", True))
+    cell_styles = block.get("cell_styles")
     col_widths = block.get("col_widths")
     table = RtfTable()
     num_cols = max(len(r) for r in rows_data) if rows_data else 1
@@ -372,8 +436,10 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
         serif_latin=theme == "official",
     ))
     for r_idx, row_values in enumerate(rows_data):
-        is_hdr = has_header and (r_idx == 0)
-        row = RtfTableRow(is_header=is_hdr and block.get("repeat_header", True), keep_with_next=is_hdr,
+        is_hdr = r_idx in header_rows if explicit_headers else has_header and r_idx == 0
+        repeat_header = block.get("repeat_header", True)
+        row = RtfTableRow(is_header=is_hdr if explicit_headers else is_hdr and repeat_header,
+                          keep_with_next=is_hdr,
                           keep_together=block.get("row_keep_together", True if theme == "official" else is_hdr))
         for c_idx, val in enumerate(row_values):
             c_width = widths[c_idx]
@@ -382,12 +448,36 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
                 edges = (["top"] if r_idx == 0 else []) + (["bottom"] if r_idx == len(rows_data) - 1 else [])
                 edges += (["left"] if c_idx == 0 else []) + (["right"] if c_idx == num_cols - 1 else [])
             merge = merge_cells.get((r_idx, c_idx))
+            cell_style = cell_styles[r_idx][c_idx] if cell_styles is not None else {}
+            background = cell_style.get("bg_color_idx", 6 if is_hdr and theme != "official" else 0)
+            color_count = len(doc.color_table) if doc.color_table is not None else 6
+            if type(background) is not int or not 0 <= background <= color_count:
+                raise ValueError("Table shading references an unavailable color table entry")
             cell = RtfTableCell(
                 width_twips=c_width, borders=edges, border_width_pt=border_width,
                 hmerge=merge[0] if merge else None, vmerge=merge[1] if merge else None,
-                bg_color_idx=6 if is_hdr and theme != "official" else 0, valign="center",
+                bg_color_idx=background, valign="center",
             )
-            if theme == "official":
+            if "paragraphs" in cell_style:
+                for paragraph_spec in cell_style["paragraphs"]:
+                    paragraph = RtfParagraph(
+                        align=paragraph_spec.get("align", "left"), first_line_indent_chars=0,
+                        line_spacing_exact_pt=style.get("table_line_spacing_exact", style["line_spacing_exact"]),
+                        widow_control=None,
+                    )
+                    for run_spec in paragraph_spec.get("runs", []):
+                        color_index = run_spec.get('color_idx', 0)
+                        color_count = len(doc.color_table) if doc.color_table is not None else 6
+                        if not 0 <= color_index <= color_count:
+                            raise ValueError("Table text references an unavailable color table entry")
+                        paragraph.add_run(RtfRun(
+                            run_spec["text"], font=style["body_font"],
+                            size_pt=run_spec.get("size_pt", 12.0),
+                            bold=run_spec.get("bold", False), color_idx=color_index,
+                            latin_font=latin_font,
+                        ))
+                    cell.paragraphs.append(paragraph)
+            elif theme == "official":
                 paragraph = RtfParagraph(align="center" if is_hdr else col_alignments[c_idx], first_line_indent_chars=0,
                                          line_spacing_exact_pt=style.get("table_line_spacing_exact", style["line_spacing_exact"]),
                                          widow_control=None)
@@ -478,12 +568,16 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict, 
         runs_data = block.get("runs")
         if runs_data and isinstance(runs_data, list):
             for run_index, r in enumerate(runs_data):
+                color_index = _resolve_color_idx(r)
+                color_count = len(doc.color_table) if doc.color_table is not None else 6
+                if not 0 <= color_index <= color_count:
+                    raise ValueError('Paragraph run references an unavailable color table entry')
                 p.add_text(
                     r.get("text", ""),
                     font=_resolve_run_font(doc, r.get("font"), f"blocks[{block_index}].runs[{run_index}].font"),
                     size_pt=r.get("size_pt", style["body_size"]),
                     bold=bool(r.get("bold", False)), italic=bool(r.get("italic", False)),
-                    underline=bool(r.get("underline", False)), color_idx=_resolve_color_idx(r),
+                    underline=bool(r.get("underline", False)), color_idx=color_index,
                     latin_font=latin_font if not r.get("font") else None,
                 )
         else:

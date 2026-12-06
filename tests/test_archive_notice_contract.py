@@ -235,26 +235,24 @@ class IndependentArchiveNoticeTests(unittest.TestCase):
             self.assertFalse(list(Path(work).iterdir()))
 
     def test_workflow_compact_receipt_keeps_each_notice_and_business_state(self):
-        scripts = ROOT / 'skills/table-workflow/scripts'
+        scripts = ROOT / 'skills/tl-xlsx/scripts'
         code = r'''
 import json, sys
 sys.path.insert(0,sys.argv[1])
-from table_workflow import bounded_result
+from xlsx_workflow_runtime import bounded_result
 result = {'status': 'partial', 'output_written': True, 'audit_written': True, 'delivery_incomplete': True,
           'unbounded_detail': 'x' * 50000, 'delivery': {
-          'first.xlsx': {'archive_status': 'success', 'archive_message': '归档完成', 'archive_user_notice': sys.argv[2]},
-          'audit.json': {'archive_status': 'failed', 'archive_message': '归档未完成', 'archive_user_notice': sys.argv[3]}}}
+          'archive_status': 'partial', 'archive_message': '部分归档完成', 'archive_user_notice': sys.argv[2]}}
 print(json.dumps(bounded_result(result)))
 '''
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(scripts), SUCCESS, FAILURE],
+        child = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(scripts), PARTIAL],
                                capture_output=True, text=True, encoding='utf-8', timeout=30)
         self.assertEqual(child.returncode, 0, child.stderr)
         result = json.loads(child.stdout)
         self.assertTrue(result['details_omitted_due_to_budget'])
         self.assertEqual(result['status'], 'partial')
         self.assertTrue(result['delivery_incomplete'])
-        self.assertEqual(result['delivery']['first.xlsx']['archive_user_notice'], SUCCESS)
-        self.assertEqual(result['delivery']['audit.json']['archive_user_notice'], FAILURE)
+        self.assertEqual(result['delivery']['archive_user_notice'], PARTIAL)
 
     def test_wps_default_stdout_keeps_successful_business_and_reports_missing_archive_config(self):
         script = ROOT / 'skills/wps/scripts/run_wps_task.py'

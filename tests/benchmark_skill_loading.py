@@ -150,11 +150,11 @@ CAPABILITY_CHANGES = {
 PROFILES['et-overview'] = (PROFILES['et-overview'][0], ['et/SKILL.md'])
 for _name, _after in {
     'docx-complete-table-read': ['tl-docx/SKILL.md', 'tl-docx/references/read-basic.md'],
-    'table-inspect-many-sheets': ['table-workflow/SKILL.md', 'tl-xlsx/SKILL.md'],
-    'table-plan-apply': ['table-workflow/SKILL.md', 'table-workflow/references/plan-contract.md',
-                         'tl-xlsx/SKILL.md', 'tl-xlsx/references/cli-contract.md'],
-    'table-partial-et-source': ['table-workflow/SKILL.md', 'table-workflow/references/plan-contract.md',
-                                'tl-xlsx/SKILL.md', 'et/SKILL.md', 'et/references/spreadsheet-consumption.md'],
+    'table-inspect-many-sheets': ['tl-xlsx/SKILL.md'],
+    'table-plan-apply': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/plan-contract.md',
+                         'tl-xlsx/references/cli-contract.md'],
+    'table-partial-et-source': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/plan-contract.md',
+                                'et/SKILL.md', 'et/references/spreadsheet-consumption.md'],
 }.items():
     PROFILES[_name] = (PROFILES[_name][0], _after)
 SCENARIOS['docx-complete-table-read'] = (

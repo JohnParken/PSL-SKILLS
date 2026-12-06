@@ -1,6 +1,8 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261205.0646.3600`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261206.0637.5430`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+
+共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。实际单元格缺口及已恢复的坏 XML 仍使结果为 partial。部署用 `-I -B`，必需 pandas 2.3.3（兼容检查 2.0+），lxml 6.0.4 可选。参见 [查询契约](../../skills/et/references/compute-query.md)。
 
 普通读取、工作表概况及常规续页可只读 Skill 入口；复杂查询、原 schema 消费、最终文件交付分别按任务取对应说明，不递归预读。
 
@@ -22,7 +24,7 @@ ET Skill 离线读取 `.et/.ett` 中的工作表、单元格保存值和公式�
 - ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。输入范围为 `.et/.ett` 工作簿。
 - 输出分支：run 默认 `et_content_page_v1` 有界内容页（100条记录，字符/UTF-8字节均32768），`--content-page --cursor` 续读，宽行和超大记录可无损分片；`--all-content` 返回完整 `et_content_v1`，`--profile full` 返回原完整提取。模型侧读取 stdout 整包最多 32 KiB，完整结果较大时可用 `--output` 导出；旧视图/预览/分析使用各自入口。
 - 分析分支：使用已读取的类型化保存值生成派生 JSON，不修改原表或输入提取对象。
-- 跨表计算后填入另一份 XLSX 模板由 `table-workflow` 编排；ET 只提供原始完整提取结果及诊断；名称发现可使用仅元数据接口。
+- 跨表计算后填入另一份 XLSX 模板由 `tl-xlsx` / `tll-xlsx` 的 `workflow` 完成；ET 只通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>` 导出完整只读 JSON（不加 `--delivery`，不用分页视图），任务结束后按临时文件规则清理。名称发现可使用仅元数据接口。
 
 不提供新建、编辑、办公格式转换、版面恢复、公式重算、宏执行或外链访问。读取统一采用内容优先的容错策略：容器头差异、记录分帧尾、非单元格元数据、扩展关系或输出预算问题降级为 partial + issues + 原始证据；安全硬边界（加密、记录帧无法继续、无法安全建立基础分配表、ZIP/XML 安全、资源上限、输入变化）仍拒绝。CFB 容器识别、BIFF8 子集读取和完整 WPS 兼容是三个不同层次；未知容器、原生私有格式和未解码记录不能被当作已支持。
 
@@ -103,6 +105,8 @@ flowchart TD
 | [et_table_preview.py](../../skills/et/scripts/et_table_preview.py)、[et_table_quality.py](../../skills/et/scripts/et_table_quality.py) | 物理网格预览及有界位置样本、统计分母、缓存缺口 |
 
 BIFF8 读取器调用 [记录分帧模块](../../skills/et/scripts/wps_biff8_records.py) 做有界分帧（无法成帧的尾缀单独保留，负载 >8224 字节仍硬拒绝），再由 `wps_biff8_globals.py` / `wps_biff8_sheet.py` / `wps_biff8_cells.py` / `wps_biff8_drawing.py` / `wps_biff8_drawing_notes.py` / `wps_biff8_hyperlinks.py` / `wps_biff8_result.py` 按容错策略解码或保留原始证据，[表头模块](../../skills/et/scripts/wps_biff8_headers.py) 重建指定区域表头。数值、字符串和 SST 解码由 `wps_biff8_values.py` 提供，异常类别由 `wps_biff8_errors.py` 提供。OOXML 值承载解析在 `wps_ooxml_worksheet.py`；完整输出预算与文件清单在 `wps_result.py`。`wps_biff8.py` 保留读取和表头入口及资源上限，所需模块随同一运行清单分发。
+
+OOXML 工作表流式读取在 Expat 安全预检后执行。当 lxml 在交付首行前报告语法错误时，使用标准库重读同一部件。交付行之后的失败仍保留工作表读取缺口。参见 [工作表流式读取](../../skills/et/scripts/wps_ooxml_stream.py)。
 
 ## 任务流程
 
@@ -215,7 +219,7 @@ CFB 文件头 FAT 数量为 0 时，可从 DIFAT 明确列出的 FAT 扇区推�
 ## 依赖、验证与维护限制
 
 - [Edge 新增八份公开 ET 审计（2026-11-12）](../maintenance/et/edge-real-samples-20261112.md)：五个政府发布方，599 个非空保存值（含 83 个缓存）、712 个空白、102 处合并和 31 个富文本字符串核对一致；621 项源码测试通过。原始审计发现宁夏资金表 cUse=0 共享公式组缺口，后续已按 [ShrFmla cUse=0 兼容修复](../maintenance/et/shared-formula-zero-use-20261112.md) 保留组定义、恢复值覆盖完整，并保留 metadata-only 未指定诊断；当前全量 643 项通过。仅 macOS，均为 BIFF8，非 WPS 原生 OOXML 验收。
-- [requirements.txt](../../skills/et/requirements.txt)：Python 3.9+、仅标准库；OOXML 分支另需 Expat 2.6+。禁止安装包、运行时联网或调用外部办公软件。
+- [requirements.txt](../../skills/et/requirements.txt)：Python 3.10+、pandas；OOXML 分支另需 Expat 2.6+，lxml 可选。禁止安装包、运行时联网或调用外部办公软件。
 - 自检必须退出 0 且包含 `environment-ok`。OOXML 还须 `ooxml-sheet=available`；基础自检成功不代表输入可读或产物正确，`artifact_validation=not_run` 必须保留。
 - 运行输入、查询和结果位于确认的任务目录，保护原件和安装目录；宿主须回传完整 stdout、stderr 和真实退出码，不能分析截断响应。
 - [真实 ET/ETT 验证记录](../maintenance/et/et-real-validation.md) 包含固定来源、哈希、独立保存值预期和历史平台范围。容错重构后四份固定原件均 partial 成功（198 个冻结保存值一致，Schedule.ett 343 格/12 缓存/1 图表）；5 份真实 xlsx 资产 partial 可读；真实 WPS 原生 OOXML `.et` 仍未验证。

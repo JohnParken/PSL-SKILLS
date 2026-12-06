@@ -151,7 +151,7 @@ class LegacyCompatibilityTests(unittest.TestCase):
             self.assertEqual(result['other_container_streams_not_decoded'][0]['path'],['ETExtData'])
             self.assertFalse(result['wps_compatibility_verified'])
             for script, expected_code in (('wps_cfb.py',0),('wps_biff8.py',3)):
-                command=[sys.executable,'-I','-S','-B',str((Path(__file__).resolve().parents[1] / script)),str(path),'--compatibility',MODE]
+                command=[sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / script)),str(path),'--compatibility',MODE]
                 run=subprocess.run(command,capture_output=True,text=True,env={'PATH':''},timeout=10)
                 self.assertEqual(run.returncode,expected_code,run.stdout+run.stderr)
                 payload=json.loads(run.stdout)

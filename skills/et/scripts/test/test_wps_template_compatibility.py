@@ -218,7 +218,7 @@ class PageBreakDataReadingTests(unittest.TestCase):
             source = Path(directory) / 'synthetic.ett'
             with source.open('xb') as handle:
                 handle.write(raw)
-            process = subprocess.run([sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / 'read_et.py')), str(source)],
+            process = subprocess.run([sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'read_et.py')), str(source)],
                                      capture_output=True, text=True, check=False)
             self.assertEqual(process.returncode, 3, process.stderr)
             self.assertEqual(process.stderr, '')

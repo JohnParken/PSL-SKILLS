@@ -19,7 +19,7 @@ class EtContractTests(unittest.TestCase):
     def test_legacy_compatibility_option_is_accepted_and_tolerated(self):
         stream = workbook(extra_global=rec(0x7777, b'opaque'))
         raw = synthetic_cfb({'Workbook': stream})
-        gateway = [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'et_cli.py')]
+        gateway = [sys.executable, '-I', '-B', str(SCRIPTS / 'et_cli.py')]
         for operation in ('read', 'metadata'):
             for compatibility in (None, 'strict', 'legacy_excel_clsid'):
                 with self.subTest(operation=operation, compatibility=compatibility):
@@ -40,7 +40,7 @@ class EtContractTests(unittest.TestCase):
         raw = synthetic_cfb({'Workbook': workbook()})
         expected = read_bytes(raw, source='source.et')
         request = {'protocol': PROTOCOL, 'id': 7, 'operation': 'read', 'parameters': {'raw': raw, 'source': 'source.et'}}
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS/'et_cli.py'), 'read'],
+        child = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'et_cli.py'), 'read'],
                                input=dumps(request), capture_output=True)
         reply = loads(child.stdout.strip())
         self.assertEqual(reply['result']['extraction'], encode_result(expected).encode('utf-8'))
@@ -51,7 +51,7 @@ class EtContractTests(unittest.TestCase):
 
     def test_failure_keeps_original_status_location_and_stderr_channel(self):
         request = {'protocol': PROTOCOL, 'id': 2, 'operation': 'read', 'parameters': {'raw': b'unknown', 'source': 'bad.et'}}
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS/'et_cli.py'), 'read'], input=dumps(request), capture_output=True)
+        child = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'et_cli.py'), 'read'], input=dumps(request), capture_output=True)
         reply = loads(child.stdout.strip())
         self.assertEqual(child.returncode, 1)
         self.assertFalse(reply['ok'])
@@ -63,8 +63,8 @@ class EtContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as task:
             (Path(task)/'source.et').write_bytes(raw)
             for arguments in (['source.et'], ['missing.et'], ['--not-an-option'], ['--help']):
-                old = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS/'read_et.py'), *arguments], cwd=task, capture_output=True)
-                new = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPTS/'et_cli.py'), 'run', *arguments], cwd=task, capture_output=True)
+                old = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'read_et.py'), *arguments], cwd=task, capture_output=True)
+                new = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'et_cli.py'), 'run', *arguments], cwd=task, capture_output=True)
                 self.assertEqual((new.returncode, new.stdout, new.stderr), (old.returncode, old.stdout, old.stderr))
 
 

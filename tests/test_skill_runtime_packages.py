@@ -34,7 +34,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENT_CASES = runpy.run_path(str(Path(__file__).with_name('runtime_package_document_cases.py')))
 NAMES = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
-         'skill-development-standards', 'table-workflow', 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps')
+         'skill-development-standards', 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps')
 
 
 # A Python audit guard makes accidental repository reads and sibling-package
@@ -140,9 +140,8 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def invoke(self, name, script, *args, payload=None, expected=0, site_packages=False, interpreter=None):
         """Run one installed command with an isolated task directory and verify its exit code."""
+        site_packages = site_packages or name == 'et'
         allowed = {name}
-        if name == 'table-workflow':
-            allowed.update(('tl-xlsx', 'tll-xlsx', 'et'))
         if name == 'skill-development-standards':
             allowed.update(NAMES)
         denied = [str(ROOT.resolve())] + [str(path.resolve()) for key, path in self.installs.items() if key not in allowed]
@@ -555,23 +554,13 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertGreater(pages, 2)
         self.assertEqual(assembled, full['slides'])
 
-    def test_provider_archive_and_workflow_registered_cleanup(self):
-        """Archive a verified workbook and clean registered workflow intermediates."""
-        self.invoke('table-workflow', 'lifecycle.py', 'check')
+    def test_provider_archive_and_protected_input(self):
+        """Archive a verified workbook in tl-xlsx while protecting source inputs."""
         (self.work / 'input.txt').write_bytes(b'protected input')
-        self.invoke('table-workflow', 'lifecycle.py', 'plan', 'task.cleanup.json', '--file', 'temporary.txt',
-                    '--protect', 'input.txt', '--deliverable', 'final.txt')
-        (self.work / 'temporary.txt').write_bytes(b'owned temporary')
         (self.work / 'final.txt').write_bytes(b'verified result')
         archived = self.invoke('tl-xlsx', 'archive_delivery.py', 'final.txt', '--protect-input', 'input.txt',
                                '--sha256', digest(b'verified result'))
         self.assertEqual(json.loads(archived.stdout)['archive_status'], 'success')
-        self.invoke('table-workflow', 'lifecycle.py', 'seal', 'task.cleanup.json', '--outcome', 'success',
-                    '--verified', '--archive-status', 'success')
-        cleaned = json.loads(self.invoke('table-workflow', 'lifecycle.py', 'clean', 'task.cleanup.json').stdout)
-        self.assertTrue(cleaned['cleanup_complete'])
-        self.assertTrue(cleaned['manifest_removed'])
-        self.assertFalse((self.work / 'temporary.txt').exists())
         self.assertEqual((self.work / 'input.txt').read_bytes(), b'protected input')
         self.assertEqual((self.work / 'output/package-test/final.txt').read_bytes(), b'verified result')
 
@@ -885,71 +874,61 @@ class SkillRuntimePackages(unittest.TestCase):
         """Exercise installed DOCX drafting, creation, reading, editing and verification."""
         DOCUMENT_CASES['exercise_docx_package'](self, fingerprints)
 
-    def test_workflow_explicit_independent_providers_and_missing_refusal(self):
-        """Verify explicit provider configuration and rejection when a required path is absent."""
-        workflow = 'table_workflow.py'
-        deployment = tempfile.TemporaryDirectory(prefix='tl-xlsx-workflow-', dir=self.root)
-        self.addCleanup(deployment.cleanup)
-        provider = Path(deployment.name) / 'tl-xlsx'
-        shutil.copytree(self.installs['tl-xlsx'], provider)
-        scripts = provider / 'scripts'
-        scripts.chmod(0o755)
-        (scripts / '.venv').symlink_to(Path(sys.prefix).resolve())
-        scripts.chmod(0o555)
-        self.addCleanup(scripts.chmod, 0o755)
-        self.addCleanup(provider.chmod, 0o755)
-        roots = ['--xlsx-root', provider, '--et-root', self.installs['et']]
-        self.invoke('table-workflow', workflow, 'check', *roots)
+    def test_et_full_json_handoff_to_tl_xlsx_workflow_in_readonly_packages(self):
+        """Export full ET JSON from et and consume it via tl-xlsx workflow in isolated packages."""
+        available = subprocess.run([sys.executable, '-I', '-B', '-c', 'import openpyxl, pandas'],
+                                   env=self.env, capture_output=True, check=False, timeout=20)
+        if available.returncode:
+            self.skipTest('openpyxl/pandas not available to the selected interpreter with site enabled')
         self.workbook()
         (self.work / 'synthetic.et').write_bytes((self.work / 'source.xlsx').read_bytes())
-        before = fingerprints(self.work)
-        result = self.invoke('table-workflow', workflow, 'inspect', *roots,
-                             payload={'files': [{'path': 'source.xlsx'}, {'path': 'synthetic.et'}]}, expected=3)
-        data = json.loads(result.stdout)
-        self.assertEqual(data['status'], 'partial')
-        self.assertEqual(data['source_partial_count'], 1)
-        self.assertEqual(data['files'][1]['source_status'], 'partial')
-        self.assertTrue(data['files'][1]['source_issues'])
-        self.assertEqual(len(data['files']), 2)
-        self.assertEqual([item['sheets'][0]['name'] for item in data['files']], ['Data', 'Data'])
-        missing = self.invoke('table-workflow', workflow, 'check', '--xlsx-root', self.work / 'missing-provider', expected=1)
-        self.assertNotEqual(json.loads(missing.stdout)['status'], 'environment-ok')
-        self.invoke('table-workflow', workflow, 'check', '--xlsx-root', provider,
-                    '--et-root', self.work / 'missing-et-provider', expected=1)
-        self.assertEqual(fingerprints(self.work), before)
+        manifest = json.loads(self.invoke(
+            'et', 'et_cli.py', 'run', 'synthetic.et', '--profile', 'full', '--output', 'synthetic.json', expected=(0, 3),
+        ).stdout)
+        self.assertEqual(manifest['schema_version'], 'et_output_manifest_v1')
+        self.assertEqual(manifest['source_schema_version'], 'ooxml_spreadsheet_readonly_v1')
+        inspect_res = json.loads(self.invoke(
+            'tl-xlsx', 'xlsx_cli.py', 'run', 'workflow', 'inspect',
+            payload={'files': [{'path': 'synthetic.json'}]}, site_packages=True, expected=(0, 3),
+        ).stdout)
+        self.assertEqual(inspect_res['files'][0]['sheets'][0]['name'], 'Data')
 
-    def test_table_workflow_explicit_tll_xlsx_provider_applies_and_delivers(self):
-        """Apply a workflow through the explicit legacy XLSX provider and verify its output."""
+        template = {'sheets': [{'name': 'Data', 'cells': {
+            'A1': {'value': '机构'}, 'B1': {'value': '余额'},
+            'A2': {'value': '000123'}, 'A3': {'value': '乙'},
+        }}]}
+        self.write_json('template.json', template)
+        self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'template.json', 'target.xlsx', site_packages=True)
+        plan = {
+            'schema_version': 'table_workflow_plan_v1',
+            'sources': {'et_src': {
+                'path': 'synthetic.json', 'sha256': digest((self.work / 'synthetic.json').read_bytes()),
+                'sheet': 'Data', 'range': 'A1:B3', 'header_rows': '1', 'keys': [{'path': ['机构']}],
+                'unit': '元', 'period': '2026-12', 'repeated_keys': 'aggregate', 'accept_partial': True,
+            }},
+            'target': {
+                'path': 'target.xlsx', 'sha256': digest((self.work / 'target.xlsx').read_bytes()),
+                'sheet': 'Data', 'range': 'A1:B3', 'header_rows': '1', 'keys': [{'path': ['机构']}],
+                'columns': [{'column': {'path': ['余额']}, 'metric': 'current', 'unit': '元', 'period': '2026-12', 'decimals': 2}],
+            },
+            'metrics': [{'id': 'current', 'source': 'et_src', 'operation': 'sum', 'measure': {'path': ['金额']}, 'basis': 'ET汇总'}],
+        }
+        applied = json.loads(self.invoke(
+            'tl-xlsx', 'run_xlsx_task.py', '--ai-notice-cell', 'Data', 'D1',
+            '--apply-plan', 'filled.xlsx', '--audit', 'audit.json',
+            payload=plan, site_packages=True, expected=(0, 3),
+        ).stdout)
+        self.assertTrue(applied['archive_verified'])
+        self.assertTrue(applied['cleanup_complete'])
+        self.assertTrue(applied['same_turn_edit_ready'])
+        for filename in ('filled.xlsx', 'audit.json'):
+            self.assertEqual((self.work / filename).read_bytes(), (self.work / 'output' / 'package-test' / filename).read_bytes())
+
+    def test_tll_xlsx_workflow_applies_and_delivers_with_legacy_openpyxl(self):
+        """Apply a workflow through installed tll-xlsx (openpyxl 3.0.7) and verify style/format parity."""
         legacy_python = os.environ.get('TLL_XLSX_TEST_PYTHON')
         if not legacy_python:
             self.skipTest('TLL_XLSX_TEST_PYTHON must identify a separate openpyxl 3.0.7 interpreter')
-        missing = self.invoke('table-workflow', 'table_workflow.py', 'check', '--xlsx-root',
-                              self.installs['tll-xlsx'], expected=1)
-        self.assertIn('tll-xlsx deployment interpreter missing', missing.stdout)
-        installation = tempfile.TemporaryDirectory(prefix='provisioned-', dir=self.root)
-        self.addCleanup(installation.cleanup)
-        provider = Path(installation.name) / 'tll-xlsx'
-        shutil.copytree(self.installs['tll-xlsx'], provider)
-        scripts = provider / 'scripts'
-        scripts.chmod(0o755)
-        slot = scripts / '.venv' / 'bin' / 'python'
-        slot.parent.mkdir(parents=True)
-        slot.write_text(f'#!/bin/sh\nexec {shlex.quote(legacy_python)} "$@"\n', encoding='utf-8')
-        slot.chmod(0o555)
-        scripts.chmod(0o555)
-        self.addCleanup(scripts.chmod, 0o755)
-        self.addCleanup(provider.chmod, 0o755)
-        before = fingerprints(provider)
-
-        def workflow(command, *args, payload=None):
-            return json.loads(self.invoke('table-workflow', 'table_workflow.py', command,
-                                          '--xlsx-root', provider, *args, payload=payload).stdout)
-
-        checked = workflow('check', '--write')
-        self.assertEqual(checked['status'], 'environment-ok')
-        self.assertTrue(checked['task_writable'])
-        self.assertEqual(checked['dependencies']['xlsx']['interface']['skill'], 'tll-xlsx')
-        self.assertTrue(checked['dependencies']['xlsx']['interface']['verify_number_formats'])
         self.workbook()
         template = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '余额'},
                      'A2': {'value': '000123'}, 'B2': {'value': None, 'style': 4}, 'A3': {'value': '乙'}}}]}
@@ -968,12 +947,16 @@ class SkillRuntimePackages(unittest.TestCase):
                      'period': '2026-12', 'decimals': 2, 'number_format': '0.00'}]},
                 'metrics': [{'id': 'current', 'source': 'current', 'operation': 'sum',
                              'measure': {'path': ['金额']}, 'basis': '按机构汇总'}]}
-        applied = workflow('apply', '--output', 'filled.xlsx', '--audit', 'audit.json', payload=plan)
+        applied = json.loads(self.invoke(
+            'tll-xlsx', 'run_xlsx_task.py', '--ai-notice-cell', 'Data', 'D1',
+            '--apply-plan', 'filled.xlsx', '--audit', 'audit.json',
+            payload=plan, interpreter=legacy_python, site_packages=True,
+        ).stdout)
         self.assertEqual(applied['verification'], 'written_package_and_inputs_passed')
         self.assertIs(applied['cleanup_complete'], True)
+        self.assertIs(applied['archive_verified'], True)
+        self.assertIs(applied['same_turn_edit_ready'], True)
         for filename in ('filled.xlsx', 'audit.json'):
-            self.assertEqual(applied['delivery'][filename]['archive_status'], 'success')
-            self.assertIs(applied['delivery'][filename]['archive_verified'], True)
             self.assertEqual((self.work / filename).read_bytes(),
                              (self.work / 'output' / 'package-test' / filename).read_bytes())
         filled = json.loads(self.invoke('tll-xlsx', 'xlsx_cli.py', 'run', 'read', 'filled.xlsx',
@@ -991,9 +974,8 @@ class SkillRuntimePackages(unittest.TestCase):
         before_cell, after_cell = original['Data']['B2'], generated['Data']['B2']
         for attr in ('font', 'fill', 'border', 'alignment', 'protection'):
             self.assertEqual(copy(getattr(before_cell, attr)), copy(getattr(after_cell, attr)), attr)
-        for region in (plan['sources']['current'], plan['target']):
-            self.assertEqual(digest((self.work / region['path']).read_bytes()), region['sha256'])
-        self.assertEqual(fingerprints(provider), before)
+        for region_item in (plan['sources']['current'], plan['target']):
+            self.assertEqual(digest((self.work / region_item['path']).read_bytes()), region_item['sha256'])
 
 
 if __name__ == '__main__':

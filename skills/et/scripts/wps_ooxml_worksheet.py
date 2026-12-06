@@ -14,6 +14,7 @@ from wps_ooxml import (
     split_tag,
 )
 from wps_ooxml_stream import prepare_worksheet
+from wps_ooxml_lxml import BackendSyntaxError, recovery_bytes
 from wps_ooxml_escape import decode_ooxml_text
 from wps_numeric import interpret_number
 from wps_ooxml_text import MAX_CELL_TEXT, TextReader, is_main
@@ -582,6 +583,11 @@ def report_unknown_worksheet_elements(context, ws_root):
     _report_unknown_worksheet_elements(context, ws_root, MAIN_NAMESPACES)
 
 
+def _is_xml_resource_limit(exc):
+    """Keep bounded XML resource failures at the package-level limit status."""
+    return 'limit' in str(exc).lower()
+
+
 def read_worksheet(context):
     """Read one worksheet part; returns None when the part/root is unusable."""
     report = context.report
@@ -615,16 +621,36 @@ def read_worksheet(context):
                    'Part was not read after a bounded read failure',
                    part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
         return None
+    recovered = False
     try:
         parse_rows = prepare_worksheet(raw, budget=context.budget)
     except ValueError as exc:
-        if is_security_error(exc):
+        if is_security_error(exc) or _is_xml_resource_limit(exc):
             raise
+        repaired = recovery_bytes(raw, exc)
+        if repaired is None:
+            report.add('worksheet_part_not_read',
+                       'Part was not interpreted after a bounded XML failure',
+                       part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
+            return None
+        try:
+            parse_rows = prepare_worksheet(repaired, budget=context.budget)
+        except ValueError as repaired_exc:
+            if is_security_error(repaired_exc) or _is_xml_resource_limit(repaired_exc):
+                raise
+            report.add('worksheet_part_not_read',
+                       'Part was not interpreted after bounded XML recovery',
+                       part=context.sheet_part, reason=str(repaired_exc)[:120], sheet=sheet)
+            return None
+        recovered = True
+    try:
+        ws_root = parse_rows(consume)
+    except BackendSyntaxError as exc:
         report.add('worksheet_part_not_read',
-                   'Part was not interpreted after a bounded XML failure',
+                   'Part was not interpreted after a bounded streaming parser failure',
                    part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
+        context.uncertain = True
         return None
-    ws_root = parse_rows(consume)
     if ws_root is None:
         return None
     namespace, local = split_tag(ws_root.tag)
@@ -632,6 +658,9 @@ def read_worksheet(context):
         report.add('worksheet_root_not_interpreted', sheet=sheet,
                    element=str(ws_root.tag)[:120])
         return None
+    if recovered:
+        report.add('worksheet_xml_recovered_partial', sheet=sheet, part=context.sheet_part)
+        context.uncertain = True
     if namespace != context.namespace:
         report.add('spreadsheet_conformance_namespace_variance', sheet=sheet)
     worksheet_tag = lambda name: '{' + namespace + '}' + name

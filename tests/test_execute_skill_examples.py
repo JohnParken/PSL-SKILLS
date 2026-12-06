@@ -7,14 +7,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / 'skills'
-BUSINESS = ('dps', 'et', 'ofd', 'pptx', 'table-workflow', 'wps')
+BUSINESS = ('dps', 'et', 'ofd', 'pptx', 'wps')
 EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf')
 
 
 class ExecuteExampleTests(unittest.TestCase):
     def test_file_deliveries_use_bare_name_in_main_entry(self):
         """Keep the output and archive rule visible before loading optional references."""
-        skills = ('et', 'general-writing', 'pptx', 'table-workflow',
+        skills = ('et', 'general-writing', 'pptx',
                   'tl-docx', 'tl-pptx', 'wps')
         for name in skills:
             with self.subTest(skill=name):
@@ -54,7 +54,7 @@ class ExecuteExampleTests(unittest.TestCase):
         slot = '"<skill-root>/scripts/.venv/bin/python"'
         for name in (*BUSINESS, 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx'):
             directory = SKILLS / name
-            flags = ' -I -B' if name.startswith('tl-') else ' -I -S -B'
+            flags = ' -I -B' if name == 'et' or name.startswith('tl-') else ' -I -S -B'
             seen = 0
             for path in directory.rglob('*.md'):
                 text = path.read_text(encoding='utf-8').replace('\\"', '"')
@@ -67,11 +67,8 @@ class ExecuteExampleTests(unittest.TestCase):
             self.assertGreater(seen, 0, name)
 
     def test_complete_stdin_and_safe_subshell(self):
-        main = (SKILLS / 'table-workflow/SKILL.md').read_text(encoding='utf-8')
-        self.assertIn('inspect --xlsx-root', main)
-        self.assertIn('<<\'JSON\'\\n', main)
-        plan = (SKILLS / 'table-workflow/references/plan-contract.md').read_text(encoding='utf-8')
-        self.assertIn('不能提交不含 stdin 的命令', plan)
+        plan = (SKILLS / 'tl-xlsx/references/plan-contract.md').read_text(encoding='utf-8')
+        self.assertIn('run workflow', plan)
         assessment = (SKILLS / 'et/references/reading-assessment.md').read_text(encoding='utf-8')
         self.assertNotIn('Path(__file__).resolve()', assessment)
         self.assertIn('Path(sys.argv[1])', assessment)

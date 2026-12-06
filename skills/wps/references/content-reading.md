@@ -20,3 +20,20 @@ OOXML 的 content/maximum 同时返回 `ooxml_charts` 中原生图表的标题�
 ## 专项直达
 
 仅为当前问题加载对应资料，不递归预读：容器字段 `<skill-root>/references/format.md`；对象文字/PNG `<skill-root>/references/binary-shapes.md`；修订和隐藏文字 `<skill-root>/references/word-visibility.md`；表格结构 `<skill-root>/references/ooxml-tables.md` 或 `<skill-root>/references/binary-tables.md`；附加区域 `<skill-root>/references/ms-doc-stories.md` 或 `<skill-root>/references/ooxml-related-stories.md`。
+
+## 紧凑表格预览
+
+需要定位表头、物理单元格及已证实的网格/合并坐标时，显式使用 `--tables-only`；需要聚焦某一张表时用 `--table-index N`。索引从 0 开始，指正文顶层表格，排除嵌套表格，并与 `run_wps_edit.py table --table-index N` 及批量表格编辑使用的索引一致。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --tables-only")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps --table-index 0")
+```
+
+结果为 `wps_table_view_v1`，每表包含索引、行总数、预览行数、表头行、物理列和可确认的网格列、合并范围及网格状态。表格过大时仅显示有界行和单元格文本：优先包含已识别的表头行；没有表头标记时显示第一行作为候选。`omitted_rows`、单元格/文字/合并截断计数和诊断保留预览缺口；未选中的表格可用 `--table-index N` 单独查看。输出仍遵守 32 KiB 字节预算，较小自定义预算无法容纳预览时会返回 `table_count`、请求索引和预算诊断，供下一次按索引读取。
+
+`physical_column` 是该行内存储单元格序号，`grid_column` 仅在网格可证实时提供；`grid_status=unknown|partial` 时不能据物理序号推断跨行逻辑列。旧版 MS-DOC 有已分组的二进制行记录时，预览会标为只读，保留来源行序号与合并证据，但其预览索引不被证明等同编辑接口索引。分组不完整和未知网格保持 partial；无法确认分组时返回诊断，不拼造表格。
+
+OOXML 表格仅在正文块顺序、规则网格和物理单元格完整可核验且无合并、无嵌套时可用于受控重排。无法验证时，表格标记 `editable=false`，顶层 `diagnostics` 返回 `ooxml_reflow_structure_unavailable`。该诊断说明重排限制，读取状态按表格文字和网格的实际覆盖判定。
+
+需要完整内容或超过紧凑预览范围的所有单元格时，使用正常 content 读取或显式 `--profile full`；紧凑预览不是完整表格导出，也不改变默认读取结果。

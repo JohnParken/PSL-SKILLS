@@ -1,6 +1,8 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261205.0809.5163`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261206.0637.5430`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+
+新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
@@ -26,7 +28,7 @@ WPS Skill 面向公文、报告、段落和基础表格，提供四条任务路�
 
 1. **声明式创建**：JSON `blocks` 生成 RTF，默认最终文件名为“文档主题.wps”；用户明确要求 `.rtf` 时尊重该后缀。
 2. **内容读取**。按字节识别 RTF、MS-DOC 和 OOXML Word 的受支持子集。默认 content 读取正文、表格、文本框、支持的对象文字与附加区域，使用完整 JSON 保留遗漏。显式 maximum 才增加二进制段落布局和 PNG，图表缓存默认读取；standard 用于明确的主文窄范围。
-3. **受控重排编辑**：文字替换、段落替换/删除/追加、单元格更新及批量操作。读取后重建整份 RTF，不是对原格式的保留式编辑。
+3. **受控重排编辑**：文字替换、段落替换/删除/追加、单元格更新及按键批量操作。受控重排支持顺序与占位均可核验的矩形、未合并 OOXML 正文表格。读取后重建整份 RTF，不是对原格式的保留式编辑。
 4. **从 DOCX 兼容导出**：将 DOCX 转为 RTF，或通过实际预装 LibreOffice 转为二进制 MS-DOC；每种后端都需候选校验和回读。此路径不是 WPS 转 DOCX。
 
 **默认 `.wps` 后缀中的内容是 RTF，不是金山原生 WPS 格式。** 新建、重排和 RTF 导出的回执为 `output_format=rtf`、`binary_doc=false`、`native_wps=false`。读取能识别某种容器，不等于支持所有该容器内格式，更不证明文件来自 WPS 软件。
@@ -94,6 +96,7 @@ RTF 创建和重排共用构建器及内容账本。导出器具有自己的候�
 | --- | --- |
 | [read_wps.py](../../skills/wps/scripts/read_wps.py) | 统一 CLI 及 `read(path)`、`read_bytes(data)`；格式分支路由、策略兼容检查、状态及通道输出；内部拆分二进制 FIB/目录流解析至 [wps_binary_fib.py](../../skills/wps/scripts/wps_binary_fib.py) 与 [wps_binary_doc.py](../../skills/wps/scripts/wps_binary_doc.py)。 |
 | [wps_cfb.py](../../skills/wps/scripts/wps_cfb.py)、[wps_ooxml.py](../../skills/wps/scripts/wps_ooxml.py)、[wps_ooxml_textboxes.py](../../skills/wps/scripts/wps_ooxml_textboxes.py)、[wps_rtf_read.py](../../skills/wps/scripts/wps_rtf_read.py)、[wps_rtf_parser.py](../../skills/wps/scripts/wps_rtf_parser.py) | CFB 结构与流边界、OOXML 受限 ZIP/XML、maximum 文本框独立故事、RTF token/目标组和流式状态机解析读取。MS-DOC 正文及附加区域通过入口和专门模块组合解析。 |
+| [wps_rtf_cell_format.py](../../skills/wps/scripts/wps_rtf_cell_format.py) | 裁剪 RTF 单元格首尾空白，保留内部段落和字符样式。 |
 | [wps_binary_tables.py](../../skills/wps/scripts/wps_binary_tables.py)、[wps_binary_table_fkp.py](../../skills/wps/scripts/wps_binary_table_fkp.py)、[wps_binary_officeart.py](../../skills/wps/scripts/wps_binary_officeart.py)、[wps_binary_images.py](../../skills/wps/scripts/wps_binary_images.py) | 校验表格 FKP 与单元格，关联组合图形、文本框和图片，按请求返回有界 PNG 字节。 |
 | [wps_binary_charts.py](../../skills/wps/scripts/wps_binary_charts.py)、[wps_binary_chart_cache.py](../../skills/wps/scripts/wps_binary_chart_cache.py) | 从已验证的锚点关系读取图表部件、系列缓存和缺值范围。 |
 | [wps_diagnostics.py](../../skills/wps/scripts/wps_diagnostics.py)、[wps_selective.py](../../skills/wps/scripts/wps_selective.py)、[wps_read_view.py](../../skills/wps/scripts/wps_read_view.py) | 读取评估、标题/范围/章节投影、与原字节和选项绑定的分页游标；不把投影结果伪装为完整格式数据。 |

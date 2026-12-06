@@ -639,7 +639,7 @@ def _related_target(target):
     return resolve_internal_target(target, 'word/document.xml')
 
 
-def read_bytes(data, revisions="accepted", include_related=False, hidden_text="include", recover_textboxes=False):
+def read_bytes(data, revisions="accepted", include_related=False, hidden_text="include", recover_textboxes=False, *, include_body_order=False):
     """Read immutable bytes; unknown programming exceptions are not swallowed."""
     limitations = ["no-layout-or-list-number-calculation", "no-field-evaluation", "stored-revision-view-only"]
     limitations.append("textbox-text-returned-without-layout-or-anchor" if recover_textboxes
@@ -766,7 +766,7 @@ def read_bytes(data, revisions="accepted", include_related=False, hidden_text="i
             from wps_ooxml_tables import TableCollector
             table_collector = TableCollector(revisions, _paragraph_text)
             table_collector.collect(document, part, '/document')
-            if recover_textboxes:
+            if recover_textboxes or include_body_order:
                 result['body_blocks'] = _ordered_blocks(document.find(_tag('body')), revisions, table_collector.node_ids)
             textbox_collector = None
             textbox_table_collector = None

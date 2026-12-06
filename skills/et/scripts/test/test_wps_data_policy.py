@@ -174,7 +174,7 @@ class DataPolicyTests(unittest.TestCase):
                 self.assertEqual(result['status'], 'partial')
                 self.assertEqual(result['sheets'][0]['cells']['A1']['value'], '部门')
             for name in ['read_wps.py', 'wps_biff8.py']:
-                command = [sys.executable, '-I', '-S', '-B', str((Path(__file__).resolve().parents[1] / name)), str(path)]
+                command = [sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / name)), str(path)]
                 process = subprocess.run(command, capture_output=True, text=True, encoding='utf8')
                 self.assertEqual(process.returncode, 3, process.stderr)
                 self.assertEqual(json.loads(process.stdout)['status'], 'partial')

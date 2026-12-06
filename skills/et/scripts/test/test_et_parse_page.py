@@ -184,7 +184,7 @@ class ParsePageTests(unittest.TestCase):
             source.write_bytes(data)
             script = install / 'scripts/et_parse_page.py'
             def invoke(*arguments):
-                result = subprocess.run([sys.executable, '-I', '-S', '-B', str(script), *arguments],
+                result = subprocess.run([sys.executable, '-I', '-B', str(script), *arguments],
                                         cwd=task, capture_output=True, check=False)
                 self.assertIn(result.returncode, (0, 3), result.stderr)
                 return json.loads(result.stdout)

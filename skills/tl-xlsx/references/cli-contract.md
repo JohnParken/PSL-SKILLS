@@ -14,6 +14,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 标准 CLI 的原生工作簿写命令支持 `--ai-notice` 和 `--ai-notice-cell 工作表 单元格`，后者隐含前者。Skill 最终文件须通过 `run_xlsx_task.py --ai-notice` 运行以获得归档和清理收尾；直接 CLI 选项适用于中间文件或非 Skill 调用方。它们只作用于命令最终保存的 XLSX/XLSM，CSV/TSV、协议内存对象和中间构建不写入声明。固定声明位置、可见性、空格拒绝及重复处理规则见 `<skill-root>/references/write-and-edit.md`。
 
+标准 CLI 的 `run workflow <inspect|names|plan|apply>` 直接复用进程内算法完成多源结构预览、名称续读与计划试算；正式模板填报交付走 `run_xlsx_task.py --apply-plan`。
+
 标准 CLI 的 `run check-layout 输入.xlsx --sheet 表名` 通过 stdin 接收版式期望，并返回只读结构核验结果。它使用标准命令的输入边界，不开启会话、不改变协议版本。详见 `<skill-root>/references/appearance-and-formats.md#定向版式核验`。
 
 标准 CLI 的 `run create 规格.json 结果.xlsx --appearance 外观.json` 可接收 `default` 或 `readable` 预设。需要在默认布局中指定标题或表头行时，见 `<skill-root>/references/appearance-and-formats.md#默认布局的标题与表头`。
@@ -84,4 +86,4 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## BIFF5/7 原提取结果兼容
 
-`extract` 除支持 `et_oo_xml_v1` 与 `et_biff8_v1` 外，显式支持 `biff5_readonly_v1`（在 `capabilities` 的 `extraction_schemas` 中声明），按 16384 行 × 256 列网格边界校验。源 `partial` 默认拒绝计算；仅当 `accept_partial` 满足既有白名单覆盖完整性且无值遗漏时才继续并保留 `partial` 审计。分页视图（`tl_xlsx_content_page_v1` / `et_content_page_v1`）不可作为 `extract` 输入。
+`extract` 除支持 `ooxml_spreadsheet_readonly_v1` 与 `biff8_readonly_v1` 外，显式支持 `biff5_readonly_v1`（在 `capabilities` 的 `extraction_schemas` 中声明），按 16384 行 × 256 列网格边界校验。源 `partial` 默认拒绝计算；仅当 `accept_partial` 满足既有白名单覆盖完整性且无值遗漏时才继续并保留 `partial` 审计。分页视图（`tl_xlsx_content_page_v1` / `et_content_page_v1`）不可作为 `extract` 输入。

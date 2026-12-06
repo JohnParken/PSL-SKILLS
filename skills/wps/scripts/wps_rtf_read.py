@@ -107,6 +107,7 @@ def _finalize_rtf_result(parser: RtfStreamParser, limits: Dict[str, int]) -> Dic
         'paragraphs': parser.paragraphs,
         'tables': parser.tables,
         'blocks': parser.blocks,
+        **({'color_table': parser.color_table} if parser.color_table else {}),
         **({
             'related_stories': related_stories,
             'related_scope': 'stored-destination-groups-only',

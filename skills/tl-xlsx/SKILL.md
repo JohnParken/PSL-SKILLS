@@ -1,7 +1,7 @@
 ---
 name: tl-xlsx
-version: "20261205.2047.4765"
-description: 读取、统计、创建与受控编辑 XLSX/XLSM 工作簿及 CSV/TSV，支持预览、公式审计、子集公式计算、图表和文本框提取及原生图表生成；编辑只作用于明确指定的单元格。不读取加密、签名、Strict OOXML、.et/.ett、.wps、.xls 或 .xlsb。
+version: "20261206.0033.0320"
+description: 读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM，支持多表条件汇总、透视、维表关联、公式审计和图表生成，可按业务键输出文档回填数据或受控回填既有 XLSX 模板。保留前导零和十进制精度，不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:
     - openpyxl==3.1.5
@@ -10,7 +10,7 @@ dependency:
 
 # TL XLSX 表格读写
 
-本 Skill 支持 XLSX/XLSM 与 CSV/TSV 的读取、预览、统计、公式审计、子集公式计算、创建和受控编辑。多源核对限于已公开的输入与匹配能力；不自动编排并回填既有模板，具体格式、对象和公式限制见下文。
+本 Skill 支持 XLSX/XLSM 与 CSV/TSV 的读取、预览、统计、公式审计、子集公式计算、创建、受控编辑，以及多源去重、维表补列、业务勾稽后受控回填既有 XLSX 模板与逐格溯源。具体格式、对象和公式限制见下文。
 
 ## 执行环境约束与首步自检
 
@@ -94,7 +94,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 按需参考
 
+- 几百行以上的统计必须用统一 `compute` 一次计算，禁止分页拉取明细到上下文估算。按需读 `<skill-root>/references/compute-query.md`，其中包含条件聚合、日期分桶、透视、维表关联及文档回填 JSON 契约。
 - 区域统计与表间匹配用 `<skill-root>/references/data-analysis.md`。
 - CSV/TSV 导入导出、ET 提取 JSON 用 `<skill-root>/references/et-and-tabular.md`。
 - 银行业务分析用 `<skill-root>/references/banking-analytics.md`。
 - 公开 CLI 能力协议与版本兼容规则用 `<skill-root>/references/cli-contract.md`。
+- 多源聚合、跨来源去重与既有 XLSX 模板填报用 `<skill-root>/references/plan-contract.md`。
+- 维表补列、业务勾稽及空值/缺期/零分母规则用 `<skill-root>/references/quality-and-lookups.md`。

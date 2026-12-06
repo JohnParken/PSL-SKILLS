@@ -208,27 +208,6 @@ class SelfCheckContractTests(unittest.TestCase):
         )
         self.assertEqual(unsupported_payload["diagnostics"][0]["code"], "read_error")
 
-    def test_bundled_lifecycle_check_and_handled_environment_failure(self) -> None:
-        script = self._script("table-workflow", "lifecycle.py")
-        self._assert_json_check(
-            self._run_cli(script, "check"),
-            code=0,
-            status="environment-ok",
-            expected_fields={"task_writable": True},
-        )
-
-        failed = self._run_injected(
-            script,
-            injection="module.environment_check = lambda: (_ for _ in ()).throw(RuntimeError('injected failure'))",
-            invoke='raise SystemExit(module.main(["check"]))',
-        )
-        self._assert_json_check(
-            failed,
-            code=1,
-            status="error",
-            expected_fields={"message": "injected failure"},
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

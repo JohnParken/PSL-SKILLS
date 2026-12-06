@@ -295,12 +295,12 @@ class BiffTests(unittest.TestCase):
             result=read_file(path)
             self.assertTrue(result['biff_parsed'])
             self.assertFalse(result['native_et_ett_parsed'])
-            run=subprocess.run([sys.executable,'-I','-S','-B',str((Path(__file__).resolve().parents[1] / 'wps_biff8.py')),str(path)],capture_output=True,text=True,env={'PATH':''})
+            run=subprocess.run([sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / 'wps_biff8.py')),str(path)],capture_output=True,text=True,env={'PATH':''})
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
             self.assertFalse(json.loads(run.stdout)['wps_compatibility_verified'])
             self.assertEqual(path.read_bytes(),original)
             self.assertEqual(len(list(Path(folder).iterdir())),1)
-            header_run=subprocess.run([sys.executable,'-I','-S','-B',str((Path(__file__).resolve().parents[1] / 'wps_biff8.py')),
+            header_run=subprocess.run([sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / 'wps_biff8.py')),
                                       str(path),'--sheet','中文表1','--range','A1:C3','--header-rows','1'],capture_output=True,text=True)
             self.assertEqual(header_run.returncode,0,header_run.stdout+header_run.stderr)
             self.assertEqual(len(json.loads(header_run.stdout)['header_schema']['columns']),3)
