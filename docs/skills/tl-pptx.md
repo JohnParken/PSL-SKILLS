@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261206.1923.5252`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261206.2131.0778`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 原生编辑可用 `workspace-read` 按预算读取导入 ZIP 内的指定 SVG，用 `workspace-copy` 复制已登记的临时编辑副本，再由 `rebuild` 完成重建和交付。工作区 ZIP、分析 JSON 可作为已登记的临时结果，仅归档最终演示文稿。 [原生编辑入口](../../skills/tl-pptx/references/usage.md)
 
@@ -15,6 +15,8 @@ Skill 版本：`20261206.1923.5252`。第二阶段离线精简版，已改为独
 当前公开入口为 `check`、`inspect`、`text-measure`、`svg-check`、`quick`、`convert`、`build`、`analyze`、`import`、`rebuild`，`boolean`、`text-outline`、`asset-query/select`，以及 `template-import/create/register/apply/preview`。`inspect` 提供不写探针、不落盘、不归档、不受 50 页限制的纯只读 stdout JSON 提取；默认和最大均为 32 KiB（整次 UTF-8 stdout，含换行），坏页引用明确失败，图表保留系列及点位，长页自动进入无损片段续读。结果只覆盖可读子集。遇到本地附件超链接可显式用 `inspect --allow-office-compat` 省略目标，按代码汇总次数并返回 partial。template-import 提取参考事实和authoring材料，后四分别检查独立发行完整性、模板质量及输入。build 调完整原生 builder，import/rebuild 支持安全原生工作区；analyze 输出支持的逐页文本/表格/图表/SmartArt及主题/备注/诊断，不宣称任意对象全覆盖。模板不再证明上游官方发行身份；服务、授权与平台另验。不能因代码已迁入或依赖存在就声称这些 CLI 可用，也不能绕过门禁。
 
 原生导出已清理不可达的旁白写入分支。公开入口继续拒绝旁白音频和录制计时，普通文本备注及往返重建仍由原导出流程处理。
+
+从仓库根运行 `python -I -B skills/tl-pptx/scripts/attribution_guard.py` 核对独立发行清单。退出 78 时检查运行目录是否存在旧的 `__pycache__`、未列文件或文件内容变更，再从已核验的独立包恢复。
 
 ## 路由与组件
 

@@ -3162,8 +3162,8 @@
     },
     {
       "target": "scripts/attribution_guard.py",
-      "sha256": "550915dd02ca7c010490d4a8f62bb63bc69deafcd2dec98e335879a1b1e76702",
-      "bytes": 924,
+      "sha256": "0f25d910ae59ed03410110b5ff3c2ea66a4d1de803b73c43d3bf0f2a2d6face1",
+      "bytes": 1185,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3182,7 +3182,8 @@
       },
       "classification": "adapted",
       "changes": [
-        "Explicit standalone tl-pptx release integrity check, retaining upstream MIT attribution and original source fingerprint."
+        "Explicit standalone tl-pptx release integrity check, retaining upstream MIT attribution and original source fingerprint.",
+        "Disable bytecode writes during verifier import to keep the release integrity check read-only."
       ],
       "mapping_evidence": [
         {

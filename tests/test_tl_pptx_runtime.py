@@ -428,10 +428,15 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
         with zipfile.ZipFile(self.archive) as bundle:
             bundle.extractall(self.task)
         root = self.task / 'tl-pptx'
-        command = [str(self.interpreter), '-B', str(root / 'scripts/attribution_guard.py')]
+        command = [str(self.interpreter), '-I', str(root / 'scripts/attribution_guard.py')]
         def check(code):
             self.assertEqual(subprocess.run(command, capture_output=True, check=False).returncode, code)
         check(0)
+        cache = root / 'scripts/__pycache__'
+        self.assertFalse(cache.exists())
+        cache.mkdir()
+        check(78)
+        cache.rmdir()
         extra = root / 'scripts/unlisted.py'
         extra.write_bytes(b'# not in release')
         check(78)

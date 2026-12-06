@@ -13,7 +13,13 @@ if str(_SCRIPT_ROOT) not in sys.path:
 
 def require_skill_integrity():
     """Stop the active command unless all independent release checks pass."""
-    from tl_release_integrity import verify
+    # Importing the verifier must not create an unlisted file in its own release.
+    previous_bytecode_policy = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        from tl_release_integrity import verify
+    finally:
+        sys.dont_write_bytecode = previous_bytecode_policy
     try:
         if verify(Path(__file__).resolve().parents[1]):
             return

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_skill_version": "20261206.2107.0781",
+  "source_skill_version": "20261206.2157.1632",
   "license": "Calculation source and copies share the repository source terms. No separate license is declared for these new internal modules. The copied cleanup runtime retains its existing source terms.",
   "files": {
     "tabular_compute.py": {

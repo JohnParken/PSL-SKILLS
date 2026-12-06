@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import stat
 
-PIN = "ff5e4513ffee2e559ac884a09c7ce01abcaa097a38f2ca2b63300a4f1dc8fd04"
+PIN = "a975cc04dbf0ff030f3c59275954484ad72aff911ef0a5dcc8d4ad6f9e4a7f7d"
 INDEX = "references/tl-release-integrity.json"
 SELF = "scripts/tl_release_integrity.py"
 

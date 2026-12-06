@@ -1,6 +1,6 @@
 ---
 name: tl-pptx
-version: "20261206.1923.5252"
+version: "20261206.2131.0778"
 description: 创建可编辑的 PPTX，读取既有 PPTX 的正文、表格、图表、演讲者备注和扁平化公式文本。支持受控动画，并可在支持范围内导入工作区、编辑和重建。不提供渲染、OCR、旁白字幕或视频导出，也不处理 .dps/.dpt、.ppt/.pot。
 dependency:
   python:
