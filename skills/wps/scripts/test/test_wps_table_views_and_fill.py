@@ -493,9 +493,62 @@ class TestOrderedTableReflow(unittest.TestCase):
         task_api(execute_edit_task, source, output, [*operations, fill])
         parsed = read_bytes(output.read_bytes(), reading_mode='standard')
         self.assertEqual([cell['text'] for cell in parsed['tables'][0]['rows'][1]], ['002', '12.00', '12'])
-        with self.assertRaisesRegex(ValueError, 'Unknown or conflicting'):
+        with self.assertRaisesRegex(ValueError, "Unknown keyed-fill operation fields: \\['hedaer'\\]"):
             task_api(execute_edit_task, source, self.directory / 'wrong.rtf', [*operations, {**fill, 'hedaer': True}])
         self.assertFalse((self.directory / 'wrong.rtf').exists())
+
+    def test_keyed_fill_diagnostics_locate_fields_without_echoing_values(self):
+        source = self.directory / 'source.rtf'
+        source.write_bytes(br'{\rtf1\ansi\trowd\cellx1000\cellx2000\intbl Code\cell Amount\cell\row'
+                           br'\trowd\cellx1000\cellx2000\intbl 002\cell old\cell\row}')
+        fill = self.fill_spec([(['Amount'], 'display')])
+        sensitive = '/private/host/客户原始数据'
+        unknown_fields = {f'unknown_{index:02}': True for index in range(12)}
+        for patch, expected in (
+            ({'unexpected': sensitive, sensitive: True, **unknown_fields}, ('Unknown keyed-fill', '6 more')),
+            ({'op': sensitive}, ('Conflicting keyed-fill operation fields', "'op'")),
+            ({'row_key_columns': {'other': ['Code'], sensitive: ['Code']}},
+             ("missing=['code']", 'extra=[', "'other'")),
+            ({'columns': [{'header': [sensitive], 'metric': 'amount', 'use': 'display'}]},
+             ('columns[0].header is missing at table_index 0', 'read_wps.py --tables-only --table-index 0', '0-based header_rows')),
+        ):
+            with self.subTest(expected=expected):
+                output = self.directory / 'wrong.rtf'
+                with self.assertRaises(ValueError) as caught:
+                    task_api(execute_edit_task, source, output, [{**fill, **patch}])
+                message = str(caught.exception)
+                for text in expected:
+                    self.assertIn(text, message)
+                self.assertNotIn(sensitive, message)
+                self.assertNotIn('unknown_11', message)
+                self.assertFalse(output.exists())
+
+    def test_handoff_diagnostics_split_schema_partial_and_other_status(self):
+        source = self.directory / 'source.rtf'
+        source.write_bytes(br'{\rtf1\ansi\trowd\cellx1000\cellx2000\intbl Code\cell Amount\cell\row'
+                           br'\trowd\cellx1000\cellx2000\intbl 002\cell old\cell\row}')
+        fill = self.fill_spec([(['Amount'], 'display')])
+        path = self.directory / 'values.json'
+        complete = json.loads(path.read_bytes())
+        sensitive = '/private/host/客户业务原文'
+        for patch, expected in (
+            ({'schema_version': sensitive}, 'schema_version=tabular_compute_result_v1'),
+            ({'status': 'partial'}, 'Check sources and unavailable'),
+            ({'partial': True}, 'Stop automatic fill and publication'),
+            ({'status': 'error'}, "status is 'error'"),
+            ({'status': sensitive}, 'status is <unrecognized>'),
+            ({'partial': 'false'}, 'partial must be false'),
+        ):
+            with self.subTest(expected=expected):
+                raw = json.dumps({**complete, **patch, 'sources': {'raw_value': sensitive}}).encode('utf-8')
+                path.write_bytes(raw)
+                result = self.run_batch(source, [{**fill, 'expected_result_sha256': hashlib.sha256(raw).hexdigest()}])
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(expected, json.loads(result.stderr)['error'])
+                self.assertNotIn(sensitive, result.stdout + result.stderr)
+                self.assertNotIn(str(self.directory), result.stdout + result.stderr)
+                self.assertNotIn('Traceback', result.stdout + result.stderr)
+                self.assertFalse((self.directory / 'output.rtf').exists())
 
     def test_batch_type_alias_updates_text_paragraph_order_and_cell(self):
         source = self.directory / 'source.rtf'

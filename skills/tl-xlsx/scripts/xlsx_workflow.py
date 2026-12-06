@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _artifact_runtime.archive_delivery import archive_delivery
+from tabular_result_input import diagnostic_name
 from xlsx_workflow_quality import business_checks, period_coverage, ratio_metric
 from xlsx_workflow_runtime import (
     ARCHIVE_DIAGNOSTIC_FIELD,
@@ -25,6 +26,8 @@ from xlsx_workflow_runtime import (
     probe,
     read_request,
     require,
+    require_readable_region,
+    safe_calculation_failure,
     snapshot,
     task_path,
     text_field,
@@ -35,12 +38,21 @@ ARCHIVE_WORKFLOW_MESSAGES = {
     'final_batch_not_ready': '最终交付批次未准备完整，归档未执行。',
 }
 
+def require_worksheet(book, sheet, field, *, target=False):
+    """Identify a bad sheet selector without echoing file paths or sheet contents."""
+    if not isinstance(sheet, str) or sheet not in book.cells:
+        label = 'Unknown target worksheet' if target else 'Unknown worksheet'
+        raise ValueError(f'{label} in {field}: {diagnostic_name(sheet)}. Use workflow inspect or workflow names to check the sheet name')
+
 
 def selection(bounds, api):
     require(isinstance(bounds, str), 'Explicit range required')
     ends = bounds.split(':')
     require(len(ends) in (1, 2), 'Range must be A1 or A1:C10')
-    first, last = api.address(ends[0]), api.address(ends[-1])
+    try:
+        first, last = api.address(ends[0]), api.address(ends[-1])
+    except ValueError:
+        raise ValueError('range must use valid A1 or A1:C10 cell coordinates') from None
     require(
         first[0] <= last[0] and first[1] <= last[1]
         and (last[0] - first[0] + 1) * (last[1] - first[1] + 1) <= 200000,
@@ -86,7 +98,7 @@ class Workflow:
             )
             self.snapshots[path] = (raw, digest)
         if 'sha256' in spec:
-            require(spec['sha256'] == self.snapshots[path][1], 'Source changed; inspect and rebuild mapping: ' + path)
+            require(spec['sha256'] == self.snapshots[path][1], 'Source changed. Stop writing and use workflow inspect to rebuild the mapping')
         return self.snapshots[path]
 
     def load(self, spec):
@@ -101,15 +113,14 @@ class Workflow:
         try:
             return loader(path, raw)
         except Exception as exc:
+            next_action = ('Use et_cli.py run with --profile full to export read-only JSON' if Path(path).suffix.lower() in ('.et', '.ett')
+                           else 'Check the source with its read-only reader')
             raise WorkflowError(
-                'Source parsing failed: ' + path + ': ' + str(exc),
+                'Source parsing failed. Stop publication. ' + next_action,
                 {
-                    'source_path': path,
-                    'source_error_type': getattr(exc, 'remote_code', None) or type(exc).__name__,
-                    'source_status': getattr(exc, 'status', None),
-                    'source_location': getattr(exc, 'location', None),
+                    'source_error_type': type(exc).__name__,
                 },
-            ) from exc
+            ) from None
 
     def names(self, request):
         """Discover names without cell previews; bind continuation to source bytes."""
@@ -157,12 +168,12 @@ class Workflow:
         fields(request, ['files'])
         require(isinstance(request['files'], list) and 1 <= len(request['files']) <= 17, 'Inspect 1..17 explicitly supplied files')
         results = []
-        for spec in request['files']:
+        for file_index, spec in enumerate(request['files']):
             fields(spec, ['path'], ['sheet', 'range'])
             book = self.load(spec)
             sheet_names = list(book.cells)
             if 'sheet' in spec:
-                require(spec['sheet'] in book.cells, 'Unknown worksheet')
+                require_worksheet(book, spec['sheet'], f'files[{file_index}].sheet')
                 sheet_names = [spec['sheet']]
             sheets = []
             for name in sheet_names[:8]:
@@ -257,12 +268,14 @@ class Workflow:
             if not spec.get('accept_partial', False) or not (declared_cells or style_only):
                 raise WorkflowError(
                     'Partial ET source requires explicit acceptance and declared cell coverage or allowlisted style-only omissions',
-                    diagnostic,
+                    {'source': diagnostic_name(name), 'source_status': 'partial', 'cell_value_coverage_declared': declared_cells},
                 )
             diagnostic['accepted_scope'] = 'declared_cells' if declared_cells else 'style_only_issues; global_cell_coverage_not_asserted'
             self.warnings.append(diagnostic)
-        table = self.api.analysis.region_from_book(
-            book, spec['sheet'], spec['range'], header_rows=spec['header_rows'], formulas=spec.get('formulas', 'reject'),
+        require_worksheet(book, spec['sheet'], f'sources[{diagnostic_name(name)}].sheet')
+        table = require_readable_region(
+            self.api.analysis.region_from_book, book, spec['sheet'], spec['range'],
+            header_rows=spec['header_rows'], formulas=spec.get('formulas', 'reject'),
         )
         cols, headers, rows, metadata = table
         excluded = exclusions(
@@ -299,10 +312,12 @@ class Workflow:
         return (cols, headers, selected, metadata), keys
 
     def enrich(self, specs, tables):
-        require(isinstance(specs, list) and len(specs) <= 16, 'At most 16 dimension lookups')
+        require(isinstance(specs, list), 'lookups must be a JSON list of objects. Wrap each lookup in a list or omit lookups')
+        require(len(specs) <= 16, 'At most 16 dimension lookups. Reduce the number of lookups')
         reports = {}
         raw_names = set(tables)
-        for spec in specs:
+        for spec_index, spec in enumerate(specs):
+            require(isinstance(spec, dict), f'lookups[{spec_index}] must be a JSON object')
             fields(
                 spec,
                 ['id', 'left', 'right', 'left_keys', 'right_keys', 'columns', 'relationship', 'max_rows', 'keys', 'repeated_keys', 'basis'],
@@ -330,9 +345,11 @@ class Workflow:
 
     def combine_sources(self, specs, tables, raw_names):
         """Deduplicate compatible source rows before grouping by the template key."""
-        require(isinstance(specs, list) and len(specs) <= 16, 'At most 16 source unions')
+        require(isinstance(specs, list), 'unions must be a JSON list of objects. Wrap each union in a list or omit unions')
+        require(len(specs) <= 16, 'At most 16 source unions. Reduce the number of unions')
         reports = {}
-        for spec in specs:
+        for spec_index, spec in enumerate(specs):
+            require(isinstance(spec, dict), f'unions[{spec_index}] must be a JSON object')
             fields(spec, ['id', 'sources', 'deduplicate_by', 'group_by', 'basis'])
             name = text_field(spec['id'], 'source union id')
             text_field(spec['basis'], 'source union basis')
@@ -355,12 +372,15 @@ class Workflow:
             input_rows = 0
             for source_name in names:
                 other_columns, other_headers, source_rows, metadata = tables[source_name][0]
-                compatible = (
+                prefix = f'unions[{spec_index}] source {diagnostic_name(source_name)}'
+                require(
                     other_columns == columns and other_headers == headers
-                    and [column['path'] for column in metadata['header_schema']['columns']] == paths
-                    and all(metadata.get(key) == first.get(key) for key in ('unit', 'period', 'date_system'))
+                    and [column['path'] for column in metadata['header_schema']['columns']] == paths,
+                    f'{prefix} has different column paths. Align the selected ranges and headers',
                 )
-                require(compatible, 'Source union requires matching column paths, units, periods and date systems')
+                for field in ('unit', 'period', 'date_system'):
+                    require(metadata.get(field) == first.get(field),
+                            f'{prefix} has a different {field}. Stop publication and verify source compatibility')
                 input_rows += len(source_rows)
                 require(
                     input_rows <= MAX_WRITES and input_rows * len(columns) <= 200000,
@@ -418,7 +438,7 @@ class Workflow:
         require(Path(spec['path']).suffix.lower() == '.xlsx', 'First-stage target must be an existing XLSX template')
         require(spec.get('overwrite', 'blank_only') in ('blank_only', 'replace_values'), 'Unknown overwrite policy')
         book = self.load(spec)
-        require(spec['sheet'] in book.cells, 'Unknown target worksheet')
+        require_worksheet(book, spec['sheet'], 'target.sheet', target=True)
         bounds = selection(spec['range'], self.api.xlsx)
         cells = book.cells[spec['sheet']]
 
@@ -432,7 +452,8 @@ class Workflow:
         keys = columns_for(spec['keys'], cols, schema, self.api)
         excluded = exclusions(spec.get('exclude_rows', []), schema['data_first_row'], bounds[2])
         row_numbers = [row for row in range(schema['data_first_row'], bounds[2] + 1) if row not in excluded]
-        require(0 < len(row_numbers) <= MAX_WRITES, 'Target has no data rows or exceeds row budget')
+        require(row_numbers, 'target.range has no data rows. Include rows below header_rows and check exclude_rows')
+        require(len(row_numbers) <= MAX_WRITES, 'target.range exceeds the 10000-row write limit. Narrow the target range')
         key_cells = []
         for row in row_numbers:
             for col in keys:
@@ -655,7 +676,8 @@ class Workflow:
         candidate.patch({'sheets': [{'name': plan['target']['sheet'], 'cells': patch}]})
         calculation = candidate.calculate()
         if calculation['status'] != 'calculated_subset' or calculation['retained_not_refreshed']:
-            raise WorkflowError('Template formula/cache preflight refused output', {'calculation': calculation})
+            raise WorkflowError('Template formula/cache preflight refused output. Stop publication and report the affected formula gaps',
+                                {'calculation': safe_calculation_failure(calculation)})
         number_formats = {
             (plan['target']['sheet'], ref): entry['number_format']
             for ref, entry in patch.items() if 'number_format' in entry
@@ -797,7 +819,7 @@ class Workflow:
                 same_turn_edit_ready=False,
             )
             self.publication[ARCHIVE_DIAGNOSTIC_FIELD] = [diagnostic]
-            diagnostics = {'reason': str(exc), 'output_exists': output_path.exists()}
+            diagnostics = {'reason': type(exc).__name__, 'output_exists': output_path.exists()}
             if audit_path is not None:
                 diagnostics['audit_exists'] = audit_path.exists()
             raise WorkflowError(
@@ -857,7 +879,7 @@ class Workflow:
 
     def unchanged_inputs(self):
         for path, (_, digest) in self.snapshots.items():
-            require(snapshot(path)[1] == digest, 'Input changed during workflow: ' + path)
+            require(snapshot(path)[1] == digest, 'Input changed during workflow. Stop publication and use workflow inspect to verify the inputs')
 
     @staticmethod
     def receipt(report):
@@ -953,7 +975,7 @@ def main(argv=None):
         result = {
             'status': 'failed',
             'error_type': getattr(exc, 'remote_code', None) or type(exc).__name__,
-            'message': str(exc),
+            'message': 'I/O failed. Check task-file access and stop publication' if isinstance(exc, OSError) else str(exc),
             'diagnostics': diagnostics,
             'output_written': False,
             'audit_written': False,
@@ -962,8 +984,8 @@ def main(argv=None):
             result.update(
                 workflow.publication,
                 warning_count=len(workflow.warnings),
-                warnings_preview=workflow.warnings[:3],
-                warnings_omitted=max(0, len(workflow.warnings) - 3),
+                warnings_preview=[],
+                warnings_omitted=len(workflow.warnings),
             )
         if args.command in ('inspect', 'names'):
             write_read_result(result)

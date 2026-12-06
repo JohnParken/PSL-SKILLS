@@ -4,12 +4,14 @@ from decimal import Decimal, InvalidOperation
 import operator
 import re
 
-from tabular_result_input import bare_name
+from tabular_result_input import bare_name, diagnostic_name
 
 QUERY_SCHEMA = 'tabular_compute_v1'
 COMPARISONS = dict(eq=operator.eq, ne=operator.ne, lt=operator.lt, le=operator.le,
                    gt=operator.gt, ge=operator.ge)
 NUMERIC_TYPES = (int, Decimal)
+BLANK_OPERATORS = ('is_blank', 'not_blank')
+FILTER_OPERATORS = (*COMPARISONS, 'in', 'not_in', 'contains', 'startswith', *BLANK_OPERATORS)
 
 
 def require(condition, message):
@@ -51,7 +53,10 @@ def as_date(value, epoch):
     if isinstance(value, str):
         require(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value) is not None,
                 'Expected ISO date YYYY-MM-DD')
-        return date.fromisoformat(value)
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            raise ValueError('Invalid calendar date. Use a valid YYYY-MM-DD value') from None
     serial = decimal_value(value)
     require(epoch in ('1900', '1904'), 'Invalid date serial or unknown workbook epoch')
     if epoch == '1904':
@@ -139,7 +144,10 @@ def prepare_frame(schema, rows, spec, epoch):
             try:
                 records[name].append(convert(value, declared.get(name), epoch, hint))
             except (ValueError, OverflowError) as exc:
-                raise ValueError(f'{spec["sheet"]}!{physical}{row_number}: {exc}') from exc
+                column = 0
+                for letter in physical:
+                    column = column * 26 + ord(letter) - ord('A') + 1
+                raise ValueError(f'Sheet {diagnostic_name(spec["sheet"])} at row {row_number - 1}, col {column - 1}: {exc}') from None
     return pd.DataFrame(records, dtype=object)
 
 
@@ -158,23 +166,30 @@ def comparable(left, right):
     return type(left) is type(right) or (type(left) in NUMERIC_TYPES and type(right) in NUMERIC_TYPES)
 
 
-def prepare_condition(node, columns, *, column_types=None, depth=0):
+def prepare_condition(node, columns, *, column_types=None, depth=0, path='where'):
     """Compile a bounded AND/OR predicate to evaluate for each matched row."""
-    require(isinstance(node, dict) and depth <= 8, 'Invalid filter condition or nesting beyond eight levels')
+    require(isinstance(node, dict), f'{path} must be a JSON object. Supply a predicate or an and/or group')
+    require(depth <= 8, f'{path} exceeds the filter nesting limit of eight levels. Flatten the and/or groups')
     if set(node) in ({'and'}, {'or'}):
         op, children = next(iter(node.items()))
-        require(isinstance(children, list) and 1 <= len(children) <= 16, 'Boolean filter requires 1..16 children')
-        predicates = [prepare_condition(child, columns, column_types=column_types, depth=depth + 1) for child in children]
+        group_path = f'{path}.{op}'
+        require(isinstance(children, list), f'{group_path} must be a JSON list of predicate objects')
+        require(1 <= len(children) <= 16, f'{group_path} must contain 1..16 predicates')
+        predicates = [prepare_condition(child, columns, column_types=column_types, depth=depth + 1, path=f'{group_path}[{position}]')
+                      for position, child in enumerate(children)]
         combine = all if op == 'and' else any
         return lambda row: combine(predicate(row) for predicate in predicates)
 
+    require('column' in node, f'{path}.column is required. Supply a source column name')
+    require('op' in node, f'{path}.op is required. Supply a supported filter operator')
     fields(node, ('column', 'op'), ('value',))
     column, op = node['column'], node['op']
-    labels([column], columns)
-    if op in ('is_blank', 'not_blank'):
-        require('value' not in node, 'Blank predicates do not accept value')
+    require(isinstance(column, str) and column in columns, f'{path}.column must name an existing column. Check source headers')
+    require(op in FILTER_OPERATORS, f'{path}.op is unsupported. Use one of: {", ".join(FILTER_OPERATORS)}')
+    if op in BLANK_OPERATORS:
+        require('value' not in node, f'{path}.value is not used by blank predicates. Omit it')
         return lambda row: blank(row[column]) == (op == 'is_blank')
-    require('value' in node and op in (*COMPARISONS, 'in', 'not_in', 'contains', 'startswith'), 'Unsupported filter operator or missing value')
+    require('value' in node, f'{path}.value is required for {op}. Supply the comparison value')
     value = node['value']
     column_type = column_types.get(column) if column_types else None
     if op in ('in', 'not_in'):

@@ -6,7 +6,7 @@ import operator
 
 from tabular_compute_query import (QUERY_SCHEMA, blank, decimal_value, fields, labels,
                                    prepare_condition, read_source_spec, require)
-from tabular_result_input import RESULT_SCHEMA, encode_key
+from tabular_result_input import RESULT_SCHEMA, diagnostic_name, encode_key
 
 MAX_GROUPS = 10000
 MAX_POSITIONS = 400000
@@ -120,14 +120,17 @@ def prepare_metrics(specs, columns, *, column_types=None):
         fields(spec, ('op',), ('column', 'where', 'q'))
         require(bool(name), 'Aggregate aliases may not be blank')
         op = spec['op']
-        require(op in AGGREGATES, 'Unsupported aggregate: ' + str(op))
+        require(isinstance(op, str) and op in AGGREGATES, 'aggregates[].op must be a supported aggregate')
         column = spec.get('column')
         if column is not None or op != 'count':
             labels([column], columns)
         require(('q' in spec) == (op == 'quantile'), 'Only quantile requires q')
         quantile = decimal_value(spec['q']) if op == 'quantile' else Decimal('0.5')
         require(0 <= quantile <= 1, 'Quantile q must be between zero and one')
-        predicate = prepare_condition(spec['where'], columns, column_types=column_types) if 'where' in spec else None
+        predicate = None
+        if 'where' in spec:
+            predicate = prepare_condition(spec['where'], columns, column_types=column_types,
+                                          path=f'aggregates[{diagnostic_name(name)}].where')
         output[name] = op, column, predicate, quantile
     return output
 

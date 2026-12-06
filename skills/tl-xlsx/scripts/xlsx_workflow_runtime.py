@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import stat
 import sys
@@ -12,6 +13,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import formula_engine as formula
 import stdlib_xlsx as core
+from tabular_result_input import diagnostic_name
 import xlsx_advanced as math_ops
 import xlsx_analysis as analysis
 import xlsx_cli as cli_mod
@@ -39,6 +41,33 @@ class WorkflowError(ValueError):
     def __init__(self, message, diagnostics=None):
         super().__init__(message)
         self.diagnostics = diagnostics or {}
+
+
+def safe_calculation_failure(calculation):
+    """Report formula issues by location and class, excluding formula/error text."""
+    issues = []
+    for entry in calculation['issues'][:20]:
+        row, col = core.address(entry['cell'])
+        issues.append({'sheet': diagnostic_name(entry['sheet']), 'row': row - 1, 'col': col - 1, 'code': entry['code']})
+    return {**calculation, 'issues': issues, 'issues_omitted': max(0, len(calculation['issues']) - len(issues))}
+
+
+def require_readable_region(reader, book, sheet, area, **settings):
+    """Turn source value errors into coordinates without returning the source text."""
+    try:
+        return reader(book, sheet, area, **settings)
+    except ValueError as exc:
+        if str(exc).startswith('Invalid cell address:'):
+            raise ValueError('sources[].range must use valid A1 or A1:C10 cell coordinates') from None
+        issue = re.match(r'^(Missing formula cache|Excel error) at ([A-Z]{1,3}[1-9][0-9]{0,6})(?::|$)', str(exc))
+        if issue is None:
+            raise
+        reason, ref = issue.groups()
+        row, col = core.address(ref)
+        raise ValueError(
+            f'{reason} at sheet {diagnostic_name(sheet)}, row {row - 1}, col {col - 1} (0-based). '
+            'Stop publication and verify the source value or report the gap to the user'
+        ) from None
 
 
 def require(condition, message):
@@ -112,7 +141,7 @@ def snapshot(value):
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
-        require(key not in result, 'Duplicate JSON key: ' + key)
+        require(key not in result, 'Duplicate JSON key: ' + diagnostic_name(key))
         result[key] = value
     return result
 

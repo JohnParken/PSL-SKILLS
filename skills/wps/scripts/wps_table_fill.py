@@ -1,14 +1,32 @@
 """Validate calculation handoffs and plan keyed WPS table updates."""
 import json
+from heapq import nsmallest
 
-from tabular_result_input import bare_name, encode_key, load_result
+from tabular_result_input import bare_name, diagnostic_name, encode_key, load_result
 from wps_table_view import canonical_body_table_entries
+
+OPERATION_FIELDS = ('operation', 'op', 'type')
+
+
+def _field_names(names):
+    shown = [diagnostic_name(name) for name in nsmallest(8, names, key=diagnostic_name)]
+    if len(names) > len(shown):
+        shown.append(f'{len(names) - len(shown)} more')
+    return '[' + ', '.join(shown) + ']'
+
+
+def _check_fill_aliases(operation):
+    conflicts = [key for key in OPERATION_FIELDS if key in operation and operation[key] != 'fill_table_by_key']
+    if conflicts:
+        raise ValueError(f'Conflicting keyed-fill operation fields: {_field_names(conflicts)}. Keep only one operation selector')
 
 
 def edit_operation_type(operation):
     """Validate an edit object and read its operation name."""
     if not isinstance(operation, dict):
         raise ValueError('Each edit operation must be an object')
+    if any(operation.get(key) == 'fill_table_by_key' for key in OPERATION_FIELDS):
+        _check_fill_aliases(operation)
     return operation.get('operation') or operation.get('op') or operation.get('type')
 
 
@@ -142,11 +160,14 @@ def _header_columns(table, rows, header_rows, grid_columns, editor):
     return result
 
 
-def _resolve_header(mapping, path, label):
+def _resolve_header(mapping, path, field, table_index):
     columns = mapping.get(path, [])
     if len(columns) != 1:
         reason = 'missing' if not columns else 'ambiguous'
-        raise ValueError(f'{label} header {list(path)!r} is {reason}')
+        raise ValueError(
+            f'{field} is {reason} at table_index {table_index}. Use read_wps.py --tables-only --table-index {table_index} '
+            'to check the exact multi-level header path and 0-based header_rows'
+        )
     return columns[0]
 
 
@@ -164,15 +185,15 @@ def _cell_value(value):
     raise ValueError('Calculation value is not a supported scalar')
 
 
-def _assert_unmerged(table, row_index, column, found, purpose):
+def _assert_unmerged(table, row_index, column, found, purpose, table_index):
     physical, cell, _, span = found
     if span != 1 or _merge_anchor(table, row_index, column) is not None:
-        raise ValueError(f'{purpose} cell at row {row_index}, column {column} is merged')
+        raise ValueError(f'{purpose} cell at table_index {table_index}, row {row_index}, col {physical} is merged. Stop automatic fill')
     if isinstance(cell, dict) and (cell.get('v_merge') is not None
                                    or cell.get('legacy_h_merge_raw') is not None
                                    or cell.get('horizontal_merge') is not None
                                    or cell.get('vertical_merge') is not None):
-        raise ValueError(f'{purpose} cell at row {row_index}, column {column} is merged')
+        raise ValueError(f'{purpose} cell at table_index {table_index}, row {row_index}, col {physical} is merged. Stop automatic fill')
     return physical
 
 
@@ -196,8 +217,9 @@ def plan_fill_table_by_key(original, editor_tables, operation):
     allowed = {'type', 'op', 'operation', 'table_index', 'header_rows', 'row_key_columns', 'fixed_key_values',
                'columns', 'result_file', 'expected_result_sha256'}
     unknown = set(operation) - allowed
-    if unknown or any(operation[key] != 'fill_table_by_key' for key in {'type', 'op', 'operation'} & operation.keys()):
-        raise ValueError('Unknown or conflicting keyed-fill operation fields')
+    if unknown:
+        raise ValueError(f'Unknown keyed-fill operation fields: {_field_names(unknown)}. Remove the extra fields')
+    _check_fill_aliases(operation)
     table_index = operation.get('table_index')
     if type(table_index) is not int or table_index < 0:
         raise ValueError('table_index must be a nonnegative zero-based integer')
@@ -219,19 +241,23 @@ def plan_fill_table_by_key(original, editor_tables, operation):
         raise ValueError('result_file must be a bare task filename')
     result = load_result(operation['result_file'], operation.get('expected_result_sha256'))
     key_fields = result['key_fields']
-    if set(rows_key_map) | set(fixed_values) != set(key_fields):
-        raise ValueError('row_key_columns and fixed_key_values must cover every result key field exactly')
-    if set(rows_key_map) & set(fixed_values):
-        raise ValueError('A result key field cannot be both row-derived and fixed')
-    if set(fixed_values) - set(key_fields):
-        raise ValueError('fixed_key_values contains an unknown result key field')
+    mapped, required = rows_key_map.keys() | fixed_values.keys(), set(key_fields)
+    missing, extra = required - mapped, mapped - required
+    if missing or extra:
+        raise ValueError(
+            f'row_key_columns / fixed_key_values at table_index {table_index}: missing={_field_names(missing)}, '
+            f'extra={_field_names(extra)}. Map each result key_fields entry once'
+        )
+    duplicate = rows_key_map.keys() & fixed_values.keys()
+    if duplicate:
+        raise ValueError(f'A result key field cannot be both row-derived and fixed: {_field_names(duplicate)}. Keep it in one mapping')
     normalized_key_paths = {
-        name: _path(path, 'row_key_columns[' + repr(name) + ']')
+        name: _path(path, 'row_key_columns[' + diagnostic_name(name) + ']')
         for name, path in rows_key_map.items()
     }
     normalized_columns = []
     seen_header = set()
-    for item in columns:
+    for index, item in enumerate(columns):
         if not isinstance(item, dict) or set(item) != {'header', 'metric', 'use'}:
             raise ValueError('Each columns entry requires exactly header, metric and use')
         header = _path(item.get('header'), 'columns[].header')
@@ -242,7 +268,7 @@ def plan_fill_table_by_key(original, editor_tables, operation):
         if header in seen_header:
             raise ValueError('Duplicate target header mapping')
         seen_header.add(header)
-        normalized_columns.append((header, metric, use))
+        normalized_columns.append((index, header, metric, use))
 
     entries, unresolved = canonical_body_table_entries(original)
     if unresolved:
@@ -253,7 +279,7 @@ def plan_fill_table_by_key(original, editor_tables, operation):
     if source_index >= len(editor_tables):
         raise ValueError('Selected table is not available to the edit interface')
     if table.get('status', 'ok') != 'ok':
-        raise ValueError('Selected table is partial; keyed fill is unsafe')
+        raise ValueError(f'Selected table at table_index {table_index} is partial. Stop automatic fill and report the table coverage gap')
     if table.get('grid_complete') is False or (table.get('merge_geometry_status') == 'unknown'):
         raise ValueError('Selected table grid or merge geometry is unresolved')
     grid_columns = _grid_columns(table)
@@ -265,11 +291,11 @@ def plan_fill_table_by_key(original, editor_tables, operation):
         raise ValueError('Selected table row coordinates do not match the edit interface')
     header_map = _header_columns(table, rows, header_rows, grid_columns, edit_rows)
     key_columns = {
-        name: _resolve_header(header_map, path, 'Key')
+        name: _resolve_header(header_map, path, f'row_key_columns[{diagnostic_name(name)}]', table_index)
         for name, path in normalized_key_paths.items()
     }
-    metric_columns = [(_resolve_header(header_map, header, 'Metric'), metric, use)
-                      for header, metric, use in normalized_columns]
+    metric_columns = [(_resolve_header(header_map, header, f'columns[{index}].header', table_index), metric, use)
+                      for index, header, metric, use in normalized_columns]
     selected_grid_columns = list(key_columns.values()) + [item[0] for item in metric_columns]
     if len(selected_grid_columns) != len(set(selected_grid_columns)):
         raise ValueError('Key and metric mappings resolve to the same table column')
@@ -289,10 +315,10 @@ def plan_fill_table_by_key(original, editor_tables, operation):
         for name, column in key_columns.items():
             found = _grid_cell(table, row, column)
             if found is None:
-                raise ValueError(f'Missing key target for row {row_index}, column {column}')
-            physical = _assert_unmerged(table, row_index, column, found, 'Key')
+                raise ValueError(f'Missing key target at table_index {table_index}, row {row_index}, grid col {column}')
+            physical = _assert_unmerged(table, row_index, column, found, 'Key', table_index)
             if physical >= len(edit_rows[row_index]):
-                raise ValueError('Key cell is missing from the edit interface')
+                raise ValueError(f'Key cell is missing at table_index {table_index}, row {row_index}, col {physical}')
             row_key[name] = edit_rows[row_index][physical]
         encoded = encode_key([row_key[name] for name in key_fields])
         if encoded in document_keys:
@@ -305,16 +331,16 @@ def plan_fill_table_by_key(original, editor_tables, operation):
         for column, metric, use in metric_columns:
             found = _grid_cell(table, row, column)
             if found is None:
-                raise ValueError(f'Missing metric target for row {row_index}, column {column}')
-            physical = _assert_unmerged(table, row_index, column, found, 'Metric')
+                raise ValueError(f'Missing metric target at table_index {table_index}, row {row_index}, grid col {column}')
+            physical = _assert_unmerged(table, row_index, column, found, 'Metric', table_index)
             if physical >= len(edit_rows[row_index]):
-                raise ValueError('Metric cell is missing from the edit interface')
+                raise ValueError(f'Metric cell is missing at table_index {table_index}, row {row_index}, col {physical}')
             values = record.get('values', {})
             if metric not in values:
-                raise ValueError(f'Missing calculation metric {metric!r} for a matched key')
+                raise ValueError(f'Missing calculation metric at table_index {table_index}, row {row_index}, col {physical}. Check columns[].metric')
             metric_value = values[metric]
             if use not in metric_value:
-                raise ValueError(f'Missing calculation value {use!r} for metric {metric!r}')
+                raise ValueError(f'Missing calculation value at table_index {table_index}, row {row_index}, col {physical}. Check columns[].use')
             updates.append({
                 'operation': 'update_cell', 'table_index': source_index,
                 'row': row_index, 'col': physical,
@@ -348,8 +374,10 @@ def prepare_edit_operations(original, editor_tables, operations):
                 yield update
         elif op_type == 'update_cell':
             index = operation.get('table_index', 0)
-            if type(index) is not int or index < 0 or index >= len(entries):
-                raise ValueError(f'Table index {index!r} is outside 0..{len(entries) - 1}')
+            if type(index) is not int:
+                raise ValueError('table_index must be a 0-based integer')
+            if index < 0 or index >= len(entries):
+                raise ValueError(f'Table index {index} is outside 0..{len(entries) - 1}')
             source_index = entries[index][0]
             row, col = edit_cell_coordinates(operation)
             target = (source_index, row, col)

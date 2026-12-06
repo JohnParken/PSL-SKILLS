@@ -15,6 +15,7 @@ from unittest.mock import patch
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.opc.oxml import serialize_part_xml
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -169,6 +170,37 @@ class TableReadTests(unittest.TestCase):
 
 
 class KeyedTableFillTests(unittest.TestCase):
+    def test_fill_structure_errors_locate_cell_without_exposing_text(self):
+        sensitive = '/private/host/客户原始文本'
+        for tag, expected in (('w:hyperlink', 'hyperlinks'), ('w:fldSimple', 'fields'),
+                              ('w:ins', 'revisions'), ('w:tbl', 'nested')):
+            with self.subTest(tag=tag):
+                document = fill_document()
+                cell = document.tables[0].cell(2, 1)
+                cell.text = sensitive
+                child = OxmlElement(tag)
+                if tag == 'w:tbl':
+                    cell._tc.append(child)
+                else:
+                    paragraph = cell.paragraphs[0]._p
+                    if tag == 'w:ins':
+                        paragraph.find(qn('w:r')).append(child)
+                    else:
+                        paragraph.append(child)
+                with self.assertRaises(ValueError) as caught:
+                    tl_table_edit.fill_table_by_key(document, fill_operation())
+                message = str(caught.exception)
+                self.assertIn(expected, message)
+                self.assertIn('table_index 0, row 2, col 1', message)
+                self.assertIn('Stop automatic editing', message)
+                self.assertNotIn(sensitive, message)
+        document = fill_document()
+        target = document.tables[0].cell(2, 1)
+        target.merge(document.tables[0].cell(2, 2)).text = sensitive
+        with self.assertRaisesRegex(ValueError, 'merged data cells.*table_index 0, row 2, col 1') as caught:
+            tl_table_edit.fill_table_by_key(document, fill_operation())
+        self.assertNotIn(sensitive, str(caught.exception))
+
     """Keyed fills use exact matching and preserve the first paragraph/run style."""
 
     def write_result(self, directory, **changes):
@@ -293,6 +325,25 @@ class KeyedTableFillTests(unittest.TestCase):
 
 
 class TemplateRowBatchTests(unittest.TestCase):
+    def test_multi_paragraph_template_refuses_insert_and_delete_with_coordinates(self):
+        sensitive = '/private/host/原始业务文本'
+        for kind in ('insert_row', 'delete_row'):
+            with self.subTest(kind=kind):
+                document = Document()
+                table = document.add_table(rows=3, cols=2)
+                for row in table.rows:
+                    for cell in row.cells:
+                        cell.text = 'plain'
+                table.cell(1, 1).add_paragraph(sensitive)
+                operation = self.operation('after')
+                if kind == 'delete_row':
+                    operation = {key: value for key, value in operation.items() if key not in ('position', 'cells')}
+                    operation['type'] = kind
+                with self.assertRaisesRegex(ValueError, r'one ordinary paragraph.*table_index 0, row 1, col 1') as caught:
+                    tl_edit.edit_row(document, operation)
+                self.assertNotIn(sensitive, str(caught.exception))
+                self.assertEqual(len(table.rows), 3)
+
     """Batch template inserts preserve order and constrain header merges to headers."""
 
     def operation(self, position, *, header_rows=None, rows=None, cells=None, row_index=1, expected_rows=3):

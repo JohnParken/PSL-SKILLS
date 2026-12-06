@@ -29,6 +29,27 @@ def source(file, sheet, selection, types=None):
 
 
 class TestTypedPredicates(unittest.TestCase):
+    def test_invalid_predicates_name_field_and_hide_input_values(self):
+        sensitive = '/private/host/客户原始数据'
+        deep = {'column': 'value', 'op': 'eq', 'value': sensitive}
+        for _ in range(9):
+            deep = {'and': [deep]}
+        for node, message in (
+            ({'and': [sensitive]}, 'where.and[0] must be a JSON object'),
+            (deep, 'exceeds the filter nesting limit of eight levels'),
+            ({'column': 'value', 'op': sensitive}, 'where.op is unsupported'),
+            ({'column': 'value', 'op': 'eq'}, 'where.value is required for eq'),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaises(ValueError) as caught:
+                    prepare_condition(node, {'value'})
+                rendered = str(caught.exception)
+                self.assertIn(message, rendered)
+                self.assertNotIn(sensitive, rendered)
+                self.assertNotIn('Traceback', rendered)
+                if message == 'where.op is unsupported':
+                    self.assertIn('eq, ne, lt, le, gt, ge, in, not_in, contains, startswith, is_blank, not_blank', rendered)
+
     def test_mixed_values_and_exact_numeric_comparisons(self):
         columns = {'value'}
         equals_text = prepare_condition(condition('value', 'eq', '延期'), columns)

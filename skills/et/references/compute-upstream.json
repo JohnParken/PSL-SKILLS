@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "source_skill_version": "20261206.0033.0320",
+  "source_skill_version": "20261206.1222.0402",
   "license": "Calculation source and copies share the repository source terms. No separate license is declared for these new internal modules. The copied cleanup runtime retains its existing source terms.",
   "files": {
     "tabular_compute.py": {
       "source": "skills/tl-xlsx/scripts/tabular_compute.py",
-      "sha256": "61a445b78084b6d87de0041b638447bcc3c2e5aab7fbe740c8470d8775423c6d"
+      "sha256": "048af329be85fda7de5d61e12392d61e0f4fac522eb293c537e13c3919abf0bc"
     },
     "tabular_compute_query.py": {
       "source": "skills/tl-xlsx/scripts/tabular_compute_query.py",
-      "sha256": "521166b887e197da385a8d45ce82e6320713140132149491b956dacfebb17c79"
+      "sha256": "0560a68501f8e726cf97bcfa3cd72062f096a2cebcc57b98410a9163df0f0ed5"
     },
     "tabular_compute_result.py": {
       "source": "skills/tl-xlsx/scripts/tabular_compute_result.py",
@@ -17,7 +17,7 @@
     },
     "tabular_result_input.py": {
       "source": "skills/tl-xlsx/scripts/tabular_result_input.py",
-      "sha256": "23024239733097ed02b9469e42428969893e2ec8b6370c7b583700be26adef7c"
+      "sha256": "a5c0289e621c66ef81bdfa8a80214a9f9b87edb61dcadaec3a164839a0caee30"
     },
     "controlled_cleanup.py": {
       "source": "skills/tl-xlsx/scripts/_artifact_runtime/controlled_cleanup.py",

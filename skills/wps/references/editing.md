@@ -59,7 +59,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 配置过长且宿主无法完整直传时，才使用 `--spec`。本轮新建配置用受控 job 登记并在编辑进程退出后清理，见 `<skill-root>/references/delivery.md`。已有用户配置按输入文件保护。
 
-`row_key_columns` 按结果 `key_fields` 指定由表格单元格提供的键；其余键必须在 `fixed_key_values` 中指定，且两者合计覆盖结果键字段。固定条件以类型和值精确匹配；条件以外的结果记录不计入覆盖。每个非表头数据行和每条匹配结果必须一一对应。选中的 `columns[].metric` 必须存在；`use` 只能是 `raw` 或 `display`。已声明的空结果（JSON `null`）写为空单元格，缺失 metric 或 raw/display 字段会拒绝整次编辑。
+`row_key_columns` 按结果 `key_fields` 指定由表格单元格提供的键。由 `row_key_columns` 覆盖全部 `key_fields` 时，可直接省略 `fixed_key_values`。其余键必须在 `fixed_key_values` 中指定，且两者合计覆盖结果键字段。固定条件以类型和值精确匹配；条件以外的结果记录不计入覆盖。每个非表头数据行和每条匹配结果必须一一对应。选中的 `columns[].metric` 必须存在；`use` 只能是 `raw` 或 `display`。已声明的空结果（JSON `null`）写为空单元格，缺失 metric 或 raw/display 字段会拒绝整次编辑。
 
 填写前会验证计算文件的 schema、完整状态和 SHA-256，再核对表头唯一性、键与结果的重复/缺失/多余、目标单元格、合并范围及可证实网格。模糊表头、重复或未匹配键、缺失目标、合并单元格、未知网格、MS-DOC 只读分组或结果校验失败都会在候选文件写入前停止。批量操作按配置顺序在内存中执行，可先修改键或表头、再据新值匹配。同一指标的原值与显示值可映射到不同目标列。原件及计算结果文件均受保护。
 

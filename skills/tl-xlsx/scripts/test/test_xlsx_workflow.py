@@ -136,6 +136,40 @@ class WorkflowTests(unittest.TestCase):
         source['sha256'] = self.digest(source['path'])
         source['range'] = 'A1:B' + str(len(rows))
 
+    def test_union_validation_distinguishes_type_and_count_errors(self):
+        secret = '/private/task/客户原文'
+        for field, limit_message in (('unions', 'At most 16 source unions'), ('lookups', 'At most 16 dimension lookups')):
+            for value, message in (({secret: {}}, f'{field} must be a JSON list of objects'),
+                                   ([{secret: True}] * 17, limit_message),
+                                   ([secret], f'{field}\\[0\\] must be a JSON object')):
+                with self.subTest(field=field, message=message):
+                    with self.assertRaisesRegex(ValueError, message) as caught:
+                        self.prepare({**self.plan, field: value})
+                    self.assertNotIn(secret, str(caught.exception))
+
+    def test_unknown_sheets_locate_selector_without_echoing_paths(self):
+        workflow = Workflow(self.api)
+        with self.assertRaisesRegex(ValueError, r"files\[0\].sheet: 'Missing Sheet'.*workflow names"):
+            workflow.inspect({'files': [{'path': 'current.xlsx', 'sheet': 'Missing Sheet'}]})
+        spec = {**self.plan['sources']['current'], 'sheet': 'Missing Sheet'}
+        with self.assertRaisesRegex(ValueError, r"sources\['current'\].sheet: 'Missing Sheet'.*workflow inspect"):
+            workflow.source_table('current', spec)
+        for selector in ('/private/host/客户原文', {'sheet': '客户原文'}):
+            with self.subTest(selector_type=type(selector).__name__):
+                with self.assertRaisesRegex(ValueError, r'Unknown target worksheet in target.sheet: <redacted>') as caught:
+                    workflow.target({**self.plan['target'], 'sheet': selector})
+                self.assertNotIn('客户原文', str(caught.exception))
+                self.assertNotIn('/private', str(caught.exception))
+
+    def test_target_range_distinguishes_empty_rows_and_budget(self):
+        for area, message in (('A1:D1', 'target.range has no data rows'),
+                              ('A1:D10002', 'target.range exceeds the 10000-row write limit')):
+            with self.subTest(area=area):
+                with self.assertRaisesRegex(ValueError, message) as caught:
+                    Workflow(self.api).target({**self.plan['target'], 'range': area})
+                self.assertNotIn('机构', str(caught.exception))
+                self.assertNotIn(str(Path.cwd()), str(caught.exception))
+
     def test_union_deduplicates_at_source_granularity_then_groups_for_template(self):
         headers = ['项目编号', '期间', '金额', '机构']
         self.book('first.xlsx', [headers, ['001', '2026-10', 120, '甲'], ['009', '2026-09', 50, '甲']])
@@ -169,6 +203,20 @@ class WorkflowTests(unittest.TestCase):
             {'source': 'first', 'physical_row': 2}, {'source': 'second', 'physical_row': 2},
         ])
         self.assertIn('source_rows', audit['metrics']['current']['row_membership'][0])
+
+        sensitive = '/private/host/内部业务'
+        for field in ('column paths', 'unit', 'period', 'date_system'):
+            with self.subTest(field=field):
+                workflow = Workflow(self.api)
+                tables = {name: workflow.source_table(name, spec) for name, spec in plan['sources'].items()}
+                table, _ = tables['second']
+                if field == 'column paths':
+                    table[3]['header_schema']['columns'][0]['path'] = [{'value': sensitive}]
+                else:
+                    table[3][field] = sensitive
+                with self.assertRaisesRegex(ValueError, f'different {field}') as caught:
+                    workflow.combine_sources(plan['unions'], tables, set(tables))
+                self.assertNotIn(sensitive, str(caught.exception))
 
         Path('second.xlsx').unlink()
         self.book('second.xlsx', [headers, ['001', '2026-10', 121, '甲'], ['002', '2026-10', 65, '乙']])
@@ -426,8 +474,10 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Formula'):
             self.prepare()
         self.plan['sources']['current']['formulas'] = 'cached'
-        with self.assertRaisesRegex(ValueError, 'Missing formula cache'):
+        with self.assertRaisesRegex(ValueError, r"Missing formula cache at sheet 'Data', row 1, col 1.*Stop publication") as caught:
             self.prepare()
+        self.assertNotIn('120+80', str(caught.exception))
+        self.assertNotIn(str(Path.cwd()), str(caught.exception))
         book.calculate()
         Path('current.xlsx').unlink()
         book.save('current.xlsx')
@@ -447,8 +497,12 @@ class WorkflowTests(unittest.TestCase):
         Path('target.xlsx').unlink()
         self.book('target.xlsx', [['机构', '余额', '增量', '增幅'], ['甲'], ['乙']], {'F1': {'formula': 'UNKNOWN(B2)'}})
         self.plan['target']['sha256'] = self.digest('target.xlsx')
-        with self.assertRaisesRegex(WorkflowError, 'preflight'):
+        with self.assertRaisesRegex(WorkflowError, 'preflight refused output. Stop publication') as caught:
             Workflow(self.api).apply(self.plan, 'filled.xlsx', 'audit.json')
+        issue = caught.exception.diagnostics['calculation']['issues'][0]
+        self.assertEqual((issue['row'], issue['col']), (0, 5))
+        self.assertNotIn('UNKNOWN', json.dumps(caught.exception.diagnostics))
+        self.assertNotIn(str(Path.cwd()), json.dumps(caught.exception.diagnostics))
         self.assertFalse(Path('filled.xlsx').exists())
 
     def test_et_json_sources_partial_and_direct_et_rejected(self):

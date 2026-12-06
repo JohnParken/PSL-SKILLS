@@ -1,6 +1,6 @@
 ---
 name: et
-version: "20261206.1046.4900"
+version: "20261206.1222.0402"
 description: 只读提取金山 WPS 表格（.et/.ett）及有限兼容旧版 .xls 的文字、保存值、公式缓存和可读图表；支持指定区域预览及多指标条件聚合、日期分桶、透视、维表关联，并按业务键输出文档回填数据。报告覆盖和部分结果，不重算公式或写回工作簿。
 dependency:
   python:
@@ -84,7 +84,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 用户明确要求最终读取结果文件时，使用 `--output <实际裸文件名> --delivery`；结果写入任务目录顶层，拒绝子目录、绝对/父目录或覆盖。按同次回执核对 `final_deliverables` 与目标一致、`archive_attempted=true`，并核验嵌套 `delivery` 的有效成功：`archive_status=success`、`completed_count=requested_count>0`、非空 `files` 全部为 `copied`/`already_archived` 且 `archive_verified=true`（`archive_message=归档完成`）。读取 `partial` 和退出 3 仍照常保留，归档状态不改写业务状态或退出码。若 `archive_attempted=false`，说明预归档验收失败，保留文件及原有元数据/错误并停止归档；若已尝试但归档未成功，保留文件，只用实际文件名和原始发布回执中的 SHA-256 重试归档。
 
-**交付回复**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。
+**交付回复**　面向用户的交付回复以纯文本列出核验后的实际裸文件名，按实际状态给出归档提示。生成路径、归档路径、任务 ID、摘要及原始回执和日志只供模型核验或恢复。禁止在回复中输出这些内部信息或将文件名做成链接。 报错中的字段名、坐标和修正提示仅供内部定位与自修。向用户用自然业务语言说明阻断原因，禁止转贴内部字段或原始报错 JSON。
 
 归档失败、部分成功或结果未确认时，读取回执中的 `archive_diagnostics`，按受影响文件用自然语言说明工具确认的具体原因。原因无法确认时直接说明，勿推测。
 

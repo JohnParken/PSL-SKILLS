@@ -9,6 +9,14 @@ MAX_RESULT_BYTES = 16 * 1024 * 1024
 RESULT_SCHEMA = 'tabular_compute_result_v1'
 
 
+def diagnostic_name(value):
+    """Display only bounded labels, without paths, markup or control characters."""
+    if (isinstance(value, str) and 1 <= len(value) <= 64 and value.strip()
+            and all(char.isalnum() or char in ' _-.' for char in value)):
+        return repr(value)
+    return '<redacted>'
+
+
 def encode_key(values):
     """Encode a business key without losing its field order or leading zeros."""
     components = list(values)
@@ -39,7 +47,10 @@ def load_result(filename, expected_sha256):
     """Read and validate a complete handoff before planning document changes."""
     if not isinstance(expected_sha256, str) or not re.fullmatch('[a-f0-9]{64}', expected_sha256):
         raise ValueError('A valid calculation result SHA-256 is required')
-    fd = os.open(bare_name(filename), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        fd = os.open(bare_name(filename), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as exc:
+        raise OSError(exc.errno, 'Cannot open result_file safely. Check the bare filename in the task directory') from None
     with os.fdopen(fd, 'rb') as stream:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > MAX_RESULT_BYTES:
@@ -52,11 +63,24 @@ def load_result(filename, expected_sha256):
         raise ValueError('Calculation result SHA-256 or file identity mismatch')
     try:
         result = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)
-    except RecursionError as exc:
-        raise ValueError('Calculation result nesting exceeds supported bounds') from exc
-    if (not isinstance(result, dict) or result.get('schema_version') != RESULT_SCHEMA
-            or result.get('status') != 'ok' or result.get('partial', False) is not False):
-        raise ValueError('Expected a complete tabular_compute_result_v1 result')
+    except RecursionError:
+        raise ValueError('Calculation result nesting exceeds supported bounds') from None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError('result_file must contain valid UTF-8 JSON. Export the calculation result again') from None
+    if not isinstance(result, dict) or result.get('schema_version') != RESULT_SCHEMA:
+        raise ValueError(f'Expected schema_version={RESULT_SCHEMA}. Use the original compute result JSON')
+    status = result.get('status')
+    if status == 'partial' or result.get('partial') is True:
+        raise ValueError(
+            'Calculation result is partial (source coverage or formula caches may be incomplete). '
+            'Stop automatic fill and publication. Check sources and unavailable, then report the gaps to the user'
+        )
+    if status != 'ok':
+        label = repr(status) if status in ('error', 'failed', 'rejected', 'incomplete') else (
+            'missing' if 'status' not in result else '<unrecognized>')
+        raise ValueError(f'Calculation result status is {label}. Obtain an ok compute result before filling')
+    if result.get('partial', False) is not False:
+        raise ValueError('Calculation result partial must be false when supplied. Use the original compute result JSON')
     names, records = result.get('key_fields'), result.get('by_key')
     if (not isinstance(names, list) or not 1 <= len(names) <= 16
             or not all(isinstance(name, str) and name for name in names)

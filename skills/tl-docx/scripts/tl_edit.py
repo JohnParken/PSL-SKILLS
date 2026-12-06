@@ -391,9 +391,10 @@ def edit_row(document, operation):
         fields(operation, required + ('position', 'cells' if has_cells else 'rows'), ('header_rows',))
     else:
         fields(operation, required)
-    table = index(document.tables, operation['table_index'])
+    from tl_table_edit import checked_cell_run, insert_template_rows, table_structure_error  # pylint: disable=import-outside-toplevel
+    table_index = operation['table_index']
+    table = index(document.tables, table_index)
     if inserting:
-        from tl_table_edit import insert_template_rows  # pylint: disable=import-outside-toplevel
         insert_template_rows(table, operation)
         return
     rows = list(table.rows)
@@ -404,20 +405,18 @@ def edit_row(document, operation):
     header = qn('w:tblHeader')
     unsafe_row_props = (qn('w:gridBefore'), qn('w:gridAfter'), qn('w:ins'), qn('w:del'))
     all_runs = []
-    for candidate in rows:
+    for row_index, candidate in enumerate(rows):
         element = candidate._tr  # pylint: disable=protected-access
         props = element.find(qn('w:trPr'))
         if len(element.tc_lst) != width or (props is not None and any(child.tag in unsafe_row_props for child in props)):
-            raise ValueError('Row edits require a rectangular unmerged table')
-        runs = [cell_run(cell, table) for cell in element.tc_lst]
-        for run in runs:
-            plain_run(run)
+            raise table_structure_error('Row edits require a rectangular unmerged table', table_index, row_index)
+        runs = [checked_cell_run(cell, table, table_index, row_index, col) for col, cell in enumerate(element.tc_lst)]
         all_runs.append(runs)
     element = row._tr  # pylint: disable=protected-access
     headers = [candidate._tr.find(f'./{qn("w:trPr")}/{header}') for candidate in rows]  # pylint: disable=protected-access
     repeated = [item is not None and item.get(qn('w:val'), '1') not in ('0', 'false', 'off') for item in headers]
     if repeated[operation['row_index']] or repeated.count(False) < 2:
-        raise ValueError('Cannot edit a repeating header or delete the last data row')
+        raise table_structure_error('Cannot edit a repeating header or delete the last data row', table_index, operation['row_index'])
     if [run.text for run in all_runs[operation['row_index']]] != operation['expected_text']:
         raise EditGuardMismatch('expected_text', 'Table row no longer matches the expected cells')
     element.getparent().remove(element)

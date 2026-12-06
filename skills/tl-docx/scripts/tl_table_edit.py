@@ -53,28 +53,67 @@ def _cell_plain_text(cell):
     return '\n'.join(paragraphs_text)
 
 
-def _table_grid(table):
+def table_structure_error(message, table_index, row=None, col=None):
+    """Attach zero-based physical coordinates to a structure diagnostic."""
+    location = f'table_index {table_index}'
+    if row is not None:
+        location += f', row {row}'
+    if col is not None:
+        location += f', col {col}'
+    return ValueError(f'{message} at {location} (0-based physical coordinates). Stop automatic editing')
+
+
+def _located_cell_text(cell, table_index, row, col):
+    try:
+        return _cell_plain_text(cell)
+    except ValueError as exc:
+        raise table_structure_error(str(exc), table_index, row, col) from None
+
+
+def checked_cell_run(cell, table, table_index, row, col):
+    """Validate a single ordinary run using the existing unmerged-cell rules."""
+    try:
+        run = cell_run(cell, table)
+        plain_run(run)
+    except ValueError as exc:
+        raise table_structure_error(str(exc), table_index, row, col) from None
+    return run
+
+
+def _template_run(cell, table, table_index, row, col):
+    paragraphs = cell.findall(qn('w:p'))
+    runs = Paragraph(paragraphs[0], table).runs if len(paragraphs) == 1 else []
+    if len(runs) != 1:
+        raise table_structure_error('The row template must contain one ordinary text run per cell', table_index, row, col)
+    try:
+        plain_run(runs[0])
+    except ValueError as exc:
+        raise table_structure_error(str(exc), table_index, row, col) from None
+    return runs[0]
+
+
+def _table_grid(table, table_index):
     """Build a physical-cell grid and permit merges only within selected headers."""
     grids = table.findall(qn('w:tblGrid'))
     if (len(grids) != 1 or not grids[0].findall(qn('w:gridCol'))
             or any(node.tag != qn('w:gridCol') for node in grids[0])
             or any(node.tag not in {qn('w:tblPr'), qn('w:tblGrid'), qn('w:tr')} for node in table)):
-        raise ValueError('Keyed table fills require one explicit ordinary table grid')
+        raise table_structure_error('Keyed table fills require one explicit ordinary table grid', table_index)
     width = len(grids[0])
     rows = table.findall(qn('w:tr'))
     if not rows:
-        raise ValueError('Keyed table fills require at least one table row')
+        raise table_structure_error('Keyed table fills require at least one table row', table_index)
     layout = []
-    for row in rows:
+    for row_index, row in enumerate(rows):
         row_properties = row.findall(qn('w:trPr'))
         if (len(row_properties) > 1 or any(node.tag not in {qn('w:trPr'), qn('w:tc')} for node in row)
                 or row_properties and any(node.tag in {qn('w:gridBefore'), qn('w:gridAfter'), qn('w:ins'),
                                                        qn('w:del'), qn('w:trPrChange')}
                                            for node in row_properties[0].iter())):
-            raise ValueError('Keyed table fills reject omitted-grid or revised rows')
+            raise table_structure_error('Keyed table fills reject omitted-grid or revised rows', table_index, row_index)
         cells = []
         column = 0
-        for cell in row.findall(qn('w:tc')):
+        for col, cell in enumerate(row.findall(qn('w:tc'))):
             properties = cell.findall(qn('w:tcPr'))
             props = properties[0] if properties else None
             spans = [] if props is None else props.findall(qn('w:gridSpan'))
@@ -82,23 +121,23 @@ def _table_grid(table):
             if len(spans) > 1 or len(merges) > 1 or props is not None and any(
                     node.tag in {qn('w:hMerge'), qn('w:cellMerge'), qn('w:tcPrChange'), qn('w:cellIns'), qn('w:cellDel')}
                     for node in props.iter()):
-                raise ValueError('Keyed table fills reject legacy or revised cell merges')
+                raise table_structure_error('Keyed table fills reject legacy or revised cell merges', table_index, row_index, col)
             span = 1
             if spans:
                 raw_span = spans[0].get(qn('w:val'), '')
                 if (not raw_span.isascii() or not raw_span.isdecimal() or int(raw_span) < 1 or len(spans[0])
                         or set(spans[0].attrib) != {qn('w:val')}):
-                    raise ValueError('Keyed table fills require a positive grid span')
+                    raise table_structure_error('Keyed table fills require a positive grid span', table_index, row_index, col)
                 span = int(raw_span)
             vmerge = None
             if merges:
                 vmerge = merges[0].get(qn('w:val'), 'continue')
                 if vmerge not in ('restart', 'continue') or len(merges[0]):
-                    raise ValueError('Keyed table fills require an unambiguous vertical merge')
+                    raise table_structure_error('Keyed table fills require an unambiguous vertical merge', table_index, row_index, col)
             cells.append((cell, column, span, vmerge))
             column += span
         if column != width:
-            raise ValueError('Keyed table fills require every row to cover the declared grid')
+            raise table_structure_error('Keyed table fills require every row to cover the declared grid', table_index, row_index)
         layout.append(cells)
     return rows, layout, width
 
@@ -106,6 +145,7 @@ def _table_grid(table):
 def insert_template_rows(table, operation):
     """Insert one or more cloned data rows, allowing merges confined to headers."""
     table_element = table._tbl  # pylint: disable=protected-access
+    table_index = operation['table_index']
     xml_rows = table_element.findall(qn('w:tr'))
     if type(operation['expected_rows']) is not int or len(xml_rows) != operation['expected_rows']:
         raise ValueError('Table no longer matches its expected row count')
@@ -122,7 +162,7 @@ def insert_template_rows(table, operation):
     if not isinstance(requested_rows, list) or not requested_rows or len(requested_rows) > 1000:
         raise ValueError('Row insertion requires 1–1000 cell arrays')
     try:
-        rows, layout, width = _table_grid(table_element)
+        rows, layout, width = _table_grid(table_element, table_index)
     except ValueError:
         if any(node.tag in {qn('w:gridSpan'), qn('w:vMerge')}
                for cell in table_element.iter(qn('w:tc')) for node in cell.iter()):
@@ -158,10 +198,12 @@ def insert_template_rows(table, operation):
             raise ValueError('Merged header rows must leave at least one data row')
         active = {}
         for row_index, row_cells in enumerate(layout):
-            cell_texts = [_cell_plain_text(cell) for cell, _, _, _ in row_cells]
+            cell_texts = [_located_cell_text(cell, table_index, row_index, col)
+                          for col, (cell, _, _, _) in enumerate(row_cells)]
             if row_index not in header_rows:
-                if any(span != 1 or merge is not None for _, _, span, merge in row_cells):
-                    raise ValueError('Header merges cannot span data rows')
+                for col, (_, _, span, merge) in enumerate(row_cells):
+                    if span != 1 or merge is not None:
+                        raise table_structure_error('Header merges cannot span data rows', table_index, row_index, col)
                 active = {}
                 continue
             following = {}
@@ -169,51 +211,49 @@ def insert_template_rows(table, operation):
                 if merge == 'continue':
                     origin = active.get(column)
                     if origin is None or origin['span'] != span or cell_texts[cell_index]:
-                        raise ValueError('Header merge continuation must be empty and match its origin')
+                        raise table_structure_error('Header merge continuation must be empty and match its origin',
+                                                    table_index, row_index, cell_index)
                     following[column] = origin
                 elif merge == 'restart':
                     following[column] = {'row': row_index, 'span': span}
             active = following
         for row_index, row_cells in enumerate(layout):
-            for cell, _, _, _ in row_cells:
-                _cell_plain_text(cell)
+            for col, (cell, _, _, _) in enumerate(row_cells):
+                _located_cell_text(cell, table_index, row_index, col)
             if row_index not in header_rows and any(span != 1 or merge is not None
                                                     for _, _, span, merge in row_cells):
-                raise ValueError('Row insertion requires unmerged data rows')
+                raise table_structure_error('Row insertion requires unmerged data rows', table_index, row_index)
         physical_cells = template.findall(qn('w:tc'))
-        actual = [_cell_plain_text(cell) for cell in physical_cells]
+        actual = [_located_cell_text(cell, table_index, template_index, col) for col, cell in enumerate(physical_cells)]
         if len(physical_cells) != width or any(span != 1 or merge is not None
                                                for _, _, span, merge in layout[template_index]):
-            raise ValueError('The row template must be an ordinary unmerged data row')
+            raise table_structure_error('The row template must be an ordinary unmerged data row', table_index, template_index)
     else:
         legacy_rows = list(table.rows)
         width = len(table.columns)
         if (not width or len(legacy_rows) != operation['expected_rows']
                 or len(xml_rows[template_index].tc_lst) != width):
-            raise ValueError('Row edits require a rectangular table')
+            raise table_structure_error('Row edits require a rectangular table', table_index, template_index)
         unsafe_row_props = (qn('w:gridBefore'), qn('w:gridAfter'), qn('w:ins'), qn('w:del'))
-        for candidate in legacy_rows:
+        for row_index, candidate in enumerate(legacy_rows):
             element = candidate._tr  # pylint: disable=protected-access
             props = element.find(qn('w:trPr'))
             if len(element.tc_lst) != width or (props is not None and any(child.tag in unsafe_row_props for child in props)):
-                raise ValueError('Row edits require a rectangular unmerged table')
-            for cell in element.tc_lst:
-                plain_run(cell_run(cell, table))
+                raise table_structure_error('Row edits require a rectangular unmerged table', table_index, row_index)
+            for col, cell in enumerate(element.tc_lst):
+                checked_cell_run(cell, table, table_index, row_index, col)
         physical_cells = list(template.tc_lst)
         actual = [cell_run(cell, table).text for cell in physical_cells]
     data_template = template_index not in header_rows
     if not data_template:
-        raise ValueError('Cannot insert rows using a repeating header as the template')
-    for cell in physical_cells:
-        paragraphs = cell.findall(qn('w:p'))
-        if len(paragraphs) != 1 or len(Paragraph(paragraphs[0], table).runs) != 1:
-            raise ValueError('The row template must contain one ordinary text run per cell')
-        plain_run(Paragraph(paragraphs[0], table).runs[0])
+        raise table_structure_error('Cannot insert rows using a repeating header as the template', table_index, template_index)
+    for col, cell in enumerate(physical_cells):
+        _template_run(cell, table, table_index, template_index, col)
     expected = operation['expected_text']
     if not isinstance(expected, list) or len(expected) != len(physical_cells):
         raise ValueError('Expected row text must match the physical template cells')
     if actual != expected:
-        raise EditGuardMismatch('expected_text', 'Table row no longer matches the expected cells')
+        raise EditGuardMismatch('expected_text', f'Table row no longer matches at table_index {table_index}, row {template_index}')
     prepared = []
     for values in requested_rows:
         if not isinstance(values, list) or len(values) != len(physical_cells):
@@ -226,13 +266,8 @@ def insert_template_rows(table, operation):
             for attribute in ('paraId', 'textId'):
                 paragraph.attrib.pop(qn('w14:' + attribute), None)
         new_cells = new_row.findall(qn('w:tc'))
-        for cell, value in zip(new_cells, values):
-            paragraphs = cell.findall(qn('w:p'))
-            if len(paragraphs) != 1 or len(Paragraph(paragraphs[0], table).runs) != 1:
-                raise ValueError('The row template must contain one ordinary text run per cell')
-            run = Paragraph(paragraphs[0], table).runs[0]
-            plain_run(run)
-            run.text = value
+        for col, (cell, value) in enumerate(zip(new_cells, values)):
+            _template_run(cell, table, table_index, template_index, col).text = value
         new_rows.append(new_row)
     if operation['position'] == 'before':
         previous = template.getprevious()
@@ -285,9 +320,10 @@ def fill_table_by_key(document, operation):
     required = ('type', 'table_index', 'header_rows', 'row_key_columns', 'columns', 'result_file',
                 'expected_result_sha256')
     fields(operation, required, ('fixed_key_values',))
-    table = index(document.tables, operation['table_index'])
+    table_index = operation['table_index']
+    table = index(document.tables, table_index)
     table_element = table._tbl  # pylint: disable=protected-access
-    rows, layout, width = _table_grid(table_element)
+    rows, layout, width = _table_grid(table_element, table_index)
     header_rows = operation['header_rows']
     if (not isinstance(header_rows, list) or not header_rows
             or any(type(value) is not int or not 0 <= value < len(rows) for value in header_rows)
@@ -309,12 +345,15 @@ def fill_table_by_key(document, operation):
     active = {}
     row_texts = []
     for row_index, row_cells in enumerate(layout):
-        current_texts = [_cell_plain_text(cell) for cell, _, _, _ in row_cells]
+        current_texts = [_located_cell_text(cell, table_index, row_index, col)
+                         for col, (cell, _, _, _) in enumerate(row_cells)]
         row_texts.append(current_texts)
         if row_index not in header_set:
             active = {}
-            if any(span != 1 or vmerge is not None for _, _, span, vmerge in row_cells):
-                raise ValueError('Keyed table fills reject merged data cells and merge continuations')
+            for col, (_, _, span, vmerge) in enumerate(row_cells):
+                if span != 1 or vmerge is not None:
+                    raise table_structure_error('Keyed table fills reject merged data cells and merge continuations',
+                                                table_index, row_index, col)
             continue
         following = {}
         for cell_index, (cell, column, span, vmerge) in enumerate(row_cells):
@@ -323,10 +362,11 @@ def fill_table_by_key(document, operation):
             if vmerge == 'continue':
                 origin = active.get(column)
                 if origin is None or origin['span'] != span or label:
-                    raise ValueError('Header merge continuation must be empty and match its header origin')
+                    raise table_structure_error('Header merge continuation must be empty and match its header origin',
+                                                table_index, row_index, cell_index)
                 if row_index - origin['row'] >= len(header_set) or any(
                         index not in header_set for index in range(origin['row'], row_index + 1)):
-                    raise ValueError('Header merges cannot continue into data rows')
+                    raise table_structure_error('Header merges cannot continue into data rows', table_index, row_index, cell_index)
                 label = origin['label']
                 include_label = False
                 following[column] = origin
