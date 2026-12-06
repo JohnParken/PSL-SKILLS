@@ -96,21 +96,21 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7931,
-        "bytes": 14649,
+        "chars": 7954,
+        "bytes": 14676,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -4900,
-        "bytes": -6104,
+        "chars": -4877,
+        "bytes": -6077,
         "tokens": null,
         "read_events": -1
       }
@@ -160,21 +160,21 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7931,
-        "bytes": 14649,
+        "chars": 7954,
+        "bytes": 14676,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -13356,
-        "bytes": -15156,
+        "chars": -13333,
+        "bytes": -15129,
         "tokens": null,
         "read_events": -3
       }
@@ -238,9 +238,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -260,13 +260,13 @@
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 23612,
-        "bytes": 42389,
+        "chars": 23635,
+        "bytes": 42416,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -10081,
-        "bytes": -3376,
+        "chars": -10058,
+        "bytes": -3349,
         "tokens": null,
         "read_events": -3
       }
@@ -309,21 +309,21 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7931,
-        "bytes": 14649,
+        "chars": 7954,
+        "bytes": 14676,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -5582,
-        "bytes": -6836,
+        "chars": -5559,
+        "bytes": -6809,
         "tokens": null,
         "read_events": -2
       }
@@ -373,9 +373,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -387,16 +387,16 @@
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           },
           {
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -409,13 +409,13 @@
         ],
         "read_events": 5,
         "unique_files": 5,
-        "chars": 24884,
-        "bytes": 42742,
+        "chars": 24965,
+        "bytes": 42889,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -11986,
-        "bytes": -9690,
+        "chars": -11905,
+        "bytes": -9543,
         "tokens": null,
         "read_events": 1
       }
@@ -451,28 +451,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -14470,
-        "bytes": -11270,
+        "chars": -14389,
+        "bytes": -11123,
         "tokens": null,
         "read_events": 0
       }
@@ -503,7 +503,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           }
         ],
@@ -553,7 +553,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -603,7 +603,7 @@
             "path": "wps/SKILL.md",
             "chars": 7358,
             "bytes": 13781,
-            "sha256": "3130f7022fd91a0866566f11bf27474fe0edeafbd659cb0c3624d1501a69ff36",
+            "sha256": "ecdd722271124e4a86758a8f1eef44b66f9a88da63f022334daf97468ee89e8f",
             "tokens": null
           }
         ],
@@ -646,7 +646,7 @@
             "path": "wps/SKILL.md",
             "chars": 7358,
             "bytes": 13781,
-            "sha256": "3130f7022fd91a0866566f11bf27474fe0edeafbd659cb0c3624d1501a69ff36",
+            "sha256": "ecdd722271124e4a86758a8f1eef44b66f9a88da63f022334daf97468ee89e8f",
             "tokens": null
           }
         ],
@@ -696,7 +696,7 @@
             "path": "wps/SKILL.md",
             "chars": 7358,
             "bytes": 13781,
-            "sha256": "3130f7022fd91a0866566f11bf27474fe0edeafbd659cb0c3624d1501a69ff36",
+            "sha256": "ecdd722271124e4a86758a8f1eef44b66f9a88da63f022334daf97468ee89e8f",
             "tokens": null
           },
           {
@@ -772,16 +772,16 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -795,19 +795,19 @@
             "path": "wps/SKILL.md",
             "chars": 7358,
             "bytes": 13781,
-            "sha256": "3130f7022fd91a0866566f11bf27474fe0edeafbd659cb0c3624d1501a69ff36",
+            "sha256": "ecdd722271124e4a86758a8f1eef44b66f9a88da63f022334daf97468ee89e8f",
             "tokens": null
           }
         ],
         "read_events": 4,
         "unique_files": 4,
-        "chars": 34082,
-        "bytes": 64437,
+        "chars": 34105,
+        "bytes": 64464,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": 2437,
-        "bytes": 5850,
+        "chars": 2460,
+        "bytes": 5877,
         "tokens": null,
         "read_events": -1
       }
@@ -885,28 +885,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 1,
-        "chars": 15862,
-        "bytes": 29298,
+        "chars": 15908,
+        "bytes": 29352,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -26712,
-        "bytes": -30312,
+        "chars": -26666,
+        "bytes": -30258,
         "tokens": null,
         "read_events": -6
       }
@@ -956,21 +956,21 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7931,
-        "bytes": 14649,
+        "chars": 7954,
+        "bytes": 14676,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -13356,
-        "bytes": -15156,
+        "chars": -13333,
+        "bytes": -15129,
         "tokens": null,
         "read_events": -3
       }
@@ -1048,28 +1048,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 1,
-        "chars": 15862,
-        "bytes": 29298,
+        "chars": 15908,
+        "bytes": 29352,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -26712,
-        "bytes": -30312,
+        "chars": -26666,
+        "bytes": -30258,
         "tokens": null,
         "read_events": -6
       }
@@ -1219,9 +1219,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -1233,21 +1233,21 @@
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 14398,
-        "bytes": 24060,
+        "chars": 14479,
+        "bytes": 24207,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -12265,
-        "bytes": -8231,
+        "chars": -12184,
+        "bytes": -8084,
         "tokens": null,
         "read_events": 1
       }
@@ -1700,7 +1700,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           }
         ],
@@ -1750,7 +1750,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -1807,7 +1807,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -1864,7 +1864,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -1928,7 +1928,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -1990,21 +1990,21 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           }
         ],
         "read_events": 1,
         "unique_files": 1,
-        "chars": 7931,
-        "bytes": 14649,
+        "chars": 7954,
+        "bytes": 14676,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -7349,
-        "bytes": -11818,
+        "chars": -7326,
+        "bytes": -11791,
         "tokens": null,
         "read_events": -1
       }
@@ -2061,16 +2061,16 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/plan-contract.md",
-            "chars": 6074,
-            "bytes": 8956,
-            "sha256": "e77fe87f2a78f2416fd933787005c87c311d798e57deb956e86e4d054d3fd3aa",
+            "chars": 6238,
+            "bytes": 9260,
+            "sha256": "a1e17ae8587d2e76483513f82a4b46c05353dc5f3eacc4f5f30e90f817664635",
             "tokens": null
           },
           {
@@ -2083,13 +2083,13 @@
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 20947,
-        "bytes": 34710,
+        "chars": 21134,
+        "bytes": 35041,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -10579,
-        "bytes": -16073,
+        "chars": -10392,
+        "bytes": -15742,
         "tokens": null,
         "read_events": -2
       }
@@ -2146,23 +2146,23 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/plan-contract.md",
-            "chars": 6074,
-            "bytes": 8956,
-            "sha256": "e77fe87f2a78f2416fd933787005c87c311d798e57deb956e86e4d054d3fd3aa",
+            "chars": 6238,
+            "bytes": 9260,
+            "sha256": "a1e17ae8587d2e76483513f82a4b46c05353dc5f3eacc4f5f30e90f817664635",
             "tokens": null
           },
           {
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -2175,13 +2175,13 @@
         ],
         "read_events": 4,
         "unique_files": 4,
-        "chars": 24491,
-        "bytes": 42287,
+        "chars": 24678,
+        "bytes": 42618,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -7960,
-        "bytes": -17387,
+        "chars": -7773,
+        "bytes": -17056,
         "tokens": null,
         "read_events": -1
       }
@@ -2354,7 +2354,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -2411,7 +2411,7 @@
             "path": "et/SKILL.md",
             "chars": 6027,
             "bytes": 11409,
-            "sha256": "830cbd732a0a90babf617b5782ad0861e8dbeed16030bc58bdfc62a4660b44cb",
+            "sha256": "e7ee654d665201c9a36d502b114645fa0be42908317d422d6ce5ad56a04caf74",
             "tokens": null
           },
           {
@@ -2473,9 +2473,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2488,13 +2488,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -20112,
-        "bytes": -16824,
+        "chars": -20089,
+        "bytes": -16797,
         "tokens": null,
         "read_events": -1
       }
@@ -2537,9 +2537,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2552,13 +2552,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -21300,
-        "bytes": -18006,
+        "chars": -21277,
+        "bytes": -17979,
         "tokens": null,
         "read_events": -1
       }
@@ -2601,9 +2601,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2616,13 +2616,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -21183,
-        "bytes": -17905,
+        "chars": -21160,
+        "bytes": -17878,
         "tokens": null,
         "read_events": -1
       }
@@ -2665,9 +2665,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2680,13 +2680,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19641,
-        "bytes": -16351,
+        "chars": -19618,
+        "bytes": -16324,
         "tokens": null,
         "read_events": -1
       }
@@ -2729,9 +2729,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2744,13 +2744,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -17846,
-        "bytes": -14552,
+        "chars": -17823,
+        "bytes": -14525,
         "tokens": null,
         "read_events": -1
       }
@@ -2793,9 +2793,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2808,13 +2808,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -17914,
-        "bytes": -14620,
+        "chars": -17891,
+        "bytes": -14593,
         "tokens": null,
         "read_events": -1
       }
@@ -2857,9 +2857,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2872,13 +2872,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19975,
-        "bytes": -16679,
+        "chars": -19952,
+        "bytes": -16652,
         "tokens": null,
         "read_events": -1
       }
@@ -2928,9 +2928,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -2943,13 +2943,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -25180,
-        "bytes": -22446,
+        "chars": -25157,
+        "bytes": -22419,
         "tokens": null,
         "read_events": -2
       }
@@ -2992,9 +2992,9 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
@@ -3007,13 +3007,13 @@
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13811,
-        "bytes": 23293,
+        "chars": 13834,
+        "bytes": 23320,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19010,
-        "bytes": -15714,
+        "chars": -18987,
+        "bytes": -15687,
         "tokens": null,
         "read_events": -1
       }
@@ -3056,28 +3056,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19495,
-        "bytes": -16853,
+        "chars": -19414,
+        "bytes": -16706,
         "tokens": null,
         "read_events": -1
       }
@@ -3120,28 +3120,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19241,
-        "bytes": -16612,
+        "chars": -19160,
+        "bytes": -16465,
         "tokens": null,
         "read_events": -1
       }
@@ -3184,28 +3184,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19418,
-        "bytes": -16776,
+        "chars": -19337,
+        "bytes": -16629,
         "tokens": null,
         "read_events": -1
       }
@@ -3248,28 +3248,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -18772,
-        "bytes": -16130,
+        "chars": -18691,
+        "bytes": -15983,
         "tokens": null,
         "read_events": -1
       }
@@ -3312,28 +3312,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -19345,
-        "bytes": -16703,
+        "chars": -19264,
+        "bytes": -16556,
         "tokens": null,
         "read_events": -1
       }
@@ -3376,28 +3376,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -18281,
-        "bytes": -15639,
+        "chars": -18200,
+        "bytes": -15492,
         "tokens": null,
         "read_events": -1
       }
@@ -3440,28 +3440,28 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 12193,
-        "bytes": 21021,
+        "chars": 12274,
+        "bytes": 21168,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -21214,
-        "bytes": -18704,
+        "chars": -21133,
+        "bytes": -18557,
         "tokens": null,
         "read_events": -1
       }
@@ -3511,16 +3511,16 @@
         "files": [
           {
             "path": "tl-xlsx/SKILL.md",
-            "chars": 7931,
-            "bytes": 14649,
-            "sha256": "abcc8dbb1b7908e018224ffd9852d41ece47d2bdb85326d7d417de59ad81fbc6",
+            "chars": 7954,
+            "bytes": 14676,
+            "sha256": "f3cb9b10fe99404aa8a1031afa93cb116b466379f8f6b86451477d658c416e69",
             "tokens": null
           },
           {
             "path": "tl-xlsx/references/data-analysis.md",
-            "chars": 4262,
-            "bytes": 6372,
-            "sha256": "aeb3849dd5d3fe02fa0399409013618719c3ab38ad3f7cb7079334be6b046e72",
+            "chars": 4320,
+            "bytes": 6492,
+            "sha256": "1f8d34948ac624cdb40a16fa05ddabb6aea7bc3a24a0556467479792350e44d3",
             "tokens": null
           },
           {
@@ -3533,13 +3533,13 @@
         ],
         "read_events": 3,
         "unique_files": 3,
-        "chars": 19905,
-        "bytes": 34498,
+        "chars": 19986,
+        "bytes": 34645,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -13538,
-        "bytes": -6699,
+        "chars": -13457,
+        "bytes": -6552,
         "tokens": null,
         "read_events": -1
       }

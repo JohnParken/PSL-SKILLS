@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261206.1350.5249"
+version: "20261206.1421.3221"
 description: 用于要求 openpyxl 3.0.7 的环境，可读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM。支持多表条件汇总、透视、维表关联和按业务键输出文档回填数据，也可受控填写既有 XLSX 模板。不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:
@@ -37,7 +37,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
 ```
 
-目录用 `read --summary`（每页 ≤4 KiB），可同时预览前五行：
+目录用 `read --summary`（每页 ≤4 KiB），可同时预览（`--preview-rows` 限 1–5 行）：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --summary --preview-rows 5")

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 import json
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -15,7 +16,7 @@ from task_directory import TaskDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from stdlib_xlsx import Workbook
-from xlsx_analysis import profile, statistics
+from xlsx_analysis import matches, profile, statistics, validate_query
 
 
 class AnalysisTests(unittest.TestCase):
@@ -99,6 +100,8 @@ class AnalysisTests(unittest.TestCase):
             statistics([('number', Decimal('1e2000')), ('number', Decimal(1))])
 
     def test_iso_dates_serials_and_error_cells(self):
+        from xlsx_analysis import summarize
+
         book = Workbook.create({'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '2026-10-22'}, 'B1': {'value': 46317}}}]})
         _, cell = book.cell_node('Data', 'A1')
         cell.setAttribute('t', 'd')
@@ -108,6 +111,12 @@ class AnalysisTests(unittest.TestCase):
         result = profile(self.path, 'Data', header=False)
         self.assertEqual(result['columns'][0]['types'], {'date_text': 1})
         self.assertEqual(result['columns'][1]['numeric']['sum'], 46317)
+        daily = summarize(self.path, 'Data', {'measure': 'B', 'filters': [
+            {'column': 'A', 'op': 'ge', 'value': '2026-10-22'},
+            {'column': 'A', 'op': 'le', 'value': '2026-10-22'},
+        ]}, header=False)
+        self.assertEqual(daily['selected_rows'], 1)
+        self.assertEqual(daily['groups'][0]['numeric']['sum'], Decimal(46317))
         _, cell = book.cell_node('Data', 'B1')
         book.put_value(book.document(book.sheets['Data']), cell, '#DIV/0!', cache=True)
         cell.setAttribute('t', 'e')
@@ -135,6 +144,38 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(result['excluded_rows'], 3)
         self.assertEqual(result['groups'][0]['numeric']['sum'], 30)
         self.assertEqual(result['groups'][0]['keys'][0]['value'], 'East')
+
+    def test_date_order_only_compares_calendar_days(self):
+        for op, expect_earlier, expect_equal, expect_later in (
+            ('gt', False, False, True), ('ge', False, True, True),
+            ('lt', True, False, False), ('le', True, True, False),
+        ):
+            filters = validate_query({'filters': [{'column': 'A', 'op': op, 'value': '2026-11-15'}]}, ['A'])[3]
+            for cell, expected in (
+                (('date_text', '2026-11-14'), expect_earlier), (('text', date(2026, 11, 15)), expect_equal),
+                (('text', '2026-11-16'), expect_later), (('text', '2026-02-30'), False),
+                (('text', '2026-11-2'), False), (('text', '20261102'), False), (('text', '2026-11-16 '), False),
+                (('text', '2026-11-15T00:00:00'), False), (('date_text', datetime(2026, 11, 15)), False),
+                (('number', Decimal(46341)), False), (('boolean', True), False), (('blank', None), False),
+            ):
+                with self.subTest(op=op, cell=cell):
+                    self.assertEqual(matches([cell], filters), expected)
+
+    def test_filter_values_reject_invalid_date_and_prefix_inputs(self):
+        for value in ('2026-11', '2026-02-29', '2026-11-31', '20261101', ' 2026-11-01', 'ordinary text', True, None, []):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'JSON number or a valid YYYY-MM-DD.*startswith'):
+                validate_query({'filters': [{'column': 'A', 'op': 'ge', 'value': value}]}, ['A'])
+        for value in ('', 2026, None, []):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'startswith requires a nonempty JSON string'):
+                validate_query({'filters': [{'column': 'A', 'op': 'startswith', 'value': value}]}, ['A'])
+
+    def test_prefix_retains_case_spaces_and_cell_type(self):
+        filters = validate_query({'filters': [{'column': 'A', 'op': 'startswith', 'value': 'A '}]}, ['A'])[3]
+        self.assertTrue(matches([('text', 'A 2026-11')], filters))
+        for cell in (('text', 'a 2026-11'), ('text', ' A 2026-11'), ('text', 'A2026-11'),
+                     ('number', Decimal(202611)), ('date_text', 'A 2026-11'), ('blank', None)):
+            with self.subTest(cell=cell):
+                self.assertFalse(matches([cell], filters))
 
     def test_mixed_measure_reject_or_explicit_ignore(self):
         from xlsx_analysis import summarize

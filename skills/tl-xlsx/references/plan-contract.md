@@ -68,7 +68,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - `sources` 为 1..16 个具名区域；每个必填 `path`、`sha256`、`sheet`、`range`、`header_rows`、`keys`、`unit`、`period`、`repeated_keys`。最多 16 个源文件，模板另计；同文件多个区域共享不可变快照；`calculate` 区域独立重算，不污染 `cached` 区域。
 - `header_rows` 用物理行号字符串 `1` 或 `2:3`；完整合并表头须落在范围内。`keys` 为 1..8 个相同顺序的列选择器：列字母、`col:B` 或 `{"path":["金额","余额"]}`。
-- `repeated_keys` 为 `reject` 或 `aggregate`。可选 `exclude_rows` 为表头后的物理行号数组；`filters` 为 AND 条件（`eq`/`ne`/`gt`/`ge`/`lt`/`le`）。
+- `repeated_keys` 为 `reject` 或 `aggregate`。可选 `exclude_rows` 为表头后的物理行号数组。`filters` 以 AND 组合，支持 `eq`/`ne`、`gt`/`ge`/`lt`/`le` 和 `startswith`。排序值用 JSON 数值或合法 `YYYY-MM-DD`，分别匹配数值格或严格日期文本及日期格。例如用 `ge "2026-11-01"` 和 `le "2026-11-30"` 包含月初月末。前缀值须为非空字符串，按原始大小写和空格匹配文本，如 `startswith "2026-11"`。
 - `formulas` 可选 `reject`（默认）、`cached`、`calculate`（仅原生 XLSX/XLSM；ET JSON 不支持 `calculate`）。`unit`/`period` 必填但仅为声明。
 - `accept_partial` 默认 `false`。`true` 仅允许 ET 完整只读 JSON 声明 `complete_within_declared_sheets` 且 `omissions_affect_cell_values=false`，或 `ooxml_spreadsheet_readonly_v1` 仅有 `style_metadata_not_interpreted` 缺口。
 - 顶层 `lookups`/`checks`、来源 `period_check` 及特殊值策略见 `<skill-root>/references/quality-and-lookups.md`。

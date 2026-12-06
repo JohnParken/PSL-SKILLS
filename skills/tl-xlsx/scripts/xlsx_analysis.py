@@ -3,9 +3,12 @@
 """Read-only, type-preserving XLSX region profiling and grouped analysis."""
 import argparse
 from collections import Counter
+from datetime import date
 from decimal import Context, Decimal, DecimalException, DivisionByZero, Inexact, InvalidOperation, Overflow, ROUND_HALF_EVEN, Underflow, localcontext
 import json
+import operator
 from pathlib import Path
+import re
 import sys
 from xml.etree import ElementTree as ET
 import zipfile
@@ -14,6 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from stdlib_xlsx import MAX_CELLS, Workbook, address, read_spec, UnsupportedInputError
 from xlsx_tabular import column_name
 from xlsx_headers import reconstruct, resolve_column
+
+ORDER_COMPARISONS = {'gt': operator.gt, 'ge': operator.ge, 'lt': operator.lt, 'le': operator.le}
+ISO_DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
 
 class FormulaCalculationError(ValueError):
@@ -224,6 +230,32 @@ def config_value(value):
     raise ValueError('Filter values must be scalar JSON values')
 
 
+def iso_day(value):
+    """Parse only calendar-valid dates written with year, month and day."""
+    if not isinstance(value, str) or not ISO_DAY.fullmatch(value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def parse_filter_value(op, value):
+    """Keep equality typed and distinguish numeric order from calendar order."""
+    if op == 'startswith':
+        if not isinstance(value, str) or not value:
+            raise ValueError('startswith requires a nonempty JSON string')
+        return 'text', value
+    if op in ORDER_COMPARISONS:
+        if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
+            return config_value(value)
+        parsed = iso_day(value)
+        if parsed is None:
+            raise ValueError('Ordering filters require a JSON number or a valid YYYY-MM-DD date string. Use startswith for text prefixes')
+        return 'date', parsed
+    return config_value(value)
+
+
 def validate_query(query, columns, schema=None):
     if not isinstance(query, dict) or set(query) - {'group_by', 'measure', 'filters', 'mixed'}:
         raise ValueError('Query allows only group_by, measure, filters and mixed')
@@ -249,11 +281,9 @@ def validate_query(query, columns, schema=None):
         if not isinstance(condition, dict) or set(condition) != {'column', 'op', 'value'}:
             raise ValueError('Each filter requires column, op and value')
         col, op = resolve_column(condition['column'], columns, schema), condition['op']
-        if not isinstance(col, str) or col not in columns or op not in ('eq', 'ne', 'gt', 'ge', 'lt', 'le'):
+        if not isinstance(col, str) or col not in columns or op not in ('eq', 'ne', 'startswith', *ORDER_COMPARISONS):
             raise ValueError('Invalid filter column or operator')
-        value = config_value(condition['value'])
-        if op not in ('eq', 'ne') and value[0] != 'number':
-            raise ValueError('Ordering filters require a JSON number')
+        value = parse_filter_value(op, condition['value'])
         parsed.append((columns.index(col), op, value))
     return groups, measure, mixed, parsed
 
@@ -265,12 +295,17 @@ def matches(row, filters):
             keep = actual == expected
         elif op == 'ne':
             keep = actual != expected
-        elif actual[0] != 'number':
-            keep = False
+        elif op == 'startswith':
+            keep = actual[0] == 'text' and isinstance(actual[1], str) and actual[1].startswith(expected[1])
+        elif expected[0] == 'date':
+            kind, left = actual
+            if kind not in ('text', 'date_text'):
+                return False
+            if type(left) is not date:
+                left = iso_day(left)
+            keep = left is not None and ORDER_COMPARISONS[op](left, expected[1])
         else:
-            left, right = actual[1], expected[1]
-            keep = {'gt': left > right, 'ge': left >= right,
-                    'lt': left < right, 'le': left <= right}[op]
+            keep = actual[0] == 'number' and ORDER_COMPARISONS[op](actual[1], expected[1])
         if not keep:
             return False
     return True

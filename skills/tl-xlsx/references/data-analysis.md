@@ -17,7 +17,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - `profile`：默认首行为表头（无表头加 `--no-header`），输出每列类型分布、缺失格数、空文本数、非空唯一值/重复值数、整行重复数及数值列 `count/sum/min/max/mean`（1000 位精确求和，34 位 `ROUND_HALF_EVEN` 均值）。
 - `summarize`：`query.json` 结构示例：`{"group_by": ["A"], "measure": "C", "mixed": "reject", "filters": [{"column": "C", "op": "ge", "value": 10}]}`。
-  - `filters` 以 AND 组合，支持 `eq`/`ne`（严格同类型相等）与数值阈值 `gt`/`ge`/`lt`/`le`。
+  - `filters` 以 AND 组合。`eq`/`ne` 保留类型，`gt`/`ge`/`lt`/`le` 支持数值阈值或合法的 `YYYY-MM-DD` 日期，混合类型不匹配。`startswith` 以非空字符串匹配文本前缀，保留大小写和空格。
   - `mixed` 默认 `"reject"`（度量列出现非空文本/布尔时报错并指出单元格坐标）；显式设为 `"ignore"` 才忽略非数值并记录省略笔数。
   - 自动执行源总体与各组之和的零容差勾稽 `reconciliation`（`source_sum == group_sum`），勾稽通过才退出 0。
 

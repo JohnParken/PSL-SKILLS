@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261206.1350.5249"
+version: "20261206.1421.3221"
 description: 读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM，支持多表条件汇总、透视、维表关联、公式审计和图表生成，可按业务键输出文档回填数据或受控回填既有 XLSX 模板。保留前导零和十进制精度，不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:
@@ -37,7 +37,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
 ```
 
-目录用 `read --summary`（每页 ≤4 KiB），可同时预览前五行：
+目录用 `read --summary`（每页 ≤4 KiB），可同时预览（`--preview-rows` 限 1–5 行）：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx --summary --preview-rows 5")
