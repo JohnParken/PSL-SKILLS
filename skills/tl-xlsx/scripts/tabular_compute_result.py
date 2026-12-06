@@ -141,11 +141,11 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
         if result.get('cleanup_complete') is False:
             return 1
         return 3 if result.get('partial') is True else 0
+    except LookupDiagnosticError as exc:
+        error = {'status': 'error', 'error': str(exc)[:1000], 'diagnostics': exc.diagnostics}
     except (ValueError, OSError, OverflowError, TypeError, ImportError, KeyError, AttributeError, RecursionError,
             DecimalException, RuntimeError, BadZipFile) as exc:
         error = {'status': 'error', 'error': str(exc)[:1000]}
-        if isinstance(exc, LookupDiagnosticError):
-            error['diagnostics'] = exc.diagnostics
-        sys.stdout.buffer.write(encode(error, MAX_STDOUT_BYTES))
-        print('compute failed', file=sys.stderr)
-        return 1
+    sys.stdout.buffer.write(encode(error, MAX_STDOUT_BYTES))
+    print('compute failed', file=sys.stderr)
+    return 1

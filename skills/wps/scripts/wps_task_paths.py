@@ -495,7 +495,7 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
             expected = registration['expected']
             if expected is None:
                 raise ValueError('Candidate payload has not been registered')
-            _verify_published(temporary, identity, expected, parent=parent, candidate=True)
+            verified_digest = _verify_published(temporary, identity, expected, parent=parent, candidate=True)
             current_context = nullcontext((None, target_name)) if access is None else access.parent(target)
             with current_context as (current, current_name):
                 if current is not None:
@@ -511,7 +511,7 @@ def output_candidate(target, *, prefix='.tmp_wps_', exclusive=False):
                         if (not stat.S_ISREG(existing.st_mode)
                                 or (existing.st_dev, existing.st_ino) != replace_identity):
                             raise FileExistsError('Output changed before same-turn replacement')
-                        authorize_stage(base, identity, expected[1])
+                        authorize_stage(base, identity, verified_digest)
                         if current is None:
                             os.replace(candidate, target)
                         else:
