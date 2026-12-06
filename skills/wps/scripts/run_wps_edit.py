@@ -494,6 +494,8 @@ def execute_edit_task(
     *, ai_notice: bool = False,
 ) -> Dict[str, Any]:
     """Run full edit pipeline: read -> modify -> rebuild -> write atomic -> readback verify."""
+    if not isinstance(operations, list):
+        raise ValueError('Edit operations must be a list')
     from wps_task_paths import delivery_filename
     output_path = delivery_filename(output_path)
     input_path = Path(input_path)

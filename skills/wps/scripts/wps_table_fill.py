@@ -14,7 +14,10 @@ def edit_operation_type(operation):
 
 def edit_cell_coordinates(operation):
     """Use the same zero-based cell coordinates for planning and execution."""
-    return int(operation.get('row', 0)), int(operation.get('col', 0))
+    row, col = operation.get('row', 0), operation.get('col', 0)
+    if isinstance(row, (bool, float)) or isinstance(col, (bool, float)):
+        raise ValueError('Cell coordinates must be integers')
+    return int(row), int(col)
 
 
 def keyed_result_files(operations):

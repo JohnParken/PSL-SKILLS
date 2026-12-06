@@ -15,7 +15,7 @@ from test_task_cli_support import task_api, run_task_cli
 from test_wps_ooxml import package as word_package
 from tabular_result_input import encode_key
 from wps_rtf_builder import DEFAULT_COLOR_TABLE, build_document_from_spec
-from wps_table_fill import plan_fill_table_by_key
+from wps_table_fill import edit_cell_coordinates, plan_fill_table_by_key
 from wps_table_view import project_tables
 
 
@@ -401,6 +401,19 @@ class TestOrderedTableReflow(unittest.TestCase):
         parsed = read_bytes(output.read_bytes(), reading_mode='standard')
         self.assertEqual([item['text'] for item in parsed['paragraphs']], ['updated'])
         self.assertEqual([cell['text'] for cell in parsed['tables'][0]['rows'][0]], ['A', 'new'])
+
+    def test_invalid_operations_and_coordinate_types_are_rejected(self):
+        for operations in (123, None, {}, ()):
+            with self.subTest(operations=operations):
+                with self.assertRaisesRegex(ValueError, '^Edit operations must be a list$'):
+                    execute_edit_task(Path('source.rtf'), Path('output.rtf'), operations)
+        for field in ('row', 'col'):
+            for value in (True, False, 1.0, 1.9):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(ValueError, 'Cell coordinates must be integers'):
+                        edit_cell_coordinates({field: value})
+        self.assertEqual(edit_cell_coordinates({}), (0, 0))
+        self.assertEqual(edit_cell_coordinates({'row': '2', 'col': 3}), (2, 3))
 
     def test_batch_rejects_nonobjects_and_duplicate_normalized_coordinates(self):
         source = self.directory / 'source.rtf'
