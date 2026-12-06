@@ -56,7 +56,7 @@ partial结果可归档其已明确验收的可用子集，但原partial、源诊
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_job.py\" --check")
 ```
 
-示例：由job在创建前登记自己的配置文件，子进程结束且取得归档结果后清理配置及清单：
+示例：由job在创建前登记自己的配置文件，同进程入口返回且取得归档结果后清理配置及清单：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_job.py\" <<'JSON'\n{\"script\":\"run_wps_task.py\",\"arguments\":[\"create\",\"工作汇报.wps\",\"--ai-notice\",\"--spec\",\"@spec\"],\"output\":\"工作汇报.wps\",\"configs\":{\"spec\":{\"blocks\":[{\"type\":\"paragraph\",\"text\":\"已确认的正文。\"}]}}}\nJSON\n")
@@ -66,7 +66,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 创建前plan登记尚不存在的根目录文件，独占写入；已有文件不认领，不按扩展名扫描。创建后记录实际文件身份与内容指纹，启动worker前封存原始指纹；文件在计划后由他者创建、归属不明或指纹变化时保留并报cleanup_incomplete，不能仅凭“计划时不存在”就认领。主文件和用户输入不清理。成功或已停止的业务失败均关闭本轮配置，不因可能重试而保留。`job_cleanup`只针对登记项；`cleanup_complete`覆盖业务内部候选及存在时的归档临时文件，`archive_temp_residual_count`（若返回）报告归档临时残留数；`delivery`表示归档结果。不要将这些状态混为目录零残留。无configs不建清单。
 
-正常任务保留子进程退出码0/3/失败；job配置清理失败另退出1、job_status=cleanup_incomplete，主文件及归档结果保留。child_execution记录真实退出/信号状态及通道长度，原始日志不重复回显。超时、强杀或子进程结果不确定返回recovery_pending，先核对文件及生产者状态；确认已停止并核对原清单创建指纹后才针对task_manifest原登记项收尾，不扫描历史文件，不重跑生成掩盖归档失败。job不生成临时Python，用户自有或未知脚本不删除；外层确需临时脚本时仍须由外层创建前登记，脚本退出后收尾。
+正常任务保留生产入口退出码0/3/失败；job配置清理失败另退出1、job_status=cleanup_incomplete，主文件及归档结果保留。child_execution记录生产入口的退出状态及通道长度。宿主报告超时或中断时，先核对文件及生产者状态；确认已停止并核对原清单创建指纹后才针对task_manifest原登记项收尾，不扫描历史文件，不重跑生成掩盖归档失败。job不生成临时Python，用户自有或未知脚本不删除；外层确需临时脚本时仍须由外层创建前登记，脚本退出后收尾。
 
 ## 独立分发与维护
 

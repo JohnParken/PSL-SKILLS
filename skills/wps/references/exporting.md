@@ -17,10 +17,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"input.docx\" --output \"output.wps\" --backend rtf --ai-notice")
 
 # 自适应 .wps：优先 LibreOffice；失败可回退 RTF，回执标记 partial 与 fallback
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"input.docx\" --output \"output.wps\" --backend auto --ai-notice")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/export_wps.py\" convert \"input.docx\" --output \"output.wps\" --backend rtf --ai-notice")
 ```
 
-显式要求二进制 DOC 时将输出设为 `output.doc`；`auto` 与 `libreoffice` 均不向该后缀回退 RTF。输出 `.rtf` 的 `auto` 直接使用 RTF 后端。候选先在独占临时目录中转换并经现有读取器核验，再发布；转换或结构失败保留已有目标。来源和候选的 `partial`、遗漏诊断均保留，不能把主文字回读成功当作版式或全格式验收。
+默认使用进程内 RTF 后端，`auto` 也直接写 RTF。二进制 DOC 须指定 `--backend libreoffice` 并输出 `output.doc`。候选先在独占临时目录中转换并经现有读取器核验，再发布；转换或结构失败保留已有目标。来源和候选的 `partial`、遗漏诊断均保留，不能把主文字回读成功当作版式或全格式验收。
 
 | 导出专项 | 说明与按需参考 |
 |---|---|

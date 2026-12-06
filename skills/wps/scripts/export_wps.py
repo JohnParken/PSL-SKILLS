@@ -76,34 +76,37 @@ def find_soffice(custom_path=None):
     return None
 
 
-def check_environment(custom_soffice=None, backend='auto'):
+OFFICE_LAUNCH_ERROR = 'Cannot start LibreOffice in this environment. Use --backend rtf with a .wps or .rtf output.'
+
+
+def check_environment(custom_soffice=None, backend='rtf'):
     """Verify runtime environment, Python version, and backend availability."""
     python_ok = sys.version_info >= (3, 10)
     from wps_task_paths import write_capabilities
     import wps_delivery
     write_capabilities()
-    soffice_path = None if backend == 'rtf' else find_soffice(custom_soffice)
+    soffice_path = None
     soffice_version = None
+    office_ready = False
 
-    if soffice_path:
+    if backend == 'libreoffice':
         try:
-            proc = subprocess.run(
-                [soffice_path, "--headless", "--version"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=15,
-                check=False,
-            )
-            if proc.returncode == 0:
-                soffice_version = proc.stdout.strip() or "LibreOffice (version text empty)"
-            else:
-                soffice_version = f"Error querying version (code {proc.returncode})"
-        except Exception as exc:
-            soffice_version = f"Failed to execute: {exc}"
+            soffice_path = find_soffice(custom_soffice)
+            if soffice_path:
+                proc = subprocess.run([soffice_path, "--headless", "--version"],
+                                      capture_output=True, text=True, timeout=15, check=False)
+                if proc.returncode == 0:
+                    soffice_version = proc.stdout.strip() or "LibreOffice (version text empty)"
+                    office_ready = True
+                else:
+                    soffice_version = f"Error querying version (code {proc.returncode})"
+        except OSError:
+            soffice_version = OFFICE_LAUNCH_ERROR
+        except subprocess.TimeoutExpired:
+            soffice_version = "LibreOffice version check timed out"
 
     backends = ["rtf"]
-    if soffice_path:
+    if office_ready:
         backends.append("libreoffice")
 
     # Environment is ok as long as Python is >= 3.10 (RTF backend is always available)
@@ -113,7 +116,7 @@ def check_environment(custom_soffice=None, backend='auto'):
         "python_version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
         "python_ok": python_ok,
         "backends_available": backends,
-        "default_backend": "libreoffice" if soffice_path else "rtf",
+        "default_backend": "rtf",
         "soffice_found": bool(soffice_path),
         "soffice_path": soffice_path,
         "soffice_version": soffice_version,
@@ -227,7 +230,10 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
         delivery_filename(output_path if output_path is not None else Path(docx_path).with_suffix('.wps').name)
     except (ValueError, OSError) as exc:
         return _conversion_failure(exc, None)
-    soffice_path = find_soffice(custom_soffice)
+    try:
+        soffice_path = find_soffice(custom_soffice)
+    except OSError:
+        return {'status': 'error', 'error': OFFICE_LAUNCH_ERROR, 'returncode': None}
     if not soffice_path:
         return {'status': 'missing-dependency', 'error': 'LibreOffice executable (soffice) not found'}
     try:
@@ -249,8 +255,11 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
             private_source.write_bytes(input_bytes)
             command = [soffice_path, '-env:UserInstallation=' + (private / 'profile').as_uri(), '--headless',
                        '--convert-to', 'doc:MS Word 97', '--outdir', str(private), str(private_source)]
-            process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     text=True, timeout=timeout, check=False)
+            try:
+                process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                         text=True, timeout=timeout, check=False)
+            except OSError:
+                return {'status': 'error', 'error': OFFICE_LAUNCH_ERROR, 'returncode': None}
             execution = {'returncode': process.returncode, 'stdout': process.stdout, 'stderr': process.stderr}
             if process.returncode != 0:
                 return {'status': 'conversion-failed', 'error': 'LibreOffice conversion failed', **execution}
@@ -298,7 +307,7 @@ def convert_docx_to_wps_rtf(docx_path, output_path=None, *, ai_notice=False):
         return _conversion_failure(exc, locals().get('target'))
 
 
-def convert_docx_to_wps(docx_path, output_path=None, backend="auto", custom_soffice=None, timeout=120, *, ai_notice=False):
+def convert_docx_to_wps(docx_path, output_path=None, backend="rtf", custom_soffice=None, timeout=120, *, ai_notice=False):
     """Use suffix-constrained backends; a binary request cannot fall back to RTF."""
     if backend not in ('auto', 'rtf', 'libreoffice'):
         return {'status': 'error', 'error': 'Unknown conversion backend'}
@@ -314,21 +323,16 @@ def convert_docx_to_wps(docx_path, output_path=None, backend="auto", custom_soff
     if suffix not in ('.wps', '.rtf', '.doc'):
         return {'status': 'error', 'error': 'Export output must use .wps, .rtf or binary-only .doc'}
     options = {'ai_notice': True} if ai_notice else {}
-    if backend == 'rtf' or (backend == 'auto' and suffix == '.rtf'):
-        return convert_docx_to_wps_rtf(source, target, **options)
-    if backend == 'libreoffice' or suffix == '.doc':
+    if backend == 'libreoffice':
         result = convert_docx_to_wps_libreoffice(source, target, custom_soffice, timeout, **options)
         result.update(backend_requested=backend, fallback_allowed=False)
         return result
-    binary = convert_docx_to_wps_libreoffice(source, target, custom_soffice, timeout, **options)
-    if binary.get('status') in ('success', 'partial'):
-        binary.update(backend_requested='auto', fallback_used=False)
-        return binary
+    if suffix == '.doc':
+        return {'status': 'error', 'error': '.doc requires explicit --backend libreoffice',
+                'backend_requested': backend, 'fallback_allowed': False}
     result = convert_docx_to_wps_rtf(source, target, **options)
-    result.update(backend_requested='auto', fallback_used=True,
-                  fallback={'from': 'libreoffice', 'to': 'rtf', 'reason': binary})
-    if result.get('status') in ('success', 'partial'):
-        result.update(status='partial', partial=True)
+    if backend == 'auto':
+        result.update(backend_requested='auto', fallback_used=False)
     return result
 
 
@@ -338,35 +342,38 @@ def verify_readback(wps_path, read_wps_script=None, *, publication=None):
     path = Path(wps_path).resolve()
     if not path.is_file():
         return {'status': 'error', 'error': f'Target file does not exist: {wps_path}'}
-    script = Path(read_wps_script) if read_wps_script else Path(__file__).with_name('read_wps.py')
-    if not script.is_file():
-        return {'status': 'error', 'error': 'Requested read_wps.py script is unavailable'}
-    from wps_task_paths import ACTIVE, TaskTemporaryDirectory, verify_delivery_output
+    script = Path(__file__).with_name('read_wps.py').resolve()
+    if read_wps_script and Path(read_wps_script).resolve() != script:
+        return {'status': 'error', 'error': 'Use the bundled read_wps.py for export verification'}
+    from read_wps import encode_result, read
+    from wps_access import ParseError
+    from wps_task_paths import ACTIVE, TaskPaths, TaskTemporaryDirectory, verify_delivery_output
     access = ACTIVE.get()
     directory = access.root if access is not None else path.parent
 
     def run_reader(source):
-        argument = str(source.relative_to(directory)) if access is not None else source.name
-        command = [sys.executable, '-I', '-S', '-B', str(script.resolve()), argument, '--reading-mode', 'standard']
         try:
-            process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                     timeout=30, check=False, cwd=directory)
-        except subprocess.TimeoutExpired:
-            return {'status': 'readback-error', 'error': 'Reader timed out', 'returncode': None}
-        except OSError as exc:
-            return {'status': 'readback-error', 'error': str(exc), 'returncode': None}
-        try:
-            payload = json.loads(process.stdout)
-        except (json.JSONDecodeError, ValueError):
-            return {'status': 'readback-nonjson', 'returncode': process.returncode, 'stderr': process.stderr,
-                    'stdout_tail': process.stdout[-500:], 'stdout_characters': len(process.stdout),
-                    'stdout_truncated': len(process.stdout) > 500}
-        result = readback_summary(payload, process.returncode)
-        result['stderr'] = process.stderr
+            payload = read(source, reading_mode='standard')
+            encode_result(payload)
+        except (ParseError, OSError, ValueError):
+            return {'status': 'readback-error', 'error': 'Bundled reader could not verify the output', 'returncode': 1, 'stderr': ''}
+        status = payload.get('status') if isinstance(payload, dict) else None
+        code = {'ok': 0, 'partial': 3}.get(status, 1)
+        result = readback_summary(payload, code)
+        result['stderr'] = ''
         return result
 
     if access is None:
-        return run_reader(path)
+        try:
+            scoped = TaskPaths(directory)
+        except (OSError, ValueError):
+            return {'status': 'readback-error', 'error': 'Cannot safely open the readback directory', 'returncode': None}
+        token = ACTIVE.set(scoped)
+        try:
+            return run_reader(path)
+        finally:
+            ACTIVE.reset(token)
+            os.close(scoped.descriptor)
     try:
         with access.parent(path) as (parent, name):
             original = os.stat(name, dir_fd=parent, follow_symlinks=False)
@@ -502,7 +509,7 @@ def main():
 
     check_parser = subparsers.add_parser("check", help="Check execution environment and backend availability.")
     check_parser.add_argument("--soffice", help="Path to custom soffice executable.")
-    check_parser.add_argument('--backend', choices=('auto', 'rtf', 'libreoffice'), default='auto',
+    check_parser.add_argument('--backend', choices=('auto', 'rtf', 'libreoffice'), default='rtf',
                               help='rtf checks the standard-library route without probing external software')
 
     inspect_parser = subparsers.add_parser("inspect", help="Validate an output candidate's signature, supported content and suffix.")
@@ -515,14 +522,14 @@ def main():
         "--backend",
         "-b",
         choices=["auto", "rtf", "libreoffice"],
-        default="auto",
-        help="auto: .wps allows disclosed RTF fallback; .doc requires LibreOffice; .rtf uses pure Python.",
+        default="rtf",
+        help="rtf and auto use pure Python; .doc requires explicit libreoffice.",
     )
     convert_parser.add_argument("--soffice", help="Path to custom soffice executable.")
     convert_parser.add_argument("--timeout", type=int, default=120, help="Conversion timeout in seconds.")
     convert_parser.add_argument("--verify-read", action="store_true", help="Perform readback content verification.")
     convert_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
-    convert_parser.add_argument("--read-wps-script", help="Path to read_wps.py script.")
+    convert_parser.add_argument("--read-wps-script", help="Optional path to the bundled read_wps.py.")
     convert_parser.add_argument("--verbose", action="store_true", help="Emit full diagnostics and uncompacted write receipt.")
 
     args = parser.parse_args()

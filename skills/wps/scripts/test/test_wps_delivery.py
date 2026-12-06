@@ -667,7 +667,7 @@ class DeliveryTests(unittest.TestCase):
     def test_job_cleans_planned_configs_with_archive_temporary_residual(self):
         residual = '.archive-owned-residual.tmp'
 
-        def child(command, **kwargs):
+        def child(_entry, _arguments):
             (self.root / 'job.wps').write_bytes(b'published bytes')
             (self.root / residual).write_bytes(b'archive temporary')
             result = {
@@ -677,9 +677,9 @@ class DeliveryTests(unittest.TestCase):
                 'delivery': {'archive_status': 'success', 'archive_verified': True,
                              'cleanup_complete': False, 'temporary_residuals': [residual]},
             }
-            return MagicMock(returncode=0, stdout=json.dumps(result), stderr='')
+            return 0, json.dumps(result), ''
 
-        with self.working(), patch('run_wps_job.subprocess.run', side_effect=child):
+        with self.working(), patch('run_wps_job.invoke_task_entry', side_effect=child):
             code, result = self.job()
         self.assertEqual(code, 1)
         self.assertEqual(result['delivery']['archive_status'], 'success')
@@ -690,16 +690,13 @@ class DeliveryTests(unittest.TestCase):
         self.assertTrue((self.root / residual).is_file())
         self.assertEqual((self.root / 'job.wps').read_bytes(), b'published bytes')
 
-    def test_timeout_is_pending_and_does_not_guess_worker_has_stopped(self):
-        with self.working(), patch('run_wps_job.subprocess.run', side_effect=subprocess.TimeoutExpired('worker', 120)):
-            code, result = self.job()
-        self.assertEqual(code, 1)
-        self.assertEqual(result['job_status'], 'recovery_pending')
-        self.assertIsNone(result['child_execution']['exit_code'])
-        self.assertTrue((self.root / result['task_manifest']).exists())
-        # This synthetic producer never started; only the test can confirm that.
+    def test_interruption_keeps_original_manifest_for_explicit_recovery(self):
+        with self.working(), patch('run_wps_job.invoke_task_entry', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.job()
+        manifest, = self.root.glob('wps-job-*.cleanup.json')
         with self.working():
-            self.assertTrue(finalize_failed_cleanup(result['task_manifest'])['cleanup_complete'])
+            self.assertTrue(finalize_failed_cleanup(manifest.name)['cleanup_complete'])
 
     def test_no_configs_job_has_no_unnecessary_manifest(self):
         (self.root / 'user.json').write_text(json.dumps(SPEC), encoding='utf-8')
@@ -738,16 +735,15 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse((self.root / 'job.wps').exists())
 
     def test_config_changed_after_worker_is_retained(self):
-        original_run = subprocess.run
+        from wps_task_paths import invoke_task_entry
         changed = []
-        def worker(*args, **kwargs):
-            result = original_run(*args, **kwargs)
-            command = args[0]
-            path = Path(command[command.index('--spec') + 1])
+        def worker(entry, arguments):
+            result = invoke_task_entry(entry, arguments)
+            path = Path(arguments[arguments.index('--spec') + 1])
             path.write_bytes(b'changed after worker')
             changed.append(path)
             return result
-        with self.working(), patch('run_wps_job.subprocess.run', side_effect=worker):
+        with self.working(), patch('run_wps_job.invoke_task_entry', side_effect=worker):
             code, result = self.job()
         self.assertEqual(code, 1)
         self.assertEqual(result['job_status'], 'cleanup_incomplete')

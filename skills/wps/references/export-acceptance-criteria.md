@@ -20,9 +20,9 @@
 
 ### 第三级：正文与诊断
 
-`verify_readback` 对 RTF、MS-DOC、OOXML 均调用实际 read_wps CLI，兼容 MS-DOC 的字符串段落及 RTF/OOXML 的段落对象。保留真实退出码、诊断、遗漏及 reading_assessment；预览最多5段，每段100字符，不能冒充全量内容。读取状态与退出码必须一致：ok／0 对应 readback-ok，partial／3 对应 readback-partial；错误JSON、错误段落结构、状态与退出码不一致均不算通过。
+`verify_readback` 对 RTF、MS-DOC、OOXML 均在当前进程调用随包读取器，兼容 MS-DOC 的字符串段落及 RTF/OOXML 的段落对象。保留真实退出码、诊断、遗漏及 reading_assessment；预览最多5段，每段100字符，不能冒充全量内容。读取状态与退出码必须一致：ok／0 对应 readback-ok，partial／3 对应 readback-partial；错误JSON、错误段落结构、状态与退出码不一致均不算通过。
 
-导出 `--verify-read` 接到 partial 时保持顶层 partial；回读失败则返回 readback-failed／退出1并指出产物已经存在，不将其标记完整成功。来源的 partial 和 auto 回退也不会因输出正文可读而被抹去。
+导出 `--verify-read` 接到 partial 时保持顶层 partial；回读失败则返回 readback-failed／退出1并指出产物已经存在，不将其标记完整成功。来源的 partial 在输出正文可读时仍须保留。
 
 关键标题、金额、表格与范围仍须按任务对照，主文字回读并非转换前后完整内容一致性证明。此导出器不具备声明式创建／重排编辑的完整计划内容账本；源样式继承、未支持对象、域新鲜度与页面版式仍未验证。
 

@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261206.1743.5465`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261206.1923.5252`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 
@@ -56,7 +56,7 @@ content 默认有界读取二进制浮动/内联图表缓存，不解析 PNG 和
 
 CLI、`read()` 和 `read_bytes()` 默认 content；显式 standard 保持原主文模式和旧窄范围能力。OOXML/RTF 默认当前 accepted 正文；不同的 all 存储视图单列 revision_content，不能当作变更清单或当前正文。MS-DOC 及已分类的无法过滤 RTF 修订只返回明确标识的存储内容，current_view_available=false、partial，不阻断可靠文字。修订补读失败保留已读正文并标缺口。
 
-content/maximum 的完整JSON仍受16 MiB限制；显式分页改用完整结果无损分片，覆盖附加区域及修订，单条记录可跨片。按连续字符偏移和摘要重组，不能把半截payload当业务JSON；256 MiB总传输上限，不静默截断或降级成仅主文。创建/编辑/导出内部10处API及1处子进程固定 standard，避免扩大重排/验收范围。旧API调用者如需保持原策略、纯文本或窄范围必须显式迁移。底层解析器未改成独立默认content入口。
+content/maximum 的完整JSON仍受16 MiB限制；显式分页改用完整结果无损分片，覆盖附加区域及修订，单条记录可跨片。按连续字符偏移和摘要重组，不能把半截payload当业务JSON；256 MiB总传输上限，不静默截断或降级成仅主文。创建、编辑和导出回读在当前进程使用 standard 视图，避免扩大重排/验收范围。旧API调用者如需保持原策略、纯文本或窄范围必须显式迁移。底层解析器未改成独立默认content入口。
 
 ## 本轮读取容错
 

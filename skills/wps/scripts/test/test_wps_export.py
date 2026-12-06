@@ -272,7 +272,7 @@ class TestWpsExport(unittest.TestCase):
             out_wps = (Path(td) / "table_result.wps").resolve()
             res = task_api(export_wps.convert_docx_to_wps, str(sample_path), output_path=str(out_wps), backend="auto")
             self.assertEqual(res["status"], "partial")
-            self.assertTrue(res["fallback_used"])
+            self.assertFalse(res["fallback_used"])
             self.assertFalse(res["binary_doc"])
             self.assertTrue(out_wps.is_file())
 

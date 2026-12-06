@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261206.1743.5465"
+version: "20261206.1923.5252"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本框及可读图表保存值，支持创建 RTF 内容的 .wps/.rtf、按已读内容重排生成副本，以及将 .docx 导出为 .wps/.rtf/.doc。结果报告读取和格式缺口，编辑限于受控重排，不支持原位无损编辑或 OCR。
 ---
 
@@ -14,7 +14,7 @@ description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本
 
 路径占位符说明：`<skill-root>` 是根目录占位符（非 Shell 变量），由宿主实际读取主入口 `SKILL.md` 的真实 `file_path`（相对路径按本次确认基准解析）去掉文件名确定，非参考目录；调用前替换为完整路径并安全引用，嵌入 `execute` 时按外层语法转义。无法定位、映射缺失或执行器无法访问时停止，不按工作目录、环境变量或掩码猜测。
 
-**部署运行与本地测试：** DeepAgents 使用宿主 `execute(command=完整非空命令字符串)`，一次给齐参数和 stdin，按外层语法转义引号，不把 execute 嵌入命令。部署解释器为 `"<skill-root>/scripts/.venv/bin/python"`，保留 `-I -B -S`；缺失或不可执行时停止，不安装或回退 PATH。本地测试用默认 `python3`（不等同部署验收）。Python 3.10+、仅标准库（`<skill-root>/requirements.txt`）；OOXML/图表另需 Expat ≥2.6，二进制导出需预装 LibreOffice。
+**部署运行与本地测试：** DeepAgents 使用宿主 `execute(command=完整非空命令字符串)`，一次给齐参数和 stdin，按外层语法转义引号，不把 execute 嵌入命令。部署解释器为 `"<skill-root>/scripts/.venv/bin/python"`，保留 `-I -B -S`；缺失或不可执行时停止，不安装或回退 PATH。本地测试用默认 `python3`（不等同部署验收）。Python 3.10+、仅标准库（`<skill-root>/requirements.txt`）；OOXML/图表另需 Expat ≥2.6，二进制导出须显式指定 LibreOffice 并预装该程序。
 
 **最小必要检查：** 仅读任务只做本入口指定的读取自检；任务 `./` 顶层目标可读且必要自检通过后直接读取，不先测试写入。不得主动运行全量 `mount`、`findmnt`、`df`、`env` 或读取 `/proc/mounts` 做系统侦察，不把根挂载 `/` 的 `ro` 推断为任务目录不可读/不可写。只有实际需要生成、编辑、导出、缓存或受控临时文件时，才按对应流程验证所需写入能力；安全、输入保护和解析检查不省略。失败仅针对实际错误做一次有界定位，输出失败项及必要摘要，不倾倒系统日志；条件未改变不重复自检。
 

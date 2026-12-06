@@ -15,7 +15,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 1. 依次检查明确指定的可执行路径、SOFFICE_PATH／LIBREOFFICE_PATH、PATH 和已实现的常见安装位置。不得安装软件或联网补依赖。
 2. 自检检查 Python 与后端可用性；发现可执行文件和版本信息不代表转换或客户端验收通过。
 3. 保留转换进程的实际 stdout、stderr 与退出码；超时不伪造退出码。候选缺失、格式不符或结构失败时不发布，保留已有目标。临时目录仅由本次调用清理。
-4. `.doc` 不允许 RTF 回退；显式 `libreoffice` 失败直接返回失败。仅 `.wps` 的 `auto` 允许改用 RTF，并返回 `status=partial`、`fallback_used=true` 与原失败原因；`output_format=rtf`、`binary_doc=false` 不得解释为二进制成功。`.rtf` 的 `auto` 直接使用纯 Python。
+4. 只有显式指定 `--backend libreoffice` 才查找及启动 LibreOffice。启动被宿主拒绝时报告失败。如接受 RTF 内容，另用 `--backend rtf` 并指定 `.wps` 或 `.rtf` 文件名。
 
 ## 回执与验证边界
 

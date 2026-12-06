@@ -5,13 +5,13 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import secrets
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _wps_artifact_runtime.archive_delivery import validate_input_path, validate_output_path
 from _wps_artifact_runtime.controlled_cleanup import TaskFiles, plan_cleanup, seal_cleanup, finalize_cleanup, finalize_failed_cleanup, _unique_object, _normalize_protected_path
+from wps_task_paths import invoke_task_entry
 
 SCRIPTS = ('run_wps_task.py', 'run_wps_edit.py', 'export_wps.py')
 MAX_JOB_BYTES = 2 * 1024 * 1024
@@ -161,11 +161,10 @@ def run_job(spec):
         child_arguments = list(arguments)
         if '--verbose' not in child_arguments:
             child_arguments.append('--verbose')
-        child = subprocess.run([sys.executable, '-I', '-S', '-B', str(Path(__file__).with_name(script)), *child_arguments],
-                               capture_output=True, text=True, encoding='utf-8', timeout=120, check=False)
-        code = child.returncode
+        returncode, stdout, stderr = invoke_task_entry(Path(__file__).with_name(script), child_arguments)
+        code = returncode
         try:
-            result = json.loads(child.stdout or child.stderr)
+            result = json.loads(stdout or stderr)
             if not isinstance(result, dict):
                 raise ValueError('Child result must be an object')
         except (ValueError, json.JSONDecodeError):
@@ -173,19 +172,9 @@ def run_job(spec):
                       'cleanup_complete': False, 'business_cleanup_complete': False,
                       'cleanup_issues': [{'reason': 'child_result_unconfirmed'}]}
             code = 1
-        result['child_execution'] = {'exit_code': child.returncode, 'state': 'exited' if child.returncode >= 0 else 'signaled',
-                                     'stdout_characters': len(child.stdout), 'stderr_characters': len(child.stderr),
+        result['child_execution'] = {'exit_code': returncode, 'state': 'exited',
+                                     'stdout_characters': len(stdout), 'stderr_characters': len(stderr),
                                      'raw_streams_omitted': True}
-        if child.returncode < 0:
-            result.update(job_status='recovery_pending', task_manifest=manifest,
-                          job_cleanup={'cleanup_complete': False, 'reason': 'Confirm producer termination before original-manifest cleanup'})
-            return 1, result
-    except subprocess.TimeoutExpired as exc:
-        return 1, {'status': 'failed', 'job_status': 'recovery_pending', 'task_manifest': manifest,
-                   'child_execution': {'state': 'timeout', 'exit_code': None, 'raw_streams_omitted': True,
-                                       'stdout_bytes': len(exc.stdout) if isinstance(exc.stdout, bytes) else None,
-                                       'stderr_bytes': len(exc.stderr) if isinstance(exc.stderr, bytes) else None},
-                   'job_cleanup': {'cleanup_complete': False, 'reason': 'Inspect output and confirm producer termination'}}
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
         result = {'status': 'failed', 'error': str(exc),
                   'child_execution': {'state': 'not_started' if stage == 'child' else 'not_attempted', 'exit_code': None}}

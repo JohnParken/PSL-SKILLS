@@ -147,23 +147,20 @@ class OutputContractTests(unittest.TestCase):
             with self.subTest(payload=payload, code=code):
                 self.assertEqual(readback_summary(payload, code)['status'], 'readback-error')
 
-    def test_custom_reader_failure_preserves_channels(self):
-        result = subprocess.CompletedProcess([], 7, 'x' * 800, 'reader failed')
-        with patch('export_wps.subprocess.run', return_value=result):
-            summary = export_wps.verify_readback(self.rtf_source)
-        self.assertEqual(summary['status'], 'readback-nonjson')
-        self.assertEqual(summary['returncode'], 7)
-        self.assertEqual(summary['stderr'], 'reader failed')
-        self.assertEqual(summary['stdout_characters'], 800)
-        self.assertTrue(summary['stdout_truncated'])
-        self.assertEqual(len(summary['stdout_tail']), 500)
+    def test_readback_requires_the_bundled_reader(self):
+        custom = self.root / 'custom.py'
+        custom.write_text('raise AssertionError("unexpected custom reader")', encoding='utf-8')
+        self.assertEqual(export_wps.verify_readback(self.rtf_source, custom)['status'], 'error')
         self.assertEqual(export_wps.verify_readback(self.rtf_source, self.root / 'missing.py')['status'], 'error')
+        result = export_wps.verify_readback(self.rtf_source, SCRIPT_DIR / 'read_wps.py')
+        self.assertEqual((result['status'], result['returncode'], result['stderr']), ('readback-ok', 0, ''))
 
-    def test_reader_timeout_does_not_invent_exit_code(self):
-        with patch('export_wps.subprocess.run', side_effect=subprocess.TimeoutExpired('reader', 30)):
+    def test_readback_io_failure_has_a_sanitized_error(self):
+        with patch('read_wps.read', side_effect=OSError('private filename')):
             result = export_wps.verify_readback(self.rtf_source)
         self.assertEqual(result['status'], 'readback-error')
-        self.assertIsNone(result['returncode'])
+        self.assertEqual(result['returncode'], 1)
+        self.assertNotIn('private filename', result['error'])
 
     def test_creation_edit_and_builder_refuse_rtf_doc(self):
         target = self.root / 'existing.doc'
@@ -209,24 +206,26 @@ class OutputContractTests(unittest.TestCase):
             task_api(docx_to_wps_rtf.convert_docx_to_rtf_wps, self.source, self.root / 'unused' / 'wrong.doc')
         self.assertFalse((self.root / 'unused').exists())
 
-    def test_auto_doc_never_falls_back(self):
+    def test_auto_doc_requires_explicit_binary_backend(self):
         target = self.root / 'existing.doc'
         target.write_bytes(b'original')
-        with patch('export_wps.find_soffice', return_value=None), patch('export_wps.convert_docx_to_wps_rtf') as rtf:
-            result = task_api(export_wps.convert_docx_to_wps, self.source, target)
-        self.assertEqual(result['status'], 'missing-dependency')
+        with patch('export_wps.find_soffice') as find, patch('export_wps.convert_docx_to_wps_rtf') as rtf:
+            result = task_api(export_wps.convert_docx_to_wps, self.source, target, backend='auto')
+        self.assertEqual(result['status'], 'error')
+        self.assertIn('--backend libreoffice', result['error'])
         self.assertFalse(result['fallback_allowed'])
+        find.assert_not_called()
         rtf.assert_not_called()
         self.assertEqual(target.read_bytes(), b'original')
 
-    def test_auto_wps_reports_actual_rtf_fallback(self):
-        target = self.root / 'fallback.wps'
-        with patch('export_wps.find_soffice', return_value=None):
-            result = task_api(export_wps.convert_docx_to_wps, self.source, target)
-        self.assertEqual((result['status'], result['backend'], result['output_format']), ('partial', 'rtf', 'rtf'))
+    def test_auto_wps_uses_rtf_without_probing(self):
+        target = self.root / 'auto.wps'
+        with patch('export_wps.find_soffice') as find:
+            result = task_api(export_wps.convert_docx_to_wps, self.source, target, backend='auto')
+        find.assert_not_called()
+        self.assertEqual((result['status'], result['backend'], result['output_format']), ('success', 'rtf', 'rtf'))
         self.assertFalse(result['binary_doc'])
-        self.assertTrue(result['fallback_used'])
-        self.assertEqual(result['fallback']['reason']['status'], 'missing-dependency')
+        self.assertFalse(result['fallback_used'])
         self.assertEqual(export_wps.verify_readback(target)['preview'], ['正文中文😀'])
 
     def test_auto_rtf_routes_directly(self):
@@ -277,14 +276,14 @@ class OutputContractTests(unittest.TestCase):
                 self.assertFalse(target.with_suffix('.wps').exists())
                 self.assertEqual(export_wps.verify_readback(target)['preview'], ['正文中文😀'])
 
-    def test_auto_fallback_keeps_default_wps_name_and_partial(self):
-        with patch('export_wps.find_soffice', return_value=None):
+    def test_default_keeps_wps_name_without_probing(self):
+        with patch('export_wps.find_soffice') as find:
             receipt = task_api(export_wps.convert_docx_to_wps, self.source)
+        find.assert_not_called()
         self.assertEqual(Path(receipt['output_file']), self.source.with_suffix('.wps').resolve())
-        self.assertEqual(receipt['status'], 'partial')
+        self.assertEqual(receipt['status'], 'success')
         self.assertEqual(receipt['output_format'], 'rtf')
         self.assertFalse(receipt['binary_doc'])
-        self.assertTrue(receipt['fallback_used'])
         self.assertEqual(export_wps.verify_readback(receipt['output_file'])['preview'], ['正文中文😀'])
 
     def test_default_rtf_export_failure_preserves_existing_wps(self):
@@ -320,7 +319,7 @@ class OutputContractTests(unittest.TestCase):
             with self.subTest(data_type=None if data is None else data[:8]):
                 target.write_bytes(b'original')
                 with patch('export_wps.find_soffice', return_value='soffice'), patch('export_wps.subprocess.run', side_effect=self.fake_office(data)):
-                    result = task_api(export_wps.convert_docx_to_wps, self.source, target)
+                    result = task_api(export_wps.convert_docx_to_wps, self.source, target, backend='libreoffice')
                 self.assertIn(result['status'], ('output-missing', 'structure-invalid'))
                 self.assertFalse(result['fallback_allowed'])
                 self.assertEqual(target.read_bytes(), b'original')
@@ -330,7 +329,7 @@ class OutputContractTests(unittest.TestCase):
         target = self.root / 'existing.doc'
         target.write_bytes(b'original')
         with patch('export_wps.find_soffice', return_value='soffice'), patch('export_wps.subprocess.run', side_effect=self.fake_office(None, 9)):
-            result = task_api(export_wps.convert_docx_to_wps, self.source, target)
+            result = task_api(export_wps.convert_docx_to_wps, self.source, target, backend='libreoffice')
         self.assertEqual(result['status'], 'conversion-failed')
         self.assertEqual(result['returncode'], 9)
         self.assertEqual(result['stderr'], 'converter stderr')
@@ -348,17 +347,21 @@ class OutputContractTests(unittest.TestCase):
             return result
 
         with patch('export_wps.find_soffice', return_value='soffice'), patch('export_wps.subprocess.run', side_effect=changing_source):
-            result = task_api(export_wps.convert_docx_to_wps, self.source, target)
+            result = task_api(export_wps.convert_docx_to_wps, self.source, target, backend='libreoffice')
         self.assertEqual(result['status'], 'error')
         self.assertIn('Source changed', result['error'])
         self.assertEqual(target.read_bytes(), b'original')
 
-    def test_converter_bad_signature_auto_wps_discloses_fallback(self):
-        with patch('export_wps.find_soffice', return_value='soffice'), patch('export_wps.subprocess.run', side_effect=self.fake_office(self.rtf)):
-            result = task_api(export_wps.convert_docx_to_wps, self.source, self.root / 'fallback.wps')
-        self.assertEqual(result['status'], 'partial')
-        self.assertFalse(result['binary_doc'])
-        self.assertEqual(result['fallback']['reason']['status'], 'structure-invalid')
+    def test_explicit_libreoffice_launch_denial_suggests_rtf_and_cleans(self):
+        target = self.root / 'denied.doc'
+        with (patch('export_wps.find_soffice', return_value='soffice'),
+              patch('export_wps.subprocess.run', side_effect=PermissionError('private detail'))):
+            result = task_api(export_wps.convert_docx_to_wps, self.source, target, backend='libreoffice')
+        self.assertEqual(result['status'], 'error')
+        self.assertIn('--backend rtf', result['error'])
+        self.assertNotIn('private detail', result['error'])
+        self.assertFalse(target.exists())
+        self.assertFalse(list(self.root.glob('.tmp_wps_export_*')))
 
     def test_export_input_is_content_based_and_source_alias_protected(self):
         misnamed = self.root / 'ooxml.doc'

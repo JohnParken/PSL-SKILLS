@@ -1,11 +1,13 @@
 """Task-root access and public delivery filename validation."""
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext, redirect_stderr, redirect_stdout
 from contextvars import ContextVar
 from functools import wraps
+from io import StringIO
 import json
 import hashlib
 import os
 from pathlib import Path
+import runpy
 import stat
 import sys
 import tempfile
@@ -14,6 +16,29 @@ import secrets
 ACTIVE = ContextVar('wps_task_paths', default=None)
 WRITES = ContextVar('wps_candidate_writes', default=None)
 CLEANUP_SCOPE = ContextVar('wps_deferred_cleanup', default=None)
+
+
+def invoke_task_entry(entry, arguments):
+    """Run a bundled WPS CLI and capture its two channels in the task process."""
+    argv, search_path = sys.argv, sys.path[:]
+    stdout, stderr = StringIO(), StringIO()
+    code = 0
+    try:
+        sys.argv = [str(entry), *arguments]
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            try:
+                runpy.run_path(str(entry), run_name='__main__')
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else int(exc.code is not None)
+                if exc.code is not None and not isinstance(exc.code, int):
+                    print(exc.code, file=sys.stderr)
+            except Exception:
+                code = 1
+                print('Producer failed', file=sys.stderr)
+    finally:
+        sys.argv = argv
+        sys.path[:] = search_path
+    return code % 256, stdout.getvalue(), stderr.getvalue()
 
 
 class DeferredCleanup:
@@ -243,7 +268,7 @@ def _empty_task_workspace(descriptor, live, device):
 
 
 class TaskPaths:
-    def __init__(self):
+    def __init__(self, root=None):
         if sys.version_info < (3, 10):
             raise ValueError('Python >=3.10 required')
         needed = (os.open, os.stat)
@@ -251,8 +276,8 @@ class TaskPaths:
                 or os.stat not in os.supports_follow_symlinks
                 or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY')):
             raise ValueError('Safe task-relative file operations unavailable')
-        self.root = Path.cwd()
-        self.descriptor = os.open('.', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        self.root = Path.cwd() if root is None else Path(root)
+        self.descriptor = os.open('.' if root is None else self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         self.read_stats = {}
 
     def parts(self, path, *, argument=False):
