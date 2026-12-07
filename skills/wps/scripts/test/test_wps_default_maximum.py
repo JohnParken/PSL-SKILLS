@@ -1,5 +1,6 @@
 """Default content-first, explicit legacy mode, and non-current revision boundaries."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,10 +11,90 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import read_wps
 from test_wps_related_resilience import header_package
 from test_wps_maximum_reading import ooxml_with_textbox
+from test_wps_ooxml import package
 from test_wps import document, synthetic_cfb
 
 
 class DefaultMaximumTests(unittest.TestCase):
+    @staticmethod
+    def run_cli(directory, script, *args, payload=None):
+        """Run the real WPS CLI with the task directory and isolated stdlib interpreter."""
+        entry = Path(__file__).resolve().parents[1] / script
+        environment = {**os.environ, 'ROUTER_CONFIG_VARIABLES': json.dumps({
+            'commonParam': [{'name': 'questionId', 'value': 'wps-default-rtf'}],
+        })}
+        return subprocess.run([sys.executable, '-I', '-S', '-B', str(entry), *args], cwd=directory, env=environment,
+                              capture_output=True, input=payload, text=True, check=False, timeout=30)
+
+    def test_exported_layout_controls_allow_default_and_explicit_current_view(self):
+        # Reduced LibreOffice 26.8 RTF export with Word/WPS default-font and session IDs.
+        data = (
+            br'{\rtf1\ansi\ansicpg1252\deff0\stshfdbch0\stshfloch0\stshfhich0\stshfbi0\adeflang1025'
+            br'{\fonttbl{\f0\froman\fcharset0 Cambria;}}{\stylesheet{\s0\hyphpar0\contextualspace Normal;}}'
+            br'\sectd\sbknone\sectrsid120\pgwsxn12240\pghsxn15840\marglsxn1800\margrsxn1800'
+            br'\pard\plain\s0\pararsid101\charrsid102\hich\af0\loch\f0 Quarterly report\par'
+            br'\trowd\trql\trleft0\ltrrow\tblrsid103\trftsWidth3\trwWidth8640\trpaddft3\trpaddt0'
+            br'\trpaddfl3\trpaddl0\clpadft3\clpadt108\clftsWidth3\clwWidth4320\cellx4320'
+            br'\clpadfr3\clpadr108\cellx8640\pard\plain\s0\intbl Item\cell Amount\cell\row'
+            br'\pard End of report\par}'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'source.wps').write_bytes(data)
+            for args in ((), ('--revisions', 'accepted')):
+                with self.subTest(args=args):
+                    run = self.run_cli(directory, 'read_wps.py', 'source.wps', *args)
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    result = json.loads(run.stdout)
+                    self.assertEqual(result['status'], 'ok')
+                    self.assertTrue(result['current_view_available'])
+                    self.assertEqual(result['body'], [{'text': 'Quarterly report'}, {'table': 1}, {'text': 'End of report'}])
+                    self.assertEqual(result['tables'][0]['rows'], [[{'text': 'Item'}, {'text': 'Amount'}]])
+
+    def test_unknown_layout_control_retains_stored_text_only_for_default_policy(self):
+        data = br'{\rtf1\ansi\ansicpg1252 Before {\deleted Old}{\revised New}\wpsfuturelayout1\par After\par}'
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'source.wps').write_bytes(data)
+            run = self.run_cli(directory, 'read_wps.py', 'source.wps')
+            self.assertEqual(run.returncode, 3, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertEqual(result['status'], 'partial')
+            self.assertEqual(result['text'], 'Before OldNew\nAfter')
+            self.assertFalse(result['current_view_available'])
+            self.assertEqual(result['content_view'], 'stored_text_not_verified_current')
+            self.assertTrue({'current_revision_view_unresolved', 'rtf_revision_view_unknown'}
+                            <= {note['code'] for note in result['notes']})
+            for args in (('--revisions', 'accepted'), ('--reading-mode', 'standard', '--revisions', 'original'),
+                         ('--reading-mode', 'standard', '--hidden-text', 'exclude')):
+                with self.subTest(args=args):
+                    rejected = self.run_cli(directory, 'read_wps.py', 'source.wps', *args)
+                    self.assertEqual(rejected.returncode, 1, rejected.stdout + rejected.stderr)
+                    failure = json.loads(rejected.stdout)
+                    self.assertEqual(failure['status'], 'unsupported')
+                    self.assertIn('Unsupported RTF control prevents verified filtering: wpsfuturelayout', failure['message'])
+                    self.assertIsNone(failure.get('text'))
+
+    def test_default_reads_created_edited_and_rtf_exported_artifacts(self):
+        spec = {'page_numbering': False, 'blocks': [{'type': 'paragraph', 'text': 'Initial text'}]}
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'source.docx').write_bytes(package('<w:p><w:r><w:t>Exported text</w:t></w:r></w:p>'))
+            commands = (
+                ('run_wps_task.py', ('create', 'created.wps', '--ai-notice'), json.dumps(spec), 'created.wps', 'Initial text'),
+                ('run_wps_edit.py', ('text', 'created.wps', 'edited.wps', '--find', 'Initial', '--replace', 'Edited', '--ai-notice'),
+                 None, 'edited.wps', 'Edited text'),
+                ('export_wps.py', ('convert', 'source.docx', '-o', 'exported.wps', '--backend', 'rtf', '--ai-notice'),
+                 None, 'exported.wps', 'Exported text'),
+            )
+            for script, args, payload, name, expected in commands:
+                with self.subTest(script=script):
+                    produced = self.run_cli(directory, script, *args, payload=payload)
+                    self.assertEqual(produced.returncode, 0, produced.stdout + produced.stderr)
+                    read = self.run_cli(directory, 'read_wps.py', name)
+                    self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
+                    result = json.loads(read.stdout)
+                    self.assertEqual(result['status'], 'ok')
+                    self.assertTrue(result['current_view_available'])
+                    self.assertIn(expected, result['text'])
+
     def test_default_api_keeps_current_text_and_separate_stored_view(self):
         result = read_wps.read_bytes(ooxml_with_textbox())
         self.assertEqual(result['reading_mode'], 'content')

@@ -13,8 +13,10 @@ UNRESOLVED_PROPERTIES = {'oldcprops', 'oldpprops', 'oldtprops', 'oldsprops', 'de
 STRUCTURAL_CONTROLS = {'par', 'cell', 'row', 'nestcell', 'nestrow', 'sect', 'page', 'trowd', 'intbl'}
 BROKEN_SCOPE_ISSUES = {'rtf_unclosed_groups', 'rtf_unmatched_group_end', 'rtf_truncated_control',
                        'rtf_invalid_control_operand', 'rtf_unicode_incomplete', 'rtf_unicode_fallback_missing', 'rtf_truncated_binary', 'rtf_truncated_hex'}
+UNSUPPORTED_FILTER_CONTROL = 'Unsupported RTF control prevents verified filtering:'
 SAFE_CONTROLS = set("""
-rtf ansi ansicpg mac pc pca deff deflang deflangfe deftab uc u pard plain
+rtf ansi ansicpg mac pc pca deff deflang deflangfe adeflang deftab uc u pard plain
+stshfdbch stshfloch stshfhich stshfbi
 viewkind viewscale fet cufi dbch hich loch afloch afdbch afcs
 fonttbl colortbl stylesheet info pict header footer headerl headerr headerf
 footerl footerr footerf footnote annotation object objdata fldinst field fldrslt bin
@@ -22,7 +24,7 @@ generator themedata xmlnstbl rsidtbl f fs fcharset cpg fnil froman fswiss fmoder
 fscript fdecor ftech fbidi fprq panose fname falt ftruetype red green blue
 b i ul ulnone ulw uld uldb uldash uldashd uldashdd ulth ulwave strike striked
 caps scaps outl shad emboss imprint nosupersub sub super up dn cf cb chcbpat
-highlight lang langfe langnp langfenp kerning expnd expndtw anim rtlch ltrch
+highlight lang langfe langnp langfenp alang kerning expnd expndtw anim rtlch ltrch
 rtlpar ltrpar af afs ab ai aul adeff ql qr qc qj sl slmult fi li ri sb sa
 outlinelevel keepn keep pagebb widctlpar nowidctlpar tx tb tqr tqc tqdec
 paperw paperh margl margr margt margb headery footery tab line emdash endash emspace enspace
@@ -32,6 +34,21 @@ clbrdrt clbrdrb clbrdrl clbrdrr brdrs brdrdb brdrdot brdrdash brdrnil brdrw
 brdrcf clvertalt clvertalc clvertalb clcbpat clcfpat clshdng itap
 snext sbasedon slink sautoupd ssemihidden sunhideused sqformat spriority slocked
 spersonal scompose sreply sadditive shidden squickformat sstyrsid
+sectd pgwsxn pghsxn marglsxn margrsxn margtsxn margbsxn gutter guttersxn
+linex cols colno colsx endnhere sectlinegrid sectspecifycl jcompress jexpand
+dghspace dgvspace dghorigin dgvorigin dghshow dgvshow ftnbj aenddoc nouicompat
+htmautsp viewbksp asianbrkrule lnbrkrule wrppunct psz titlepg facingp pgnstarts pgndec sftnbj
+lytcalctblwd lyttblrtgr nobrkwrptbl snaptogridincell allowfieldendsel newtblstyruls nogrowautofit
+usenormstyforlist noindnmbrts felnbrelev nocxsptable indrlsweleven noafcnsttbl afelev utinl hwelev
+spltpgpar notcvasp notbrkcnstfrctbl notvatxbx krnprsnet cachedcolbal
+sbknone sectunlocked ftnstart ftnrstcont ftnnar aftnstart aftnrstcont aftnnrlc sftnnar saftnnrlc
+trpaddl trpaddr trpaddt trpaddb trpaddfl trpaddfr trpaddft trpaddfb
+clpadl clpadr clpadt clpadb clpadfl clpadfr clpadft clpadfb
+clftsWidth clwWidth trftsWidth trwWidth trautofit tblind tblindtype tsrowd irow irowband lastrow tcelld yts ltrrow
+brdrt brdrb brdrl brdrr brdrbtw brdrnone brsp shading cfpat cbpat ulc charscalex cgrid
+ls ilvl listoverridetable listoverride listoverridecount listid
+contextualspace formshade hyphauto hyphpar lin noline rin
+pararsid charrsid tblrsid sectrsid
 """.split()) | STYLE_CONTROLS | REVISION_METADATA | STRUCTURAL_CONTROLS | {'v', 'webhidden', 'deleted', 'revised'}
 
 
@@ -152,7 +169,7 @@ class RtfVisibility:
             self.unknown('revisions', offset, 'Unrecognized RTF revision semantics: ' + word)
         if word not in SAFE_CONTROLS and word not in UNRESOLVED_PROPERTIES:
             if self.filter_hidden or self.filter_revisions:
-                self.reject('Unsupported RTF control prevents verified filtering: ' + word, offset)
+                self.reject(f'{UNSUPPORTED_FILTER_CONTROL} {word}', offset)
             self.hidden_unknown = True
             self.revisions_unknown = True
         if word in STRUCTURAL_CONTROLS:

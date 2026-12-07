@@ -154,6 +154,14 @@ class RtfVisibilityTests(unittest.TestCase):
                 with self.subTest(body=body, options=options), self.assertRaises(ParseError):
                     self.parse(body, **options)
 
+    def test_formatting_and_session_ids_do_not_override_visibility_or_revisions(self):
+        body = (br'\stshfdbch0\stshfloch0\stshfhich0\stshfbi0\sectd\pgwsxn12240\pararsid10'
+                br'A{\v\charrsid11 hidden}{\deleted\charrsid12 old}{\revised\charrsid13 new}B')
+        for revisions, expected in (('accepted', 'AnewB'), ('original', 'AoldB')):
+            with self.subTest(revisions=revisions):
+                result = self.parse(body, hidden_text='exclude', revisions=revisions)
+                self.assertEqual((result['status'], result['text']), ('ok', expected))
+
     def test_invalid_flags_scope_and_surrogate_selection_fail_closed(self):
         for body in (b'\\v2 secret', b'\\v999999999999999 secret', b'{\\v secret'):
             with self.subTest(body=body), self.assertRaises(ParseError):

@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261206.1923.5252`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261207.1108.2181`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 
@@ -55,6 +55,8 @@ WPS Skill 面向公文、报告、段落和基础表格，提供四条任务路�
 content 默认有界读取二进制浮动/内联图表缓存，不解析 PNG 和纯段落 PAPX 布局；含表格时仍读取结构所需属性并校验共享范围，省略非必要排版明细。对象独有文字/数值可能缺失，`content_reading.not_requested` 与 partial 诊断明示；不得把支持文字范围称全格式完整。显式 `--reading-mode maximum` 保留高级能力，`--include-image-bytes` 仍必须配合 maximum。未增加依赖、不做 OCR 或渲染、不自动转换；安全门禁和原 standard 契约保留。高级 `wps_maximum_pages.read_page()` 为兼容仍默认 maximum，调用 content 时必须显式传参；CLI 分页跟随默认 content，游标不能跨模式复用。
 
 CLI、`read()` 和 `read_bytes()` 默认 content；显式 standard 保持原主文模式和旧窄范围能力。OOXML/RTF 默认当前 accepted 正文；不同的 all 存储视图单列 revision_content，不能当作变更清单或当前正文。MS-DOC 及已分类的无法过滤 RTF 修订只返回明确标识的存储内容，current_view_available=false、partial，不阻断可靠文字。修订补读失败保留已读正文并标缺口。
+
+默认 RTF 读取允许常见办公软件的字体、页面、表格和会话标记。未知控制符妨碍确认当前修订视图时，保留可读正文和表格并返回 partial（退出 3）。显式修订或隐藏文字过滤在无法验证时拒绝。
 
 content/maximum 的完整JSON仍受16 MiB限制；显式分页改用完整结果无损分片，覆盖附加区域及修订，单条记录可跨片。按连续字符偏移和摘要重组，不能把半截payload当业务JSON；256 MiB总传输上限，不静默截断或降级成仅主文。创建、编辑和导出回读在当前进程使用 standard 视图，避免扩大重排/验收范围。旧API调用者如需保持原策略、纯文本或窄范围必须显式迁移。底层解析器未改成独立默认content入口。
 

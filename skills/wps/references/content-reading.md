@@ -14,6 +14,8 @@ OOXML 的 content/maximum 同时返回 `ooxml_charts` 中原生图表的标题�
 
 两种全文模式均保留隐藏文字与域缓存但不执行。OOXML/RTF 正文用受支持 accepted 当前视图，不同的 all 存储视图在 full/API 另放 `revision_content`，内容投影仅提示另有存储修订，不混入当前正文；显式 all 标 `all_stored_revisions_not_current`，不可当当前内容。MS-DOC 与无法可靠过滤的已分类 RTF 修订返回存储文字，但 `current_view_available=false` 且 partial。关联区域缺失/损坏保留可靠正文并明确缺口；未知块、公式、图片与对象未解码仍报告，不以空数据伪装完整。完整边界与诊断见 `<skill-root>/references/reading-assessment.md#最大化读取模式`，仅需要细节时加载。
 
+RTF 默认读取遇到已知字体、节或表格排版控制时可继续验证当前视图。未识别的控制符阻碍验证时，默认保留可读的存储正文和表格，标为 partial（退出 3），并报告修订视图未验证。显式 `--revisions accepted`、`--revisions original` 或 `--hidden-text exclude` 在无法保证过滤时拒绝。
+
 概况不含正文；段落范围只投影主段落，核对 `selection_status/source_status/projection_scope`。全文结果必须保留 JSON 与诊断；宿主截断不是完整 JSON。显式 standard 的 `--format text` 仅在确实不需结构时用，partial 诊断仍在 stderr；RTF 纯文本按块顺序包含表格，JSON `text` 仅段落，表格及顺序在 `tables/blocks`。standard 的附加区域需 `--include-related`，正文投影不得冒充全文。
 
 

@@ -105,8 +105,9 @@ def complete_maximum(data, result, *, revisions, reading_mode='maximum'):
 
 
 def read_rtf_maximum(data, revisions=None):
-    """Fallback only for known unavailable revision filtering, not damaged structure."""
+    """Keep stored text when the default current revision view cannot be verified."""
     from wps_rtf_read import parse_rtf_bytes
+    from wps_rtf_visibility import UNSUPPORTED_FILTER_CONTROL
     try:
         return parse_rtf_bytes(data, revisions=revisions or 'accepted', hidden_text='include',
                                object_policy='placeholder', include_related=True)
@@ -118,10 +119,13 @@ def read_rtf_maximum(data, revisions=None):
             'RTF historical/default properties or alternate view are unsupported',
             'Simultaneous deleted and revised RTF text is ambiguous',
         }
-        if revisions is not None or exc.status != 'unsupported' or str(exc) not in recoverable:
+        reason = str(exc)
+        if revisions is not None or exc.status != 'unsupported':
+            raise
+        if reason not in recoverable and not reason.startswith(UNSUPPORTED_FILTER_CONTROL):
             raise
         result = parse_rtf_bytes(data, revisions='all', hidden_text='include',
                                  object_policy='placeholder', include_related=True)
         result['current_view_available'] = False
-        result['revision_view_reason'] = str(exc)
+        result['revision_view_reason'] = reason
         return result
