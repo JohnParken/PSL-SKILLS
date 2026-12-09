@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261209.1504.0925`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261209.1833.5190`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 
@@ -221,6 +221,8 @@ CLI 输入文件和配置使用任务目录内相对路径，拒绝父目录、�
 - `output_written=true` 只说明曾写出；若为 `published_verification_failed`，保留文件供检查，不正常交付。
 - `output_written=null` / `publication_uncertain`：先检查目标与进程状态，不盲目重跑。
 - 精简回执的 `cleanup_complete=true` 表示业务临时文件及归档临时文件均已清理。详细回执分别核对业务的 `cleanup_complete` 和 `delivery.temporary_residuals`。`run_wps_job` 的配置清理由 `job_cleanup` 表示。
+
+清理受控工作区时，通过已固定的目录描述符重新打开同一目录枚举条目，确保能看到 overlayfs 下后创建的文件。递归进入子目录前检查设备号，并保留设备号不同的子目录及其内容。普通文件在设备号与工作区不同时仍可清理，清理前须通过原有的单硬链接和身份核验。
 
 创建、编辑和导出 CLI 在主文件发布核验后自动调用 `wps_delivery`，归档尝试结束后清理本轮候选和临时工作区。已核验归档与清理分别报告。归档失败时从默认回执的 `archive_diagnostics` 判断具体原因。归档使用原始已验证发布 SHA-256 绑定主文件与完整候选。归档入口检测到摘要变化时返回 `archive_digest_mismatch`，并在副本发布前停止。发布后仍复核。对已验证主文件新增硬链接时，WPS 继续核对原路径、文件身份和内容。业务输入仍执行既有链接校验。裸读取、`inspect/check` 和底层 API 不自动归档。`delivery.archive_status` 独立于业务退出码，缺少有效宿主配置时返回 `failed`。
 

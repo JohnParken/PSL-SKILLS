@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import struct
 import subprocess
 import tempfile
@@ -22,6 +23,7 @@ from run_wps_task import create_document, main as create_cli
 from run_wps_job import run_job
 from export_wps import main as export_cli
 from wps_delivery import finish_delivery, format_write_receipt
+from wps_task_paths import TaskTemporaryDirectory, cli_boundary, deferred_cleanup_scope
 from test_wps_ooxml import package
 from test_wps_export import create_mock_cfb_with_word_document
 from _wps_artifact_runtime.controlled_cleanup import finalize_cleanup, finalize_failed_cleanup
@@ -428,6 +430,45 @@ class DeliveryTests(unittest.TestCase):
         self.assertTrue(workspaces[0].is_dir())
         self.assertFalse(list(self.root.glob('.tmp_wps_publish_*.rtf')))
         self.assertEqual((self.root / 'lo.wps').stat().st_nlink, 1)
+
+    @cli_boundary
+    def cleanup_workspace_with_different_device(self, file_path):
+        relative = Path(file_path)
+        real_stat = os.stat
+
+        def stat_on_other_device(path, *, dir_fd=None, follow_symlinks=True):
+            info = real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+            if dir_fd is None or path != relative.parts[0]:
+                return info
+            fields = list(info)
+            fields[stat.ST_DEV] = os.fstat(dir_fd).st_dev + 1
+            return os.stat_result(fields)
+
+        with deferred_cleanup_scope() as cleanup:
+            workspace = TaskTemporaryDirectory(prefix='.tmp_wps_export_', directory='.')
+            candidate = workspace.path / relative
+            candidate.parent.mkdir(exist_ok=True)
+            candidate.write_bytes(b'workspace content')
+            with patch.object(os, 'stat', side_effect=stat_on_other_device):
+                cleanup.close()
+        return workspace.path, cleanup.report()
+
+    def test_workspace_cleanup_allows_overlayfs_regular_file_on_different_device(self):
+        with self.working():
+            workspace, report = self.cleanup_workspace_with_different_device('candidate.doc')
+        self.assertIs(report['cleanup_complete'], True)
+        self.assertEqual(report['cleanup_issues'], [])
+        self.assertFalse(workspace.exists())
+
+    def test_workspace_cleanup_retains_subdirectory_on_different_device(self):
+        with self.working():
+            workspace, report = self.cleanup_workspace_with_different_device('mounted/candidate.doc')
+        self.assertIs(report['cleanup_complete'], False)
+        self.assertEqual(report['cleanup_issues'], [{
+            'reason': 'Unexpected mounted filesystem; temporary workspace retained',
+            'temporary': str(workspace),
+        }])
+        self.assertEqual((workspace / 'mounted' / 'candidate.doc').read_bytes(), b'workspace content')
 
     def test_runner_accepts_dot_prefixed_inputs_with_owned_config(self):
         source = br'{\rtf1 Reliable text\par}'

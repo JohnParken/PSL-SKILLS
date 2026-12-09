@@ -235,12 +235,19 @@ class TaskTemporaryDirectory:
 
 def _empty_task_workspace(descriptor, live, device):
     """Remove only ordinary, single-link files under a pinned workspace root."""
-    for name in os.listdir(descriptor):
+    # A previously opened overlayfs directory can omit entries created after open.
+    listing = os.open('.', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor)
+    try:
+        names = os.listdir(listing)
+    finally:
+        os.close(listing)
+    for name in names:
         live()
         info = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
-        if info.st_dev != device:
-            raise OSError('Unexpected mounted filesystem; temporary workspace retained')
         if stat.S_ISDIR(info.st_mode):
+            # Overlayfs can report a different device for regular files.
+            if info.st_dev != device:
+                raise OSError('Unexpected mounted filesystem; temporary workspace retained')
             child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor)
             try:
                 if not os.path.samestat(info, os.fstat(child)):
