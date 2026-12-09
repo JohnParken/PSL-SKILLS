@@ -125,6 +125,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("warnings", details)
 
     def test_requested_disk_readback_finishes_before_archive_attempt(self):
+        # Run the instrumented CLI under its required interpreter flags.
+        if not (sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode):
+            process = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", str(Path(__file__).resolve()),
+                 f"WorkflowTests.{self._testMethodName}"],
+                capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+            return
+
         import archive_delivery
         from pptx import main
         from pptx_core.runtime import TaskError
