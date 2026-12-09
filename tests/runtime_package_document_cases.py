@@ -46,15 +46,17 @@ def exercise_docx_package(case, fingerprints):
     case.assertEqual('verified', styled['result']['content_verification']['status'])
     summary = call('read', 'styled.docx', '--summary')
     case.assertEqual('Styled section', summary['records'][0]['text'])
-    created = call('create', 'source.docx', payload={'blocks': [{'type': 'paragraph', 'text': '月报原文'}]})
+    created = call('create', 'source.docx', '--ai-notice', payload={'blocks': [{'type': 'paragraph', 'text': '月报原文'}]})
     case.assertEqual('verified', created['status'])
     case.assertEqual('success', created['archive_status'])
+    case.assertTrue(created['ai_notice_verified'])
     original = (case.work / 'source.docx').read_bytes()
-    formatted = call('edit', 'source.docx', 'formatted.docx', payload={'operations': [
+    formatted = call('edit', 'source.docx', 'formatted.docx', '--ai-notice', payload={'operations': [
         {'type': 'format_run', 'paragraph_index': 0, 'run_index': 0,
          'expected_text': '月报原文', 'expected_run_text': '月报原文',
          'format': {'font_ascii': 'Arial', 'font_east_asia': '黑体', 'bold': True}}]})
     case.assertEqual('edited', formatted['status'])
+    case.assertTrue(formatted['ai_notice_verified'])
     case.assertEqual(original, (case.work / 'source.docx').read_bytes())
     check_request = {'operations': [{'type': 'format_run', 'paragraph_index': 0, 'run_index': 0,
                      'expected_text': '月报原文', 'expected_run_text': '月报原文',
@@ -67,6 +69,9 @@ def exercise_docx_package(case, fingerprints):
     same = call('verify-format', 'source.docx', 'source.docx', payload=check_request, expected=1)
     case.assertEqual('format_check_inputs_not_distinct', same['error_code'])
     from docx import Document  # Synthetic multi-paragraph, multi-run cell fixture.
+    marked = Document(case.work / 'formatted.docx')
+    case.assertEqual(['月报原文'], [item.text for item in marked.paragraphs])
+    case.assertEqual(['本内容由AI生成，仅供参考。'], [item.text for item in marked.sections[0].footer.paragraphs])
     cell_document = Document()
     cell = cell_document.add_table(rows=1, cols=1).cell(0, 0)
     cell.paragraphs[0].add_run('left')

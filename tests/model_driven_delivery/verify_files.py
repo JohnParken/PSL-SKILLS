@@ -60,23 +60,105 @@ def _read_file(path: Path, label: str, errors: list[str]):
     return data, before, valid
 
 
+def _rtf_main_and_footers(data: bytes) -> tuple[str, dict[str, list[str]]]:
+    """Separate generated top-level running stories using balanced RTF groups."""
+    text = data.decode("ascii").replace("\r", "").replace("\n", "")
+    stack, ranges, footers = [], [], {}
+    for match in re.finditer(r"\\[{}\\]|[{}]", text):
+        token = match[0]
+        if token == "{":
+            stack.append(match.start())
+        elif token == "}":
+            if not stack:
+                raise ValueError("Unexpected RTF group end")
+            start = stack.pop()
+            if len(stack) != 1:
+                continue
+            group = text[start:match.end()]
+            destination = re.match(r"{\\((?:footer|header)[lrf]?)(?![a-zA-Z])", group)
+            if destination:
+                kind = destination[1]
+                ranges.append((start, match.end()))
+                if kind.startswith("footer"):
+                    footers.setdefault(kind, []).append(group[destination.end():-1])
+    if stack:
+        raise ValueError("Unclosed RTF group")
+    for start, stop in reversed(ranges):
+        text = text[:start] + text[stop:]
+    return text, footers
+
+
+def _rtf_paragraph_text(paragraph: str) -> str:
+    paragraph = re.sub(r"\\u(-?\d+)\?", lambda match: chr(int(match.group(1)) % 65536), paragraph)
+    paragraph = re.sub(r"\\[a-zA-Z]+-?\d* ?", "", paragraph)
+    paragraph = re.sub(r"\\([{}\\])", r"\1", paragraph)
+    return paragraph.replace("{", "").replace("}", "").strip()
+
+
 def _rtf_paragraphs(data: bytes) -> list[str]:
-    """Strip basic RTF controls and decode the fixture's ASCII/Unicode paragraphs."""
-    text = data.decode("ascii", errors="ignore").replace("\r", "").replace("\n", "")
+    """Decode the generated main story independently of the WPS business reader."""
+    text, _ = _rtf_main_and_footers(data)
     body = text[text.find(r"\pard") :] if r"\pard" in text else text
-    paragraphs = []
-    for paragraph in re.split(r"\\par\b", body):
-        paragraph = re.sub(
-            r"\\u(-?\d+)\?",
-            lambda match: chr(int(match.group(1)) % 65536),
-            paragraph,
-        )
-        paragraph = re.sub(r"\\[a-zA-Z]+-?\d* ?", "", paragraph)
-        paragraph = re.sub(r"\\([{}\\])", r"\1", paragraph)
-        paragraph = paragraph.replace("{", "").replace("}", "").strip()
-        if paragraph:
-            paragraphs.append(paragraph)
-    return paragraphs
+    return [value for raw in re.split(r"\\par\b", body) if (value := _rtf_paragraph_text(raw))]
+
+
+def _wps_footer_notice(data: bytes) -> bool:
+    main, footers = _rtf_main_and_footers(data)
+    if not re.search(r"{\\f10\b[^{};]*\bKaiTi_GB2312;}", main):
+        return False
+    preamble = main.partition(r"\pard")[0]
+    modes = dict(re.findall(r"\\(titlepg|facingp)(-?\d*)\b", preamble))
+    active = ['footer']
+    if modes.get('titlepg', '0') != '0':
+        active.append('footerf')
+    if modes.get('facingp', '0') != '0':
+        active.extend(('footerl', 'footerr'))
+    for kind in active:
+        groups = footers.get(kind, ())
+        if len(groups) != 1:
+            return False
+        matches = [raw for raw in re.split(r"\\par\b", groups[0]) if _rtf_paragraph_text(raw) == AI_NOTICE]
+        if len(matches) != 1:
+            return False
+        controls = dict(re.findall(r"\\([a-z]+)(-?\d*)", matches[0]))
+        if ('qc' not in controls or controls.get('fi', '0') != '0' or controls.get('f') != '10'
+                or controls.get('fs') != '21' or controls.get('v', '0') != '0'):
+            return False
+    return True
+
+
+def _docx_footer_notice(document) -> bool:
+    from docx.oxml.ns import qn
+
+    effective = {}
+    for section in document.sections:
+        node = section._sectPr  # pylint: disable=protected-access
+        for ref in node.findall(qn('w:footerReference')):
+            effective[ref.get(qn('w:type'))] = document.part.related_parts[ref.get(qn('r:id'))]
+        variants = ['default']
+        if section.different_first_page_header_footer:
+            variants.append('first')
+        if document.settings.odd_and_even_pages_header_footer:
+            variants.append('even')
+        for variant in variants:
+            part = effective.get(variant)
+            if part is None:
+                return False
+            notice = [p for p in part.element.findall(qn('w:p')) if p.text == AI_NOTICE]
+            if len(notice) != 1:
+                return False
+            choices = [('w:pPr/w:jc', 'center'), ('w:pPr/w:numPr/w:numId', '0'),
+                       ('w:r/w:rPr/w:sz', '21'), ('w:r/w:rPr/w:szCs', '21'),
+                       ('w:r/w:rPr/w:vanish', '0'), ('w:r/w:rPr/w:webHidden', '0')]
+            for query, value in choices:
+                items = notice[0].findall('/'.join(qn(tag) for tag in query.split('/')))
+                if not items or any(item.get(qn('w:val')) != value for item in items):
+                    return False
+            fonts = notice[0].findall(f"{qn('w:r')}/{qn('w:rPr')}/{qn('w:rFonts')}")
+            if not fonts or any(font.get(qn('w:' + key)) != '楷体_GB2312'
+                                for font in fonts for key in ('ascii', 'hAnsi', 'eastAsia', 'cs')):
+                return False
+    return bool(document.sections)
 
 
 def _content_errors(skill: str, data: bytes, spec: dict) -> list[str]:
@@ -85,23 +167,21 @@ def _content_errors(skill: str, data: bytes, spec: dict) -> list[str]:
 
         document = Document(io.BytesIO(data))
         actual = [paragraph.text for paragraph in document.paragraphs]
-        notices = actual.count(AI_NOTICE)
-        business = [text for text in actual if text != AI_NOTICE]
         errors = []
-        if business != spec["content"] or document.tables:
+        if actual != spec["content"] or document.tables:
             errors.append("DOCX business content differs")
-        if notices != 1:
-            errors.append("DOCX must contain exactly one required AI notice paragraph")
+        if not _docx_footer_notice(document):
+            errors.append("DOCX effective footers must each contain one formatted AI notice")
         return errors
     if skill == "wps":
         errors = []
         if not data.lstrip().startswith(b"{\\rtf"):
             errors.append("WPS output has no RTF header")
         paragraphs = _rtf_paragraphs(data)
-        if [text for text in paragraphs if text != AI_NOTICE] != spec["content"]:
+        if paragraphs != spec["content"]:
             errors.append("WPS business paragraph text differs")
-        if paragraphs.count(AI_NOTICE) != 1:
-            errors.append("WPS must contain exactly one required AI notice paragraph")
+        if not _wps_footer_notice(data):
+            errors.append("WPS effective footers must each contain one formatted AI notice")
         return errors
     if skill == "tl-xlsx":
         from openpyxl import load_workbook

@@ -121,12 +121,16 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                           'result_file': result['result_file'], 'expected_result_sha256': result['sha256']}
                 docx_name, wps_name = f'{skill}.docx', f'{skill}.wps'
                 self.run_command('tl-docx', 'tl_docx.py', 'read', 'template.docx', '--tables-only', '--table-index', '0')
-                self.run_command('wps', 'read_wps.py', 'template.wps', '--tables-only', '--table-index', '0')
+                wps_template = self.run_command('wps', 'read_wps.py', 'template.wps', '--tables-only', '--table-index', '0', expected=3)
+                self.assertEqual(wps_template['status'], 'partial')
                 doc_out = self.run_command('tl-docx', 'tl_docx.py', 'edit', 'template.docx', docx_name,
                                            '--exact-name', '--ai-notice', payload={'operations': [action]})
                 self.assertTrue(doc_out['ai_notice_verified'])
                 self.assertTrue(doc_out['archive_verified'])
                 candidate = Document(self.task / docx_name)
+                self.assertEqual([p.text for p in candidate.paragraphs], ['Template paragraph'])
+                footer, = candidate.sections[0].footer.paragraphs
+                self.assertEqual(footer.text, '本内容由AI生成，仅供参考。')
                 self.assertEqual(candidate.tables[0].cell(1, 0).text, '001')
                 wanted = candidate.tables[0].cell(1, 1).paragraphs[0].runs[0]
                 self.assertEqual(wanted.text, '0.30')
@@ -137,7 +141,7 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                                            '--ai-notice', payload={'operations': [action]})
                 self.assertTrue(wps_out['ai_notice_verified'])
                 self.assertTrue(wps_out['archive_verified'])
-                wps_view = self.run_command('wps', 'read_wps.py', wps_name, '--tables-only', '--table-index', '0')
+                wps_view = self.run_command('wps', 'read_wps.py', wps_name, '--tables-only', '--table-index', '0', expected=3)
                 rendered = json.dumps(wps_view, ensure_ascii=False)
                 self.assertIn('0.30', rendered)
                 self.assertIn('001', rendered)

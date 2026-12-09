@@ -392,8 +392,12 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.assertEqual([[cell['text'] for cell in row['cells']] for row in table['rows']],
                          [['Code', 'Amount'], ['001', '12']])
         self.assertFalse(result['readback']['has_more'])
-        paragraphs = [record['text'] for record in result['readback']['records'] if record['type'] == 'paragraph']
-        self.assertEqual(paragraphs, ['Updated', '本内容由AI生成，仅供参考。'])
+        paragraphs = [(record.get('story_kind', 'main'), record['text'])
+                      for record in result['readback']['records'] if record['type'] == 'paragraph']
+        self.assertEqual(paragraphs, [('main', 'Updated'), ('footer', '本内容由AI生成，仅供参考。')])
+        from docx import Document
+        footer = Document(self.work / 'edited.docx').sections[0].footer
+        self.assertEqual([p.text for p in footer.paragraphs], ['本内容由AI生成，仅供参考。'])
         self.assertEqual({item.name for item in self.work.iterdir()}, {'created.docx', 'edited.docx', 'output'})
 
     def test_pdf_check_read_summary_and_render_without_worker_flag(self):

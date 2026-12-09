@@ -221,12 +221,17 @@ class SkillRuntimePackages(unittest.TestCase):
         """Create, read and reflow an RTF-backed WPS document through installed commands."""
         self.invoke('wps', 'run_wps_task.py', 'check')
         self.invoke('wps', 'read_wps.py', '--check')
-        self.invoke('wps', 'run_wps_task.py', 'create', 'source.wps',
-                    payload={'blocks': [{'type': 'paragraph', 'text': '合同 ABC'}]})
+        created = self.invoke('wps', 'run_wps_task.py', 'create', 'source.wps', '--ai-notice',
+                              payload={'blocks': [{'type': 'paragraph', 'text': '合同 ABC'}]})
+        self.assertTrue(json.loads(created.stdout)['ai_notice_verified'])
         original = (self.work / 'source.wps').read_bytes()
-        self.assertIn('合同 ABC', self.invoke('wps', 'read_wps.py', 'source.wps').stdout)
-        self.invoke('wps', 'run_wps_edit.py', 'text', 'source.wps', 'edited.wps', '--find', 'ABC', '--replace', 'XYZ')
-        self.assertIn('合同 XYZ', self.invoke('wps', 'read_wps.py', 'edited.wps').stdout)
+        self.assertIn('合同 ABC', self.invoke('wps', 'read_wps.py', 'source.wps', expected=3).stdout)
+        edited = self.invoke('wps', 'run_wps_edit.py', 'text', 'source.wps', 'edited.wps', '--find', 'ABC', '--replace', 'XYZ', '--ai-notice')
+        self.assertTrue(json.loads(edited.stdout)['ai_notice_verified'])
+        recovered = json.loads(self.invoke('wps', 'read_wps.py', 'edited.wps', '--include-related', '--profile', 'full',
+                                           '--reading-mode', 'standard', expected=3).stdout)
+        self.assertEqual(recovered['text'], '合同 XYZ')
+        self.assertIn('本内容由AI生成，仅供参考。', recovered['related_stories'][0]['text'])
         self.assertEqual((self.work / 'source.wps').read_bytes(), original)
 
     def test_wps_reads_stored_png_from_readonly_package(self):
@@ -660,6 +665,18 @@ class SkillRuntimePackages(unittest.TestCase):
             self.assertTrue(receipt['archive_verified'])
             self.assertTrue(receipt['cleanup_complete'])
             self.assertEqual(receipt['sha256'], digest((self.work / output).read_bytes()))
+            self.assertTrue(receipt['same_turn_edit_ready'])
+            main = self.work / output
+            archive_dir = self.work / 'output' / 'package-test'
+            archived = archive_dir / output
+            original = main.read_bytes()
+            before = {path.name for path in archive_dir.iterdir()}
+            repeated = call(name, 'run_xlsx_task.py', '--ai-notice', '--create', output, payload=spec, expected=1)
+            self.assertIn('already exists', repeated['message'])
+            self.assertEqual(main.read_bytes(), original)
+            self.assertEqual(archived.read_bytes(), original)
+            self.assertEqual({path.name for path in archive_dir.iterdir()}, before)
+            self.assertEqual(list(self.work.glob(main.stem + '_第*版.xlsx')), [])
             page = call(name, entry, 'run', 'read', output)
             self.assertEqual(page['status'], 'ok')
             rows = {item['row']: item['cells'] for item in page['items'] if item['kind'] == 'row'}
@@ -679,6 +696,16 @@ class SkillRuntimePackages(unittest.TestCase):
         page = call('tll-xlsx', entry, 'run', 'read', 'tll-edited.xlsx')
         changed = next(item['cells']['D'] for item in page['items'] if item['kind'] == 'row' and item['row'] == 2)
         self.assertEqual(changed['pct'], '81%')
+        continued = call('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--continue-edit',
+                         edited['output'], edited['sha256'],
+                         payload={'sheets': [{'name': 'Data', 'cells': {'B2': {'value': 82}}}]})
+        self.assertEqual(continued['output'], edited['output'])
+        self.assertTrue(continued['same_turn_edit_ready'])
+        self.assertTrue(continued['archive_verified'])
+        latest = (self.work / edited['output']).read_bytes()
+        self.assertEqual(continued['sha256'], digest(latest))
+        self.assertEqual((self.work / 'output' / 'package-test' / edited['output']).read_bytes(), latest)
+        self.assertFalse(list(self.work.glob('tll-edited_第*版.xlsx')))
 
         from openpyxl import Workbook
         from openpyxl.workbook.defined_name import DefinedName

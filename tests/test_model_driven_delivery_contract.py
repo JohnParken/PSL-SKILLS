@@ -23,12 +23,36 @@ from run import published_name  # noqa: E402
 from verify_files import AI_NOTICE, _content_errors, verify_files  # noqa: E402
 
 
-def _document_bytes(paragraphs: list[str]) -> bytes:
+def _document_bytes(paragraphs: list[str], *, notice: bool = False) -> bytes:
     from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
 
     document = Document()
     for paragraph in paragraphs:
         document.add_paragraph(paragraph)
+    if notice:
+        paragraph = document.sections[0].footer.paragraphs[0]
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        paragraph.paragraph_format.left_indent = Pt(0)
+        paragraph.paragraph_format.right_indent = Pt(0)
+        paragraph.paragraph_format.first_line_indent = Pt(0)
+        num_id = OxmlElement("w:numId")
+        num_id.set(qn("w:val"), "0")
+        paragraph._p.get_or_add_pPr().get_or_add_numPr().append(num_id)  # pylint: disable=protected-access
+        run = paragraph.add_run(AI_NOTICE)
+        run.font.name = "楷体_GB2312"
+        run.font.size = Pt(10.5)
+        run.font.hidden = False
+        props = run._r.get_or_add_rPr()  # pylint: disable=protected-access
+        for name in ("eastAsia", "cs"):
+            props.rFonts.set(qn("w:" + name), "楷体_GB2312")
+        for name, value in (("webHidden", "0"), ("szCs", "21")):
+            child = OxmlElement("w:" + name)
+            child.set(qn("w:val"), value)
+            props.append(child)
     output = io.BytesIO()
     document.save(output)
     return output.getvalue()
@@ -37,6 +61,12 @@ def _document_bytes(paragraphs: list[str]) -> bytes:
 def _rtf_unicode(text: str) -> str:
     return "".join(r"\u" + str(ord(char) if ord(char) < 32768 else ord(char) - 65536) + "?"
                    for char in text)
+
+
+def _rtf_document(first: str, second: str) -> bytes:
+    return (r"{\rtf1\ansi\uc1{\fonttbl{\f10\fnil\fcharset134 KaiTi_GB2312;}}"
+            + r"{\footer\pard\qc\fi0\f10\fs21 " + _rtf_unicode(AI_NOTICE) + r"\par}"
+            + r"\pard " + first + r"\par\pard " + second + r"\par}").encode("ascii")
 
 
 def _workbook_bytes(*, include_extra_cell: bool = False, notice: str = AI_NOTICE) -> bytes:
@@ -198,7 +228,7 @@ class DeliveryContentContractTests(unittest.TestCase):
             archive.mkdir(parents=True)
             bridge = RevisionBridge(root, task, evidence, "q", "tl-docx", "通知.docx", None)
             for name, location in [("通知.docx", "东楼"), ("中间稿.docx", "西楼")]:
-                data = _document_bytes([location, "周二", AI_NOTICE])
+                data = _document_bytes([location, "周二"], notice=True)
                 (task / name).write_bytes(data)
                 (archive / name).write_bytes(data)
                 receipt = {"status": "verified", "output": name, "archive_verified": True, "same_turn_edit_ready": True,
@@ -210,20 +240,25 @@ class DeliveryContentContractTests(unittest.TestCase):
 
     def test_docx_requires_exact_business_paragraphs_and_notice(self):
         spec = {"content": ["执行简报", "本轮完成 17 项检查。"]}
-        self.assertEqual(_content_errors("tl-docx", _document_bytes([*spec["content"], AI_NOTICE]), spec), [])
-        errors = _content_errors("tl-docx", _document_bytes([*spec["content"], "多余段落"]), spec)
+        self.assertEqual(_content_errors("tl-docx", _document_bytes(spec["content"], notice=True), spec), [])
+        errors = _content_errors("tl-docx", _document_bytes([*spec["content"], AI_NOTICE]), spec)
         self.assertIn("DOCX business content differs", errors)
-        self.assertIn("DOCX must contain exactly one required AI notice paragraph", errors)
+        self.assertIn("DOCX effective footers must each contain one formatted AI notice", errors)
 
     def test_wps_decodes_and_checks_exact_business_paragraphs_and_notice(self):
         encoded_notice = _rtf_unicode(AI_NOTICE)
-        payload = (r"{\rtf1\ansi\uc1\pard Dispatch A\par\pard First copies are ready.\par\pard "
-                   + encoded_notice + r"\par}").encode("ascii")
+        payload = _rtf_document("Dispatch A", "First copies are ready.")
         spec = {"content": ["Dispatch A", "First copies are ready."]}
         self.assertEqual(_content_errors("wps", payload, spec), [])
         missing_notice = payload.replace(encoded_notice.encode("ascii"), b"extra")
-        self.assertIn("WPS must contain exactly one required AI notice paragraph",
+        self.assertIn("WPS effective footers must each contain one formatted AI notice",
                       _content_errors("wps", missing_notice, spec))
+        misaligned = payload.replace(br"\qc", br"\ql")
+        self.assertIn("WPS effective footers must each contain one formatted AI notice",
+                      _content_errors("wps", misaligned, spec))
+        title_page_without_footer = payload.replace(br"{\footer", br"\titlepg{\footer")
+        self.assertIn("WPS effective footers must each contain one formatted AI notice",
+                      _content_errors("wps", title_page_without_footer, spec))
 
     def test_xlsx_requires_exact_business_cells_and_notice_sheet(self):
         spec = {"sheet": "台账", "cells": {"A1": "指标", "B1": "数量", "A2": "已检查", "B2": 17}}
@@ -249,8 +284,7 @@ class DeliveryContentContractTests(unittest.TestCase):
             spec = {"name": name, "skill": "wps", "content": ["Dispatch", "Body"]}
             archive = task / "output" / question_id
             archive.mkdir(parents=True)
-            primary_bytes = (r"{\rtf1\ansi\uc1\pard Dispatch\par\pard Body\par\pard "
-                             + _rtf_unicode(AI_NOTICE) + r"\par}").encode("ascii")
+            primary_bytes = _rtf_document("Dispatch", "Body")
             primary = task / name
             archived = archive / name
             primary.write_bytes(primary_bytes)

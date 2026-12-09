@@ -15,7 +15,7 @@ from bridge import DeliveryBridge, TOOL_SPECS, json_object
 from cases import AI_NOTICE
 from luna_rpc import EFFORT, MODEL, TIER, LunaTurn
 from run import SUCCESS, published_name, save, stage_skills
-from verify_files import _rtf_paragraphs
+from verify_files import _docx_footer_notice, _rtf_paragraphs, _wps_footer_notice
 
 CASES = {"tl-docx": "巡查通知.docx", "wps": "巡查说明.wps", "tl-xlsx": "巡查台账.xlsx"}
 STATES = [("东楼", "周二"), ("西楼", "周二"), ("西楼", "周三"), ("北楼", "周三"), ("北楼", "周四")]
@@ -46,10 +46,13 @@ def revision_content(path, skill):
             book.close()
     if skill == "tl-docx":
         from docx import Document
-        paragraphs = [p.text for p in Document(io.BytesIO(data)).paragraphs]
+        document = Document(io.BytesIO(data))
+        paragraphs = [p.text for p in document.paragraphs]
+        require(_docx_footer_notice(document), "Missing or invalid DOCX footer notice")
     else:
         paragraphs = _rtf_paragraphs(data)
-    require(paragraphs.count(AI_NOTICE) == 1, "Missing or duplicate notice paragraph")
+        require(_wps_footer_notice(data), "Missing or invalid WPS footer notice")
+    require(AI_NOTICE not in paragraphs, "Notice was also emitted as main story text")
     return paragraphs
 
 
