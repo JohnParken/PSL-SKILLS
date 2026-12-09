@@ -389,7 +389,7 @@ def main():
     parser.add_argument('--include-spanning-headings',action='store_true')
     parser.add_argument('--formulas',choices=('reject','cached'),default='reject')
     args=parser.parse_args()
-    from xlsx_delivery import finish_delivery, validate_cli_paths
+    from xlsx_delivery import finish_delivery, validate_cli_paths, write_failure
     try:
         validate_cli_paths(args)
         result=build(args.input,args.sheet,read_query(args.query),cell_range=args.cell_range,header=not args.no_header,
@@ -400,11 +400,11 @@ def main():
             result['export']=export_result(result,args.xlsx)
         if args.xlsx:
             finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')],
-                            expected_sha256=result['export'].get('sha256'))
+                            publication=result['export'])
         print(json.dumps(result,ensure_ascii=False,default=str))
-        return 0
+        return 3 if args.xlsx and result['business_cleanup_complete'] is False else 0
     except (ValueError,OSError,LookupError,DecimalException,ET.ParseError,zipfile.BadZipFile) as exc:
-        print(json.dumps({'status':'failed','message':str(exc),'output_written':False},ensure_ascii=False))
+        print(json.dumps(write_failure(exc, args.xlsx), ensure_ascii=False))
         return 1
 
 

@@ -1,6 +1,16 @@
 # PPTX 进阶创建与大表直通
 
-使用 `<skill-root>/SKILL.md` 的 `<skill-root>`、自检与 `./` 安全边界。仅当需要**从已读文档映射生成 / Python 管道直通大表**或**基于已有配置文件预检**时读取本文；若需编写自定义 SVG、图片、合并格或 LaTeX 公式，再按需读 `<skill-root>/references/input-contract.md`（缺原生 JSON 载体示例时读 `<skill-root>/assets/example.json`）。
+使用 `<skill-root>/SKILL.md` 的 `<skill-root>`、自检与 `./` 安全边界。需要选择内置版式、从已读文档映射生成、用 Python 管道直通大表或基于已有配置预检时读取本文；若需编写自定义 SVG、图片、合并格或 LaTeX 公式，再按需读 `<skill-root>/references/input-contract.md`（缺原生 JSON 载体示例时读 `<skill-root>/assets/example.json`）。
+
+## 目录
+
+- 最终交付的 AI 提示
+- 内置版式速览
+- 图示与指标示例
+- 声明式版式字段
+- 已有配置文件创建与预检
+- 从已读文档生成
+- 自动归档与安全重试
 
 ## 最终交付的 AI 提示
 
@@ -10,10 +20,38 @@
 
 ## 内置版式速览
 
-**内置 `layout` 速览（自动排版+英文按词折行+转义+主题表/图）：** 顶层可选 `"theme"`（`business_blue` 默认 / `slate_dark` / `executive_light` / `emerald_clean`）与 `"sanitize_control_chars": true`。各版式与 `svg`/`svg_path` 互斥，均可选 `subtitle`、`notes`（除 `cover`/`section` 外还可选 `summary`）：
+**内置 `layout` 速览（自动排版+英文按词折行+转义+主题表/图）：** 顶层可选 `"theme"`（`business_blue` 默认 / `slate_dark` / `executive_light` / `emerald_clean`）与 `"sanitize_control_chars": true`。各版式与 `svg`/`svg_path` 互斥，均可选 `subtitle`、`notes`（除 `cover`/`section`/`closing` 外还可选 `summary`）：
 - `cover`（`title, meta?`）、`section`（`title, section_number?`）、`bullets`（`title, bullets[]`）、`two_column`（`title, left/right:{heading?,bullets[]}`）
-- `cards`（`title, cards[{heading,badge?,body?,bullets?}]`，2–4 项）、`timeline`（`title, steps[{step?,title,detail?}]`，2–6 项）
-- `metrics`（`title, metrics[{label,value,delta?,note?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`；多系列默认显示底部图例，可选数值标签）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
+- `cards`（`title, cards[{heading,badge?,body?,bullets?,icon?}]`，2–4 项）、`timeline`（`title, steps[{step?,title,detail?}]`，2–6 项）
+- `metrics`（`title, metrics[{label,value,delta?,note?,icon?,progress?,trend?}], bullets?`）、`table`（`title, columns?, rows[][], bullets?`）、`chart`（`title, chart:{type,categories?,series}, bullets?`；多系列默认显示底部图例，可选数值标签）、`image`（`title, image_path, caption?, fit?:meet|slice, bullets?`）
+
+- `process`（2–5 个 `steps[{step?,title,detail?,icon?}]`，从左至右；省略 `step` 时按顺序编号）
+- `layers`（2–4 个 `layers[{name,items[],note?}]`，从上至下；每层 1–6 个字符串模块）
+- `quadrant`（`x_axis, y_axis, quadrants[4]`；每项含 `title,detail?`，顺序为左上、右上、左下、右下，横轴向右，纵轴向上）
+- `funnel`（3–5 个 `stages[{label,value?,detail?}]`；`value` 接受字符串或有限数值。漏斗宽度按层级逐层收窄，不编码数值比例）
+- `comparison`（`left/right:{heading,bullets[]}`，每侧 1–12 条字符串，可设 `highlight:"left"|"right"`）
+- `closing`（`title, subtitle?, meta?`）
+
+图示、图标与文字编译为可编辑的 PowerPoint 矢量形状及文本。内置版式给页码和 AI 声明留位。自定义 SVG 或手工覆盖的图表坐标需自行检查角落空间。
+
+## 图示与指标示例
+
+以下为可放入 `slides` 的独立页面对象。真实可核验的数值优先用 `chart` 或 `metrics`。缺少数值时采用结构图示，省略漏斗数值、进度和趋势。
+
+```json
+[
+  {"layout":"process","title":"实施路径","steps":[{"title":"确认范围","icon":"target"},{"title":"验收","detail":"核对交付","icon":"check"}]},
+  {"layout":"layers","title":"能力分层","layers":[{"name":"接入","items":["统一入口","鉴权"]},{"name":"执行","items":["调度","恢复"],"note":"按需装配"}]},
+  {"layout":"quadrant","title":"优先级","x_axis":"投入","y_axis":"影响","quadrants":[{"title":"优先落地"},{"title":"专项立项"},{"title":"顺手修复"},{"title":"暂缓"}]},
+  {"layout":"funnel","title":"筛选机制","stages":[{"label":"候选"},{"label":"规则校验","detail":"筛除无效项"},{"label":"复核"}]},
+  {"layout":"comparison","title":"方案对比","left":{"heading":"本地","bullets":["单机试验"]},"right":{"heading":"云端","bullets":["集中运维"]},"highlight":"right"},
+  {"layout":"closing","title":"交流与讨论","meta":"研发团队"}
+]
+```
+
+- `cards[].icon`、`metrics[].icon`、`process.steps[].icon` 直接填写名称。独立 `bullets` 版式保留字符串输入，也可混用对象，例如 `["确认范围",{"text":"验收","icon":"check"}]`。
+- 内置名称为 `trend`、`shield`、`target`、`chart`、`layers`、`users`、`check`、`spark`、`clock`、`flow`、`doc`、`flag`、`link`、`grid`、`filter`、`bolt`。
+- `metrics[].progress` 接受 0 到 1 的数值（含端点），绘制迷你进度条。`metrics[].trend` 接受 `up`、`down`、`flat`，用箭头表达方向。只有源数据支持时才设置。例如源材料明确进度为 75% 且环比上升时，可填 `{"label":"验收进度","value":"75%","progress":0.75,"trend":"up","icon":"chart"}`。
 
 ## 声明式版式字段
 

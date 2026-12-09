@@ -203,7 +203,7 @@ def export_dashboard(result,output):
     appearance['sheets']['Alerts']['category_columns']=[column_name(len(dims)+10)]
     book=Workbook.create({'sheets':sheets},appearance=appearance)
     sha256=book.save(output)
-    return {'status':'exported','output':str(output),'output_written':True,'sha256':sha256,
+    return {'status':'exported','output':str(output),'sha256':sha256,**book.publication,
             'formulas_created':0,'charts_created':False,'total_cells':report.count}
 
 
@@ -213,7 +213,7 @@ def main():
     parser.add_argument('--query',required=True)
     parser.add_argument('--xlsx')
     args=parser.parse_args()
-    from xlsx_delivery import finish_delivery, validate_cli_paths
+    from xlsx_delivery import finish_delivery, validate_cli_paths, write_failure
     try:
         validate_cli_paths(args)
         result=build(read_spec(args.input,max_bytes=MAX_INPUT_BYTES),read_spec(args.query,max_bytes=65536))
@@ -221,11 +221,11 @@ def main():
             result['export']=export_dashboard(result,args.xlsx)
         if args.xlsx:
             finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')],
-                            expected_sha256=result['export'].get('sha256'))
+                            publication=result['export'])
         print(json.dumps(result,ensure_ascii=False,default=str))
-        return 0
+        return 3 if args.xlsx and result['business_cleanup_complete'] is False else 0
     except (ValueError,OSError,LookupError,DecimalException) as exc:
-        print(json.dumps({'status':'failed','message':str(exc),'output_written':False},ensure_ascii=False))
+        print(json.dumps(write_failure(exc, args.xlsx), ensure_ascii=False))
         return 1
 
 

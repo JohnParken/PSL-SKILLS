@@ -296,6 +296,41 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(inspected["title"], "检查 <中文> & English")
         self.assertEqual({path.name for path in self.root.iterdir()}, {"deck.pptx"})
 
+    def test_diagram_deck_roundtrip_with_native_chart_table_and_notice(self):
+        from diagram_cases import diagram_slides
+
+        slides = [
+            {"layout": "cover", "title": "实施汇报", "meta": "研发团队"},
+            *diagram_slides()[:-1],
+            {"layout": "chart", "title": "趋势", "chart": {"type": "line", "categories": ["一月", "二月"],
+                "series": [{"name": "数量", "values": [14, 18]}]}},
+            {"layout": "table", "title": "交付明细", "columns": ["项", "状态"], "rows": [["验收", "完成"]]},
+            diagram_slides()[-1],
+        ]
+        process, result = self.invoke("create", "-", "mixed.pptx", "--ai-notice", "--readback", payload={
+            "schema": "psl.pptx.v1", "slides": slides})
+        self.assertEqual(process.returncode, 0, result)
+        self.assertTrue(result["readback"]["sha256_match"])
+        self.assertEqual(result["readback"]["slide_count"], len(slides))
+        self.assertEqual(result["ai_notice"]["slide_count"], len(slides))
+        process, validation = self.invoke("validate", "mixed.pptx")
+        self.assertEqual(process.returncode, 0, validation)
+        self.assertEqual(validation["structural_validation"], "passed")
+        process, inspected = self.invoke("inspect", "mixed.pptx", "--view", "standard")
+        self.assertEqual(process.returncode, 0, inspected)
+        self.assertEqual(len(inspected["slides"]), len(slides))
+        for source, read, summary in zip(slides, inspected["slides"], result["readback"]["slides"]):
+            self.assertEqual(read["objects"], summary["objects"])
+            self.assertEqual(len(read["text"]), summary["text_paragraphs"])
+            self.assertIn(source["title"], read["text"])
+            self.assertEqual(read["text"].count("本内容由AI生成，仅供参考。"), 1)
+        package = parts((self.root / "mixed.pptx").read_bytes())
+        [chart_path] = [name for name in package if name.startswith("ppt/charts/chart") and name.endswith(".xml")]
+        chart = ET.fromstring(package[chart_path])
+        self.assertEqual([node.text for node in chart.findall(".//c:numCache/c:pt/c:v", NAMESPACES)], ["14", "18"])
+        table = ET.fromstring(package["ppt/slides/slide8.xml"])
+        self.assertEqual([n.text for n in table.findall(".//a:tbl//a:t", NAMESPACES)], ["项", "状态", "验收", "完成"])
+
     def test_distribution_example_keeps_native_chart_table_and_math(self) -> None:
         example = json.loads((SKILL_ROOT / "assets" / "example.json").read_text(encoding="utf-8"))
         process, result = self.invoke("create", "-", "example.pptx", payload=example)

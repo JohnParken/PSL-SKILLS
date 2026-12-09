@@ -85,7 +85,7 @@ def create_document(
     validate_spec(spec)
     doc = build_document_from_spec(spec)
     if ai_notice:
-        from wps_ai_notice import ensure_rtf_notice, verify_notice
+        from wps_ai_notice import ensure_rtf_notice
         ensure_rtf_notice(doc)
     raw_bytes = doc.render().encode("ascii")
     if not raw_bytes.startswith(b"{\\rtf"):
@@ -100,13 +100,14 @@ def create_document(
         if style_sheet and (b"\n" + style_sheet.encode("ascii") + b"\n") not in candidate_bytes:
             raise RuntimeError("Candidate named paragraph style definitions differ from plan; publication stopped")
         candidate = read_bytes(candidate_bytes, reading_mode='standard')
+        if ai_notice:
+            from wps_ai_notice import clear_verified_footer_omissions
+            clear_verified_footer_omissions(candidate, candidate_bytes)
         from wps_rtf_read import require_publishable_candidate
         require_publishable_candidate(candidate)
         from wps_content_validation import validate_content, validate_format
         content_validation = validate_content(doc, candidate)
         format_validation = validate_format(doc, candidate)
-        if ai_notice:
-            verify_notice(candidate)
         publish()
 
     # Readback validation

@@ -11,10 +11,12 @@ import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
+from zipfile import ZipFile
 
 from run_wps_task import create_document, main as create_cli
 from run_wps_job import run_job
@@ -28,6 +30,28 @@ from _wps_artifact_runtime import archive_delivery
 SCRIPTS = Path(__file__).resolve().parents[1]
 SPEC = {'blocks': [{'type': 'paragraph', 'text': 'Reliable text'}]}
 CONFIG = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'wps-test'}]})
+NOTICE = '本内容由AI生成，仅供参考。'
+
+
+def binary_footer_fixture(body, footer, *, footer_kind=3):
+    """One synthetic MS-DOC section with an explicit footer CP slot."""
+    from test_wps import document, synthetic_cfb
+
+    stories = [''] * 12
+    stories[6 + footer_kind] = footer + '\r\r'
+    streams = document(parts=[((body + '\r').encode('utf-16le'), False)],
+                       other_stories={84: (''.join(stories) + '\r').encode('utf-16le')})
+    word = bytearray(streams[('WordDocument',)])
+    table = bytearray(streams[('0Table',)])
+    starts = [0]
+    for story in stories:
+        starts.append(starts[-1] + len(story))
+    for pair, values in (
+            (6, struct.pack('<IIHIHI', 0, len(body) + 1, 13, 2000, 0, 0xffffffff)),
+            (11, struct.pack('<14I', *starts, 0xffffffff))):
+        struct.pack_into('<II', word, 154 + pair * 8, len(table), len(values))
+        table.extend(values)
+    return synthetic_cfb({'WordDocument': bytes(word), '0Table': bytes(table)})
 
 
 class DeliveryTests(unittest.TestCase):
@@ -70,7 +94,6 @@ class DeliveryTests(unittest.TestCase):
     def test_ai_notice_create_edit_and_rtf_export_are_verified_before_archiving(self):
         from read_wps import read_bytes
 
-        notice = '本内容由AI生成，仅供参考。'
         source = package('<w:p><w:r><w:t>Original report</w:t></w:r></w:p>')
         (self.root / 'input.docx').write_bytes(source)
         calls = [
@@ -87,27 +110,30 @@ class DeliveryTests(unittest.TestCase):
                 result = json.loads(process.stdout)
                 self.assertTrue(result['ai_notice_verified'])
                 self.archived(result, output)
-                payload = read_bytes((self.root / output).read_bytes(), reading_mode='standard')
+                from wps_ai_notice import verify_notice
+                data = (self.root / output).read_bytes()
+                verify_notice(data)
+                payload = read_bytes(data, reading_mode='standard', include_related=True)
                 paragraphs = [item['text'] if isinstance(item, dict) else item for item in payload['paragraphs']]
-                self.assertEqual(paragraphs.count(notice), 1)
-                self.assertEqual(paragraphs[-1], notice)
+                self.assertNotIn(NOTICE, paragraphs)
+                footer, = [story for story in payload['related_stories'] if story['type'] == 'footer']
+                self.assertEqual(footer['paragraphs'].count(NOTICE), 1)
         self.assertEqual((self.root / 'input.docx').read_bytes(), source)
 
     def test_binary_notice_checks_a_private_input_and_candidate(self):
         from read_wps import read_bytes
-        from test_wps import document, synthetic_cfb
-
-        notice = '本内容由AI生成，仅供参考。'
         original = package('<w:p><w:r><w:t>正文</w:t></w:r></w:p>')
         (self.root / 'input.docx').write_bytes(original)
 
         def fake_converter(command, **_options):
             private_source = Path(command[-1])
-            private = read_bytes(private_source.read_bytes(), reading_mode='standard')
+            private = read_bytes(private_source.read_bytes(), reading_mode='standard', include_related=True)
             self.assertEqual([item['text'] if isinstance(item, dict) else item for item in private['paragraphs']],
-                             ['正文', notice])
-            streams = document(parts=[(('正文\r' + notice + '\r').encode('utf-16le'), False)])
-            private_source.with_suffix('.doc').write_bytes(synthetic_cfb({name[0]: data for name, data in streams.items()}))
+                             ['正文'])
+            self.assertEqual([item['text'] for item in private['related_stories'] if item['type'] == 'footer'], [NOTICE])
+            with ZipFile(private_source) as archive:
+                self.assertIn(b'w:ftr', archive.read('word/footer1.xml'))
+            private_source.with_suffix('.doc').write_bytes(binary_footer_fixture('正文', NOTICE))
             return MagicMock(returncode=0, stdout='converted', stderr='')
 
         stdout = io.StringIO()
@@ -117,13 +143,59 @@ class DeliveryTests(unittest.TestCase):
                                          '--output', 'marked.doc', '--ai-notice']),
               contextlib.redirect_stdout(stdout), self.assertRaises(SystemExit) as exit_status):
             export_cli()
-        self.assertEqual(exit_status.exception.code, 0, stdout.getvalue())
+        self.assertEqual(exit_status.exception.code, 3, stdout.getvalue())
         result = json.loads(stdout.getvalue())
         self.assertTrue(result['ai_notice_verified'])
+        self.assertEqual(result['ai_notice_scope'], 'stored_footer_slots')
+        self.assertEqual(result['ai_notice_layout_verification'], 'not_run')
         self.archived(result, 'marked.doc')
         self.assertEqual((self.root / 'input.docx').read_bytes(), original)
-        self.assertNotIn('wps-test', notice)
-        self.assertNotIn('output/', notice)
+
+    def test_binary_notice_in_header_slot_does_not_satisfy_footer_verification(self):
+        from export_wps import _read_marked_binary
+
+        fixture = binary_footer_fixture('正文', NOTICE, footer_kind=1)
+        with self.assertRaisesRegex(ValueError, 'default footer notice is missing'):
+            _read_marked_binary(fixture, (('default',),))
+
+    def test_private_docx_covers_active_variants_and_preserves_existing_page_field(self):
+        from xml.etree import ElementTree as ET
+        from wps_docx_footer import mark_private_docx, verify_private_docx
+        from wps_ooxml import CONTENT_TYPES, R, RELATIONSHIPS, W
+
+        default = '<w:footerReference w:type="default" r:id="footer"/>'
+        main = (f'<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>'
+                f'<w:p><w:pPr><w:sectPr>{default}<w:titlePg/></w:sectPr></w:pPr><w:r><w:t>第一节</w:t></w:r></w:p>'
+                f'<w:p><w:r><w:t>{NOTICE}</w:t></w:r></w:p><w:sectPr/></w:body></w:document>')
+        footer = f'<w:ftr xmlns:w="{W}"><w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>'
+        relationships = (f'<Relationships xmlns="{RELATIONSHIPS}"><Relationship Id="footer" Type="{R}/footer" Target="footer1.xml"/>'
+                         f'<Relationship Id="settings" Type="{R}/settings" Target="settings.xml"/></Relationships>')
+        types = (f'<Types xmlns="{CONTENT_TYPES}"><Override PartName="/word/document.xml" '
+                 'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                 '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
+                 '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>')
+        base = io.BytesIO()
+        with ZipFile(io.BytesIO(package(document=main))) as source, ZipFile(base, 'w') as target:
+            for name in source.namelist():
+                target.writestr(name, types if name == '[Content_Types].xml' else source.read(name))
+            target.writestr('word/_rels/document.xml.rels', relationships)
+            target.writestr('word/footer1.xml', footer)
+            target.writestr('word/settings.xml', f'<w:settings xmlns:w="{W}"><w:evenAndOddHeaders/></w:settings>')
+        result = mark_private_docx(base.getvalue())
+        self.assertEqual(verify_private_docx(result), (('default', 'first', 'even'), ('default', 'even')))
+        self.assertEqual(mark_private_docx(result), result)
+        with ZipFile(io.BytesIO(result)) as archive:
+            self.assertEqual(len([name for name in archive.namelist() if name.startswith('word/footer')]), 3)
+            self.assertIn(b'w:instr="PAGE"', archive.read('word/footer1.xml'))
+            ns = {'w': W}
+            after = ET.fromstring(archive.read('word/document.xml'))
+            self.assertEqual([node.text for node in after.findall('w:body/w:p/w:r/w:t', ns)], ['第一节', NOTICE])
+            for name in ('word/footer1.xml', 'word/footer2.xml', 'word/footer3.xml'):
+                part = ET.fromstring(archive.read(name))
+                last = part[-1]
+                self.assertEqual(last.find('w:pPr/w:jc', ns).get(f'{{{W}}}val'), 'center')
+                self.assertEqual(last.find('w:r/w:rPr/w:sz', ns).get(f'{{{W}}}val'), '21')
+                self.assertEqual(last.find('w:r/w:rPr/w:rFonts', ns).get(f'{{{W}}}eastAsia'), '楷体_GB2312')
 
 
     def test_compact_receipt_reports_published_digest_and_verified_archive(self):
@@ -787,14 +859,15 @@ class DeliveryTests(unittest.TestCase):
         previous_env = os.environ.get('ROUTER_CONFIG_VARIABLES')
         try:
             os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'wps-q1'}]})
-            create = self.cli('run_wps_task.py', 'create', 'report.wps', stdin=json.dumps(SPEC))
+            spec = {**SPEC, 'footer_text': 'Service note', 'page_numbering': True}
+            create = self.cli('run_wps_task.py', 'create', 'report.wps', '--ai-notice', stdin=json.dumps(spec))
             self.assertEqual(create.returncode, 0, create.stderr)
             latest = json.loads(create.stdout)
             self.assertTrue(latest['same_turn_edit_ready'])
             for old, new in [('Reliable', 'Updated'), ('Updated', 'Final')]:
                 previous = latest['sha256']
                 process = self.cli('run_wps_edit.py', 'text', 'report.wps', 'report.wps',
-                                   '--find', old, '--replace', new, '--expected-input-sha256', previous)
+                                   '--find', old, '--replace', new, '--expected-input-sha256', previous, '--ai-notice')
                 self.assertEqual(process.returncode, 0, process.stderr)
                 latest = json.loads(process.stdout)
                 self.assertTrue(latest['archive_verified'])
@@ -827,6 +900,22 @@ class DeliveryTests(unittest.TestCase):
             cross = self.cli('run_wps_job.py', stdin=json.dumps(job))
             self.assertNotEqual(cross.returncode, 0)
             self.assertEqual((self.root / 'report.wps').read_bytes(), main_bytes)
+            revision = self.cli('run_wps_edit.py', 'text', 'report.wps', 'report.wps',
+                                '--find', 'Final', '--replace', 'Cross turn', '--ai-notice')
+            self.assertEqual(revision.returncode, 0, revision.stdout + revision.stderr)
+            latest = json.loads(revision.stdout)
+            revised = (self.root / latest['output']).read_bytes()
+            self.assertEqual(latest['output'], 'report_第2版.wps')
+            self.assertTrue(latest['same_turn_edit_ready'])
+            self.assertEqual((self.root / 'report.wps').read_bytes(), main_bytes)
+            self.assertEqual((self.root / 'output/wps-q1/report.wps').read_bytes(), arch_bytes)
+            self.assertEqual((self.root / 'output/wps-q2' / latest['output']).read_bytes(), revised)
+            self.assertEqual(revised.count(br'\fldinst PAGE'), 1)
+            payload = read_bytes(revised, reading_mode='standard', include_related=True)
+            self.assertEqual(payload['text'], 'Cross turn text')
+            footer, = [item for item in payload['related_stories'] if item['type'] == 'footer']
+            self.assertIn('Service note', footer['paragraphs'])
+            self.assertEqual(footer['paragraphs'].count(NOTICE), 1)
         finally:
             if previous_env is None:
                 os.environ.pop('ROUTER_CONFIG_VARIABLES', None)

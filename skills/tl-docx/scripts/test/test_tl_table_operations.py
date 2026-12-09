@@ -321,7 +321,7 @@ class KeyedTableFillTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), archived.read_bytes())
             result = Document(output)
             self.assertEqual('1,000.00', result.tables[0].cell(2, 1).text)
-            self.assertEqual('本内容由AI生成，仅供参考。', result.paragraphs[-1].text)
+            self.assertEqual('本内容由AI生成，仅供参考。', result.sections[0].footer.paragraphs[-1].text)
 
 
 class TemplateRowBatchTests(unittest.TestCase):

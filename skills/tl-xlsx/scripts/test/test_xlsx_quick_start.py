@@ -73,8 +73,8 @@ class QuickStartTests(unittest.TestCase):
             cwd=self.cwd, env=self.env, input=stdin, capture_output=True, text=True, timeout=120,
         )
 
-    def create(self, spec=None, *, verbose=True):
-        args = ['--ai-notice', '--create', self.output_name]
+    def create(self, spec=None, *, verbose=True, output=None):
+        args = ['--ai-notice', '--create', output or self.output_name]
         if verbose:
             args.append('--verbose')
         child = self.command('run_xlsx_task.py', *args, stdin=self.spec_text if spec is None else json.dumps(spec, ensure_ascii=False))
@@ -384,7 +384,7 @@ class QuickStartTests(unittest.TestCase):
         self.assertTrue(result['cleanup']['cleanup_complete'])
         self.assertTrue(result['cleanup']['manifest_removed'])
         self.assertIsNone(result['manifest'])
-        self.assertEqual(list(self.cwd.glob('xlsx-task-*')), [])
+        self.assertEqual(list(self.cwd.glob('tl-xlsx-task-*')), [])
 
     def test_documented_static_example_self_check_and_readback(self):
         check = self.command('xlsx_cli.py', 'run', 'check')
@@ -409,7 +409,7 @@ class QuickStartTests(unittest.TestCase):
             {'output': compact['output'], 'reason_code': 'current_question_id_unavailable'}])
         main = self.cwd / compact['output']
         self.assertEqual(compact['sha256'], hashlib.sha256(main.read_bytes()).hexdigest())
-        code, result = self.create()
+        code, result = self.create(output='双表清单-详细回执.xlsx')
         self.assertEqual(code, 0)
         self.assertEqual(result['status'], 'calculated_subset')
         self.assertEqual(result['formula_count'], 1)
@@ -472,10 +472,8 @@ class QuickStartTests(unittest.TestCase):
         self.assertEqual(compact['status'], 'calculated_subset')
         self.assertEqual(compact['archive_status'], 'failed')
         self.assertIn('archive_user_notice', compact)
-        code, result = self.create()
-        self.assertEqual(code, 0)
         for ref in ('A1', 'B1'):
-            ns, styles, sheet, style = self.workbook_style(result['output'], ref)
+            ns, styles, sheet, style = self.workbook_style(compact['output'], ref)
             fill = styles.find(ns + 'fills')[int(style.get('fillId'))]
             self.assertEqual(fill.find(ns + 'patternFill/' + ns + 'fgColor').get('rgb'), 'FFDCEAF7')
             font = styles.find(ns + 'fonts')[int(style.get('fontId'))]
@@ -486,7 +484,7 @@ class QuickStartTests(unittest.TestCase):
             self.assertEqual(border.find(ns + 'bottom').get('style'), 'thin')
             self.assertEqual(style.find(ns + 'alignment').get('horizontal'), 'center')
             self.assertIsNotNone(sheet.find(ns + 'cols'))
-        self.assert_clean(result)
+        self.assertTrue(compact['cleanup_complete'])
 
     def test_documented_entry_keeps_explicit_style_override(self):
         spec = json.loads(self.spec_text)
@@ -506,28 +504,21 @@ class QuickStartTests(unittest.TestCase):
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'quick'}]})
         code, first = self.create()
         self.assertEqual(code, 0)
+        self.assertTrue(first['archive_verified'])
+        self.assertTrue(first['same_turn_edit_ready'])
+        self.assert_clean(first)
         original = (self.cwd / first['output']).read_bytes()
-        code, second = self.create()
-        self.assertEqual(code, 0)
-        self.assertIn('_第2版', second['output'])
-        for result in (first, second):
-            self.assertEqual(result['delivery']['archive_status'], 'success')
-            self.assertTrue(result['delivery']['files'][0]['archive_verified'])
-            self.assertEqual((self.cwd / 'output' / 'quick' / Path(result['output']).name).read_bytes(), (self.cwd / result['output']).read_bytes())
-            self.assert_clean(result)
-        self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'quick-q2'}]})
-        code, compact = self.create(verbose=False)
-        self.assertEqual(code, 0)
-        self.assertIn('_第3版', compact['output'])
+        for question_id in ('quick', 'quick-q2'):
+            self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': question_id}]})
+            collision = self.command('run_xlsx_task.py', '--ai-notice', '--create', self.output_name, stdin=self.spec_text)
+            self.assertEqual(collision.returncode, 1, collision.stdout)
+            self.assertIn('already exists', json.loads(collision.stdout)['message'])
         self.assertEqual((self.cwd / first['output']).read_bytes(), original)
-        self.assertTrue(compact['archive_verified'])
-        self.assertEqual(compact['archive_status'], 'success')
-        self.assertIs(compact['cleanup_complete'], True)
-        self.assertNotIn('cleanup', compact)
-        self.assertEqual(compact['final_deliverables'], [compact['output']])
-        code, compact_repeat = self.create(verbose=False)
-        self.assertEqual(code, 0)
-        self.assertIn('_第4版', compact_repeat['output'])
+        archived = self.cwd / 'output' / 'quick' / self.output_name
+        self.assertEqual(archived.read_bytes(), original)
+        self.assertEqual(list(archived.parent.iterdir()), [archived])
+        self.assertFalse((self.cwd / 'output' / 'quick-q2').exists())
+        self.assertEqual(list(self.cwd.glob('*.xlsx')), [self.cwd / self.output_name])
 
     def test_compact_success_with_external_spec_reports_no_intermediates(self):
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'external'}]})

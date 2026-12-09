@@ -41,7 +41,8 @@ def failure(status, location, message):
 def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
                field_policy=None, object_policy=None, revisions=None, include_related=False,
                hidden_text="include", binary_paragraph_sources=False, text_policy=None,
-               reading_mode='content', include_image_bytes=False, _heading_selection=False, include_body_order=False):
+               reading_mode='content', include_image_bytes=False, _heading_selection=False, include_body_order=False,
+               _footer_notice=None):
     """Identify content first; the suffix is provenance, never a format selector."""
     require(isinstance(data, bytes) and len(data) <= MAX_FILE_BYTES,
             {'stage': 'input'}, 'Input exceeds byte budget or is not bytes', 'resource_limit')
@@ -148,7 +149,7 @@ def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
                                include_related=include_related, hidden_text=hidden_text,
                                binary_paragraph_sources=binary_paragraph_sources, text_policy=effective_text_policy,
                                maximum=maximum, include_image_bytes=include_image_bytes, content_only=reading_mode == 'content',
-                               _heading_selection=_heading_selection)
+                               _heading_selection=_heading_selection, _footer_notice=_footer_notice)
         result['compatibility_mode'] = compatibility
         result['container_compatibility'] = compound.compatibility
         result['container_issues'] = compound.issues

@@ -1,6 +1,6 @@
 # tl-xlsx：openpyxl + pandas 电子表格读写、紧凑分页与分析
 
-本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261206.2157.1632`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
+本 Skill 使用 openpyxl 和 pandas 读写、检查和分析工作簿。当前 Skill 版本为 `20261209.1437.1406`。项目源码入口为 [SKILL.md](../../skills/tl-xlsx/SKILL.md)。
 
 `run_xlsx_task.py compute` 在类型保真读取后执行条件聚合、日期分桶、透视、维表关联和组后派生；按键 JSON 可用于文档填表。混合类型谓词保留文字编号和十进制数的区别，日期序列按工作簿纪元校验。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
@@ -15,6 +15,8 @@
 创建或编辑时，显式 `value` 中以 `=` 开头的文本保留为文本。回执 `input_warnings` 提供数量、位置示例及改用 `formula` 的提示。新建默认外观给数值旁的文字留白，自动折行的行高增加 2 磅，对明确金额表头下的数字和公式结果使用两位小数的千分位样式。见 [创建规格](../../skills/tl-xlsx/references/write-and-edit.md) 与 [外观说明](../../skills/tl-xlsx/references/appearance-and-formats.md)。
 
 可直接读取工作簿、分组汇总或新建汇总表。需要程序调用时使用 [公开 CLI](../../skills/tl-xlsx/references/cli-contract.md)。
+
+新建、独立导出、模板填报及指定新名的编辑只使用所填的裸文件名。工作区同名时停止并保留已有文件。只有归属和摘要核验通过的同轮同名编辑或计算才原地更新主文件并同步归档。普通同名编辑遇到上一轮交接件或上传原件时，先保留原件并派生本轮修订名。仅归档有异内容同名件时，保留主文件和旧归档，按 `archive_conflict` 报告。
 
 同一条用户消息内连续修改工作簿时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次编辑在 `arguments` 中直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续编辑在 `arguments` 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
 

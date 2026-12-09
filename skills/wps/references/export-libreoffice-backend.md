@@ -21,4 +21,6 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 真实 MS-DOC 候选的 `output_format=ms_doc_subset`、`binary_doc=true` 只表示实际字节格式与支持的读取子集已核验。来源或候选返回 partial 时导出也返回 partial／退出3，保留 source_readback、readback 和遗漏诊断；不能用回读到的主文字证明未解析区域完整。
 
+`--ai-notice` 在私有 DOCX 副本中覆盖各节有效页脚，包括启用的首页和偶数页变体。声明使用居中五号（10.5 pt）楷体_GB2312，已有页脚和页码保留。二进制输出逐节核验存储的页脚文字范围，并以 `ai_notice_scope=stored_footer_slots` 说明核验层级。无法确认所需页脚槽位时停止发布。读取器已支持的无扩展 FIB 兼容情形仍返回 partial。
+
 `layout_verification=not_run` 与 `full_format_verified=false` 保持明确。实际字体、分页、复杂表格、图形、域和 WPS/Word 客户端打开及再保存均需另行验收。模拟转换器测试验证调用、候选隔离、失败保护与状态传播，不等于 LibreOffice 实际生成验收。

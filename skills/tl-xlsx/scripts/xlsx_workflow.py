@@ -9,8 +9,8 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _artifact_runtime.archive_delivery import archive_delivery
 from tabular_result_input import diagnostic_name
+from xlsx_delivery import archive_verified_outputs, publish_output_bytes
 from xlsx_workflow_quality import business_checks, period_coverage, ratio_metric
 from xlsx_workflow_runtime import (
     ARCHIVE_DIAGNOSTIC_FIELD,
@@ -35,10 +35,6 @@ from xlsx_workflow_runtime import (
     workflow_source_stages,
     write_read_result,
 )
-
-ARCHIVE_WORKFLOW_MESSAGES = {
-    'final_batch_not_ready': '最终交付批次未准备完整，归档未执行。',
-}
 
 def require_worksheet(book, sheet, field, *, target=False):
     """Identify a bad sheet selector without echoing file paths or sheet contents."""
@@ -765,6 +761,7 @@ class Workflow:
                 'Original publication SHA-256 is missing',
             )
             self.api.assert_written(candidate, output_path)
+            publications = {output_path.as_posix(): dict(candidate.publication, status=report['status'])}
             notice_result = getattr(candidate, 'ai_notice_result', None)
             if notice_result is not None:
                 report['ai_notice'] = notice_result
@@ -777,38 +774,25 @@ class Workflow:
                 publishing_file = audit_path
                 raw = encode(report).encode('utf-8')
                 require(len(raw) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB')
-                with audit_path.open('xb') as stream:
-                    self.publication['audit_written'] = 'incomplete'
-                    stream.write(raw)
-                require(audit_path.read_bytes() == raw, 'Audit readback failed')
-                audit_sha256 = hashlib.sha256(raw).hexdigest()
+                audit_publication = publish_output_bytes(audit_path, raw)
+                publications[audit_path.as_posix()] = dict(audit_publication, status=report['status'])
+                audit_sha256 = audit_publication['published_sha256']
                 self.publication.update(audit_written=True, verification='written_package_and_inputs_passed')
         except Exception as exc:
+            publication = getattr(exc, 'publication', {})
+            if publishing_file == audit_path and audit_path is not None:
+                self.publication['audit_written'] = publication.get('output_written', False)
             if self.publication['output_written'] is False and output_path.exists():
                 self.publication['output_written'] = 'unknown'
-            name = None if publishing_file is None else publishing_file.name
-            diagnostic = {'reason_code': 'final_batch_not_ready', 'message': ARCHIVE_WORKFLOW_MESSAGES['final_batch_not_ready']}
-            if name is not None:
-                diagnostic['output'] = name
-            self.publication['delivery'] = {
-                'archive_status': 'not_attempted',
-                'reason_code': 'final_batch_not_ready',
-                'archive_attempted': False,
-                'archive_verified': False,
-                'files': [],
-                'archive_message': '归档尚未执行',
-                'archive_user_notice': '整批交付尚未准备完整，归档未执行；已生成文件保留供核验。',
-                ARCHIVE_DIAGNOSTIC_FIELD: [diagnostic],
-            }
-            self.publication.update(
-                archive_status='not_attempted',
-                archive_attempted=False,
-                archive_verified=False,
-                archive_message='归档尚未执行',
-                archive_user_notice='整批交付尚未准备完整，归档未执行；已生成文件保留供核验。',
-                same_turn_edit_ready=False,
-            )
-            self.publication[ARCHIVE_DIAGNOSTIC_FIELD] = [diagnostic]
+            # A failed workbook readback or audit skips archival of the entire batch.
+            writes = [self.publication['output_written'], self.publication['audit_written']]
+            delivery = archive_verified_outputs({
+                name: {'status': 'failed', 'output_written': written}
+                for name, written in zip(final_deliverables, writes)
+            })
+            self.publication.update(delivery=delivery)
+            self.publication.update({key: delivery[key] for key in ARCHIVE_RECEIPT_FIELDS if key in delivery})
+            self.publication[ARCHIVE_DIAGNOSTIC_FIELD] = delivery[ARCHIVE_DIAGNOSTIC_FIELD]
             diagnostics = {'reason': type(exc).__name__, 'output_exists': output_path.exists()}
             if audit_path is not None:
                 diagnostics['audit_exists'] = audit_path.exists()
@@ -817,18 +801,15 @@ class Workflow:
                 diagnostics,
             ) from exc
 
-        delivery = archive_delivery(
-            final_deliverables,
-            protected_inputs=list(self.snapshots),
-            expected_sha256=[written_sha256] + ([audit_sha256] if audit_path is not None else []),
-        )
+        delivery = archive_verified_outputs(publications, self.snapshots)
         residuals = delivery.get('temporary_residuals')
-        cleanup_complete = delivery.get('cleanup_complete')
+        business_cleanup_complete = all(item['cleanup_complete'] for item in publications.values())
+        cleanup_complete = business_cleanup_complete and delivery.get('cleanup_complete') is True
         if residuals:
             cleanup = 'archive_cleanup_incomplete'
             cleanup_complete = False
-        elif cleanup_complete is False:
-            cleanup = 'archive_cleanup_incomplete'
+        elif not cleanup_complete:
+            cleanup = 'business_cleanup_incomplete' if not business_cleanup_complete else 'archive_cleanup_incomplete'
         else:
             cleanup = 'no_workflow_intermediates'
             cleanup_complete = True if cleanup_complete is None else cleanup_complete
@@ -854,6 +835,7 @@ class Workflow:
             workflow_intermediate_files_created=0,
             write_probes='created_read_back_removed',
             cleanup=cleanup,
+            business_cleanup_complete=business_cleanup_complete,
             cleanup_complete=cleanup_complete,
             same_turn_edit_ready=bool(delivery.get('same_turn_edit_ready')),
         )
@@ -940,7 +922,7 @@ def main(argv=None):
             keep = {
                 'schema_version', 'status', 'verification', 'output', 'sha256', 'audit', 'audit_sha256',
                 'output_written', 'audit_written', 'ai_notice', 'final_deliverables', 'delivery',
-                'delivery_batch_status', 'delivery_incomplete', 'cleanup', 'cleanup_complete',
+                'delivery_batch_status', 'delivery_incomplete', 'cleanup', 'cleanup_complete', 'business_cleanup_complete',
                 'same_turn_edit_ready', 'write_count', *ARCHIVE_RECEIPT_FIELDS, 'warning_count',
                 ARCHIVE_DIAGNOSTIC_FIELD, 'warnings_preview', 'warnings_omitted',
                 'checks_failed', 'checks_unassessed', 'lookup_count', 'check_count',

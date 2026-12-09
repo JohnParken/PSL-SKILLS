@@ -4,7 +4,6 @@
 import argparse
 import csv
 from copy import deepcopy
-import hashlib
 import io
 import json
 import re
@@ -86,7 +85,7 @@ def import_table(source, output, sheet='Sheet1', encoding='utf-8-sig', numeric_c
         appearance['sheets'][sheet].setdefault('header_rows', None if header_rows==0 else '1:'+str(min(header_rows,rows)))
     book = Workbook.create({'sheets': [{'name': sheet, 'cells': cells}]}, appearance=appearance)
     sha256 = book.save(output)
-    return {'status': 'imported', 'rows': rows, 'columns': width, 'output_written': True,
+    return {'status': 'imported', 'rows': rows, 'columns': width, **book.publication,
             'sha256': sha256,
             'numeric_columns': sorted(columns), 'formulas_created': 0,
             'appearance': book.appearance_report}
@@ -144,9 +143,9 @@ def export_table(source, output, sheet, cell_range=None, formula_mode='reject', 
     # Encode and validate everything before exclusive or same-turn-verified output publication.
     payload = buffer.getvalue().encode('utf-8-sig')
     from xlsx_delivery import publish_output_bytes
-    publish_output_bytes(Path(output), payload)
+    publication = publish_output_bytes(Path(output), payload)
     return {'status': 'exported', 'rows': r2-r1+1, 'columns': c2-c1+1,
-            'output_written': True, 'sha256': hashlib.sha256(payload).hexdigest(),
+            **publication, 'sha256': publication['published_sha256'],
             'unverified_formula_caches': cached,
             'escaped_text_cells': escaped, 'text_mode': text_mode,
             'values': 'raw values; number formats and date display are not applied'}
@@ -171,7 +170,7 @@ def main():
     export.add_argument('--formulas', choices=('reject', 'cached'), default='reject')
     export.add_argument('--text', choices=('safe', 'raw'), default='safe')
     args = parser.parse_args()
-    from xlsx_delivery import finish_delivery, validate_cli_paths
+    from xlsx_delivery import finish_delivery, validate_cli_paths, write_failure
     try:
         validate_cli_paths(args)
         if args.command == 'import':
@@ -181,12 +180,11 @@ def main():
         else:
             result = export_table(args.input, args.output, args.sheet, args.cell_range,
                                   args.formulas, args.text)
-        finish_delivery(result, args.output, [args.input, getattr(args, 'appearance', None)],
-                        expected_sha256=result.get('sha256'))
+        finish_delivery(result, args.output, [args.input, getattr(args, 'appearance', None)])
         print(json.dumps(result, ensure_ascii=False))
-        return 0
+        return 3 if result['business_cleanup_complete'] is False else 0
     except (ValueError, OSError, LookupError, csv.Error, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:
-        print(json.dumps({'status': 'failed', 'output_written': False, 'message': str(exc)}, ensure_ascii=False))
+        print(json.dumps(write_failure(exc, args.output), ensure_ascii=False))
         return 1
 
 

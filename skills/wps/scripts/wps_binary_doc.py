@@ -554,9 +554,33 @@ def _attach_paragraph_evidence(state, result):
             result['status'] = 'partial'
 
 
+def _verify_footer_notice(state, text, sections):
+    """Verify stored footer CP ranges; section flags and visual formatting are uninterpreted."""
+    mapping = state.header_mapping
+    if not mapping or not mapping['slots'] or len(mapping['sections']) != len(sections):
+        raise ValueError('MS-DOC does not expose the expected stored footer sections')
+    begin = state.fib.main_count + state.fib.other_counts[0]
+    end = begin + state.fib.other_counts[1]
+    stored = _decode_story_utf16(state, begin, end, 'headers_footers').encode('utf-16le')
+    kinds = {'default': 'odd_footer', 'first': 'first_footer', 'even': 'even_footer'}
+    by_kind = {(slot['section_index'], slot['kind']): slot for slot in mapping['slots']}
+    previous = {}
+    for index, variants in enumerate(sections):
+        for variant, kind in kinds.items():
+            slot = by_kind[index, kind]
+            if not slot['empty']:
+                bounds = slot['content_range']
+                start, stop = 2 * (bounds['cp_start'] - begin), 2 * (bounds['cp_end'] - begin)
+                paragraphs = stored[start:stop].decode('utf-16le').split('\r')
+                previous[kind] = sum(line.strip() == text for line in paragraphs) == 1
+            if variant in variants and not previous.get(kind):
+                raise ValueError(f'MS-DOC stored section {index + 1} {variant} footer notice is missing or duplicated')
+
+
 def parse_streams(streams, *, field_policy='reject', object_policy='reject', include_related=False,
                   hidden_text='include', binary_paragraph_sources=False, text_policy='strict',
-                  maximum=False, include_image_bytes=False, content_only=False, _heading_selection=False):
+                  maximum=False, include_image_bytes=False, content_only=False, _heading_selection=False,
+                  _footer_notice=None):
     """Parse validated CFB streams of a binary MS-DOC file into bounded story records."""
     _validate_stream_inputs(
         streams, text_policy=text_policy, field_policy=field_policy,
@@ -584,6 +608,8 @@ def parse_streams(streams, *, field_policy='reject', object_policy='reject', inc
         remaining_objects=max_objects, remaining_controls=max_objects,
     )
     _collect_mappings(state)
+    if _footer_notice is not None:
+        _verify_footer_notice(state, *_footer_notice)
     result = _render_story(state, 0, fib.main_count, 'main')
     _attach_related_stories(state, result)
     if maximum:

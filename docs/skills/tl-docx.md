@@ -4,7 +4,7 @@
 
 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。
 
-当前 Skill 版本 `20261206.1222.0402`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261209.1504.0925`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
@@ -14,7 +14,7 @@
 
 用户回复以纯文本列出已核验的实际裸文件名，并按实际状态提示归档。生成路径、归档路径、任务 ID、原始回执和日志留给模型核验或恢复。
 
-交付 Word 文件时在正式写入命令加 `--ai-notice`。没有独立声明段时写入文末，已按封面或预留说明区提供的同句可沿用。回执 `ai_notice_verified=true` 记录发布前文件回读，客户端分页仍按实际样件验收。
+交付 Word 文件时在正式写入命令加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示声明。有效页脚按节确认，保留页码、原有页脚内容及正文。回执 `ai_notice_verified=true` 记录发布前的关系和格式核验，客户端分页按实际样件验收。
 
 创建时把表头放在 `rows` 第一行，并用 `header_rows: 1` 或 `header: true` 标记。检测到表格块的 `headers` 字段时给出改写提示。按报告需要通过 `widths_mm` 和后续标题块的 `format.space_before_pt` 显式调整。见 [简单新建](../../skills/tl-docx/references/create-basic.md) 和 [高级排版](../../skills/tl-docx/references/advanced-layout.md)。
 

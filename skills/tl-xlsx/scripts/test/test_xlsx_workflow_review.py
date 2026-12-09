@@ -95,14 +95,14 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(audit['plan']['sources']['current']['filters'][0]['value'], number)
 
     def test_audit_open_failure_reports_known_workbook_outcome(self):
-        original_open = Path.open
+        original_publish = workflow.publish_output_bytes
 
-        def open_path(path, mode='r', *args, **kwargs):
-            if path == Path('audit.json') and mode == 'xb':
+        def publish(path, raw):
+            if path == Path('audit.json'):
                 raise OSError('synthetic audit permission error')
-            return original_open(path, mode, *args, **kwargs)
+            return original_publish(path, raw)
 
-        with patch.object(Path, 'open', open_path):
+        with patch.object(workflow, 'publish_output_bytes', side_effect=publish):
             code, result = self.cli()
         self.assertEqual(code, 1)
         self.assertTrue(result['output_written'])
@@ -110,7 +110,10 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(result['verification'], 'workbook_and_inputs_passed')
         self.assertTrue(result['diagnostics']['output_exists'])
         self.assertFalse(result['diagnostics']['audit_exists'])
-        self.assertEqual(result['archive_status'], 'not_attempted')
+        self.assertEqual(result['archive_status'], 'failed')
+        self.assertFalse(result['archive_attempted'])
+        self.assertEqual(result['delivery']['reason_code'], 'delivery_not_ready')
+        self.assertIn('final_output_not_published', result['delivery']['blocking_reasons'])
 
     def test_projection_does_not_mutate_complete_result(self):
         result = workflow.Workflow(self.api).inspect({'files': [{'path': 'current.xlsx'}] * 17})

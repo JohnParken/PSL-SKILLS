@@ -8,7 +8,6 @@ import argparse
 from bisect import bisect_left
 import copy
 import csv
-import hashlib
 import io
 import json
 import posixpath
@@ -709,8 +708,12 @@ class Workbook:
         self.changed.update(removed | {path, "[Content_Types].xml"})
 
     def save(self, path, *, ai_notice=False, ai_notice_cell=None):
-        from xlsx_delivery import validate_delivery_output
+        """Save a verified workbook and return its SHA-256 as before."""
+        from xlsx_delivery import active_edit, publish_output_bytes, unused_output, validate_delivery_output
         path = validate_delivery_output(path)
+        self.publication = {}
+        if active_edit(path) is None:
+            unused_output(path)
         self.flush()
         if getattr(self, "_created_here", False):
             # DOM edits during calculation emit lowercase encoding names. Only
@@ -719,12 +722,6 @@ class Workbook:
                 if name.endswith((".xml", ".rels")):
                     data = re.sub(br'^<\?xml\s+[^?]*\?>\s*', b'', data, count=1)
                     self.parts[name] = b'<?xml version="1.0" encoding="UTF-8"?>\n' + data
-        path = Path(path)
-        from xlsx_delivery import publish_output_bytes, active_edit
-        base = active_edit(path)
-        replace_identity = base[2] if base else None
-        if path.exists() and replace_identity is None:
-            raise ValueError("Output already exists; choose a new filename")
         if path.suffix.lower() not in (".xlsx", ".xlsm"):
             raise ValueError("Output must be .xlsx or .xlsm")
         macro = b"macroEnabled" in self.parts["[Content_Types].xml"]
@@ -739,7 +736,6 @@ class Workbook:
         for name, data in self.parts.items():
             if name.endswith((".xml", ".rels")):
                 xml(data)
-        # Exclusive final creation protects existing files; clean only our own failed output.
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in self.parts.items():
@@ -747,12 +743,12 @@ class Workbook:
         serialized = payload.getvalue()
         if notice_receipt is not None:
             verify_serialized_notice(serialized, notice_receipt)
-        publish_output_bytes(path, serialized, same_turn_identity=replace_identity)
+        self.publication = publish_output_bytes(path, serialized, replace_owned=True)
         if notice_receipt is not None:
             self.ai_notice_result = notice_receipt
         elif hasattr(self, "ai_notice_result"):
             del self.ai_notice_result
-        return hashlib.sha256(payload.getbuffer()).hexdigest()
+        return self.publication['published_sha256']
 
     def inspect(self):
         return {"date_system": "1904" if self.date1904 else "1900", "dates": "numeric serials are not converted",

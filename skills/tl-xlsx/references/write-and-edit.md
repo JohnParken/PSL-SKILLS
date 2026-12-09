@@ -69,7 +69,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 新建工作表默认按一页宽打印（`fitToWidth=1`、`fitToHeight=0`），高度可分页；编辑既有文件不改变打印设置。
 
-`run_xlsx_task.py` 的详细回执包含 `task_status`、`child_execution`、`delivery` 与 `cleanup`。已写入的 `incomplete` 或已保留特殊公式缓存的 `partial` 结果正常清理后仍分别退出 2 或 3，默认精简回执保留 `cleanup_complete` 和缓存诊断。主文件写出后如果清理未完成，核对 `task_status=cleanup_incomplete` 并保留主产物。独立新建遇重名自动递增版本，以回执实际 `output` 回读和交付。
+`run_xlsx_task.py` 的详细回执包含 `task_status`、`child_execution`、`delivery` 与 `cleanup`。已写入的 `incomplete` 或已保留特殊公式缓存的 `partial` 结果正常清理后仍分别退出 2 或 3，默认精简回执保留 `cleanup_complete` 和缓存诊断。主文件写出后如果清理未完成，核对 `task_status=cleanup_incomplete` 并保留主产物。独立新建遇工作区重名时停止。以回执实际 `output` 回读和交付。
 
 同一条消息中第二次及后续编辑同一工作簿，可用 `run_xlsx_task.py --continue-edit 文件名 上次发布摘要`，从标准输入给出补丁并照常选择声明位置。该入口仅接受本轮已核验的顶层工作稿，归属或摘要不符时停止。开启新一轮后先从工作区顶层交接件生成修订副本。
 

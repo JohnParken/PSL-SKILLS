@@ -164,19 +164,51 @@ def _prepare_conversion(docx_path, output_path, expected_format):
     return source, target, source_bytes, payload
 
 
-def _publish_conversion(candidate, target, source, source_bytes, source_payload, expected_format, backend, *, ai_notice=False):
+def _read_marked_binary(data, variants):
+    from read_wps import ParseError, read_bytes
+    from wps_docx_footer import NOTICE
+
+    options = {'include_related': True, '_footer_notice': (NOTICE, variants)}
+    try:
+        return read_bytes(data, reading_mode='standard', **options), 'standard'
+    except ParseError as exc:
+        if str(exc) != 'Inconsistent FIB version/array/extension layout':
+            raise
+    # LibreOffice can emit a known zero-extension FIB layout. Use the bounded
+    # reader's existing compatibility path and keep the partial result.
+    payload = read_bytes(data, reading_mode='maximum', **options)
+    if not any(item.get('code') == 'fib_extension_absent_compatibility' for item in payload.get('issues', ())):
+        raise ValueError('MS-DOC did not match the supported FIB compatibility case')
+    return payload, 'maximum'
+
+
+def _publish_conversion(candidate, target, source, source_bytes, source_payload, expected_format, backend, *,
+                        ai_notice=False, footer_variants=()):
     from wps_access import read_input
     from wps_output_contract import inspect_output_bytes, readback_summary
     if candidate.is_symlink() or not candidate.is_file():
         return {'status': 'output-missing', 'error': 'Converter did not create a regular private candidate'}
     data = read_input(candidate)
-    inspection = inspect_output_bytes(data, target, expected_format)
+    payload = None
+    readback_mode = 'standard'
+
+    def read_candidate(raw):
+        nonlocal payload, readback_mode
+        if ai_notice and expected_format == 'ms_doc_subset':
+            payload, readback_mode = _read_marked_binary(raw, footer_variants)
+        else:
+            from read_wps import read_bytes
+            payload = read_bytes(raw, reading_mode='standard')
+            if ai_notice:
+                from wps_ai_notice import clear_verified_footer_omissions
+                clear_verified_footer_omissions(payload, raw)
+        return payload
+
+    inspection = inspect_output_bytes(data, target, expected_format, reader=read_candidate)
     if not inspection['valid']:
         return {'status': 'structure-invalid', 'error': inspection['error'], 'structure_check': inspection}
     if read_input(source) != source_bytes:
         raise ValueError('Source changed during conversion; publication stopped')
-    from read_wps import read_bytes
-    payload = read_bytes(data, reading_mode='standard')
     def main_text(value):
         if value.get('format') == 'rtf':
             parts = []
@@ -188,11 +220,6 @@ def _publish_conversion(candidate, target, source, source_bytes, source_payload,
             return '\n'.join(parts)
         return value.get('text', '')
     expected_text = main_text(source_payload)
-    if ai_notice:
-        from wps_ai_notice import NOTICE, notice_count, verify_notice
-        verify_notice(payload)
-        if not notice_count(source_payload):
-            expected_text += NOTICE
     if ''.join(expected_text.split()) != ''.join(main_text(payload).split()):
         return {'status': 'content-mismatch', 'error': 'Ordered readable main text differs; target preserved',
                 'comparison_scope': 'main-text-with-whitespace-normalized-not-layout'}
@@ -203,8 +230,14 @@ def _publish_conversion(candidate, target, source, source_bytes, source_payload,
     with output_candidate(target, prefix='.tmp_wps_publish_') as (temporary, publish):
         write_candidate(temporary, data)
         publish()
+    notice_result = {}
+    if ai_notice:
+        notice_result['ai_notice_verified'] = True
+        if expected_format == 'ms_doc_subset':
+            notice_result.update(ai_notice_scope='stored_footer_slots',
+                                 ai_notice_layout_verification='not_run', ai_notice_readback_mode=readback_mode)
     return {'status': 'partial' if partial else 'success', **publish.receipt, 'partial': partial, 'backend': backend,
-            **({'ai_notice_verified': True} if ai_notice else {}),
+            **notice_result,
             'output_file': str(target), 'file_size': len(data), 'output_format': expected_format,
             'binary_doc': expected_format == 'ms_doc_subset', 'native_wps': False,
             'structure_check': inspection, 'readback': inspection['readback'],
@@ -246,12 +279,11 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
             candidate = private / (source.stem + '.doc')
             private_source = private / (source.stem + '.docx')
             input_bytes = source_bytes
+            footer_variants = ()
             if ai_notice:
-                from wps_ai_notice import mark_private_docx, notice_count, verify_notice
-                from read_wps import read_bytes
-                if not notice_count(source_payload):
-                    input_bytes = mark_private_docx(source_bytes)
-                verify_notice(read_bytes(input_bytes, reading_mode='standard', hidden_text='exclude'))
+                from wps_docx_footer import mark_private_docx, verify_private_docx
+                input_bytes = mark_private_docx(source_bytes)
+                footer_variants = verify_private_docx(input_bytes)
             private_source.write_bytes(input_bytes)
             command = [soffice_path, '-env:UserInstallation=' + (private / 'profile').as_uri(), '--headless',
                        '--convert-to', 'doc:MS Word 97', '--outdir', str(private), str(private_source)]
@@ -264,7 +296,8 @@ def convert_docx_to_wps_libreoffice(docx_path, output_path=None, custom_soffice=
             if process.returncode != 0:
                 return {'status': 'conversion-failed', 'error': 'LibreOffice conversion failed', **execution}
             result = _publish_conversion(candidate, target, source, source_bytes, source_payload,
-                                         'ms_doc_subset', 'libreoffice', ai_notice=ai_notice)
+                                         'ms_doc_subset', 'libreoffice', ai_notice=ai_notice,
+                                         footer_variants=footer_variants)
             result.update(execution)
             workspace.retain_for_archive(result)
             return result
@@ -345,15 +378,23 @@ def verify_readback(wps_path, read_wps_script=None, *, publication=None):
     script = Path(__file__).with_name('read_wps.py').resolve()
     if read_wps_script and Path(read_wps_script).resolve() != script:
         return {'status': 'error', 'error': 'Use the bundled read_wps.py for export verification'}
-    from read_wps import encode_result, read
-    from wps_access import ParseError
+    from read_wps import encode_result, read, read_bytes
+    from wps_access import ParseError, read_input
     from wps_task_paths import ACTIVE, TaskPaths, TaskTemporaryDirectory, verify_delivery_output
     access = ACTIVE.get()
     directory = access.root if access is not None else path.parent
 
     def run_reader(source):
         try:
-            payload = read(source, reading_mode='standard')
+            details = publication or {}
+            mode = details.get('ai_notice_readback_mode', 'standard')
+            if details.get('ai_notice_verified') and details.get('output_format') == 'rtf':
+                from wps_ai_notice import clear_verified_footer_omissions
+                data = read_input(source)
+                payload = read_bytes(data, source=str(source), reading_mode=mode)
+                clear_verified_footer_omissions(payload, data)
+            else:
+                payload = read(source, reading_mode=mode)
             encode_result(payload)
         except (ParseError, OSError, ValueError):
             return {'status': 'readback-error', 'error': 'Bundled reader could not verify the output', 'returncode': 1, 'stderr': ''}

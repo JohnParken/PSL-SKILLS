@@ -6,9 +6,7 @@ import csv
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
-import os
 from pathlib import Path
-import secrets
 import struct
 import sys
 from xml.etree import ElementTree as ET
@@ -16,18 +14,14 @@ import zipfile
 
 
 def _run_write_probe():
-    name = f'.tl-xlsx-probe-{secrets.token_hex(8)}.tmp'
-    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
-    fd = os.open(name, flags, 0o600)
+    from _artifact_runtime.archive_delivery import environment_check
+    from _artifact_runtime.controlled_cleanup import TaskFiles
+
     try:
-        with os.fdopen(fd, 'wb+') as handle:
-            handle.write(b'ok')
-            handle.flush()
-            handle.seek(0)
-            if handle.read() != b'ok':
-                raise ValueError('Write probe readback mismatch')
-    finally:
-        Path(name).unlink(missing_ok=True)
+        with TaskFiles():
+            environment_check()
+    except RuntimeError as exc:
+        raise ValueError(str(exc)) from exc
     return 'passed'
 
 
@@ -514,9 +508,9 @@ def _run_validated(core, args, parser, cache):
             if result['status'] != 'failed':
                 result['sha256'] = book.save(args.output, ai_notice=args.ai_notice,
                                              ai_notice_cell=args.ai_notice_cell)
+                result.update(book.publication)
                 if getattr(book, 'ai_notice_result', None) is not None:
                     result['ai_notice'] = book.ai_notice_result
-                result['output_written'] = True
                 result['output'] = args.output
                 if (preserve_special_caches and result['status'] == 'incomplete'
                         and result['issues'] and all(issue['code'] == 'unsupported'
@@ -528,26 +522,21 @@ def _run_validated(core, args, parser, cache):
             if omitted > 0:
                 result['issues'] = sampled
                 result['omitted_count'] = omitted
-        if args.command in ('create', 'edit', 'calculate') and result.get('output_written'):
+        if args.command in ('create', 'edit', 'calculate'):
             finish_delivery(result, args.output, [getattr(args, field, None) for field in
-                                                  ('input', 'spec', 'appearance', 'column_widths')],
-                            expected_sha256=result.get('sha256'))
+                                                  ('input', 'spec', 'appearance', 'column_widths')])
         if args.command == 'read':
             result = _emit_read_result(result, cache=cache)
         elif args.command in ('preview', 'batch-summary', 'pandas-profile', 'audit-formulas', 'check-layout'):
             from tl_content_page import encode_compact
             print(encode_compact(result), flush=True)
         else:
-            delivery = result.get('delivery')
-            compact_written_result = (
-                (result.get('status') in ('edited', 'incomplete') or is_written_partial_edit(result))
-                and isinstance(delivery, dict)
-                and not delivery.get('temporary_residuals')
-            )
             if (args.command in ('create', 'edit', 'calculate')
                     and not getattr(args, 'verbose', False)
-                    and result.get('output_written')
-                    and (result.get('status') == 'calculated_subset' or compact_written_result)):
+                    and result.get('output_written') is True
+                    and result.get('cleanup_complete') is True
+                    and result.get('publication_outcome') == 'published_verified'
+                    and (result.get('status') in ('calculated_subset', 'edited', 'incomplete') or is_written_partial_edit(result))):
                 print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')), flush=True)
             else:
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
@@ -558,7 +547,7 @@ def _run_validated(core, args, parser, cache):
             return 1
         if status == 'incomplete':
             return 2
-        if status == 'partial':
+        if status == 'partial' or result.get('business_cleanup_complete') is False:
             return 3
         return 0
     except WorksheetSelectionError as exc:
@@ -584,6 +573,10 @@ def _run_validated(core, args, parser, cache):
     except (ValueError, csv.Error, LookupError, OSError, struct.error, OverflowError, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:
         status = 'unsupported' if type(exc).__name__ == 'UnsupportedInputError' else 'failed'
         result = {'status': status, 'output_written': False, 'message': str(exc)}
+        publication = getattr(exc, 'publication', None)
+        if publication is not None and args.command in ('create', 'edit', 'calculate'):
+            result.update(publication)
+            finish_delivery(result, args.output)
         if args.command == 'check':
             result.update(check_kind='environment', artifact_validation='not_run')
         if args.command == 'read':

@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from _artifact_runtime import archive_delivery as archive
-from xlsx_delivery import finish_delivery
+from xlsx_delivery import finish_delivery, publish_output_bytes
 
 
 class ArchiveSyncTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class ArchiveSyncTests(unittest.TestCase):
         self.environment = patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': json.dumps(
             {'commonParam': [{'name': 'questionId', 'value': 'test'}]})})
         self.environment.start()
-        Path('report.csv').write_bytes(b'original')
+        self.publication = publish_output_bytes('report.csv', b'original')
 
     def tearDown(self):
         self.environment.stop()
@@ -48,16 +48,14 @@ class ArchiveSyncTests(unittest.TestCase):
         for kind in ('source', 'archive'):
             with self.subTest(kind=kind):
                 name = kind + '.csv'
-                Path(name).write_bytes(b'original')
+                publication = publish_output_bytes(name, b'original')
                 def change_after_copy(*args, **kwargs):
                     target = real_copy(*args, **kwargs)
                     Path(name if kind == 'source' else target).write_bytes(b'changed')
                     return target
                 with patch.object(archive, '_copy_main_to_archive', side_effect=change_after_copy):
-                    result = finish_delivery(
-                        {'status': 'calculated', 'sentinel': 42}, name,
-                        expected_sha256=hashlib.sha256(Path(name).read_bytes()).hexdigest())
-                self.assertEqual(result['status'], 'calculated')
+                    result = finish_delivery({'status': 'exported', 'sentinel': 42, **publication}, name)
+                self.assertEqual(result['status'], 'exported')
                 self.assertEqual(result['sentinel'], 42)
                 delivery = result['delivery']
                 self.assertEqual(delivery['archive_status'], 'failed')
@@ -78,32 +76,77 @@ class ArchiveSyncTests(unittest.TestCase):
                 self.assertEqual(Path('report.csv').read_bytes(), b'original')
 
     def test_wrapper_exception_and_skip_keep_business_result_and_notice(self):
-        digest = hashlib.sha256(Path('report.csv').read_bytes()).hexdigest()
         with patch('xlsx_delivery.archive_delivery', side_effect=RuntimeError('injected')):
-            result = finish_delivery({'status': 'success'}, 'report.csv', expected_sha256=digest)
+            result = finish_delivery({'status': 'success', **self.publication}, 'report.csv')
         self.assertEqual(result['status'], 'success')
         self.assertEqual(result['delivery']['archive_status'], 'failed')
         self.assertEqual(result['delivery']['archive_message'], '归档未完成')
         self.assertIn('archive_user_notice', result['delivery'])
-        self.assertIsNone(result['cleanup_complete'])
+        self.assertTrue(result['cleanup_complete'])
         with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': 'invalid'}):
-            result = finish_delivery({'status': 'success'}, 'report.csv', expected_sha256=digest)
+            result = finish_delivery({'status': 'success', **self.publication}, 'report.csv')
         self.assertEqual(result['delivery']['archive_status'], 'failed')
         self.assertIs(result['delivery']['files'][0]['archive_verified'], False)
 
-    def test_missing_publication_digest_fails_without_copying(self):
-        cases = ({'status': 'success'}, {'status': 'success', 'sha256': 'not-a-sha256'})
-        for published in cases:
-            with self.subTest(published=published):
+    def test_unready_publication_names_all_blockers_before_archiving(self):
+        cases = (
+            ('status', 'failed', 'business_result_not_accepted'),
+            ('output_written', False, 'final_output_not_published'),
+            ('publication_verification', 'failed', 'publication_not_verified'),
+        )
+        for field, value, reason in cases:
+            with self.subTest(field=field), patch('xlsx_delivery.archive_delivery') as copy:
+                published = {'status': 'success', **self.publication, field: value}
                 result = finish_delivery(published, 'report.csv')
                 self.assertEqual(result['archive_status'], 'failed')
-                self.assertTrue(result['archive_attempted'])
-                self.assertFalse(result['archive_verified'])
-                self.assertEqual(result['delivery']['reason_code'], 'archive_publication_digest_required')
-                self.assertIs(result['delivery']['files'][0]['archive_verified'], False)
-                self.assertNotIn('sha256', result)
-                self.assertTrue(result['cleanup_complete'])
+                self.assertFalse(result['archive_attempted'])
+                self.assertFalse(result['same_turn_edit_ready'])
+                self.assertEqual(result['delivery']['reason_code'], 'delivery_not_ready')
+                self.assertEqual(result['delivery']['blocking_reasons'], [reason])
+                self.assertEqual(result['delivery']['files'][0]['output'], 'report.csv')
+                copy.assert_not_called()
         self.assertFalse(Path('output').exists())
+
+    def test_missing_or_invalid_publication_digest_fails_without_copying(self):
+        for digest in (None, 'not-a-sha256'):
+            with self.subTest(digest=digest), patch('xlsx_delivery.archive_delivery') as copy:
+                published = {'status': 'success', **self.publication, 'published_sha256': digest}
+                result = finish_delivery(published, 'report.csv')
+                self.assertEqual(result['delivery']['reason_code'], 'delivery_verification_failed')
+                self.assertEqual(result['delivery']['diagnostic_code'], 'publication_evidence_missing')
+                self.assertNotIn('sha256', result)
+                copy.assert_not_called()
+        self.assertFalse(Path('output').exists())
+
+    def test_same_bytes_under_a_new_inode_do_not_reuse_publication(self):
+        name = Path('report.csv')
+        original = name.rename('original.csv')
+        name.write_bytes(original.read_bytes())
+        with patch('xlsx_delivery.archive_delivery') as copy:
+            result = finish_delivery({'status': 'exported', **self.publication}, name)
+        copy.assert_not_called()
+        self.assertEqual(result['delivery']['diagnostic_code'], 'publication_type_or_size_changed')
+        self.assertFalse(result['archive_verified'])
+        self.assertFalse(Path('output').exists())
+
+    def test_replacement_after_archive_loses_verification_without_rollback(self):
+        real_archive = archive.archive_delivery
+
+        def replace_after_archive(outputs, protected, *, expected_sha256):
+            delivery = real_archive(outputs, protected, expected_sha256=expected_sha256)
+            self.assertTrue(delivery['archive_verified'])
+            original = Path(outputs[0]).rename('original.csv')
+            Path(outputs[0]).write_bytes(original.read_bytes())
+            return delivery
+
+        with patch('xlsx_delivery.archive_delivery', side_effect=replace_after_archive):
+            result = finish_delivery({'status': 'exported', **self.publication}, 'report.csv')
+        self.assertEqual(result['archive_status'], 'failed')
+        self.assertFalse(result['archive_verified'])
+        self.assertFalse(result['same_turn_edit_ready'])
+        self.assertEqual(result['delivery']['completed_count'], 0)
+        self.assertEqual(Path('output/test/report.csv').read_bytes(), b'original')
+        self.assertEqual(Path('report.csv').read_bytes(), b'original')
 
     def test_readonly_standalone_install_needs_no_neighbor_skill(self):
         source = Path(__file__).resolve().parents[2]
@@ -118,10 +161,10 @@ class ArchiveSyncTests(unittest.TestCase):
             for path in directories:
                 path.chmod(0o555)
             code = ('import sys,json; sys.path.insert(0,sys.argv[1]); '
-                    'from xlsx_delivery import finish_delivery; '
-                    'print(json.dumps(finish_delivery({"status":"success","sha256":sys.argv[2]},"report.csv")))')
-            digest = hashlib.sha256(Path('report.csv').read_bytes()).hexdigest()
-            result = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(install / 'scripts'), digest],
+                    'from xlsx_delivery import finish_delivery,publish_output_bytes; '
+                    'publication=publish_output_bytes("standalone.csv",b"original"); '
+                    'print(json.dumps(finish_delivery({"status":"exported",**publication},"standalone.csv")))')
+            result = subprocess.run([sys.executable, '-I', '-B', '-c', code, str(install / 'scripts')],
                                     capture_output=True, text=True, env={**os.environ, 'PATH': ''}, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(json.loads(result.stdout)['delivery']['files'][0]['archive_verified'])

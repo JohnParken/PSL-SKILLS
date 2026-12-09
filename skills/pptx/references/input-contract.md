@@ -13,7 +13,9 @@
 | `width` / `height` | 数值（非布尔），默认 `1280`×`720`，每边 `96–5376` px |
 | `text_flow` / `native_objects` | `preserve`（默认）/`reflow`/`split`（字体度量随包提供，不查系统字体）；原生图/表要求 `native_objects: true`（默认） |
 | `sanitize_control_chars` | 默认 `false`；设 `true` 将 JSON 中 XML 1.0 非法控制符替换为空格并在回执报告 `sanitized_control_chars` |
-| `slides[].layout` / `notes` | 10 种内置版式字段见 `<skill-root>/SKILL.md`（含 `image` 图文混排）；`notes` 纯文本 ≤200000 字符（不解释 Markdown） |
+| `slides[].layout` / `notes` | 16 种内置版式及字段见 `<skill-root>/references/creation.md#内置版式速览`；`notes` 纯文本 ≤200000 字符（不解释 Markdown） |
+
+新增 `process`、`layers`、`quadrant`、`funnel`、`comparison`、`closing` 继续使用现有 `psl.pptx.v1`。图示中的图标仅按内置名称选择。新字段的类型、数量、未知键和枚举在创建前校验，版面容量不足通过 `layout_warnings` 报告。统计图表与带数值的指标只写入已核验数据。
 
 - **输入预算**：配置 ≤32 MiB、单页 SVG ≤8 MiB、全稿展开与原生对象预留保守预算 128 MiB；单页预计展开节点 ≤20000、源及展开深度 ≤128（引用展开前查循环、缺失与重名 ID）；公式先按编译结构、UTF-8 字节与样式成本加 64 KiB 预留（保守估算可能先于字面大小拒绝）。
 

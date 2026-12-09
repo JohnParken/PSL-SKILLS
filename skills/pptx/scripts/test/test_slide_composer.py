@@ -13,6 +13,8 @@ import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
+from diagram_cases import diagram_slides
+
 import test_workflow
 from test_workflow import NAMESPACES, parts
 
@@ -24,6 +26,104 @@ class SlideComposerTests(unittest.TestCase):
     tearDown = test_workflow.WorkflowTests.tearDown
     invoke = test_workflow.WorkflowTests.invoke
     assert_failure = test_workflow.WorkflowTests.assert_failure
+
+    def test_diagrams_compile_to_editable_geometry_in_four_themes(self):
+        for theme in ("business_blue", "slate_dark", "executive_light", "emerald_clean"):
+            with self.subTest(theme=theme):
+                slides = diagram_slides()
+                process, result = self.invoke("create", "-", f"{theme}.pptx", "--readback",
+                                              payload={"schema": "psl.pptx.v1", "theme": theme,
+                                                       "width": 960, "height": 540, "slides": slides})
+                self.assertEqual(process.returncode, 0, result)
+                self.assertNotIn("layout_warnings", result)
+                package = parts((self.root / f"{theme}.pptx").read_bytes())
+                self.assertFalse(any(name.startswith("ppt/media/") for name in package))
+                for index, (slide, expected) in enumerate(zip(
+                    slides, ("确认范围 & <输入>", "能力装配", "投入", "12 项", "跨节点恢复", "研发团队"),
+                ), 1):
+                    root = ET.fromstring(package[f"ppt/slides/slide{index}.xml"])
+                    text = [node.text for node in root.findall(".//a:t", NAMESPACES)]
+                    self.assertIn(slide["title"], text)
+                    self.assertIn(expected, text)
+                    self.assertTrue(root.findall(".//a:custGeom", NAMESPACES), slide["layout"])
+                    if slide["layout"] in ("layers", "funnel", "closing"):
+                        self.assertTrue(root.findall(".//a:gradFill", NAMESPACES), slide["layout"])
+
+    def test_icons_and_metric_indicators_remain_native(self):
+        from pptx_core.slide_icons import ICON_PATHS
+
+        icons = list(ICON_PATHS)
+        self.assertGreaterEqual(len(icons), 12)
+        slides = [
+            {"layout": "bullets", "title": "要点", "bullets": [
+                {"text": icon, "icon": icon} for icon in icons[:8]]},
+            {"layout": "bullets", "title": "更多要点", "bullets": [
+                {"text": icon, "icon": icon} for icon in icons[8:]] + ["旧格式"]},
+            {"layout": "cards", "title": "能力", "cards": [
+                {"heading": "规则", "icon": "shield", "badge": "审核"}, {"heading": "动作", "icon": "bolt"}]},
+            {"layout": "metrics", "title": "指标", "metrics": [
+                {"label": direction, "value": f"{progress:.0%}", "progress": progress,
+                 "trend": direction, "icon": "chart"}
+                for direction, progress in zip(("up", "down", "flat"), (0, 0.5, 1))]},
+        ]
+        process, result = self.invoke("create", "-", "icons.pptx", payload={
+            "schema": "psl.pptx.v1", "slides": slides})
+        self.assertEqual(process.returncode, 0, result)
+        self.assertNotIn("layout_warnings", result)
+        package = parts((self.root / "icons.pptx").read_bytes())
+        for index, expected in enumerate((8, len(icons) - 8, 2, 6), 1):
+            root = ET.fromstring(package[f"ppt/slides/slide{index}.xml"])
+            glyphs = [shape for shape in root.findall(".//p:spPr", NAMESPACES)
+                      if shape.find("a:custGeom", NAMESPACES) is not None
+                      and shape.find("a:noFill", NAMESPACES) is not None
+                      and shape.find("a:ln[@cap='rnd']/a:solidFill", NAMESPACES) is not None]
+            self.assertEqual(len(glyphs), expected)
+        metric_xml = ET.fromstring(package["ppt/slides/slide4.xml"])
+        bars = [int(extent.get("cx")) for extent in metric_xml.findall(".//a:xfrm/a:ext", NAMESPACES)
+                if int(extent.get("cy")) == 5 * 9525]
+        self.assertEqual(len(bars), 5)
+        self.assertAlmostEqual(min(bars) * 2, max(bars), delta=100)
+
+    def test_diagram_field_and_count_validation_and_overflow_warnings(self):
+        from copy import deepcopy
+
+        cases = [
+            (0, {"steps": [{"title": "单步"}]}, "steps"),
+            (0, {"steps": [{"title": "开始", "icon": "external"}, {"title": "结束"}]}, "icon"),
+            (1, {"layers": [{"name": "入口", "items": []}, {"name": "执行", "items": ["运行"]}]}, "items"),
+            (1, {"layers": [{"name": "入口", "items": ["有效"], "color": "blue"}] * 2}, "layers[1]"),
+            (2, {"quadrants": [{"title": "少一项"}] * 3}, "quadrants"),
+            (3, {"stages": [{"label": "阶段", "value": True}] * 3}, "value"),
+            (3, {"stages": [{"label": "阶段"}] * 6}, "stages"),
+            (4, {"highlight": "both"}, "highlight"),
+            (5, {"summary": "无此字段"}, "summary"),
+        ]
+        slides = diagram_slides()
+        for index, fields, fragment in cases:
+            with self.subTest(fields=fields):
+                result = self.assert_failure("create", "-", "invalid.pptx", "--dry-run", payload={
+                    "schema": "psl.pptx.v1", "slides": [{**slides[index], **fields}]})
+                self.assertIn(fragment, str(result))
+        for field, value in (("progress", True), ("progress", 1.1), ("trend", []), ("icon", None)):
+            with self.subTest(field=field, value=value):
+                result = self.assert_failure("create", "-", "invalid.pptx", "--dry-run", payload={
+                    "schema": "psl.pptx.v1", "slides": [{"layout": "metrics", "title": "指标",
+                    "metrics": [{"label": "指标", "value": "1", field: value}]}]})
+                self.assertIn(field, str(result))
+
+        crowded = deepcopy(slides)
+        long = "较长的内容用于检查溢出" * 80
+        crowded[0]["steps"][0]["detail"] = long
+        crowded[1]["layers"][0]["items"][0] = long
+        crowded[2]["quadrants"][0]["detail"] = long
+        crowded[3]["stages"][0]["detail"] = long
+        crowded[4]["left"]["bullets"] = [long] * 8
+        crowded[5]["subtitle"] = long
+        process, result = self.invoke("create", "-", "crowded.pptx", "--dry-run", payload={
+            "schema": "psl.pptx.v1", "slides": crowded})
+        self.assertEqual(process.returncode, 0, result)
+        self.assertEqual({item["slide"] for item in result["layout_warnings"]}, set(range(1, 7)))
+        self.assertTrue(any(item["code"] == "bullets_overflow" for item in result["layout_warnings"]))
 
     def _deck(self, theme: str = "business_blue") -> dict:
         return {

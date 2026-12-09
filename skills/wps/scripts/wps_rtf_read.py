@@ -122,9 +122,9 @@ def _finalize_rtf_result(parser: RtfStreamParser, limits: Dict[str, int]) -> Dic
     }
 
 
-def parse_rtf_bytes(data: bytes, max_bytes: int = MAX_RTF_BYTES, *, hidden_text='include', revisions=None,
-                    object_policy='placeholder', include_related=False) -> Dict[str, Any]:
-    """Parse raw bytes of an RTF document into structured paragraphs and tables."""
+def _parse_rtf_bytes_with_parser(data: bytes, max_bytes: int = MAX_RTF_BYTES, *, hidden_text='include', revisions=None,
+                                 object_policy='placeholder', include_related=False):
+    """Internal variant retaining bounded destination spans for scoped writers."""
     if not isinstance(data, (bytes, bytearray)):
         raise ValueError("RTF input must be bytes or bytearray")
     if len(data) > max_bytes:
@@ -150,7 +150,17 @@ def parse_rtf_bytes(data: bytes, max_bytes: int = MAX_RTF_BYTES, *, hidden_text=
         data, hidden_text=hidden_text, revisions=revisions,
         object_policy=object_policy, include_related=include_related, limits=limits,
     ).parse()
-    return _finalize_rtf_result(parser, limits)
+    return _finalize_rtf_result(parser, limits), parser
+
+
+def parse_rtf_bytes(data: bytes, max_bytes: int = MAX_RTF_BYTES, *, hidden_text='include', revisions=None,
+                    object_policy='placeholder', include_related=False) -> Dict[str, Any]:
+    """Parse raw bytes of an RTF document into structured paragraphs and tables."""
+    result, _ = _parse_rtf_bytes_with_parser(
+        data, max_bytes, hidden_text=hidden_text, revisions=revisions,
+        object_policy=object_policy, include_related=include_related,
+    )
+    return result
 
 
 def _related_text(candidate):

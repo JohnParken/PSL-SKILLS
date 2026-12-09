@@ -496,7 +496,7 @@ def _convert_docx_to_rtf_candidate(docx_path, output_path, *, ai_notice=False):
     if read_input(in_path) != source_bytes:
         raise ValueError('Source changed during conversion')
     from wps_content_validation import validate_content
-    from wps_output_contract import require_output_bytes
+    from wps_output_contract import inspect_output_bytes
     raw_text = lambda p: ''.join(run.text for run in p.runs)
     expected_text = []
     for element in rtf_doc.elements:
@@ -510,13 +510,16 @@ def _convert_docx_to_rtf_candidate(docx_path, output_path, *, ai_notice=False):
     if normalize(source_text) != normalize(expected_text):
         raise ValueError('DOCX readable content differs from conversion plan; original target preserved')
     if ai_notice:
-        from wps_ai_notice import ensure_rtf_notice, verify_notice
+        from wps_ai_notice import ensure_rtf_notice
         ensure_rtf_notice(rtf_doc)
     data = rtf_doc.render().encode('ascii')
-    inspection = require_output_bytes(data, out_path, 'rtf')
     candidate = read_bytes(data, reading_mode='standard')
     if ai_notice:
-        verify_notice(candidate)
+        from wps_ai_notice import clear_verified_footer_omissions
+        clear_verified_footer_omissions(candidate, data)
+    inspection = inspect_output_bytes(data, out_path, 'rtf', reader=lambda _data: candidate)
+    if not inspection['valid']:
+        raise ValueError(inspection.get('error', 'RTF candidate failed output inspection'))
     content_validation = validate_content(rtf_doc, candidate, verify_merges=False)
     from wps_content_validation import validate_format
     format_validation = validate_format(rtf_doc, candidate)

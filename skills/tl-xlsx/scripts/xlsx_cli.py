@@ -15,7 +15,8 @@ import xlsx_match as matching
 import xlsx_lookup as lookup
 import formula_engine as formula
 from xlsx_wps_result import load_result_bytes
-from xlsx_delivery import finish_delivery, validate_output_path, validate_delivery_output
+from _artifact_runtime.archive_delivery import validate_output_path
+from xlsx_delivery import retry_delivery, validate_delivery_output, verify_delivery_output
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, SKILL_NAME
 from _artifact_runtime.archive_delivery import _archive_digest, archive_receipt, valid_publication_sha256
 
@@ -204,15 +205,16 @@ class Session:
             digest = book.save(output)
             require(core.Workbook.load(output).parts == book.parts and _archive_digest(output) == digest,
                     'Written package does not match validated package')
+            verify_delivery_output(output, book.publication)
             return {'output_written': True, 'verification': 'written_package_passed',
-                    'output': str(output), 'delivery_required': True, 'cleanup_complete': True,
+                    'output': str(output), 'delivery_required': True, 'cleanup_complete': book.publication['cleanup_complete'],
                     **archive_receipt({'archive_status': 'not_attempted'}, [output], attempted=False, sha256=digest)}
         if operation == 'delivery':
             output = validate_delivery_output(p['output'])
             digest = p.get('expected_sha256')
             require(valid_publication_sha256(digest), 'Delivery requires the original publication SHA-256')
             result = {'output': str(output)}
-            finish_delivery(result, str(output), p['protected_inputs'], expected_sha256=digest)
+            retry_delivery(result, str(output), p['protected_inputs'], expected_sha256=digest)
             return result
         raise ValueError('Capability not implemented')
 

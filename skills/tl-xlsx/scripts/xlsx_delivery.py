@@ -3,17 +3,22 @@ from collections import defaultdict
 import hashlib
 import os
 from pathlib import Path
+import re
 import secrets
 import stat
 from _artifact_runtime.archive_delivery import (
-    active_edit, authorize_stage, archive_delivery, archive_failure_code, archive_receipt, archive_user_message,
-    archive_user_notice, valid_publication_sha256,
-    validate_input_path, validate_output_path, validate_delivery_output,
+    ARCHIVE_CONTRACT, ArchiveEvidenceError, active_edit, authorize_stage, archive_delivery,
+    archive_failure_code, archive_receipt, valid_publication_sha256, validate_input_path,
+    validate_delivery_output,
 )
 from _artifact_runtime.artifact_files import _paths_alias
+from _artifact_runtime.controlled_cleanup import TaskFiles
 
 MAX_DIAGNOSTIC_SAMPLES = 12
 _MISSING_QUESTION_ID_WARNING = 'Current host questionId is unavailable or invalid; archive not performed'
+_ACCEPTED_WRITES = frozenset({'success', 'calculated_subset', 'edited', 'imported', 'exported', 'validated', 'partial', 'incomplete'})
+_SUCCESSFUL_COPIES = frozenset({'copied', 'already_archived'})
+_STABLE_CODE = re.compile(r'[a-z][a-z0-9_]{0,63}')
 
 
 def compact_issues(issues, limit=MAX_DIAGNOSTIC_SAMPLES):
@@ -67,7 +72,8 @@ def is_written_partial_edit(result):
 def compact_write_receipt(result):
     """Return a concise receipt for clean writes and safely completed partial writes."""
     delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
-    files = delivery.get('files') or []
+    files = delivery.get('files')
+    files = files if isinstance(files, list) else []
     outputs = result.get('final_deliverables')
     if not isinstance(outputs, list):
         outputs = [result['output']] if isinstance(result.get('output'), str) else []
@@ -87,15 +93,10 @@ def compact_write_receipt(result):
         sha256=published_sha256 if len(outputs) == 1 else None))
     if valid_publication_sha256(published_sha256) and 'sha256' not in receipt:
         receipt['sha256'] = published_sha256
-    cleanup = result.get('cleanup')
-    if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
-        receipt['cleanup_complete'] = cleanup['cleanup_complete']
-    elif isinstance(result.get('cleanup_complete'), bool):
-        receipt['cleanup_complete'] = result['cleanup_complete']
-    elif isinstance(delivery.get('cleanup_complete'), bool):
-        receipt['cleanup_complete'] = delivery['cleanup_complete']
-    else:
-        receipt['cleanup_complete'] = None
+    cleanup = result.get('cleanup') if isinstance(result.get('cleanup'), dict) else {}
+    states = (result.get('cleanup_complete'), cleanup.get('cleanup_complete'), delivery.get('cleanup_complete'))
+    receipt['cleanup_complete'] = (False if any(state is False for state in states)
+                                   else True if any(state is True for state in states) else None)
     residuals = delivery.get('temporary_residuals')
     if residuals:
         receipt['archive_temp_residual_count'] = len(residuals)
@@ -103,11 +104,22 @@ def compact_write_receipt(result):
     if result.get('input_warnings'):
         receipt['input_warnings'] = result['input_warnings']
     for key in ('reason_code', 'fallback_reason'):
-        if delivery.get(key):
-            receipt[key] = delivery[key]
-    failures = [{'output': item.get('output') or result.get('output'),
-                 'reason_code': item.get('reason_code') or item.get('error_code')}
-                for item in files if item.get('archive_status') == 'failed']
+        value = _stable_code(delivery.get(key))
+        if value:
+            receipt[key] = value
+    failures = []
+    for name, item in zip(outputs, files):
+        if not isinstance(item, dict):
+            continue
+        if item.get('archive_status') in _SUCCESSFUL_COPIES and item.get('archive_verified') is True:
+            if item.get('output') != name:
+                failures.append({'output': name, 'reason_code': 'archive_output_mismatch'})
+        elif item.get('archive_status') == 'failed':
+            reason = _stable_code(item.get('reason_code')) or _stable_code(item.get('error_code'))
+            failures.append({'output': name, 'reason_code': reason or 'archive_failure_unclassified'})
+    if outputs and not failures and attempted and not receipt['archive_verified']:
+        reason = _stable_code(delivery.get('reason_code')) or 'archive_receipt_unverified'
+        failures = [{'output': name, 'reason_code': reason} for name in outputs]
     if failures:
         receipt['archive_failures'] = failures
     warnings = list(delivery.get('warnings') or [])
@@ -185,52 +197,120 @@ def compact_write_receipt(result):
     return receipt
 
 
-def publish_output_bytes(path: Path, serialized: bytes, *, same_turn_identity: tuple[int, int] | None = None) -> None:
-    """Publish serialized bytes exclusively, or atomically replace a verified same-turn output."""
-    path = Path(path)
-    if same_turn_identity is None:
-        created = False
-        try:
-            with path.open("xb") as output:
-                created = True
-                output.write(serialized)
-        except BaseException:
-            if created:
-                path.unlink(missing_ok=True)
-            raise
-        return
-    if not hasattr(os, "O_NOFOLLOW"):
-        raise ValueError("Safe same-turn replacement requires O_NOFOLLOW")
-    stage = path.with_name(f".xlsx-stage-{secrets.token_hex(12)}.tmp")
-    descriptor = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    tmp_info = os.fstat(descriptor)
-    tmp_id = (tmp_info.st_dev, tmp_info.st_ino)
+def _stable_code(value):
+    return value if isinstance(value, str) and _STABLE_CODE.fullmatch(value) else None
+
+
+def unused_output(value, protected_inputs=()):
+    """Validate a new output against the workspace only; the archive owns its collisions."""
+    path = validate_delivery_output(value, protected_inputs)
+    if os.path.lexists(path):
+        raise ValueError('Output already exists; choose a new filename')
+    return path
+
+
+def _identity(info):
+    return info.st_dev, info.st_ino
+
+
+def _verify_bytes(parent, name, receipt):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)
+    with os.fdopen(os.open(name, flags, dir_fd=parent), 'rb') as stream:
+        before = os.fstat(stream.fileno())
+        size = receipt['file_size']
+        if (not stat.S_ISREG(before.st_mode) or _identity(before) != tuple(receipt['published_identity'])
+                or before.st_size != size):
+            raise ArchiveEvidenceError('File identity or size differs from publication', 'publication_type_or_size_changed')
+        digest = hashlib.sha256()
+        remaining = size
+        while remaining:
+            chunk = stream.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                break
+            digest.update(chunk)
+            remaining -= len(chunk)
+        if remaining or stream.read(1) or digest.hexdigest() != receipt['published_sha256']:
+            raise ArchiveEvidenceError('File bytes differ from publication', 'archive_digest_mismatch')
+        after = os.fstat(stream.fileno())
+        named = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        if (_identity(named) != _identity(after) or not stat.S_ISREG(named.st_mode)
+                or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+                or (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (named.st_size, named.st_mtime_ns, named.st_ctime_ns)):
+            raise ArchiveEvidenceError('File changed during verification', 'archive_source_changed')
+
+
+def verify_delivery_output(output, publication):
+    """Check the original name, inode, size and SHA-256 recorded by the publisher."""
+    path = validate_delivery_output(output)
+    if path.name != publication.get('publication_target'):
+        raise ArchiveEvidenceError('Delivery filename differs from publication', 'publication_name_mismatch')
+    identity = publication.get('published_identity')
+    size = publication.get('file_size')
+    if (not isinstance(identity, (list, tuple)) or len(identity) != 2
+            or any(type(part) is not int for part in identity) or type(size) is not int or size < 0
+            or not valid_publication_sha256(publication.get('published_sha256'))):
+        raise ArchiveEvidenceError('Verified publication evidence is unavailable', 'publication_evidence_missing')
+    with TaskFiles() as task, task.parent(path.name) as (parent, name):
+        _verify_bytes(parent, name, publication)
+
+
+def _remove_stage(parent, stage, identity, state):
     try:
-        with os.fdopen(descriptor, "wb") as stream:
-            descriptor = -1
-            stream.write(serialized)
-            stream.flush()
-            os.fsync(stream.fileno())
-        current_stage = stage.lstat()
-        if (current_stage.st_dev, current_stage.st_ino) != tmp_id or not stat.S_ISREG(current_stage.st_mode):
-            raise ValueError("Staged output identity changed before replacement")
-        try:
-            existing = path.lstat()
-        except FileNotFoundError as exc:
-            raise ValueError("Output disappeared before same-turn replacement") from exc
-        if not stat.S_ISREG(existing.st_mode) or (existing.st_dev, existing.st_ino) != same_turn_identity:
-            raise ValueError("Output changed before same-turn replacement")
-        authorize_stage(active_edit(path), tmp_id, hashlib.sha256(serialized).hexdigest())
-        os.replace(stage, path)
-    finally:
-        if descriptor >= 0:
-            os.close(descriptor)
-        try:
-            rem = stage.lstat()
-            if (rem.st_dev, rem.st_ino) == tmp_id:
-                stage.unlink()
-        except OSError:
-            pass
+        current = os.stat(stage, dir_fd=parent, follow_symlinks=False)
+        if not stat.S_ISREG(current.st_mode) or _identity(current) != identity:
+            raise ValueError('Candidate replaced; unknown file retained')
+        os.unlink(stage, dir_fd=parent)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as exc:
+        state['cleanup_issues'] = [{'reason': str(exc), 'temporary': stage}]
+        return
+    state['cleanup_complete'] = True
+
+
+def publish_output_bytes(path, serialized, *, replace_owned=False):
+    """Publish verified bytes atomically and return evidence from the owned candidate."""
+    path = validate_delivery_output(path)
+    base = active_edit(path) if replace_owned else None
+    state = {'output_written': False, 'publication_target': path.name, 'publication_outcome': 'not_attempted',
+             'publication_verification': 'not_run', 'cleanup_complete': True}
+    stage = f'.xlsx-stage-{secrets.token_hex(12)}.tmp'
+    try:
+        with TaskFiles() as task, task.parent(path.name) as (parent, name):
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            with os.fdopen(os.open(stage, flags, 0o600, dir_fd=parent), 'wb') as stream:
+                identity = _identity(os.fstat(stream.fileno()))
+                state['cleanup_complete'] = False
+                evidence = {'file_size': len(serialized), 'published_identity': identity,
+                            'published_sha256': hashlib.sha256(serialized).hexdigest()}
+                try:
+                    stream.write(serialized)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                    _verify_bytes(parent, stage, evidence)
+                    state.update(output_written=None, publication_outcome='publication_uncertain')
+                    try:
+                        if base is None:
+                            os.link(stage, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+                        else:
+                            authorize_stage(base, identity, evidence['published_sha256'])
+                            os.replace(stage, name, src_dir_fd=parent, dst_dir_fd=parent)
+                    except FileExistsError:
+                        state.update(output_written=False, publication_outcome='not_published_existing_name')
+                        raise
+                    state.update(output_written=True, publication_outcome='published_unverified')
+                    try:
+                        _verify_bytes(parent, name, evidence)
+                    except (OSError, ValueError):
+                        state.update(publication_outcome='published_verification_failed', publication_verification='failed')
+                        raise
+                    state.update(evidence, publication_outcome='published_verified', publication_verification='identity_and_bytes_verified')
+                finally:
+                    _remove_stage(parent, stage, identity, state)
+    except (OSError, ValueError, RuntimeError) as exc:
+        exc.publication = state
+        raise
+    return state
 
 
 def check_edit_source(filename):
@@ -250,35 +330,107 @@ def validate_cli_paths(arguments):
         if value is not None:
             owned = active_edit(value) is not None
             effective_inputs = [item for item in inputs if not _paths_alias(Path(value), item)] if owned else inputs
-            output = validate_delivery_output(value, protected_inputs=effective_inputs)
-            if output.exists() and not owned:
-                raise ValueError('Output already exists; choose a new filename')
+            if owned:
+                validate_delivery_output(value, protected_inputs=effective_inputs)
+            else:
+                unused_output(value, effective_inputs)
 
 
-def finish_delivery(result, output, protected_inputs=(), *, expected_sha256=None):
-    """Archive the exact published bytes; never reconstruct publication identity from disk."""
+def _failed_delivery(outputs, reason, **details):
+    return {'archive_contract': ARCHIVE_CONTRACT, 'archive_status': 'failed', 'reason_code': reason,
+            'requested_count': len(outputs), 'completed_count': 0, 'failed_count': len(outputs),
+            'files': [{'output': str(name), 'archive_output': None, 'archive_status': 'failed',
+                       'archive_verified': False, 'reason_code': reason} for name in outputs],
+            'warnings': [], 'cleanup_complete': True, **details}
+
+
+def archive_verified_outputs(publications, protected_inputs=()):
+    """Archive a verified publication batch with original file identity and digest evidence."""
+    outputs = list(publications)
+    blockers = []
+    for publication in publications.values():
+        if publication.get('status') not in _ACCEPTED_WRITES:
+            blockers.append('business_result_not_accepted')
+        if publication.get('output_written') is not True:
+            blockers.append('final_output_not_published')
+        if publication.get('publication_verification') != 'identity_and_bytes_verified':
+            blockers.append('publication_not_verified')
+    attempted = False
+    delivery = None
+    diagnostic = 'publication_file_verification_failed'
+    active_output = None
+    if blockers:
+        delivery = _failed_delivery(outputs, 'delivery_not_ready', blocking_reasons=list(dict.fromkeys(blockers)))
     try:
-        protected = [Path(p) for p in protected_inputs if p is not None]
-        out_path = Path(output)
-        if active_edit(out_path) is not None:
-            protected = [p for p in protected if not _paths_alias(out_path, p)]
-        if expected_sha256 is None:
-            expected_sha256 = result.get('sha256')
-        delivery = archive_delivery([output], protected, expected_sha256=expected_sha256)
-    except Exception as exc:
-        delivery = {'archive_contract': 'archive-delivery-v2', 'archive_status': 'failed',
-                    'requested_count': 1, 'completed_count': 0, 'failed_count': 1,
-                    'reason_code': 'archive_exception', 'diagnostic_code': archive_failure_code(exc, 'archive_exception'),
-                    'files': [], 'warnings': [str(exc)]}
-        delivery['archive_message'] = archive_user_message(delivery)
-        delivery['archive_user_notice'] = archive_user_notice(delivery)
-    result['delivery'] = delivery
-    if not valid_publication_sha256(expected_sha256):
-        result.pop('sha256', None)
-    result.update(archive_receipt(
-        delivery, [str(output)], attempted=True,
-        sha256=expected_sha256 if valid_publication_sha256(expected_sha256) else None))
-    result['cleanup_complete'] = delivery.get('cleanup_complete')
-    if delivery.get('temporary_residuals'):
-        result['cleanup_complete'] = False
+        if delivery is None:
+            for active_output, publication in publications.items():
+                verify_delivery_output(active_output, publication)
+            protected = [Path(item) for item in protected_inputs if item is not None]
+            for output in outputs:
+                if active_edit(output) is not None:
+                    protected = [item for item in protected if not _paths_alias(Path(output), item)]
+            digests = [item['published_sha256'] for item in publications.values()]
+            attempted = True
+            diagnostic = 'archive_exception'
+            delivery = archive_delivery(outputs, protected, expected_sha256=digests[0] if len(digests) == 1 else digests)
+            diagnostic = 'archive_verification_failed'
+            for active_output, publication in publications.items():
+                verify_delivery_output(active_output, publication)
+            for item in delivery['files']:
+                if item.get('archive_status') in _SUCCESSFUL_COPIES:
+                    active_output = item.get('output')
+                    if active_output not in publications or item.get('sha256') != publications[active_output]['published_sha256']:
+                        raise ArchiveEvidenceError('Archive copy differs from verified publication', 'archive_target_changed')
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+        specific = 'archive_source_missing' if isinstance(exc, FileNotFoundError) else archive_failure_code(exc, diagnostic)
+        if delivery is None:
+            delivery = _failed_delivery(outputs, 'delivery_verification_failed')
+        delivery.update(archive_status='failed', diagnostic_code=specific, diagnostic_output=active_output,
+                        completed_count=0, failed_count=len(outputs))
+        for item in delivery['files']:
+            if item.get('archive_status') in _SUCCESSFUL_COPIES:
+                item.update(archive_status='failed', archive_verified=False, same_turn_edit_ready=False,
+                            reason_code='delivery_verification_failed')
+        delivery['warnings'].append(str(exc))
+    digest = publications[outputs[0]].get('published_sha256') if len(outputs) == 1 else None
+    delivery.update(archive_receipt(delivery, outputs, attempted=attempted, sha256=digest))
+    return delivery
+
+
+def finish_delivery(result, output, protected_inputs=(), *, publication=None):
+    """Record automatic delivery while preserving the producer's business status."""
+    publication = result if publication is None else publication
+    delivery = archive_verified_outputs({str(output): publication}, protected_inputs)
+    fields = archive_receipt(delivery, [str(output)], attempted=delivery['archive_attempted'],
+                             sha256=publication.get('published_sha256'))
+    if publication.get('publication_verification') != 'identity_and_bytes_verified' or publication.get('output_written') is not True:
+        fields['final_deliverables'] = []
+    business_complete = publication.get('cleanup_complete') is not False
+    result.update(fields, delivery=delivery, business_cleanup_complete=business_complete,
+                  cleanup_complete=business_complete and delivery.get('cleanup_complete') is True)
+    return result
+
+
+def retry_delivery(result, output, protected_inputs, *, expected_sha256):
+    """Archive an already published file using the digest supplied by the public protocol."""
+    names = [str(output)]
+    try:
+        delivery = archive_delivery(names, protected_inputs, expected_sha256=expected_sha256)
+    except (OSError, ValueError, RuntimeError) as exc:
+        delivery = _failed_delivery(names, 'archive_exception',
+                                    diagnostic_code=archive_failure_code(exc, 'archive_exception'),
+                                    warnings=[str(exc)], cleanup_complete=None)
+    fields = archive_receipt(delivery, names, attempted=True, sha256=expected_sha256)
+    delivery.update(fields)
+    result.update(fields, delivery=delivery, cleanup_complete=delivery.get('cleanup_complete'))
+    return result
+
+
+def write_failure(exc, output):
+    """Preserve the stage, publication and cleanup evidence if the publisher raised."""
+    result = {'status': 'failed', 'output_written': False, 'message': str(exc)}
+    publication = getattr(exc, 'publication', None)
+    if publication is not None:
+        result.update(publication)
+        finish_delivery(result, output)
     return result

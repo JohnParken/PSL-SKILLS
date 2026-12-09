@@ -1,7 +1,7 @@
 ---
 name: pptx
-version: "20261205.0646.3600"
-description: 创建可编辑的 PPTX 演示文稿，或按受限 SVG 生成幻灯片；也可有界提取既有 PPTX 的正文、备注、表格和图表保存值。支持内置版式，不提供任意既有稿件编辑、公式保真、渲染、OCR 或 .ppt/.pot 处理。
+version: "20261209.1742.5087"
+description: 按内置版式或受限 SVG 创建可编辑的 PPTX 演示文稿，适合用原生图表、指标卡、流程图、分层架构与对比图示呈现已确认的材料。也可有界读取既有 PPTX 的正文、备注、表格和图表保存值。用于新建和读取，不支持任意编辑旧稿或客户端渲染。
 ---
 
 # PPTX 创建与内容读取
@@ -40,11 +40,18 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 最短任务路径
 
-- **创建：** 自检 `check --write-probe` 后，用 `layout` JSON 经 stdin 创建并回读。所有最终交付 PPTX 必须带 `--ai-notice`；它在每张幻灯片右下角（与已有角落内容冲突时优先左下角）加入可选择文字“本内容由AI生成，仅供参考。”。封面使用 `cover`，表格页直接填写 `columns` 和 `rows`。更多版式、大表或已有配置的 `--dry-run` 见 `<skill-root>/references/creation.md`。自定义 SVG、图片、合并格、公式先看 `<skill-root>/references/input-contract.md`，需要示例再读 `<skill-root>/assets/example.json`。
+- **创建：** 自检 `check --write-probe` 后，用 `layout` JSON 经 stdin 创建并回读。所有最终交付 PPTX 必须带 `--ai-notice`；它在每张幻灯片右下角（与已有角落内容冲突时优先左下角）加入可选择文字“本内容由AI生成，仅供参考。”。按下列原则选择版式。表格页直接填写 `columns` 和 `rows`。更多版式、大表或已有配置的 `--dry-run` 见 `<skill-root>/references/creation.md`。自定义 SVG、图片、合并格、公式先看 `<skill-root>/references/input-contract.md`，需要示例再读 `<skill-root>/assets/example.json`。
 - **读取：** 自检 `check` 后，先 `inspect report.pptx --summary` 总览；再默认 32 KiB 整页分页与 `compact` 视图按需读。用 `--notes include` 读取讲者备注。`inspect` 默认启用工业级只读兼容（自动兼容音视频/损坏插图、非规范外链、悬空 Override/非核心关系、重复形状 ID、备注瑕疵/空演示文稿、非 XLSX 嵌入/坏图表工作簿、单页 XML 损坏及 Office 元数据瑕疵，降级 `partial`/退出 3 并输出诊断；宏、ActiveX、XXE、加密包与资源上限仍硬阻断）。需严格只读审计时加 `--strict`（`--allow-office-compat` 保留兼容）。单页自身超出预算时，CLI 自动改用无损页内片段；按原命令带回游标续读，片段完成后继续整页分页。需要时仍可显式用 `--within-slide` 对所有选中页分片。可用 `--slides` 精读、`--search` 定位、`validate` 仅验结构。范围、分页、分片及显式只读兼容见 `<skill-root>/references/bounded-reading.md`；表图字段查 `<skill-root>/references/reading-content.md`。仅做来源审查才读 `<skill-root>/references/provenance.md`。
 
+**默认图表与图示优先**
+
+1. 源材料有真实可核验的对比、趋势、占比或分布数值时，优先用原生 `chart`（`column`、`bar`、`line`、`area`、`pie`、`doughnut`、`scatter`）或 `metrics` 指标卡呈现数据。
+2. 流程、分层架构、优先级、筛选、方案对比和并列要点，按内容优先选 `process`、`timeline`、`layers`、`quadrant`、`funnel`、`comparison`、`cards` 或 `two_column`，避免连续多页纯 `bullets`。
+3. 缺少真实数值时用矢量结构图示，禁止编造数据、进度或趋势。结构漏斗可省略数值。
+4. 完整演示稿建议用 `cover` 开场、`closing` 收尾。回执若有 `layout_warnings`，按字段精简或拆页后复核。
+
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - deck.pptx --ai-notice --readback <<'JSON'\n{\"schema\":\"psl.pptx.v1\",\"slides\":[{\"layout\":\"bullets\",\"title\":\"季度结论\",\"bullets\":[\"跟进核心指标\"]}]}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" create - deck.pptx --ai-notice --readback <<'JSON'\n{\"schema\":\"psl.pptx.v1\",\"slides\":[{\"layout\":\"cover\",\"title\":\"交付方案\"},{\"layout\":\"process\",\"title\":\"实施路径\",\"steps\":[{\"title\":\"确认范围\",\"icon\":\"target\"},{\"title\":\"验收交付\",\"icon\":\"check\"}]},{\"layout\":\"closing\",\"title\":\"交流与讨论\"}]}\nJSON\n")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/pptx.py\" inspect report.pptx --summary")
 ```
 

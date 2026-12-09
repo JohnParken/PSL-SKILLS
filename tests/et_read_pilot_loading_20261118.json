@@ -470,21 +470,21 @@
           },
           {
             "path": "wps/SKILL.md",
-            "chars": 7367,
-            "bytes": 13806,
-            "sha256": "e423d3ddda2f2a71fd6259e7c790f3e07a37834d591a1e046ef82dd56d67139e",
+            "chars": 7401,
+            "bytes": 13888,
+            "sha256": "dc2b5cb334f8a1025368a3ed32b43c1b956acabe9cb81bc331ddedc3e946fc50",
             "tokens": null
           }
         ],
         "read_events": 2,
         "unique_files": 2,
-        "chars": 13328,
-        "bytes": 25153,
+        "chars": 13362,
+        "bytes": 25235,
         "tokens": null
       },
       "delta_after_minus_before": {
-        "chars": -13421,
-        "bytes": -29478,
+        "chars": -13387,
+        "bytes": -29396,
         "read_events": 0
       }
     }

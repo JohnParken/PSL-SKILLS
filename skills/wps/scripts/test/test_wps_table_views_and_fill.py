@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
@@ -225,11 +226,13 @@ class KeyedFillTests(unittest.TestCase):
         receipt = json.loads(process.stdout)
         self.assertTrue(receipt['ai_notice_verified'])
         output = self.directory / 'output.rtf'
-        parsed = read_bytes(output.read_bytes(), reading_mode='standard')
+        parsed = read_bytes(output.read_bytes(), reading_mode='standard', include_related=True)
         rows = [[cell['text'] for cell in row] for row in parsed['tables'][0]['rows']]
         self.assertEqual(rows[2][2:], ['0.00', ''])
         self.assertEqual(rows[3][2:], ['', '3'])
-        self.assertIn('本内容由AI生成，仅供参考。', parsed['text'])
+        self.assertNotIn('本内容由AI生成，仅供参考。', parsed['text'])
+        footer, = [story for story in parsed['related_stories'] if story['type'] == 'footer']
+        self.assertEqual(footer['paragraphs'].count('本内容由AI生成，仅供参考。'), 1)
         self.assertEqual(self.source.read_bytes(), _source_table())
 
     def test_business_default_page_numbering_allows_cli_keyed_fill(self):
@@ -241,6 +244,8 @@ class KeyedFillTests(unittest.TestCase):
         })
         source_spec = {
             'theme': 'business',
+            'page_numbering': True,
+            'footer_text': '业务自定义页脚',
             'blocks': [{
                 'type': 'table', 'header_rows': [0, 1], 'repeat_header': False,
                 'col_widths': [80, 80, 100, 100],
@@ -276,11 +281,14 @@ class KeyedFillTests(unittest.TestCase):
 
             source = root / source_name
             source_bytes = source.read_bytes()
-            source_read = read_bytes(source_bytes, reading_mode='standard')
-            self.assertEqual(source_read['status'], 'ok')
-            self.assertNotIn(b'\\fldinst PAGE', source_bytes)
+            source_read = read_bytes(source_bytes, reading_mode='standard', include_related=True)
+            self.assertEqual(source_read['status'], 'partial')
+            self.assertIn(b'\\fldinst PAGE', source_bytes)
             notice = '本内容由AI生成，仅供参考。'
-            self.assertEqual(source_read['text'].count(notice), 1)
+            self.assertNotIn(notice, source_read['text'])
+            source_footer, = [story for story in source_read['related_stories'] if story['type'] == 'footer']
+            self.assertIn('业务自定义页脚', source_footer['text'])
+            self.assertEqual(source_footer['paragraphs'].count(notice), 1)
 
             edit = subprocess.run(
                 [sys.executable, '-I', '-S', '-B', str(scripts / 'run_wps_edit.py'),
@@ -302,13 +310,21 @@ class KeyedFillTests(unittest.TestCase):
 
             output = root / output_name
             output_bytes = output.read_bytes()
-            output_read = read_bytes(output_bytes, reading_mode='standard')
-            self.assertEqual(output_read['status'], 'ok')
-            self.assertNotIn(b'\\fldinst PAGE', output_bytes)
+            output_read = read_bytes(output_bytes, reading_mode='standard', include_related=True)
+            self.assertEqual(output_read['status'], 'partial')
+            self.assertIn(b'\\fldinst PAGE', output_bytes)
+            output_footer, = [story for story in output_read['related_stories'] if story['type'] == 'footer']
+            self.assertEqual(output_footer['paragraphs'].count(notice), 1)
+            self.assertIn('业务自定义页脚', output_footer['text'])
+            from wps_ai_notice import verified_footer_groups
+            self.assertEqual(
+                [(group['destination'], group['raw']) for group in verified_footer_groups(source_bytes)],
+                [(group['destination'], group['raw']) for group in verified_footer_groups(output_bytes)],
+            )
             rows = [[cell['text'] for cell in row] for row in output_read['tables'][0]['rows']]
             self.assertEqual(rows[2][2:], ['0.00', ''])
             self.assertEqual(rows[3][2:], ['', '3'])
-            self.assertEqual(output_read['text'].count(notice), 1)
+            self.assertNotIn(notice, output_read['text'])
             self.assertEqual(source.read_bytes(), source_bytes)
             self.assertEqual(
                 {path.name for path in root.iterdir()},
@@ -339,6 +355,48 @@ class KeyedFillTests(unittest.TestCase):
                 task_api(execute_edit_task, source, target, [], theme='business')
             self.assertFalse(target.exists())
             self.assertEqual(source.read_bytes(), original)
+
+    def test_active_footer_variants_and_modes_survive_marked_reflow(self):
+        from wps_ai_notice import ensure_rtf_notice, verified_footer_groups, verify_notice
+
+        with tempfile.TemporaryDirectory(prefix='wps-footer-modes-') as temporary:
+            root = Path(temporary)
+            source = root / 'source.wps'
+            target = root / 'edited.wps'
+            document = build_document_from_spec({
+                'theme': 'business', 'footer_text': '页脚文字', 'page_numbering': True,
+                'blocks': [{'type': 'paragraph', 'text': 'Original body'}],
+            })
+            document.titlepg = True
+            document.facingp = True
+            ensure_rtf_notice(document)
+            ensure_rtf_notice(document)
+            source_bytes = document.render().encode('ascii')
+            verify_notice(source_bytes)
+            source_groups = verified_footer_groups(source_bytes)
+            self.assertEqual([group['destination'] for group in source_groups],
+                             ['footer', 'footerf', 'footerl', 'footerr'])
+            self.assertTrue(all(group['titlepg'] and group['facingp'] for group in source_groups))
+
+            missing_first = source_bytes.replace(
+                next(group['raw'] for group in source_groups if group['destination'] == 'footerf'), b'', 1)
+            with self.assertRaisesRegex(ValueError, 'missing an active default or mode-specific footer'):
+                verify_notice(missing_first)
+
+            source.write_bytes(source_bytes)
+            environment = {'ROUTER_CONFIG_VARIABLES': json.dumps({
+                'commonParam': [{'name': 'questionId', 'value': 'wps-footer-modes-test'}],
+            })}
+            with patch.dict(os.environ, environment):
+                receipt = task_api(execute_edit_task, source, target, [], theme='business', ai_notice=True)
+            self.assertEqual(receipt['status'], 'success')
+            self.assertTrue(receipt['ai_notice_verified'])
+            edited = target.read_bytes()
+            self.assertIn(b'\\titlepg', edited)
+            self.assertIn(b'\\facingp', edited)
+            self.assertIn(b'\\fldinst PAGE', edited)
+            self.assertEqual([(group['destination'], group['raw']) for group in source_groups],
+                             [(group['destination'], group['raw']) for group in verified_footer_groups(edited)])
 
     def test_invalid_keyed_fill_fails_before_output_publication(self):
         parsed = read_bytes(self.source.read_bytes(), reading_mode='standard')

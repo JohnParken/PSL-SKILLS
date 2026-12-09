@@ -47,6 +47,7 @@
     "scripts/tabular_result_input.py",
     "scripts/wps_access.py",
     "scripts/wps_ai_notice.py",
+    "scripts/wps_docx_footer.py",
     "scripts/wps_binary_chart_cache.py",
     "scripts/wps_binary_charts.py",
     "scripts/wps_binary_comments.py",

@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261206.1222.0402"
+version: "20261209.1504.0925"
 description: 读取与校验 DOCX/DOTX，提取正文、合并表格、修订和图表保存值。可创建 DOCX 公文、报告、通知及申报书，并受控修改 DOCX 副本。支持多级编号、分节版式、模板填充与线程批注。不支持 DOCX/DOTX 互转、页面渲染、图片 OCR 或旧版 .doc、.rtf、.wps 文件。
 dependency:
   python:
@@ -52,7 +52,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 **新稿结构。** 无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节。生成前对照用户要求、原稿或拟定提纲，核对各标题的文字、顺序和 `level`。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。发布前核对已声明的段落角色和大纲级别。
 
-**AI 生成声明。** `create`、`edit`、`replace`、`comments` 写入和 `repack` 交付 Word 文件时加 `--ai-notice`。正文没有独立声明段时，入口在文末左对齐写入「本内容由AI生成，仅供参考。」并于归档前回读。带封面的报告或有预留说明区的公文，在该位置提供独立可见段落，仍加 `--ai-notice`；同句只保留一处。核对回执 `ai_notice_verified=true`，以及用户要求的实际版式。
+**AI 生成声明。** `create`、`edit`、`replace`、`comments` 写入和 `repack` 交付 Word 文件时加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。入口覆盖各节实际启用的首页、奇数页和偶数页页脚，保留原有页脚文字和页码。已有合规声明时复用，正文按原稿及编辑请求处理。核对回执 `ai_notice_verified=true`，以及用户要求的实际版式。
 
 普通阅读、正文摘要和问答首批直接用 `read`，采用默认 32 KiB 预算。只查看正文顶层表格时用 `--tables-only`，可加零基 `--table-index` 精确选择，与编辑器表格索引一致；详细字段和预览上限见 `<skill-root>/references/read-basic.md`。查大纲用 `--headings`。已知目标原句、段号未知时，先用 `read` 的 `--details` 定位，按返回的 `next_arguments` 续读。只需长文中的一部分时，先按标题缩小范围。确认正文段号再用 `--paragraph-range START:END --details`。多份交付逐件核对实际文件、回执和收尾。
 

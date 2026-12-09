@@ -1,6 +1,6 @@
 # CSV/TSV 受控互转、分析结果导出与消费 ET/ETT 提取 JSON
 
-写文件导出脚本优先经 `run_xlsx_task.py` 执行以自动完成重名递增、归档与临时配置清理。Skill 交付的 XLSX 导入表或分析结果报表在运行器外层加 `--ai-notice`；CSV/TSV 固定文本导出不带声明，传入该选项会在调用写入入口前拒绝。
+写文件导出脚本优先经 `run_xlsx_task.py` 执行。指定工作区未占用的裸文件名，发布后按回执核对归档与临时配置清理。Skill 交付的 XLSX 导入表或分析结果报表在运行器外层加 `--ai-notice`。CSV/TSV 固定文本导出不带声明，传入该选项会在调用写入入口前拒绝。
 
 ## CSV/TSV 受控互转 `xlsx_tabular.py`
 

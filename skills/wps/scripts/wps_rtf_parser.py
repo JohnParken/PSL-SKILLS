@@ -98,6 +98,9 @@ class RtfStreamParser:
         self.total_rows = 0
         self.total_definitions = 0
         self.field_count = 0
+        self.section_break_count = 0
+        self.titlepg = False
+        self.facingp = False
         self.objects: List[Dict[str, Any]] = []
         self.hidden_control_count = 0
         self.revision_control_count = 0
@@ -112,6 +115,7 @@ class RtfStreamParser:
         self.stack: List[tuple] = []
         self.group_frames: List[Dict[str, Any]] = []
         self.related_groups: List[Dict[str, Any]] = []
+        self.font_table_groups: List[Dict[str, Any]] = []
         self.omitted_related_groups = 0
         self.hex_buffer = bytearray()
         self.byte_decoder = None
@@ -521,8 +525,8 @@ class RtfStreamParser:
         if self.group_frames:
             self.group_frames[-1]['first_control'] = False
         self.group_frames.append({
-            'first_control': True, 'object_index': None,
-            'group_start': self.idx, 'related': None,
+            'first_control': True, 'object_index': None, 'font_table': None,
+            'group_start': self.idx, 'group_level': self.group_depth, 'related': None,
         })
         self.stack.append((
             self.skip_group_depth, self.skip_destination, self.uc,
@@ -542,11 +546,17 @@ class RtfStreamParser:
                 item['source_byte_end'] = self.idx + 1
             if frame['related'] is not None:
                 related = dict(frame['related'])
-                related.update(group_start=frame['group_start'], content_end=self.idx, group_end=self.idx + 1)
+                related.update(group_start=frame['group_start'], content_end=self.idx,
+                               group_end=self.idx + 1, group_level=frame['group_level'])
                 if len(self.related_groups) < self.limits['max_related_stories']:
                     self.related_groups.append(related)
                 else:
                     self.omitted_related_groups += 1
+            if frame['font_table'] is not None:
+                font_table = dict(frame['font_table'])
+                font_table.update(group_start=frame['group_start'], group_end=self.idx + 1,
+                                  group_level=frame['group_level'])
+                self.font_table_groups.append(font_table)
             pending_format = self.paragraph_format if self.group_depth == 1 and self.current_para else None
             (self.skip_group_depth, self.skip_destination, self.uc,
              self.codepage, self.codepage_declared, self.paragraph_format,
@@ -599,6 +609,11 @@ class RtfStreamParser:
         match = re.match(r'\\([A-Za-z]+)', self.text[self.idx + 1:self.idx + 65])
         destination = match.group(1) if match else 'unknown'
         self.visibility.destination(destination, control_start)
+        if destination == 'fonttbl' and destination_start and match:
+            content_start = self.idx + 1 + match.end()
+            if content_start < self.length and self.text[content_start] == ' ':
+                content_start += 1
+            self.group_frames[-1]['font_table'] = {'destination': destination, 'content_start': content_start}
         if destination in ('object', 'pict'):
             if not destination_start:
                 raise ParseError('unsupported', {'stage': 'RTF stream', 'offset': control_start},
@@ -676,6 +691,12 @@ class RtfStreamParser:
         self._dispatch_control_word(word, num_val, control_start, destination_start, unicode_operand_truncated)
 
     def _dispatch_control_word(self, word, num_val, control_start, destination_start, unicode_operand_truncated):
+        if word == 'sect':
+            self.section_break_count += 1
+        if self.group_depth == 1 and word in {'titlepg', 'facingp'}:
+            setattr(self, word, num_val != 0 if num_val is not None else True)
+        if word == 'fonttbl' and destination_start:
+            self.group_frames[-1]['font_table'] = {'destination': word, 'content_start': self.idx}
         if word in ('object', 'pict'):
             self.begin_object(word, control_start, destination_start)
         elif word == 'plain':

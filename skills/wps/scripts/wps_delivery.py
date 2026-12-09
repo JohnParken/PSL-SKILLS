@@ -133,6 +133,9 @@ def format_write_receipt(result, *, output, verbose=False):
     }
     if result.get('ai_notice_verified') is True:
         receipt['ai_notice_verified'] = True
+        for key in ('ai_notice_scope', 'ai_notice_layout_verification'):
+            if key in result:
+                receipt[key] = result[key]
     if 'reason_code' in delivery and delivery.get('reason_code') is not None:
         reason_code = _stable_contract_value(delivery.get('reason_code'))
         if reason_code is not None:

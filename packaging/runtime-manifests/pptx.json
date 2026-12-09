@@ -166,6 +166,8 @@
     "scripts/pptx_core/package.py",
     "scripts/pptx_core/runtime.py",
     "scripts/pptx_core/slide_composer.py",
+    "scripts/pptx_core/slide_diagrams.py",
+    "scripts/pptx_core/slide_icons.py",
     "scripts/pptx_core/svg_limits.py",
     "scripts/pptx_core/validation.py",
     "scripts/pptx_core/xml_validation.py",

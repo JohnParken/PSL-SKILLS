@@ -519,6 +519,19 @@ def execute_edit_task(
         raise ValueError("No reliable content available for reflow")
     ordered_paragraphs = None
     is_rtf = original.get('format') == 'rtf'
+    preserved_footer_groups = None
+    has_footer_omission = any(
+        issue.get('code') == 'rtf_destination_skipped'
+        and issue.get('destination') in ('footer', 'footerf', 'footerl', 'footerr')
+        for issue in original.get('issues', [])
+    )
+    if is_rtf and has_footer_omission:
+        from wps_ai_notice import clear_verified_footer_omissions
+        try:
+            preserved_footer_groups = clear_verified_footer_omissions(original, source_bytes)
+        except ValueError:
+            # Unmarked or noncanonical footers retain the existing partial/lossy boundary.
+            pass
     if original.get('format') == 'ooxml-word' and original.get('tables'):
         ordered_paragraphs, order = ooxml_reflow_body(original)
     else:
@@ -656,21 +669,32 @@ def execute_edit_task(
     if allow_lossy_reflow and (original.get("status") == "partial" or order_unknown or source_control_counts):
         spec["blocks"].insert(0, {"type": "paragraph", "text": "[部分内容重排副本：仅含可读取内容；原格式及未读取内容不保留，表格相对位置可能未知。]"})
     doc = build_document_from_spec(spec, normalize_quotes=False, named_roles=False)
-    if ai_notice:
-        from wps_ai_notice import ensure_rtf_notice, verify_notice
+    notice_verified = bool(ai_notice or preserved_footer_groups)
+    if preserved_footer_groups:
+        from wps_ai_notice import preserve_verified_footer_groups
+        preserve_verified_footer_groups(doc, preserved_footer_groups)
+    elif ai_notice:
+        from wps_ai_notice import ensure_rtf_notice
         ensure_rtf_notice(doc)
     raw_bytes = doc.render().encode("ascii")
     from wps_task_paths import output_candidate, write_candidate
     with output_candidate(output_path, prefix='.tmp_wps_edit_', exclusive=allow_lossy_reflow) as (temp_path, publish):
         write_candidate(temp_path, raw_bytes)
-        candidate = read_bytes(read_input(temp_path), reading_mode='standard')
+        candidate_bytes = read_input(temp_path)
+        candidate = read_bytes(candidate_bytes, reading_mode='standard')
+        if notice_verified:
+            from wps_ai_notice import clear_verified_footer_omissions
+            output_footer_groups = clear_verified_footer_omissions(candidate, candidate_bytes)
+            if preserved_footer_groups:
+                expected = [(group['destination'], group['raw']) for group in preserved_footer_groups]
+                actual = [(group['destination'], group['raw']) for group in output_footer_groups]
+                if actual != expected:
+                    raise RuntimeError('Verified footer payload changed during reflow; publication stopped')
         from wps_rtf_read import require_publishable_candidate
         require_publishable_candidate(candidate)
         from wps_content_validation import validate_content, validate_format
         content_validation = validate_content(doc, candidate)
         format_validation = validate_format(doc, candidate)
-        if ai_notice:
-            verify_notice(candidate)
         if read_input(input_path) != source_bytes:
             raise RuntimeError("Source changed during reflow; publication stopped")
         publish()
@@ -682,7 +706,7 @@ def execute_edit_task(
 
     return {
         "status": "success",
-        **({'ai_notice_verified': True} if ai_notice else {}),
+        **({'ai_notice_verified': True} if notice_verified else {}),
         **publish.receipt,
         "content_validation": content_validation,
         "format_validation": format_validation,
@@ -702,9 +726,12 @@ def execute_edit_task(
         "reflow_diagnostics": table_reflow_diagnostics,
         "lossy_reflow_authorized": allow_lossy_reflow,
         "order_status": "unknown_paragraphs_then_tables" if order_unknown else "available_source_order",
-        "losses": ["Original formatting, fields, objects and pagination are not preserved"]
+        "losses": ["Original body formatting, fields, objects and pagination are not preserved"
+                   if preserved_footer_groups else "Original formatting, fields, objects and pagination are not preserved"]
                   + (["Relative paragraph/table order unknown; paragraphs followed by tables"] if order_unknown else [])
                   + (["Only recovered source content included; omitted regions remain omitted"] if original.get("status") == "partial" else [])
+                  + (["Verified active footer payloads, including footer text and PAGE fields, were preserved verbatim"]
+                     if preserved_footer_groups else [])
                   + (["Unsupported recovered source text controls were normalized for RTF output"] if source_control_counts else []),
         **({"source_text_controls_normalized": source_control_counts} if source_control_counts else {}),
         "source_omitted_regions": original.get("omitted_regions", []),

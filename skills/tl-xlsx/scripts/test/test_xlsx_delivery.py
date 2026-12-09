@@ -153,6 +153,28 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse(owned_configs[0].exists())
         self.assertEqual(Path('archive-owned.tmp').read_bytes(), b'archive residual')
 
+    def test_candidate_cleanup_failure_preserves_archive_and_cleans_owned_config(self):
+        unlink = os.unlink
+
+        def deny_candidate_unlink(name, *args, **kwargs):
+            if str(name).startswith('.xlsx-stage-'):
+                raise PermissionError('injected candidate cleanup failure')
+            return unlink(name, *args, **kwargs)
+
+        with (patch.object(os, 'unlink', deny_candidate_unlink),
+              patch.object(os, 'supports_dir_fd', os.supports_dir_fd | {deny_candidate_unlink})):
+            code, result = self.task()
+        self.assertEqual(code, 3, result)
+        self.assertTrue(result['archive_verified'])
+        self.assertFalse(result['same_turn_edit_ready'])
+        self.assertFalse(result['business_cleanup_complete'])
+        self.assertFalse(result['cleanup_complete'])
+        self.assertEqual(result['task_status'], 'cleanup_incomplete')
+        self.assertTrue(result['cleanup']['manifest_removed'])
+        staged, = Path('.').glob('.xlsx-stage-*')
+        self.assertTrue(staged.samefile('report.xlsx'))
+        self.assertEqual(Path('report.xlsx').read_bytes(), Path('output/test/report.xlsx').read_bytes())
+
     def test_runner_accepts_dot_prefixed_inputs_with_owned_config(self):
         Path('inputs').mkdir()
         Workbook.create(SPEC).save('source.xlsx')
@@ -273,28 +295,40 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(Path('user.json').read_text(encoding='utf-8'), 'original')
         self.assertFalse(Path('report.xlsx').exists())
 
-    def test_existing_output_never_adopted(self):
-        Path('report.xlsx').write_bytes(b'original')
-        code, result = self.task()
-        self.assertEqual(code, 0)
-        self.assertEqual(result['output'], 'report_第2版.xlsx')
-        self.assertTrue(result['cleanup']['manifest_removed'])
-        self.assert_archived(result, 'report_第2版.xlsx')
-        self.assertEqual(Path('report.xlsx').read_bytes(), b'original')
+    def test_existing_output_never_adopted_by_native_json_create(self):
+        code, first = self.task()
+        self.assertEqual(code, 0, first)
+        original = Path('report.xlsx').read_bytes()
+        request = {'arguments': ['create', '@spec', 'report.xlsx'], 'configs': {'spec': SPEC}}
+        child = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), '--ai-notice'],
+                               input=json.dumps(request), capture_output=True, text=True, timeout=20)
+        self.assertEqual(child.returncode, 1, child.stdout)
+        self.assertIn('already exists', json.loads(child.stdout)['message'])
+        self.assertEqual(Path('report.xlsx').read_bytes(), original)
+        self.assertEqual(Path('output/test/report.xlsx').read_bytes(), original)
+        self.assertEqual(list(Path('.').glob('*.xlsx')), [Path('report.xlsx')])
+        self.assertEqual(list(Path('output/test').iterdir()), [Path('output/test/report.xlsx')])
+        self.assertFalse(list(Path('.').glob('*.cleanup.json')))
 
-    def test_archive_only_collision_versions_then_explicit_archive_update(self):
+    def test_archive_only_collision_retains_requested_main_and_old_archive(self):
         target = Path('output/test/report.xlsx')
         target.parent.mkdir(parents=True)
         target.write_bytes(b'previous archive')
         code, result = self.task()
         self.assertEqual(code, 0)
-        self.assertEqual(result['output'], 'report_第2版.xlsx')
-        self.assert_archived(result, 'report_第2版.xlsx')
+        self.assertEqual(result['output'], 'report.xlsx')
+        self.assertEqual(result['archive_status'], 'failed')
+        self.assertFalse(result['archive_verified'])
+        self.assertFalse(result['same_turn_edit_ready'])
+        self.assertEqual(result['delivery']['files'][0]['error_code'], 'archive_conflict')
+        self.assertEqual(compact_write_receipt(result)['archive_failures'],
+                         [{'output': 'report.xlsx', 'reason_code': 'archive_conflict'}])
         self.assertTrue(result['cleanup']['manifest_removed'])
+        self.assertEqual(result['sha256'], hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest())
+        self.assertEqual(list(Path('.').glob('*.xlsx')), [Path('report.xlsx')])
+        self.assertEqual(list(target.parent.iterdir()), [target])
         self.assertEqual(target.read_bytes(), b'previous archive')
-        Path('report.xlsx').write_bytes(b'authorized update')
-        digest = hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest()
-        code, conflict = self.cli('archive_delivery.py', 'report.xlsx', '--sha256', digest)
+        code, conflict = self.cli('archive_delivery.py', 'report.xlsx', '--sha256', result['sha256'])
         self.assertEqual(code, 1)
         self.assertEqual(conflict['files'][0]['error_code'], 'archive_conflict')
         rejected = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS/'archive_delivery.py'),
@@ -368,10 +402,21 @@ class DeliveryTests(unittest.TestCase):
         os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'next'}]})
         final = update(current, 'D4')
         self.assertEqual(final, 'report_第3版.xlsx')
-        self.assertEqual(update(final, 'E5'), final)
+        digest = hashlib.sha256(Path(final).read_bytes()).hexdigest()
+        patch_spec = {'sheets': [{'name': 'Data', 'cells': {'E5': {'value': 'E5'}}}]}
+        continued = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), '--ai-notice',
+                                   '--continue-edit', final, digest],
+                                   input=json.dumps(patch_spec), capture_output=True, text=True, timeout=20)
+        self.assertEqual(continued.returncode, 0, continued.stdout + continued.stderr)
+        continuation = json.loads(continued.stdout)
+        self.assertEqual(continuation['output'], final)
+        self.assertTrue(continuation['archive_verified'])
+        self.assertTrue(continuation['same_turn_edit_ready'])
         self.assertEqual(Path('report.xlsx').read_bytes(), original)
         self.assertEqual(Path(current).read_bytes(), q1)
+        self.assertEqual((Path('output/test') / current).read_bytes(), q1)
         self.assertEqual(Path(final).read_bytes(), (Path('output/next') / final).read_bytes())
+        self.assertEqual(list(Path('output/next').iterdir()), [Path('output/next') / final])
         with Path(final).open('rb') as stream:
             reopened = load_workbook(stream)
             self.assertEqual([reopened['Data'][ref].value for ref in ('A1', 'B2', 'C3', 'D4', 'E5')],
@@ -382,28 +427,28 @@ class DeliveryTests(unittest.TestCase):
     def test_no_config_task_does_not_create_cleanup_manifest(self):
         Workbook.create(SPEC).save('source.xlsx')
         source_bytes = Path('source.xlsx').read_bytes()
-        for expected in ('calculated.xlsx', 'calculated_第2版.xlsx'):
-            code, result = run_task({'script': 'stdlib_xlsx.py', 'arguments': ['calculate', 'source.xlsx', 'calculated.xlsx'], 'output': 'calculated.xlsx'})
-            self.assertEqual(code, 0)
-            self.assertEqual(result['output'], expected)
-            self.assertEqual(result['task_status'], 'no_intermediates')
-            self.assert_archived(result, expected)
-        previous_env = os.environ.get('ROUTER_CONFIG_VARIABLES')
-        try:
-            os.environ['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'delivery-q2'}]})
-            code, result = run_task({'script': 'stdlib_xlsx.py', 'arguments': ['calculate', 'source.xlsx', 'calculated.xlsx'], 'output': 'calculated.xlsx'})
-            self.assertEqual(code, 0)
-            self.assertEqual(result['output'], 'calculated_第3版.xlsx')
-            self.assertEqual(result['task_status'], 'no_intermediates')
-            self.assertEqual(result['archive_status'], 'success')
-            self.assertTrue(result['archive_verified'])
-            self.assertEqual(Path('calculated_第3版.xlsx').read_bytes(),
-                             Path('output/delivery-q2/calculated_第3版.xlsx').read_bytes())
-        finally:
-            if previous_env is None:
-                os.environ.pop('ROUTER_CONFIG_VARIABLES', None)
-            else:
-                os.environ['ROUTER_CONFIG_VARIABLES'] = previous_env
+        request = {'arguments': ['calculate', 'source.xlsx', 'calculated.xlsx']}
+        code, result = run_task(request)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['task_status'], 'no_intermediates')
+        self.assert_archived(result, 'calculated.xlsx')
+        in_place = {'arguments': ['calculate', 'calculated.xlsx', 'calculated.xlsx',
+                                 '--expected-input-sha256', result['sha256']]}
+        code, updated = run_task(in_place)
+        self.assertEqual(code, 0, updated)
+        self.assert_archived(updated, 'calculated.xlsx')
+        self.assertTrue(updated['same_turn_edit_ready'])
+        published_bytes = Path('calculated.xlsx').read_bytes()
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            run_task(request)
+        next_config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'delivery-q2'}]})
+        with patch.dict(os.environ, {'ROUTER_CONFIG_VARIABLES': next_config}):
+            with self.assertRaisesRegex(ValueError, 'already exists'):
+                run_task(request)
+        self.assertEqual(Path('calculated.xlsx').read_bytes(), published_bytes)
+        self.assertEqual(Path('output/test/calculated.xlsx').read_bytes(), published_bytes)
+        self.assertEqual({path.name for path in Path('.').glob('*.xlsx')}, {'source.xlsx', 'calculated.xlsx'})
+        self.assertFalse(Path('output/delivery-q2').exists())
         self.assertEqual(Path('source.xlsx').read_bytes(), source_bytes)
         self.assertFalse(list(Path('.').glob('*.cleanup.json')))
 
@@ -421,12 +466,12 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse(result['archive_verified'])
         self.assertTrue(result['cleanup_complete'])
 
-    def test_versioned_generation_failure_cleans_helpers_and_keeps_history(self):
+    def test_generation_failure_at_unused_name_cleans_helpers_and_keeps_history(self):
         Path('report.xlsx').write_bytes(b'previous main')
-        target = Path('output/test/report_第2版.xlsx')
+        target = Path('output/test/report.xlsx')
         target.parent.mkdir(parents=True)
         target.write_bytes(b'previous archive')
-        code, result = self.task(spec={'invalid': True})
+        code, result = self.task(filename='other.xlsx', spec={'invalid': True})
         self.assertEqual(code, 1)
         self.assertEqual(result['task_status'], 'failed_cleaned')
         self.assertTrue(result['cleanup']['manifest_removed'])
@@ -459,6 +504,14 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assert_archived(result, 'table.tsv')
         self.assertEqual(Path('input.csv').read_bytes(), original)
+        report = Path('table.tsv').read_bytes()
+        request = {'script': 'xlsx_tabular.py', 'output': 'table.tsv',
+                   'arguments': ['export', 'imported.xlsx', 'table.tsv', '--sheet', 'Sheet1']}
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            run_task(request)
+        self.assertEqual(Path('table.tsv').read_bytes(), report)
+        self.assertEqual(Path('output/test/table.tsv').read_bytes(), report)
+        self.assertEqual(list(Path('.').glob('*.tsv')), [Path('table.tsv')])
 
     def test_csv_publication_digest_rejects_valid_replacement_before_archive(self):
         Workbook.create(SPEC).save('source.xlsx')
@@ -469,14 +522,17 @@ class DeliveryTests(unittest.TestCase):
         Path('replacement.csv').write_text('Name,Value\nreplacement,99\n', encoding='utf-8')
         imported = import_table('replacement.csv', 'replacement.xlsx')
         self.assertEqual(imported['sha256'], hashlib.sha256(Path('replacement.xlsx').read_bytes()).hexdigest())
-        Path('report.csv').write_bytes(Path('replacement.xlsx').read_bytes())
+        self.assertNotEqual(Path('report.csv').read_bytes(), Path('replacement.xlsx').read_bytes())
+        with Path('report.csv').open('r+b') as stream:
+            original = stream.read()
+            stream.seek(0)
+            stream.write(b'X' + original[1:])
 
-        result = finish_delivery({'status': 'exported', 'output_written': True,
-                                  'sha256': exported['sha256']}, 'report.csv', ['source.xlsx'],
-                                 expected_sha256=exported['sha256'])
+        result = finish_delivery(exported, 'report.csv', ['source.xlsx'])
         self.assertEqual(result['archive_status'], 'failed')
         self.assertFalse(result['archive_verified'])
-        self.assertEqual(result['delivery']['files'][0]['reason_code'], 'archive_digest_mismatch')
+        self.assertEqual(result['delivery']['diagnostic_code'], 'archive_digest_mismatch')
+        self.assertFalse(result['archive_attempted'])
         self.assertFalse(Path('output/test/report.csv').exists())
 
     def test_compact_receipt_preserves_archive_failure_and_residual_cleanup(self):
@@ -520,18 +576,33 @@ class DeliveryTests(unittest.TestCase):
         code, result = self.cli('xlsx_result_export.py', 'wide.json', 'export.xlsx')
         self.assertEqual(code, 0)
         self.assert_archived(result, 'export.xlsx')
+        requests = [
+            ('xlsx_management.py', ['facts.xlsx', '--sheet', 'Facts', '--query', 'query.json', '--xlsx', 'wide.xlsx'], 'wide.xlsx'),
+            ('xlsx_result_export.py', ['wide.json', 'export.xlsx'], 'export.xlsx'),
+            ('xlsx_dashboard.py', ['wide.json', '--query', 'dash.json', '--xlsx', 'dashboard.xlsx'], 'dashboard.xlsx'),
+        ]
+        for script, arguments, name in requests:
+            with self.subTest(script=script):
+                original = Path(name).read_bytes()
+                request = {'script': script, 'arguments': arguments, 'output': name}
+                with self.assertRaisesRegex(ValueError, 'already exists'):
+                    run_task(request, ai_notice=True)
+                self.assertEqual(Path(name).read_bytes(), original)
+                self.assertEqual(Path('output/test', name).read_bytes(), original)
+        self.assertEqual({path.name for path in Path('output/test').iterdir()}, {'wide.xlsx', 'export.xlsx', 'dashboard.xlsx'})
 
     def test_archive_alias_never_overwrites_input(self):
         Path('source.json').write_text('input', encoding='utf-8')
         Path('output/test').mkdir(parents=True)
         os.link('source.json', 'output/test/report.xlsx')
-        Workbook.create(SPEC).save('report.xlsx')
-        digest = hashlib.sha256(Path('report.xlsx').read_bytes()).hexdigest()
-        result = finish_delivery({'status': 'ok'}, 'report.xlsx', ['source.json'], expected_sha256=digest)
+        book = Workbook.create(SPEC)
+        book.save('report.xlsx')
+        result = finish_delivery({'status': 'exported', **book.publication}, 'report.xlsx', ['source.json'])
         self.assertEqual(result['delivery']['archive_status'], 'failed')
+        self.assertTrue(result['archive_attempted'])
         self.assertEqual(Path('source.json').read_text(encoding='utf-8'), 'input')
 
-    def test_concurrent_same_request_preserves_unique_successful_outputs(self):
+    def test_concurrent_same_request_has_one_winner_at_requested_name(self):
         spec = {'script': 'stdlib_xlsx.py', 'arguments': ['create', '@spec', 'same.xlsx'], 'output': 'same.xlsx', 'configs': {'spec': SPEC}}
         payload = json.dumps(spec)
         def run():
@@ -540,17 +611,16 @@ class DeliveryTests(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: run(), range(2)))
         winners = [result for code, result in results if code == 0]
-        # A later selector may observe the first publication and choose version 2.
-        # Selectors that choose the same path must still have only one publisher.
-        self.assertIn(len(winners), (1, 2))
-        self.assertEqual(len({result['output'] for result in winners}), len(winners))
+        self.assertEqual(sorted(code for code, _ in results), [0, 1], results)
+        self.assertEqual([result['output'] for result in winners], ['same.xlsx'])
         self.assertEqual({p.name for p in Path('.').glob('*.xlsx')},
                          {result['output'] for result in winners})
         for result in winners:
             self.assertEqual(Workbook.load(result['output']).cells['Data']['B1']['value'], 42)
             self.assert_archived(result, result['output'])
             self.assertTrue(result['cleanup']['manifest_removed'])
-        self.assertFalse(list(Path('.').glob('xlsx-task-*')))
+        self.assertFalse(list(Path('.').glob('tl-xlsx-task-*')))
+        self.assertFalse(list(Path('.').glob('.xlsx-stage-*')))
 
     def test_unknown_script_or_wrong_output_rejected_before_creation(self):
         for spec in ({'script':'unknown.py','arguments':[],'output':'x.xlsx'}, {'script':'stdlib_xlsx.py','arguments':['create','@spec','other.xlsx'],'output':'x.xlsx','configs':{'spec':SPEC}}):

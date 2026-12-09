@@ -1,6 +1,6 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261206.2157.1632。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261209.1437.1406。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 兼容运行包复用 `run_xlsx_task.py compute` 和同一结果契约，包括类型化谓词和日期序列边界。自检要求 openpyxl 3.0.7。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
 
@@ -9,6 +9,8 @@
 提供工作簿概况、区域预览和创建诊断。主入口包含使用预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
 
 共享写入运行时提供 `--ai-notice`，在可见说明工作表写入声明。只建指定工作表或使用固定模板时，声明落在原表的可见空格。此时可以通过 `--ai-notice-cell` 指定已预留的单元格，声明与工作簿一起验收和归档。
+
+新建、独立导出、模板填报及指定新名的编辑只使用所填的裸文件名。工作区同名时停止并保留已有文件。只有归属和摘要核验通过的同轮同名编辑或计算才原地更新主文件并同步归档。普通同名编辑遇到上一轮交接件或上传原件时，先保留原件并派生本轮修订名。仅归档有异内容同名件时，保留主文件和旧归档，按 `archive_conflict` 报告。
 
 同一条用户消息内连续修改工作簿时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次编辑在 `arguments` 中直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续编辑在 `arguments` 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
 
@@ -36,7 +38,7 @@
 
 ## 源码与构建
 
-`skills/tll-xlsx/` 是小型源码覆盖层，维护独立的 Skill 入口、直接依赖和运行配置；其余获准分发的脚本、资源和参考从 [tl-xlsx 的共享运行清单](../../packaging/runtime-manifests/tl-xlsx.json) 选取。打包器将其装配成自包含运行目录，并记录共享来源。运行包不包含仓库测试和缓存。
+`skills/tll-xlsx/` 是小型源码覆盖层，维护独立的 Skill 入口、直接依赖和运行配置；其余获准分发的脚本、资源和参考按 [tll-xlsx 运行清单](../../packaging/runtime-manifests/tll-xlsx.json) 从 tl-xlsx 选取。打包器将其装配成自包含运行目录，并记录共享来源。运行包不包含仓库测试和缓存。
 
 从仓库根目录构建：
 

@@ -13,9 +13,8 @@ import secrets
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _artifact_runtime.controlled_cleanup import TaskFiles, plan_cleanup, seal_cleanup, cleanup_task, finalize_failed_cleanup, _unique_object, _normalize_protected_path
-from _artifact_runtime.archive_delivery import (edit_destination, validate_output_path,
-                                                validate_delivery_output, choose_delivery_output)
-from xlsx_delivery import check_edit_source, compact_issues, compact_write_receipt, is_written_partial_edit
+from _artifact_runtime.archive_delivery import edit_destination, validate_output_path, validate_delivery_output
+from xlsx_delivery import check_edit_source, compact_issues, compact_write_receipt, is_written_partial_edit, unused_output
 from xlsx_ai_notice import (RUNNER_OPTIONS_ENV, RUNNER_TARGET_ENV, normalize_options,
                             require_xlsx_output, verify_file_notice)
 
@@ -131,13 +130,12 @@ def output_argument_index(script, arguments):
         return 2
     if script == 'xlsx_result_export.py':
         return 1
-    if script == 'xlsx_workflow.py':
-        if arguments.count('--output') != 1:
-            raise ValueError('Workflow task requires exactly one --output')
-        return arguments.index('--output') + 1
-    if arguments.count('--xlsx') != 1:
-        raise ValueError('Report task requires exactly one --xlsx output')
-    return arguments.index('--xlsx') + 1
+    flag = '--output' if script == 'xlsx_workflow.py' else '--xlsx'
+    aliases = [item for item in arguments if item.startswith('--')
+               and flag.startswith(item.split('=', 1)[0]) and item not in (flag, '--')]
+    if arguments.count(flag) != 1 or aliases:
+        raise ValueError(f'Task requires exactly one unabbreviated {flag} output')
+    return arguments.index(flag) + 1
 
 
 def audit_argument(script, arguments):
@@ -245,24 +243,19 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
         _normalize_protected_path(item)  # Validate raw spelling before Path normalizes it.
         validate_output_path(Path(item))
     if script == 'xlsx_workflow.py':
-        validate_delivery_output(command_output, protected)
         if audit_output is not None:
-            validate_delivery_output(audit_output, protected)
-        if command_output.exists() or (audit_output is not None and audit_output.exists()):
-            raise ValueError('Output or audit already exists; choose a new bare filename')
-        output = command_output
-    elif script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate') and arguments[1] == str(output):
+            unused_output(audit_output, protected)
+    if script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate') and arguments[1] == str(output):
         source = arguments[1]
         if '--continue-current' not in arguments:
             output = Path(edit_destination(source, str(output)))
         if output == Path(source):
             protected = [item for item in protected if item != source]
-        validate_delivery_output(output, protected)
+            validate_delivery_output(output, protected)
+        else:
+            unused_output(output, protected)
     else:
-        chosen = choose_delivery_output(output, protected_inputs=protected)
-        if exact_copy and chosen != output:
-            raise ValueError('Requested edit copy name is already occupied; no copy was created')
-        output = chosen
+        unused_output(output, protected)
     arguments = list(arguments)
     arguments[output_index] = output.as_posix()
     workspace = 'tl-xlsx-task-' + secrets.token_hex(16)
@@ -345,7 +338,9 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
                 and result.get('audit_written') is True
                 and isinstance(result.get('audit_sha256'), str)
             )
-        if (code == 0 or verified_edit or verified_workflow_partial or verified_incomplete) and output.is_file() and audit_ready and isinstance(delivery, dict):
+        if (code == 0 or verified_edit or verified_workflow_partial or verified_incomplete
+                or result.get('business_cleanup_complete') is False
+                ) and output.is_file() and audit_ready and isinstance(delivery, dict):
             if not verified_incomplete:
                 primary_complete = True
             with TaskFiles() as task:
@@ -355,7 +350,7 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
                     if audit_output is not None else None
                 )
                 publication_matches = (
-                    (not verified_incomplete or result['sha256'] == expected.get('sha256'))
+                    result.get('sha256') == expected.get('sha256')
                     and (expected_audit is None or result.get('audit_sha256') == expected_audit.get('sha256'))
                 )
                 if publication_matches:
@@ -420,9 +415,12 @@ def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False):
         return code or 3, result
     cleanup = result.get('cleanup')
     if isinstance(cleanup, dict) and isinstance(cleanup.get('cleanup_complete'), bool):
-        result['cleanup_complete'] = cleanup['cleanup_complete']
+        result['cleanup_complete'] = cleanup['cleanup_complete'] and result.get('cleanup_complete') is not False
     elif result.get('task_status') == 'no_intermediates':
         result.setdefault('cleanup_complete', True)
+    if result.get('business_cleanup_complete') is False:
+        result['task_status'] = 'cleanup_incomplete'
+        return code or 3, result
     return code, result
 
 
@@ -570,6 +568,7 @@ def main():
             except (OSError, ValueError, KeyError, TypeError, RuntimeError):
                 clean_with_issues = False
         clean_success = (code == 0 and result.get('output_written')
+                         and result.get('cleanup_complete') is True
                          and result.get('task_status') in ('completed', 'no_intermediates'))
         if clean_success or clean_with_issues:
             print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')))

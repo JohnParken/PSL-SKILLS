@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261207.1108.2181"
+version: "20261209.1504.0925"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本框及可读图表保存值，支持创建 RTF 内容的 .wps/.rtf、按已读内容重排生成副本，以及将 .docx 导出为 .wps/.rtf/.doc。结果报告读取和格式缺口，编辑限于受控重排，不支持原位无损编辑或 OCR。
 ---
 
@@ -54,7 +54,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 **新稿结构。** 依用户要求和稿件内容编排。无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节，逐项核对预定标题的文字、顺序和 `level`。正文编号保留其原有角色。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。
 
-**AI 生成声明。** 创建、重排编辑和导出交付文件时加 `--ai-notice`。正文没有独立声明段时，入口在文末加「本内容由AI生成，仅供参考。」；模板已有合适的正文说明区时，可在该处放同一句，仍加 `--ai-notice`。交付前核对 `ai_notice_verified=true` 和实际版式。
+**AI 生成声明。** 创建、重排编辑和导出交付文件时加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。受控 RTF 页脚中的说明和页码与声明共存，同轮续改时沿用。交付前核对 `ai_notice_verified=true`。二进制 DOC 的回执核对可读取的页脚存储区，实际分页与字体显示另行检查。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --ai-notice <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、工作进展\"},\n  {\"type\":\"heading\",\"level\":2,\"text\":\"（一）本期完成情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"signature\",\"text\":\"综合办公室\"},\n  {\"type\":\"date\",\"text\":\"2026年11月30日\"}\n]}\nJSON\n")

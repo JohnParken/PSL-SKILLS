@@ -239,7 +239,7 @@ def export_deposits(result,output,readable=True):
         appearance['sheets']['Deposits']['category_columns']=['F']
     book=Workbook.create({'sheets':sheets},appearance=appearance)
     sha256=book.save(output)
-    return {'status':'exported','output_written':True,'output':str(output),'sha256':sha256,
+    return {'status':'exported','output':str(output),'sha256':sha256,**book.publication,
             'formulas_created':0,'total_cells':report.count}
 
 
@@ -252,7 +252,7 @@ def main():
     parser.add_argument('--xlsx')
     parser.add_argument('--plain',action='store_true')
     args=parser.parse_args()
-    from xlsx_delivery import finish_delivery, validate_cli_paths
+    from xlsx_delivery import finish_delivery, validate_cli_paths, write_failure
     try:
         validate_cli_paths(args)
         result=analyze(args.left,args.right,read_spec(args.query,max_bytes=65536),args.daily)
@@ -260,11 +260,11 @@ def main():
             result['export']=export_deposits(result,args.xlsx,not args.plain)
         if args.xlsx:
             finish_delivery(result, args.xlsx, [getattr(args, field, None) for field in ('input', 'left', 'right', 'query', 'daily')],
-                            expected_sha256=result['export'].get('sha256'))
+                            publication=result['export'])
         print(json.dumps(result,ensure_ascii=False,default=str))
-        return 0
+        return 3 if args.xlsx and result['business_cleanup_complete'] is False else 0
     except (ValueError,OSError,LookupError,DecimalException,ET.ParseError,zipfile.BadZipFile) as exc:
-        print(json.dumps({'status':'failed','message':str(exc),'output_written':False},ensure_ascii=False))
+        print(json.dumps(write_failure(exc, args.xlsx), ensure_ascii=False))
         return 1
 
 

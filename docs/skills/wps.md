@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261207.1108.2181`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261209.1504.0925`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 
@@ -8,7 +8,7 @@
 
 所有业务交付文件入口只接收裸文件名，脚本固定写入已确认任务根目录 `./`；`./文件名`、子目录、绝对/父目录及 Windows 路径均拒绝。输入路径、内部归档与受控临时工作区保持原规则，多产物分别提供不同裸文件名。旧带目录输出的 CLI/API 调用需迁移，不通过切换到输入或安装目录规避。
 
-创建、重排编辑和导出正式交付文件时加 `--ai-notice`，在文末或已提供的独立说明区写入统一声明。回执 `ai_notice_verified=true` 记录发布前回读。二进制 MS-DOC 转换在本轮私有输入副本中准备声明，再沿用 LibreOffice 转换和发布流程。
+创建、重排编辑和导出正式交付文件时加 `--ai-notice`，每页页脚用五号（10.5 pt）楷体_GB2312 居中显示统一声明。受控 RTF 页脚中的说明和页码在连续重排中保留。二进制 MS-DOC 在本轮私有 DOCX 副本中按有效节页脚准备声明，再由 LibreOffice 转换并回读存储区。回执区分存储区核验与客户端版式。
 
 宿主返回的 `/large_tool_results/` 是结果引用，仅使用宿主 `read_file` 和实际 schema 补读并核对覆盖；不交给 execute、cat、Shell 或 Python，不猜映射或使用路径掩码。读取工具缺失或结果不完整时报告缺口并停止依赖。普通业务文件和 Skill 资源仍遵循各自路径规则。
 

@@ -49,14 +49,14 @@ def readback_summary(payload, returncode=None):
     return result
 
 
-def inspect_output_bytes(data, path, expected_format=None):
+def inspect_output_bytes(data, path, expected_format=None, *, reader=None):
     """Validate a publishable WPS/DOC candidate with the existing bounded reader."""
     from read_wps import ParseError, read_bytes
     container = ('rtf' if data.lstrip().startswith(b'{\\rtf') else 'cfb' if data.startswith(bytes.fromhex('d0cf11e0a1b11ae1'))
                  else 'zip' if data.startswith((b'PK\x03\x04', b'PK\x05\x06')) else 'unknown')
     result = {'valid': False, 'file_size': len(data), 'container': container, 'native_wps': False, 'full_format_verified': False}
     try:
-        payload = read_bytes(data, reading_mode='standard')
+        payload = read_bytes(data, reading_mode='standard') if reader is None else reader(data)
         actual = payload.get('format')
         result.update(detected_format=actual, output_format=actual, format=FORMAT_LABELS.get(actual, actual),
                       extension_matches=Path(path).suffix.lower() in OUTPUT_SUFFIXES.get(actual, ()), readback=readback_summary(payload))

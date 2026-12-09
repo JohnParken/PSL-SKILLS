@@ -1,12 +1,14 @@
 # PPTX：受限 SVG 到可编辑演示文稿
 
-当前能力核对日期为 2026-11-30。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261205.0646.3600`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
+本轮图示版式更新于 2026-12-09。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261209.1742.5087`。这是仓库级实现说明，实际业务先读取 [SKILL.md](../../skills/pptx/SKILL.md)，大表管道直通或配置文件预检时读取 [进阶创建参考](../../skills/pptx/references/creation.md)，自定义 SVG、图片与原生对象时读取 [输入契约](../../skills/pptx/references/input-contract.md)，读取分页时使用 [有界读取契约](../../skills/pptx/references/bounded-reading.md)。2026-11-10 备注读取修复的历史结果和未验证范围见 [核验记录](../maintenance/pptx/reading-20261110.md)。
 
 显式只读兼容模式可通过演示文稿唯一的内部关系定位缺少清单的备注母版，结果保留 partial 和诊断。CustomXML 样式表与其他保留指令直接拒绝，惰性处理指令通过 XML 校验后才提示兼容重试。 [兼容读取条件](../../skills/pptx/references/bounded-reading.md)
 
 交付演示文稿时，`create` 加 `--ai-notice`。声明作为每页可编辑的原生文本写入候选演示文稿，文件验收和归档均使用包含声明的字节。
 
 声明式饼图默认显示底部分类图例与扇区外的百分比，使用主题文字颜色；显式隐藏或自定义设置优先。非饼图的默认图例规则不变。
+
+新稿有真实数据时优先使用原生图表或指标卡。流程、架构、优先级、筛选与方案对比可分别使用 `process`、`layers`、`quadrant`、`funnel` 与 `comparison`。结构漏斗可省略数值，几何宽度只表达层级。完整稿件可用 `cover` 和 `closing` 首尾呼应。指标卡支持有来源的进度与趋势，图标可用于指标、流程、卡片和要点。内置页码、内容区与 AI 声明预留空间。 [字段和示例](../../skills/pptx/references/creation.md)
 
 用户上传文件和待查交付物只在任务目录顶层发现；配置明确引用的 SVG 和图片可使用安全的任务相对路径。执行器可直接访问主入口真实路径时无需臆造路径映射；文件名含空格或中文须作为完整参数引用。
 
@@ -39,6 +41,8 @@ flowchart TD
     C --> D["svg_limits.py：引用展开预算"]
     C --> E["images.py：图片结构检查"]
     C --> F["SVG 到 DrawingML 转换子集"]
+    C --> Q["内置版式、图示与图标生成受限 SVG"]
+    Q --> F
     F --> G["原生图表、表格、公式与文字度量"]
     G --> H["共享 PackagePartRegistry：跨页部件命名"]
     F --> I["package.py：内存 OOXML 组包"]
@@ -62,7 +66,8 @@ flowchart TD
 |---|---|
 | [pptx.py](../../skills/pptx/scripts/pptx.py) | 参数分发、统一结果 schema 和错误 JSON；严格成功退出 0，有限 PNG 容错 partial 退出 3，失败退出 2 |
 | [pptx_core/runtime.py](../../skills/pptx/scripts/pptx_core/runtime.py) | 环境与目录边界、严格 JSON/SVG 校验、资源准备、创建及读取编排、独占发布 |
-| [pptx_core/slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py) | 纯标准库声明式 `layout`/`theme` 排版器（10 种版式含 `image`、主题配色原生表/图、英文按词折行与转义、截断/溢出/表格拥挤 `layout_warnings`，生成受限白名单 SVG） |
+| [pptx_core/slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py) | 纯标准库声明式 `layout`/`theme` 排版器（16 种版式，含原生矢量图示、主题配色原生表/图、英文按词折行与转义、截断/溢出/表格拥挤 `layout_warnings`，生成受限白名单 SVG） |
+| [pptx_core/slide_diagrams.py](../../skills/pptx/scripts/pptx_core/slide_diagrams.py) 与 [pptx_core/slide_icons.py](../../skills/pptx/scripts/pptx_core/slide_icons.py) | 内置业务图示、封面几何装饰、固定矢量图标与趋势箭头 |
 | [pptx_core/svg_limits.py](../../skills/pptx/scripts/pptx_core/svg_limits.py) | 在展开 `use` 等引用前限制节点、深度和成本，拒绝循环/异常引用 |
 | [pptx_core/images.py](../../skills/pptx/scripts/pptx_core/images.py) | 标准库 PNG/JPEG 验证，保留原始图像字节 |
 | [_engine/svg_to_pptx/drawingml/converter.py](../../skills/pptx/scripts/_engine/svg_to_pptx/drawingml/converter.py)、[converter_slide.py](../../skills/pptx/scripts/_engine/svg_to_pptx/drawingml/converter_slide.py) | 前者保留兼容入口，页面转换在后者及其分发、分组和校验模块实现，将受支持 SVG 转为可编辑 DrawingML。 |
@@ -226,7 +231,7 @@ flowchart TD
 ## 2026-11-25 读后生成链路稳定性与提速优化
 
 为稳定并加速“先读取文档（如 `wps`/`et`/`pptx`）、再生成新演示文稿”的混合链路，在保持现有安全边界、标准库 `-I -S -B` 隔离与公开子命令集（`check`/`create`/`inspect`/`validate`）不变的前提下，新增以下能力与指引：
-- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。`two_column`、`cards`、`timeline`、`metrics` 依据文字换行和要点计算卡片高度；超量内容仍通过 `layout_warnings` 报告。 封面用 `layout: "cover"` 并填写 `title`。表格页在页面对象直接填写 `columns` 和 `rows`。字段填错时返回改写提示。
+- **声明式版式排版器（[slide_composer.py](../../skills/pptx/scripts/pptx_core/slide_composer.py)）**：顶层可选 `theme`（`business_blue`/`slate_dark`/`executive_light`/`emerald_clean`），每页可用 `layout`（`cover`/`section`/`bullets`/`two_column`/`cards`/`timeline`/`metrics`/`table`/`chart`/`image`/`process`/`layers`/`quadrant`/`funnel`/`comparison`/`closing`，与 `svg`/`svg_path` 互斥，`table`/`chart` 自动注入主题配色并支持右侧 `bullets` 解读），在运行期纯标准库完成坐标缩放、CJK 换行、XML 转义与原生表格/图表标记生成，并继续经过 `prepare_svg()` 严格白名单与资源预算校验。`two_column`、`cards`、`timeline`、`metrics` 依据文字换行和要点计算卡片高度；超量内容仍通过 `layout_warnings` 报告。 封面用 `layout: "cover"` 并填写 `title`。表格页在页面对象直接填写 `columns` 和 `rows`。字段填错时返回改写提示。
 - **可选控制符清洗与一步回读/预检**：`sanitize_control_chars: true`（默认关闭）将 JSON 字符串中的 XML 1.0 非法控制符替换为空格并在回执报告 `sanitized_control_chars`；`--readback` 在写出并归档后于同次命令内从磁盘独立回读产物、比对 `sha256` 并返回紧凑 `readback` 摘要，减少单独 `inspect` 轮次；`--dry-run` 完成内存全检与组包但不写盘、不归档（二者互斥）。
 - **多页与底层精准定位**：`load_deck()` 在多页非安全/非资源超限错误时聚合最多 10 条 `Slide N:` 诊断；`render_deck()` 为转换异常补充页码前缀；`_text()` 在严格模式下报告 XML 1.0 非法字符码点与偏移；`safe_xml()` 报告 `line`/`column`；`prepare_svg()` 补充 `viewBox` 期望与实际尺寸、重复 `id`、不支持的命名空间/CSS 属性名；`_load_package()` 对可启用 `--allow-png-zero-padding` 的尾随零 PNG 与不支持媒体给出具体部件与提示。
 - **入口精简与大表直通路径**：精简 `SKILL.md` 冗余表述，补充 `wps`（`--format text`/`--heading-only`/`--section`）与 `et`（`--summary`/表头预览/基础统计）速取指引；为常规汇报和 `wps`/`et` 转演示提供“无需额外读取创建参考”的 `layout` + `--readback` 闭环，并在 `creation.md` 补充标准库大表数据直通管道示例。

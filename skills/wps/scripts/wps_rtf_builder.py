@@ -121,6 +121,25 @@ def resolve_font_index(font_name: Optional[str]) -> int:
     return FONT_MAP.get(key, FONT_SIMSUN)
 
 
+def font_table_rtf() -> str:
+    """Return the canonical font table shared by the writer and notice verifier."""
+    return "\n".join((
+        "{\\fonttbl",
+        "{\\f0\\fnil\\fcharset134 SimSun;}",
+        "{\\f1\\fnil\\fcharset134 SimHei;}",
+        "{\\f2\\fnil\\fcharset134 FangSong;}",
+        "{\\f3\\fnil\\fcharset134 KaiTi;}",
+        "{\\f4\\fnil\\fcharset0 Arial;}",
+        "{\\f5\\fnil\\fcharset0 Times New Roman;}",
+        "{\\f6\\fnil\\fcharset0 Calibri;}",
+        "{\\f7\\fnil\\fcharset134 Microsoft YaHei;}",
+        "{\\f8\\fnil\\fcharset134 FangSong_GB2312;}",
+        "{\\f9\\fnil\\fcharset134 " + escape_rtf_text("方正小标宋简体") + ";}",
+        "{\\f10\\fnil\\fcharset134 KaiTi_GB2312;}",
+        "}",
+    ))
+
+
 class RtfRun:
     """A formatted span of text within a paragraph."""
 
@@ -499,6 +518,10 @@ class RtfDocument:
         self.spec_warnings = []
         self.spec_warning_count = 0
         self.elements: List[Any] = []
+        self.ai_notice = False
+        self._verified_footer_groups = ()
+        self.titlepg = False
+        self.facingp = False
 
     def add_element(self, element: Any):
         self.elements.append(element)
@@ -551,24 +574,48 @@ class RtfDocument:
                 definitions.append(rf"{{\s{style_id}\sbasedon0\snext0 {name};}}")
         return r"{\stylesheet" + "".join(definitions) + "}"
 
+    def footer_group_rtf(self, destination="footer") -> Optional[str]:
+        """Render one writer-supported active footer destination."""
+        if destination not in ("footer", "footerf", "footerl", "footerr"):
+            raise ValueError("Unsupported footer destination")
+        notice_rtf = ""
+        if self.ai_notice:
+            from wps_ai_notice import notice_paragraph_rtf
+            notice_rtf = notice_paragraph_rtf()
+        if self.official_typography:
+            def running_text(text: str) -> str:
+                paragraph = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_exact_pt=28.0, widow_control=None)
+                paragraph.add_text(text, font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES)
+                return paragraph.to_rtf()
+
+            if self.footer_text is None and not self.page_numbering and not self.ai_notice:
+                return None
+            footer = running_text(self.footer_text or "") if self.footer_text or (not self.page_numbering and not self.ai_notice) else ""
+            if self.page_numbering:
+                page_run = RtfRun("", font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES).to_rtf()
+                footer += "\\pard\\qc " + page_run[:-1] + "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}}\\par"
+            footer += notice_rtf
+            return "{\\" + destination + " " + footer + "}"
+
+        if not (self.footer_text or self.page_numbering or self.ai_notice):
+            return None
+        footer_content = []
+        if self.footer_text:
+            footer_content.append(escape_rtf_text(self.footer_text) + " ")
+        if self.page_numbering:
+            footer_content.append("{\\field{\\*\\fldinst PAGE}}")
+        footer_body = "".join(footer_content)
+        if notice_rtf:
+            if footer_body:
+                footer_body += "\\par"
+            footer_body += notice_rtf
+        return f"{{\\{destination} \\pard\\qc\\fs18 {footer_body}\\par}}"
+
     def render(self) -> str:
         """Render complete RTF document string."""
         parts = [
             "{\\rtf1\\ansi\\ansicpg936\\deff0",
-            # Font table
-            "{\\fonttbl",
-            "{\\f0\\fnil\\fcharset134 SimSun;}",
-            "{\\f1\\fnil\\fcharset134 SimHei;}",
-            "{\\f2\\fnil\\fcharset134 FangSong;}",
-            "{\\f3\\fnil\\fcharset134 KaiTi;}",
-            "{\\f4\\fnil\\fcharset0 Arial;}",
-            "{\\f5\\fnil\\fcharset0 Times New Roman;}",
-            "{\\f6\\fnil\\fcharset0 Calibri;}",
-            "{\\f7\\fnil\\fcharset134 Microsoft YaHei;}",
-            "{\\f8\\fnil\\fcharset134 FangSong_GB2312;}",
-            "{\\f9\\fnil\\fcharset134 " + escape_rtf_text("方正小标宋简体") + ";}",
-            "{\\f10\\fnil\\fcharset134 KaiTi_GB2312;}",
-            "}",
+            font_table_rtf(),
             # Color table
         ]
         color_table = self.color_table or DEFAULT_COLOR_TABLE
@@ -592,32 +639,36 @@ class RtfDocument:
             parts.append(f"\\headery{self.header_distance_twips}")
         if self.footer_distance_twips is not None:
             parts.append(f"\\footery{self.footer_distance_twips}")
+        if self.titlepg:
+            parts.append("\\titlepg")
+        if self.facingp:
+            parts.append("\\facingp")
+
+        if self._verified_footer_groups:
+            parts.extend(group['raw'].decode('ascii') for group in self._verified_footer_groups)
+            footer_groups_preserved = True
+        else:
+            footer_groups_preserved = False
 
         if self.official_typography:
-            def running_text(text: str) -> str:
-                paragraph = RtfParagraph(align="left", first_line_indent_chars=0, line_spacing_exact_pt=28.0, widow_control=None)
-                paragraph.add_text(text, font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES)
-                return paragraph.to_rtf()
-
             if self.header_text is not None:
-                parts.append("{\\header " + running_text(self.header_text) + "}")
-            if self.footer_text is not None or self.page_numbering:
-                footer = running_text(self.footer_text or "") if self.footer_text or not self.page_numbering else ""
-                if self.page_numbering:
-                    page_run = RtfRun("", font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES).to_rtf()
-                    footer += "\\pard\\qc " + page_run[:-1] + "{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}}\\par"
-                parts.append("{\\footer " + footer + "}")
+                header = RtfParagraph(align="left", first_line_indent_chars=0,
+                                      line_spacing_exact_pt=28.0, widow_control=None)
+                header.add_text(self.header_text, font=FONT_FANGSONG_GB2312, size_pt=16, latin_font=FONT_TIMES)
+                parts.append("{\\header " + header.to_rtf() + "}")
         elif self.header_text:
             escaped_header = escape_rtf_text(self.header_text)
             parts.append(f"{{\\header \\pard\\qr\\fs18 {escaped_header}\\par}}")
-        if not self.official_typography and (self.footer_text or self.page_numbering):
-            footer_content = []
-            if self.footer_text:
-                footer_content.append(escape_rtf_text(self.footer_text) + " ")
-            if self.page_numbering:
-                footer_content.append("{\\field{\\*\\fldinst PAGE}}")
-            footer_body = "".join(footer_content)
-            parts.append(f"{{\\footer \\pard\\qc\\fs18 {footer_body}\\par}}")
+        if not footer_groups_preserved:
+            destinations = ["footer"]
+            if self.titlepg:
+                destinations.append("footerf")
+            if self.facingp:
+                destinations.extend(("footerl", "footerr"))
+            for destination in destinations:
+                footer = self.footer_group_rtf(destination)
+                if footer is not None:
+                    parts.append(footer)
 
         for el in self.elements:
             if isinstance(el, str):

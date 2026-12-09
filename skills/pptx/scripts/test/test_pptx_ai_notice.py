@@ -176,6 +176,57 @@ class AiNoticeTests(unittest.TestCase):
         self.assertEqual(plain["sha256"], __import__("hashlib").sha256(candidate).hexdigest())
         self.assertNotIn("ai_notice", plain)
 
+    def test_generated_layout_content_avoids_ai_notice_across_canvas_sizes(self):
+        from diagram_cases import diagram_slides
+        from test_workflow import WorkflowTests, image_png
+        from pptx_ai_notice import _bounds, _overlap_area
+
+        canvas = [
+            {"layout": "cover", "title": "封面", "meta": "范围"},
+            {"layout": "section", "title": "分节", "subtitle": "实施"},
+            {"layout": "bullets", "title": "要点", "bullets": ["执行"], "summary": "总结"},
+            {"layout": "two_column", "title": "比较", "left": {"bullets": ["甲"]}, "right": {"bullets": ["乙"]}},
+            {"layout": "cards", "title": "卡片", "cards": [{"heading": "甲"}, {"heading": "乙"}]},
+            {"layout": "timeline", "title": "时间线", "steps": [{"title": "前"}, {"title": "后"}]},
+            {"layout": "metrics", "title": "指标", "metrics": [{"label": "覆盖率", "value": "50%", "progress": 0.5}]},
+            {"layout": "table", "title": "表格", "rows": [["甲", "乙"]]},
+            {"layout": "chart", "title": "图表", "chart": {"type": "column", "categories": ["甲"],
+                "series": [{"name": "数量", "values": [3]}]}},
+            {"layout": "image", "title": "图片", "image_path": "sample.png", "caption": "说明"},
+            *diagram_slides(),
+        ]
+        cli = WorkflowTests()
+        cli.setUp()
+        self.addCleanup(cli.tearDown)
+        (cli.root / "sample.png").write_bytes(image_png())
+        for width, height in ((1280, 720), (480, 360), (480, 180)):
+            name = f"safe-{width}x{height}.pptx"
+            process, result = cli.invoke("create", "-", name, "--ai-notice", "--readback", payload={
+                "schema": "psl.pptx.v1", "width": width, "height": height, "theme": "slate_dark", "slides": canvas})
+            self.assertEqual(process.returncode, 0, result)
+            self.assertTrue(result["readback"]["verified"])
+            payload = (cli.root / name).read_bytes()
+            repeated, notice_result = add_ai_notice(payload)
+            self.assertEqual(repeated, payload)
+            self.assertEqual(notice_result["already_present"], len(canvas))
+            for idx, source in enumerate(canvas, 1):
+                with self.subTest(width=width, height=height, layout=source["layout"]):
+                    slide = ET.fromstring(_parts(payload)[f"ppt/slides/slide{idx}.xml"])
+                    tree = slide.find("p:cSld/p:spTree", NAMESPACES)
+                    [notice] = _notice_shapes(payload, idx)
+                    bounds = _bounds(notice)
+                    self.assertGreater(bounds[0], 50000)
+                    overlaps = []
+                    for shape in tree:
+                        if _notice_text(shape) == _notice_text(notice):
+                            continue
+                        rect = _bounds(shape)
+                        if rect == (0, 0, width * 9525, height * 9525):
+                            continue  # full-slide background
+                        if _overlap_area(rect, bounds):
+                            overlaps.append((_notice_text(shape), rect))
+                    self.assertEqual(overlaps, [])
+
     def test_cli_forwards_ai_notice_for_create(self) -> None:
         with patch.object(pptx, "environment"), patch.object(
                 pptx, "create", return_value={"dry_run": True, "written": False}) as create_call:

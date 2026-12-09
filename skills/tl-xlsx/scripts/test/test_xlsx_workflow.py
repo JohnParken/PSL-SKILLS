@@ -358,6 +358,16 @@ class WorkflowTests(unittest.TestCase):
         for path, raw in before.items():
             self.assertEqual(Path(path).read_bytes(), raw)
 
+        archived = Path('output/wf-same-turn')
+        expected = {path: path.read_bytes() for path in
+                    (Path('filled.xlsx'), Path('audit.json'), archived / 'filled.xlsx', archived / 'audit.json')}
+        for args in (cmd, [*cmd[:-3], 'unused.xlsx', '--audit', 'audit.json']):
+            collision = subprocess.run(args, env=env, input=encode(self.plan), capture_output=True, text=True, timeout=60)
+            self.assertEqual(collision.returncode, 1, collision.stdout + collision.stderr)
+            self.assertIn('already exists', json.loads(collision.stdout)['message'])
+            self.assertEqual({path: path.read_bytes() for path in expected}, expected)
+        self.assertFalse(Path('unused.xlsx').exists())
+
         # Same-turn continue-edit on the workflow-filled workbook using receipt sha256.
         cont_cmd = [
             sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'),
@@ -371,7 +381,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(cont_receipt['archive_verified'])
         self.assertTrue(cont_receipt['same_turn_edit_ready'])
         self.assertEqual(self.api.xlsx.Workbook.load('filled.xlsx').cells['Data']['E1']['value'], '备注')
-        archived = Path('output/wf-same-turn')
         self.assertEqual({path.name for path in archived.iterdir()}, {'filled.xlsx', 'audit.json'})
 
     def test_end_to_end_apply_via_runner_without_audit_and_same_turn_continue_edit(self):

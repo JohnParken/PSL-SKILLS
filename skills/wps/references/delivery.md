@@ -14,7 +14,7 @@
 
 ## 默认交付
 
-创建、重排和导出交付文件时加 `--ai-notice`，核对 `ai_notice_verified=true`。声明在文件发布和归档前写入及回读。带声明的 binary MS-DOC 导出仍需 LibreOffice，转换用本次私有输入副本，归档重试继续使用原发布摘要。
+创建、重排和导出交付文件时加 `--ai-notice`，核对 `ai_notice_verified=true`。在每页页脚使用居中五号（10.5 pt）楷体_GB2312 独立展示统一声明，保留受控页脚的说明和页码。RTF 主体和页脚分别回读。带声明的 MS-DOC 导出通过 LibreOffice 转换本轮私有输入副本，逐节复核可读取的页脚存储区，在回执标明 `ai_notice_scope=stored_footer_slots`。二进制样式和实际分页另验。归档重试继续使用原发布摘要。
 
 普通成功时列出实际文件名并给出归档成功提示。创建（`run_wps_task.py`）、重排编辑（`run_wps_edit.py`）和导出（`export_wps.py`）在正常写文件完成且清理通过时，默认输出精简回执（`status`、`output`、`final_deliverables`、`archive_attempted`、`archive_status`、`archive_message`、`archive_user_notice`、原始发布 `sha256`、`archive_verified`、`cleanup_complete` 及非空 `warnings`/`issues_summary`；存在时保留 `reason_code` 和 `fallback_reason`；`archive_failures` 按文件仅列 `output` 与 `reason_code`；可选 `archive_temp_residual_count` 表示归档临时残留数）。`cleanup_complete` 覆盖业务临时文件与存在时的归档临时文件。`conversion_issues` 超过 12 条时按 `(code, part, property)` 分组聚合并附 `omitted_count`。业务失败、partial 与收尾异常保留原完整诊断边界；需要完整诊断、内部校验明细或 `delivery`/`cleanup` 字段时追加 `--verbose`（`--compact-receipt` 兼容保留为默认行为）。用户询问格式、明确要求原生或二进制格式，或格式及兼容限制影响使用时，准确说明真实格式与限制，不冒充满足要求；内容遗漏、有损重排、失败和收尾异常仍按实际影响报告。
 

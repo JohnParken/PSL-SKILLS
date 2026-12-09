@@ -6,7 +6,7 @@
 
 ## 受控运行器 `run_xlsx_task.py` 与自动归档覆盖
 
-所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出、多源模板填报及专项报表在原有自动收尾触发点归档，并在顶层回执保留发布 SHA-256。该摘要必须来自本次 `Workbook.save()` 返回值，或来自实际写入的 UTF-8 CSV/TSV 字节；禁止在归档时从磁盘重算摘要来重建发布身份。当前白名单包含 11 个写文件 CLI：
+所有产生交付文件的标准任务优先通过 `<skill-root>/scripts/run_xlsx_task.py` 执行。普通 XLSX/CSV/TSV 导入导出、多源模板填报及专项报表均自动归档，并在顶层回执保留发布 SHA-256。发布前核验候选的文件身份、大小和字节。新输出排他发布，同轮续改原子替换。发布后及归档前后按原文件名、设备和 inode、大小及 SHA-256 再核对。摘要来自本次序列化字节，禁止用当前磁盘摘要重建发布证据。当前白名单包含 11 个写文件 CLI：
 - `stdlib_xlsx.py`（`create` / `edit` / `calculate`）
 - `xlsx_workflow.py`（`apply`，或外层快捷参数 `--apply-plan OUTPUT.xlsx`，需要审计文件时加 `--audit AUDIT.json`）
 - `xlsx_tabular.py`（`import` / `export`）
@@ -23,7 +23,7 @@ Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明
 
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用）。快捷 `--create` 将输入 `sheets` 和可选顶层 `appearance` 映射为这些已登记配置。创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
-2. **输出防覆盖与自动版本递增**：显式提供时，`output` 与 `arguments` 中的输出文件名必须完全一致；两者均须通过任务根 `./` 下裸文件名校验。仅对 `stdlib_xlsx.py` 写入命令省略 `output` 时，使用命令已有的输出参数并执行同一校验。连续编辑须从上次回执的实际文件名读取。有效 questionId 下，只有编辑本轮已发布且主文件、归档仍与记录一致的同一文件，才更新原名；跨轮接收的文件保留为输入，第一次同名编辑另存可用版本。发布成功而归档失败时保留主文件，使用该次发布摘要补归档后再继续同名编辑。 运行器为独立新建的重名成果自动选用下一版本。
+2. **输出名与原件保护**。显式提供 `output` 时，须与 `arguments` 中的输出裸文件名完全一致。仅 `stdlib_xlsx.py` 可省略顶层 `output` 并沿用命令参数。新建、独立导出、指定新名的编辑或计算以及模板填报遇工作区重名时直接拒绝，工作簿和可选审计文件分别检查。普通同名编辑若读取附件或上一轮交接件，保留原件并派生本轮修订名。后续编辑使用该轮最新回执的实际文件名和原始发布摘要。当前 `questionId` 下主文件和归档均与台账相符时，可同名更新主文件和归档。`--continue-edit` 遇归属或摘要不符时直接失败。仅归档目录有异内容同名件时保留主文件与旧归档，由归档返回 `archive_conflict`。
 3. **自动收尾与精简回执**：同进程写入入口返回后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
 
 主文件已写入且收尾状态确定时，公式 `incomplete` 和已保留特殊公式缓存的 `partial` 编辑均默认输出精简回执，分别退出 2 和 3。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。`--preserve-caches` 的精简回执报告 `calculation_status="not_run"`。逐格诊断和清理明细使用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果。归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。清理异常或发布结果不明时检查原回执和原清理清单。
@@ -36,7 +36,9 @@ Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明
 
 ## 归档状态核验与标准用户话术
 
-先按原发布摘要核验归档副本，再清理归档暂存及本轮登记的配置。归档暂存有残留时继续清理可确认归属的业务配置。已核验归档保留 `archive_status=success` 和 `archive_verified=true`，清理结果另报 `cleanup_complete=false`。
+仅在业务结果可交付、主文件已发布且发布核验通过后尝试归档。未就绪时返回 `archive_status=failed`、`delivery_not_ready` 和 `blocking_reasons`。发布证据缺失或主文件归档前后复核失败时如实报告，已有文件留供检查。归档使用原发布摘要核验复制内容，`same_turn_edit_ready` 还要求当前轮主文件和归档身份与台账相符。
+
+先核验归档副本，再清理归档暂存及本轮登记的配置。`cleanup_complete` 覆盖业务候选、已登记配置和归档暂存。归档暂存有残留时继续清理可确认归属的业务配置。已核验归档保留 `archive_status=success` 和 `archive_verified=true`，清理结果另报 `cleanup_complete=false`。
 
 归档读取本轮环境 `ROUTER_CONFIG_VARIABLES` 中的 `questionId`，核对源与目标 SHA-256。保留回执中的机器字段 `archive_message` 供内部核验，面向用户仅按完整核验后的状态逐字采用最新回执的 `archive_user_notice`（多件交付只有全部通过才显示完整成功提示）：
 - 默认回执 `archive_status="success"` 且 `archive_verified=true` 表示非空完整清单的每项均已复制或为已核验同内容副本。完整回执在 `delivery.files` 中逐项核对。此时采用“🎉 文件归档成功，请到云空间查看。 ☁️✨”。

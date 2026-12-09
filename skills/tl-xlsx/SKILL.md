@@ -1,6 +1,6 @@
 ---
 name: tl-xlsx
-version: "20261206.2157.1632"
+version: "20261209.1437.1406"
 description: 读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM，支持多表条件汇总、透视、维表关联、公式审计和图表生成，可按业务键输出文档回填数据或受控回填既有 XLSX 模板。保留前导零和十进制精度，不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:
@@ -26,6 +26,8 @@ dependency:
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run check")
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run check --write")
 ```
+
+新建、独立导出、模板填报及指定新名的编辑只使用所填的裸文件名。工作区同名时停止并保留已有文件。只有归属和摘要核验通过的同轮同名编辑或计算才原地更新主文件并同步归档。普通同名编辑遇到上一轮交接件或上传原件时，先保留原件并派生本轮修订名。仅归档有异内容同名件时，保留主文件和旧归档，按 `archive_conflict` 报告。
 
 同一条用户消息内连续修改工作簿时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。跨轮第一步也从 `./` 顶层交接件的裸文件名读取，禁止从 `output/` 反读。用户要求本轮只交一份时，从第二步起用 `run_xlsx_task.py --continue-edit "上笔回执的实际文件名" "上笔sha256"`，同时传相同的外层声明选项，stdin 直接给补丁。该入口固定输入、输出同名；失败先核对原回执，不新起版本。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次编辑在 `arguments` 中直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。创建后的第一次 `edit` 也必须传摘要：使用创建成功回执中的 `output` 和 `sha256`；之后每次使用上一笔写入回执的 `sha256`，作为 `arguments` 中的 `--expected-input-sha256`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
 
@@ -69,7 +71,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 首次编辑上传附件或上一轮交接件时，用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --edit "原件.xlsx" --output "续办台账.xlsx"`，stdin 直接给补丁。使用真实业务表名和安全声明格。指定的新文件名被占用时会停止。首次编辑不要用续改入口，附件摘要不能证明本轮归属。
 
-同轮继续编辑，请优先用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --continue-edit "续办台账_第2版.xlsx" "<上一笔写入回执的sha256>"`，文件名和声明位置均替换为回执实际值。stdin 如 `{"sheets":[{"name":"待办","cells":{"B2":{"value":22}}}]}`。此处只有一个文件名参数，不会产生第三版。仅当需要保留缓存时再加外层 `--preserve-caches`。下方展示底层等价的通用编辑参数。
+同轮继续编辑，请优先用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --continue-edit "续办台账.xlsx" "<上一笔写入回执的sha256>"`，文件名和声明位置均替换为回执实际值。stdin 如 `{"sheets":[{"name":"待办","cells":{"B2":{"value":22}}}]}`。续改更新该文件及其同轮归档。仅当需要保留缓存时再加外层 `--preserve-caches`。下方展示底层等价的通用编辑参数。
 
 创建后的第一次编辑使用创建回执中的原始 `sha256`；后续编辑使用上一笔写入回执中的 `sha256`。将示例占位摘要替换为对应回执中的摘要：
 

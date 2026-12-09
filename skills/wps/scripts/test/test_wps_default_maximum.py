@@ -89,11 +89,43 @@ class DefaultMaximumTests(unittest.TestCase):
                     produced = self.run_cli(directory, script, *args, payload=payload)
                     self.assertEqual(produced.returncode, 0, produced.stdout + produced.stderr)
                     read = self.run_cli(directory, 'read_wps.py', name)
-                    self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
+                    self.assertEqual(read.returncode, 3, read.stdout + read.stderr)
                     result = json.loads(read.stdout)
-                    self.assertEqual(result['status'], 'ok')
+                    self.assertEqual(result['status'], 'partial')
                     self.assertTrue(result['current_view_available'])
                     self.assertIn(expected, result['text'])
+                    self.assertNotIn('本内容由AI生成，仅供参考。', result['text'])
+                    related = read_wps.read_bytes(Path(directory, name).read_bytes(), include_related=True)
+                    self.assertEqual(related['status'], 'partial')
+                    stories = related['related_stories']
+                    footer, = [story for story in stories if story['type'] == 'footer']
+                    self.assertEqual(footer['paragraphs'].count('本内容由AI生成，仅供参考。'), 1)
+
+    def test_ai_notice_is_footer_only_canonical_and_idempotent(self):
+        from wps_ai_notice import ensure_rtf_notice, notice_paragraph_rtf, verify_notice
+        from wps_rtf_builder import build_document_from_spec
+
+        notice = '本内容由AI生成，仅供参考。'
+        document = build_document_from_spec({'blocks': [{'type': 'paragraph', 'text': '正文'}]})
+        ensure_rtf_notice(document)
+        ensure_rtf_notice(document)
+        data = document.render().encode('ascii')
+        verify_notice(data)
+        parsed = read_wps.read_bytes(data, include_related=True)
+        footer, = [story for story in parsed['related_stories'] if story['type'] == 'footer']
+        self.assertEqual(parsed['text'], '正文')
+        self.assertEqual(footer['paragraphs'].count(notice), 1)
+        canonical = notice_paragraph_rtf().encode('ascii')
+        self.assertEqual(data.count(canonical), 1)
+        self.assertIn(b'\\f10\\fs21\\cf0\\v0 ', canonical)
+        self.assertIn(b'\\pard\\plain\\qc\\fi0', canonical)
+
+        wrong_font = data.replace(b'KaiTi_GB2312;', b'Other_Font;', 1)
+        with self.assertRaisesRegex(ValueError, 'font table'):
+            verify_notice(wrong_font)
+        wrong_size = data.replace(b'\\f10\\fs21', b'\\f10\\fs22', 1)
+        with self.assertRaises(ValueError):
+            verify_notice(wrong_size)
 
     def test_default_api_keeps_current_text_and_separate_stored_view(self):
         result = read_wps.read_bytes(ooxml_with_textbox())
