@@ -272,25 +272,6 @@ def _add_notice_sheet(book):
     text.text = NOTICE_TEXT
     book.parts[part] = core.encoded_xml(worksheet)
 
-    if getattr(book, '_created_here', False):
-        views = workbook_doc.getElementsByTagNameNS(core.MAIN, 'bookViews')
-        if len(views) > 1:
-            raise ValueError('Workbook has multiple bookViews collections')
-        if views:
-            view = next(iter(views[0].getElementsByTagNameNS(core.MAIN, 'workbookView')), None)
-            if view is None:
-                view_prefix = views[0].prefix
-                view = workbook_doc.createElementNS(core.MAIN, (view_prefix + ':' if view_prefix else '') + 'workbookView')
-                views[0].appendChild(view)
-        else:
-            views_node = workbook_doc.createElementNS(core.MAIN,
-                (sheets[0].prefix + ':' if sheets[0].prefix else '') + 'bookViews')
-            view = workbook_doc.createElementNS(core.MAIN,
-                (sheets[0].prefix + ':' if sheets[0].prefix else '') + 'workbookView')
-            views_node.appendChild(view)
-            workbook_doc.documentElement.insertBefore(views_node, sheets[0])
-        view.setAttribute('activeTab', str(len(sheet_nodes)))
-
     book.changed.update({part, 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'})
     return name, 'A1'
 

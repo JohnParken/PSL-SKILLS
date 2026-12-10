@@ -140,7 +140,7 @@ class AiNoticeTests(unittest.TestCase):
             book.save('bad.xlsx', ai_notice=True)
         self.assertFalse(Path('bad.xlsx').exists())
 
-    def test_plain_notice_appends_and_selects_new_workbook_opening_sheet(self):
+    def test_plain_notice_appends_without_switching_new_workbook_opening_sheet(self):
         book = Workbook.create({'sheets': [
             {'name': 'Data', 'cells': {'A1': {'value': 'source'}, 'B1': {'formula': '2*3'}}},
             {'name': 'Summary', 'cells': {'A1': {'formula': 'Data!B1+1'}}},
@@ -157,8 +157,18 @@ class AiNoticeTests(unittest.TestCase):
         with zipfile.ZipFile('created.xlsx') as archive:
             workbook = ET.fromstring(archive.read('xl/workbook.xml'))
         active = workbook.find(NS + 'bookViews/' + NS + 'workbookView')
-        self.assertIsNotNone(active)
-        self.assertEqual(active.get('activeTab'), '2')
+        self.assertIsNone(active)
+
+        styled = Workbook.create({'sheets': [
+            {'name': 'Data', 'cells': {'A1': {'value': '项'}, 'A2': {'value': '内容'}}},
+            {'name': 'Summary', 'cells': {'A1': {'value': '汇总'}}},
+        ]}, appearance={'preset': 'readable', 'sheets': {'Data': {'range': 'A1:A2', 'header_rows': '1', 'freeze_headers': True}}})
+        styled.save('styled.xlsx', ai_notice=True)
+        with zipfile.ZipFile('styled.xlsx') as archive:
+            styled_wb = ET.fromstring(archive.read('xl/workbook.xml'))
+        styled_active = styled_wb.find(NS + 'bookViews/' + NS + 'workbookView')
+        self.assertIsNotNone(styled_active)
+        self.assertEqual(styled_active.get('activeTab'), '0')
 
     def test_loaded_template_preserves_order_opening_sheet_caches_and_untouched_parts(self):
         book = Workbook.create({'sheets': [
