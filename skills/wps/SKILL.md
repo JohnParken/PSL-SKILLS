@@ -1,7 +1,7 @@
 ---
 name: wps
-version: "20261210.2036.0241"
-description: 用于查阅 .wps、.rtf 和旧版 .doc 的文字、表格及可读图表保存值，支持核稿时读取二进制 MS-DOC 的页面、段落和字符格式。可创建或受控重排 RTF 内容的 .wps/.rtf，也可从 .docx 导出兼容副本。读取报告证据缺口，编辑限于重排。
+version: "20261211.0506.4218"
+description: 用于查阅 .wps、.rtf 和旧版 .doc 的文字、表格及可读图表保存值，支持读取二进制 MS-DOC 的页面、段落和字符格式并按公文预设核稿。可创建或受控重排 RTF 内容的 .wps/.rtf，也可从 .docx 导出兼容副本。读取报告证据缺口。
 ---
 
 # WPS 文字读取、RTF 创建与受控重排
@@ -54,6 +54,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 核对二进制 MS-DOC .wps/.doc 的页面、段落、字体、列表、表格或页眉横线时，用 `read_wps.py "待核稿.wps" --profile review`。用概况的段号执行 `--profile review-details --paragraph-range START:END` 查看逐段、逐 run 格式和来源。两种模式用上方同一隔离解释器，只读并保留缺口，使用 `next_arguments` 无损续读。结果口径及用法见 `<skill-root>/references/review-reading.md`。
 
+按默认公文预设自动核对时，用 `read_wps.py "待核稿.wps" --profile review --check-preset official`。读取 `preset_check` 的偏离、段号和待核项。空行以主标题或最后一个已确认的副标题为起点。RTF、OOXML 仅核对内容读取器已返回的证据。
+
 **新稿结构。** 依用户要求和稿件内容编排。无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节，逐项核对预定标题的文字、顺序和 `level`。正文编号保留其原有角色。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。
 
 **AI 生成声明。** 创建、重排编辑和导出交付文件时加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。受控 RTF 页脚中的说明和页码与声明共存，同轮续改时沿用。交付前核对 `ai_notice_verified=true`。二进制 DOC 的回执核对可读取的页脚存储区，实际分页与字体显示另行检查。
@@ -78,6 +80,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 | 分片校验实现、预算范围或 API | `<skill-root>/references/maximum-pagination.md` |
 | 显式 standard 主文预算/续读 | `<skill-root>/references/bounded-reading.md` |
 | 投影、保存修订或详细对象字段 | `<skill-root>/references/content-reading.md` |
+| MS-DOC 格式核稿、公文预设校验或定向详查 | `<skill-root>/references/review-reading.md` |
 | 紧凑表格预览、按表格索引定向读取 | `<skill-root>/references/content-reading.md#紧凑表格预览` |
 | partial/失败原因、格式能力与专项对象参考 | `<skill-root>/references/reading-assessment.md`；只追当前问题相关链接 |
 | 应用与 DOC 格式版本兼容 | `<skill-root>/references/doc-versions.md` |

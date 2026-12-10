@@ -70,7 +70,7 @@ def _values(formatting):
 
 def _payload(profile, detected, source, diag):
     diag.note('visual_layout_unverified', {'stage': 'review'})
-    return {'schema_version': 'wps_review_v1' if profile == 'review' else 'wps_review_details_v1',
+    return {'schema_version': 'wps_review_v2' if profile == 'review' else 'wps_review_details_v1',
             'profile': profile, 'reading_mode': profile, 'status': 'partial', 'partial': True, 'format': detected, 'source': source,
             'producer_verified': False, 'next_arguments': None}
 
@@ -197,7 +197,8 @@ class FormatSummary:
 
     def __init__(self):
         self.groups = {}
-        self.numbering = []
+        self.numbering = {'configurations': [], 'paragraphs': []}
+        self.numbering_ids = {}
         self.flags = Counter()
         self.result_bytes = 0
 
@@ -206,26 +207,49 @@ class FormatSummary:
         require(self.result_bytes <= MAX_REVIEW_RESULT_BYTES, {'stage': 'review'},
                 'Review result byte budget exceeded; narrow the range for detail', 'resource_limit')
 
-    def record(self, paragraph, runs):
+    def _record_numbering(self, paragraph):
+        kind = paragraph['numbering_kind']
+        info = paragraph['numbering'] or {}
+        item = {'paragraph': paragraph['index'], 'kind': kind}
+        if kind == 'native_list':
+            key = canonical(info)
+            configuration_id = self.numbering_ids.get(key)
+            if configuration_id is None:
+                configuration_id = len(self.numbering['configurations']) + 1
+                configuration = {'id': configuration_id, **info}
+                self.reserve(configuration)
+                self.numbering_ids[key] = configuration_id
+                self.numbering['configurations'].append(configuration)
+            item['configuration_id'] = configuration_id
+        else:
+            item.update(info)
+        self.reserve(item)
+        self.numbering['paragraphs'].append(item)
+
+    def record(self, paragraph, runs, *, collect_evidence=False):
         found = {}
         weight = Counter()
         mark = paragraph['text_cp_end']
+        verified = True
+        marked_flags = set() if collect_evidence else None
         for run in runs:
             units = max(0, min(mark, run['cp_end']) - run['cp_start'])
             for flag in REVISION_FLAGS:
                 if run['format'][flag]['value']:
                     self.flags[flag] += units
+                    if marked_flags is not None and units:
+                        marked_flags.add(flag)
             if units:
+                if collect_evidence:
+                    verified &= run['verified_chpx_without_piece_override']
                 values = {key: value for key, value in _values(run['format']).items() if key not in REVISION_FLAGS}
                 key = canonical(values)
                 found.setdefault(key, values)
                 weight[key] += units
         if paragraph['numbering_kind'] != 'none_observed':
-            item = {'paragraph': paragraph['index'], 'kind': paragraph['numbering_kind'], **(paragraph['numbering'] or {})}
-            self.reserve(item)
-            self.numbering.append(item)
+            self._record_numbering(paragraph)
         if paragraph['role'] == 'table_row_mark':
-            return
+            return None
         role = (paragraph['section_index'], paragraph['role'], paragraph['paragraph_style']['istd'],
                 paragraph['format']['outline_level']['value'])
         values = {'paragraph_format': _values(paragraph['format']),
@@ -240,6 +264,7 @@ class FormatSummary:
             evidence[-1][1] += 1
         else:
             evidence.append([paragraph['index'], paragraph['index']])
+        return values['character_formats'], verified, marked_flags
 
     def result(self):
         baselines, deltas = [], []
@@ -266,11 +291,11 @@ class FormatSummary:
                 **{flag: self.flags[flag] for flag in REVISION_FLAGS}}
 
 
-def _table_formats(stored, body, note, summary):
+def _table_formats(stored, body, note, summary, repeating_headers=None):
     """Reuse checked row-mark and table grouping evidence from the main reader."""
     if '\x07' not in body:
         return [], [], 'no_stored_table_markers'
-    from wps_review_tables import decode_row
+    from wps_review_tables import decode_row, repeating_header_flag
     text = stored.text
     fib = text.fib
     _, ranges = table_regions(fib)
@@ -289,6 +314,8 @@ def _table_formats(stored, body, note, summary):
         source = row['source']
         group = stored.paragraph_fkp.properties(source['row_mark_cp'], source['cp_start'])
         prls = group['prls'] if group else ()
+        if repeating_headers is not None:
+            repeating_headers.append(repeating_header_flag(prls))
         table_style = next((operand.number(0, 2) for sprm, operand in reversed(prls) if sprm == 0x563A), None)
         decoded = decode_row(tuple((sprm, operand) for sprm, operand in prls if (sprm >> 10) & 7 == 5), note, source)
         if decoded['column_count'] is not None and decoded['column_count'] != len(row['cells']):
@@ -335,7 +362,7 @@ def _header_review(stored, evaluator, sections, document, diag, reserve):
                         sections=sections, reserve=reserve)
 
 
-def _binary(data, profile, bounds, source, compatibility, diag):
+def _binary(data, profile, bounds, source, compatibility, diag, preset):
     from wps_review_lists import parse_lists
 
     stored = load_binary_review(data, compatibility, diag.note)
@@ -358,16 +385,20 @@ def _binary(data, profile, bounds, source, compatibility, diag):
     if any(marker in body for marker in ('\x13', '\x14', '\x15')):
         diag.note('field_display_unverified', {'stage': 'body story'})
     summary = FormatSummary()
-    table_rows, groups, grouping = _table_formats(stored, body, diag.note, summary)
+    repeating_headers = [] if preset is not None else None
+    table_rows, groups, grouping = _table_formats(stored, body, diag.note, summary, repeating_headers)
+    if preset is not None:
+        preset.set_styles(result['styles'])
+        preset.bind_tables(groups, repeating_headers)
     result['tables'] = {'grouping_status': grouping, 'groups': groups, 'rows': table_rows}
     result['headers'] = _header_review(stored, evaluator, sections, document, diag, summary.reserve)
-    _body_projection(result, locations, body, bounds, sections, table_rows, evaluator, summary)
+    _body_projection(result, locations, body, bounds, sections, table_rows, evaluator, summary, preset)
     if any(summary.flags[flag] for flag in ('inserted_revision', 'deleted_revision')):
         diag.note('effective_revision_view_unverified', {'stage': 'stored CHPX'})
     return result
 
 
-def _body_projection(result, locations, body, bounds, sections, rows, evaluator, summary):
+def _body_projection(result, locations, body, bounds, sections, rows, evaluator, summary, preset):
     result['paragraph_count'] = len(locations)
     if bounds is None:
         selected = locations
@@ -388,7 +419,14 @@ def _body_projection(result, locations, body, bounds, sections, rows, evaluator,
             'heading' if paragraph['format']['outline_level']['value'] < 9 else 'body')
         paragraph.update(section_index=bisect_right(section_starts, start), role=role)
         if bounds is None:
-            summary.record(paragraph, evaluator.character_runs(paragraph, char_base))
+            observation = summary.record(paragraph, evaluator.character_runs(paragraph, char_base), collect_evidence=preset is not None)
+            if preset is not None:
+                decoded, verified, marked_flags = observation or ([], True, ())
+                if mark - start > 160:
+                    text = body_utf16[2 * start:2 * mark].decode('utf-16le')
+                delimiter = body_utf16[2 * mark:2 * mark + 2].decode('utf-16le')
+                preset.record(paragraph, decoded, text=text, mark=delimiter, verified_characters=verified,
+                              marked_flags=marked_flags, row_index=row_offset if row else None)
         else:
             runs = []
             for run in evaluator.character_runs(paragraph, char_base):
@@ -420,7 +458,7 @@ def _stored_tables(legacy, summary):
     return {'groups': result, 'rows': [], 'grouping_status': 'stored_container_geometry'}
 
 
-def _other_container(data, profile, bounds, source, diag, compatibility):
+def _other_container(data, profile, bounds, source, diag, compatibility, preset):
     from read_wps import read_bytes
 
     legacy = read_bytes(data, source=source, reading_mode='standard', include_related=True, compatibility=compatibility)
@@ -436,6 +474,8 @@ def _other_container(data, profile, bounds, source, diag, compatibility):
     result.update(paragraph_count=len(paragraphs), paragraph_index_base=1, unsupported_in_container=list(unavailable))
     summary = FormatSummary()
     result['tables'] = _stored_tables(legacy, summary)
+    if preset is not None:
+        preset.check_other(legacy)
     metadata = legacy.get('paragraph_metadata', [])
     if bounds is None:
         evidence = []
@@ -459,20 +499,28 @@ def _other_container(data, profile, bounds, source, diag, compatibility):
     return result
 
 
-def read_format_review(data, *, profile='review', paragraph_range=None, source=None, compatibility='data'):
+def read_format_review(data, *, profile='review', paragraph_range=None, source=None, compatibility='data', check_preset=None):
     """Return the canonical unpaged review projection. CLI applies stdout budget."""
     require(isinstance(data, bytes) and len(data) <= MAX_FILE_BYTES, {'stage': 'input'},
             'Input exceeds byte budget or is not bytes', 'resource_limit')
     require(profile in ('review', 'review-details') and (paragraph_range is None) == (profile == 'review'),
             {'stage': 'options'}, 'review-details requires a paragraph range; review uses the whole body', 'invalid_argument')
+    require(check_preset is None or (profile == 'review' and check_preset == 'official'),
+            {'stage': 'options'}, 'The official preset requires profile review', 'invalid_argument')
+    preset = None
+    if check_preset is not None:
+        from wps_review_preset import OfficialPreset
+        preset = OfficialPreset()
     bounds = parse_range(paragraph_range) if paragraph_range is not None else None
     diag = Diagnostics()
     if data.startswith(SIGNATURE):
-        result = _binary(data, profile, bounds, source, compatibility, diag)
+        result = _binary(data, profile, bounds, source, compatibility, diag, preset)
     else:
-        result = _other_container(data, profile, bounds, source, diag, compatibility)
+        result = _other_container(data, profile, bounds, source, diag, compatibility, preset)
     if result.get('status') == 'partial':
         result['diagnostics'] = diag.items
         result['diagnostic_counts'] = dict(diag.counts)
         result['review_limitations'] = {**VISUAL_LIMITATIONS, 'gap_codes': sorted(diag.counts)}
+        if preset is not None:
+            result['preset_check'] = preset.finish(result)
     return result

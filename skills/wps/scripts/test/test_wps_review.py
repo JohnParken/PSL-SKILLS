@@ -191,12 +191,14 @@ class WpsReviewTests(unittest.TestCase):
             with self.subTest(version=version):
                 data = _pack(*body_fixture(version))
                 result = read_format_review(data)
-                self.assertEqual((result['schema_version'], result['fib_version']), ('wps_review_v1', hex(version)))
+                self.assertEqual((result['schema_version'], result['fib_version']), ('wps_review_v2', hex(version)))
                 self.assertEqual(result['status'], 'partial')
                 self.assertEqual(result['font_table'][1]['aliases'], ['仿宋'])
                 self.assertEqual(result['role_baselines'][0]['paragraphs'], [[1, 2]])
                 self.assertEqual(result['deltas'][0]['paragraphs'], [[3, 3]])
-                self.assertEqual(result['numbering'][0]['kind'], 'text_prefix_candidate')
+                self.assertEqual(result['numbering']['paragraphs'][0],
+                                 {'paragraph': 1, 'kind': 'text_prefix_candidate', 'prefix': '一、'})
+                self.assertEqual(result['numbering']['configurations'], [])
                 details = read_format_review(data, profile='review-details', paragraph_range='1:4')
                 first, _, last = details['paragraphs']
                 self.assertEqual(first['format']['line_spacing']['value']['pt'], 28)
@@ -340,9 +342,11 @@ class WpsReviewTests(unittest.TestCase):
     def test_native_list_and_table_rows_route_through_cfb(self):
         data = list_and_table_fixture()
         overview = read_format_review(data)
-        member = overview['numbering'][0]
-        self.assertEqual((member['paragraph'], member['list_id'], member['start_at']), (1, 123, 5))
-        self.assertEqual(member['template_text'], '\0.')
+        numbering = overview['numbering']
+        self.assertEqual(numbering['paragraphs'], [{'paragraph': 1, 'kind': 'native_list', 'configuration_id': 1}])
+        configuration = numbering['configurations'][0]
+        self.assertEqual((configuration['id'], configuration['list_id'], configuration['start_at']), (1, 123, 5))
+        self.assertEqual(configuration['template_text'], '\0.')
         row = overview['tables']['rows'][0]['format']
         self.assertEqual(row['column_count'], 2)
         self.assertEqual([col['width']['pt'] for col in row['widths']], [36, 54])
@@ -352,6 +356,28 @@ class WpsReviewTests(unittest.TestCase):
         self.assertEqual(row['table_indent']['left_origin']['twips'], 120)
         detail = read_format_review(data, profile='review-details', paragraph_range='1:1')
         self.assertEqual(detail['paragraphs'][0]['format']['first_line_indent']['value']['chars'], 1)
+
+    def test_overview_reuses_only_identical_numbering_configurations(self):
+        body = '甲\r乙\r丙\r丁\r'.encode('utf-16le')
+        word, table = _streams(document([(body, False)]))
+        _attach(word, table, 1, styles())
+        _attach(word, table, 73, _list_table(style_id=15))
+        table.extend(_lvl(nfc=0, papx=b''))
+        _attach(word, table, 74, _lfo_table())
+        groups = [b'\0\0' + prl(0x460B, 'h', ilfo) for ilfo in (1, 1, -1, 2)]
+        _fkp(word, table, 13, [4096, 4100, 4104, 4108, 4112], groups, 5120)
+        data = _pack(word, table)
+        overview = read_format_review(data)['numbering']
+        self.assertEqual([(row['paragraph'], row['configuration_id']) for row in overview['paragraphs']],
+                         [(1, 1), (2, 1), (3, 2), (4, 3)])
+        configurations = {row['id']: {key: value for key, value in row.items() if key != 'id'}
+                          for row in overview['configurations']}
+        self.assertEqual([configurations[index]['status'] for index in (1, 2, 3)], ['resolved', 'resolved', 'missing'])
+        self.assertFalse(configurations[1]['preserve_logical_indents'])
+        self.assertTrue(configurations[2]['preserve_logical_indents'])
+        details = read_format_review(data, profile='review-details', paragraph_range='1:4')['paragraphs']
+        self.assertEqual([configurations[row['configuration_id']] for row in overview['paragraphs']],
+                         [paragraph['numbering'] for paragraph in details])
 
     def test_unsupported_sprms_and_evaluation_budget_are_explicit(self):
         word, table = body_fixture()
@@ -403,3 +429,31 @@ class WpsReviewTests(unittest.TestCase):
             replay[replay.index('--paragraph-range') + 1] = '1:3'
             self.assertEqual(cli(*replay)[0], 1)
             self.assertEqual(Path(temp, 'test.wps').read_bytes(), data)
+
+    def test_review_default_pages_fill_existing_byte_budget(self):
+        data = _pack(*body_fixture(repeats=12))
+        with tempfile.TemporaryDirectory() as temp:
+            Path(temp, 'test.wps').write_bytes(data)
+            flags = ['--profile', 'review-details', '--paragraph-range', '1:12']
+            pages = []
+            while flags:
+                cli = subprocess.run([sys.executable, '-I', '-S', '-B', str(ENTRY), 'test.wps', *flags],
+                                     cwd=temp, check=False, capture_output=True)
+                self.assertEqual(cli.returncode, 3, cli.stderr.decode())
+                self.assertLessEqual(len(cli.stdout), 32768)
+                page = json.loads(cli.stdout)
+                pages.append(page)
+                self.assertLess(len(pages), 10)
+                flags = page['next_arguments']
+                if flags:
+                    self.assertGreaterEqual(len(cli.stdout), 32736)
+                    self.assertEqual(flags[flags.index('--page-size') + 1], '32768')
+            self.assertGreater(len(pages), 1)
+            expected = read_format_review(data, profile='review-details', paragraph_range='1:12', source='test.wps')
+            self.assertEqual(assemble_pages(pages), expected)
+            oversized = subprocess.run([sys.executable, '-I', '-S', '-B', str(ENTRY), 'test.wps',
+                                        '--profile', 'review', '--max-output-bytes', '32769'],
+                                       cwd=temp, check=False, capture_output=True)
+            self.assertEqual(oversized.returncode, 2)
+            self.assertEqual(oversized.stdout, b'')
+            self.assertIn(b'max-output-bytes must be 512..32768', oversized.stderr)

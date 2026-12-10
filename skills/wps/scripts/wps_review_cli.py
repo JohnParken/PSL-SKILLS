@@ -21,6 +21,8 @@ def _arguments(args, parser):
         parser.error('Review profiles use their own stored format view and support JSON, paragraph range and pagination options')
     if not args.input:
         parser.error('input required')
+    if args.check_preset is not None and args.profile != 'review':
+        parser.error('--check-preset requires --profile review')
     if (args.paragraph_range is None) != (args.profile == 'review'):
         parser.error('--profile review-details requires --paragraph-range START:END; --profile review covers the body')
     for name, value, maximum in (('max-output-chars', args.max_output_chars, 2097152),
@@ -35,7 +37,9 @@ def _wire(data, result, args, max_chars, max_bytes):
     encoded = canonical(result)
     if args.cursor is None and args.page_size is None and len(encoded) + 1 <= max_chars and len(encoded.encode('utf-8')) + 1 <= max_bytes:
         return encoded
-    size = 16000 if args.page_size is None else args.page_size
+    # Every payload character requires at least one UTF-8 byte on the wire.
+    # project() fits escaping and the continuation envelope within both budgets.
+    size = min(max_chars, max_bytes) if args.page_size is None else args.page_size
     replay = ['--profile', args.profile, '--page-size', str(size),
               '--max-output-chars', str(max_chars), '--max-output-bytes', str(max_bytes)]
     if args.paragraph_range is not None:
@@ -44,6 +48,9 @@ def _wire(data, result, args, max_chars, max_bytes):
         replay.extend(['--compatibility', args.compatibility])
     binding = {'profile': args.profile, 'selection': args.paragraph_range or 'whole_body_format',
                'compatibility': args.compatibility}
+    if args.check_preset is not None:
+        binding['check_preset'] = args.check_preset
+        replay.extend(['--check-preset', args.check_preset])
     page = project(result, data, binding, page_size=size, cursor=args.cursor,
                    max_chars=max_chars, max_bytes=max_bytes, continuation_args=replay, compact_envelope=True)
     return canonical(page)
@@ -63,7 +70,7 @@ def run_review(args, parser):
     try:
         data = read_input(args.input)
         result = read_format_review(data, profile=args.profile, paragraph_range=args.paragraph_range,
-                                    source=args.input, compatibility=args.compatibility)
+                                    source=args.input, compatibility=args.compatibility, check_preset=args.check_preset)
         encoded = _wire(data, result, args, max_chars, max_bytes) if result['status'] in ('ok', 'partial') else canonical(result)
     except (ParseError, OSError) as exc:
         result = failure(getattr(exc, 'status', 'io_error'), getattr(exc, 'location', {'stage': 'input'}), str(exc))

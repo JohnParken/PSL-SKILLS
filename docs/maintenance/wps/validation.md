@@ -15,6 +15,7 @@
 - 最大模式二进制读取 (`docs/maintenance/wps/validation.md#最大模式二进制读取`)
 - 私有样本对照与 PNG 读取 (`docs/maintenance/wps/validation.md#私有样本对照与-png-读取`)
 - 二进制表格分组与合并 (`docs/maintenance/wps/validation.md#二进制表格分组与合并`)
+- 公文预设核稿 (`docs/maintenance/wps/validation.md#公文预设核稿`)
 - 二进制图表缓存 (`docs/maintenance/wps/validation.md#二进制图表缓存`)
 - 绘图锚点与说明 (`docs/maintenance/wps/validation.md#绘图锚点与说明`)
 - 真实失败样本的受限修复 (`docs/maintenance/wps/validation.md#真实失败样本的受限修复`)
@@ -238,3 +239,38 @@ Pylint 4.1.5 使用 Python 3.12.16，命令覆盖新增与修改的所有 Python
 macOS 对原样本执行只读核稿与 `--paragraph-range 1:3` 详查，两者均返回 `partial`（退出 3），依次完整重组 7 和 4 个分片，诊断位置一致。概况统计 214 段。对样本的内存副本改写尾字节为非零、改写最后一条属性使操作数不完整，两者均被拒绝。合成回归另外核对已解码属性继续生效、严格模式拒绝、奇长记录和外置属性截断拒绝，以及 FKP 声明长度越界拒绝。
 
 `python -I -S -B -m unittest discover -s skills/wps/scripts/test -p 'test_*.py' -q` 在 macOS Python 3.12.12 和禁网 openEuler 25.09 aarch64 Python 3.11.13 各通过 916 项，均无失败、无跳过。两端严格结构检查通过。项目文档检查与 `git diff --check` 通过。Pylint 4.1.5 对本轮三个解析文件和一个测试文件执行 E、F、C0103、C0301、C0321 专项检查，退出 0。
+
+## 2026-12-10 核稿概况编号去重与分页
+
+以提交 `1c096ae8` 的核稿实现为基线，在 macOS Python 3.12.12 对同一份 `doc_legacy_authors.doc` 复测。样本 SHA-256 与上一轮一致。当前实现经 CLI 实际输出并逐页重组，始终返回 `partial`（退出 3）。概况由 `wps_review_v1` 更新为 `wps_review_v2`。展开 `numbering.paragraphs` 中的配置引用后，与旧概况逐字段一致，仅 schema 版本标记有别。
+
+| 核稿范围 | 规范 JSON 字节数 | CLI 调用次数 |
+| --- | --- | --- |
+| 全文概况（214 段） | 102,913 → 54,635 | 7 → 2 |
+| 第 1 至第 3 段详查 | 61,314 → 61,314 | 4 → 3 |
+| 第 1 至第 10 段详查 | 117,076 → 117,076 | 8 → 5 |
+
+82 个原生编号段落引用 11 份配置，5 个纯文本前缀候选保留原值。编号字段从 61,432 降为 13,154 字节。概况两次 stdout 分别为 32,768 和 32,414 字节，详查各非末页均为 32,768 字节。显式请求 32,769 字节得到参数错误（退出 2）。此处测量的是本地进程 stdout，宿主回传及模型收取的字节数未单独测量。
+
+macOS Python 3.12.12 和禁网 openEuler 25.09 aarch64 Python 3.11.13 在 `-I -S -B` 下各通过 918 项 WPS 回归，两端严格结构检查通过。项目文档检查、`git diff --check`、13 项打包安全检查及 Pylint E、F、C0103、C0301、C0321 专项均通过。
+
+## 公文预设核稿
+
+`--profile review --check-preset official` 在现有 `wps_review_v2` 上返回预设检查结果。合成 CFB 夹具独立写入公文纸张、边距、样式、字体、段落行距和表格边框。测试逐项核对核心规则，通过无副标题与有副标题的缺失、单个及多个空段用例，并覆盖实测字节分页、游标范围、偏离聚合及 RTF/OOXML 降级。
+
+在 macOS arm64、Python 3.12.12、Expat 2.6.3 下，`python3 -I -S -B -m unittest discover -s skills/wps/scripts/test -p 'test_*.py' -q` 通过 937 项。严格 Skill 结构检查、项目文档检查和 `git diff --check` 均通过。`python3 -I -S -B -m unittest discover -s tests -p 'test_runtime_packager.py' -q` 通过 13 项。仓库带锁定组件的环境执行 `python3 -I -B tests/test_skill_runtime_packages.py`，通过 27 项，包含只读 WPS 包内的预设核稿调用。Pylint 4.0.4 对受影响文件的 E、F、C0103、C0301、C0321 专项检查退出 0。全量诊断仍有 Convention、Refactor 和 Warning。
+
+禁网 openEuler 25.09 aarch64、Python 3.11.13 在容器内临时源码副本上以同一命令通过 937 项，并通过 `python3 -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/wps --strict`。首次直接在只读挂载上执行时，12 个需要在仓库根创建临时夹具的既有用例因写入受限失败。完成复跑后宿主仓库仍为只读挂载。
+
+从仓库根执行的 Pylint 门禁如下。全量诊断使用同一解释器、文件列表和导入路径，移除 `--disable`、`--enable`，增加 `--output-format=json --score=n`。
+
+```sh
+test_workspace/tl-lint-20261114/bin/python -I -B -m pylint --persistent=n --max-line-length=200 \
+  --init-hook="import sys; sys.path[:0] = ['skills/wps/scripts', 'skills/wps/scripts/test', 'skills/et/scripts', 'skills/et/scripts/test', 'tests', '.venv/lib/python3.12/site-packages']" \
+  --disable=all --enable=E,F,C0103,C0301,C0321 \
+  skills/wps/scripts/{read_wps,wps_review,wps_review_cli,wps_review_preset,wps_review_preset_structure,wps_review_tables}.py \
+  skills/wps/scripts/test/{test_wps_review,test_wps_review_preset,test_wps_review_preset_structure}.py \
+  tests/test_skill_runtime_packages.py
+```
+
+本地 Apache POI 旧 DOC 样本共 214 段。预设核稿在连续三次调用中返回 32,768、32,768、27,433 字节，均退出 3。重组结果删除 `preset_check` 后与普通核稿结果相同，源文件摘要一致。合成合规夹具用于确认公文规则通过，真实旧 DOC 样本用于确认普通核稿兼容性及预设分页。尚未验证 WPS/Word 客户端显示、实际字体替代、Windows 或真实业务宿主回传。

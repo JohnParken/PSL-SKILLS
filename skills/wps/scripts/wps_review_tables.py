@@ -171,6 +171,15 @@ def _cell_borders(cells, column_count, row_borders, direct_borders):
     return table_cells
 
 
+def repeating_header_flag(prls):
+    """Read sprmTTableHeader when explicitly saved on a row mark."""
+    for code, operand in reversed(prls):
+        if code == 0x3404:
+            value = operand.number(0, 1)
+            return bool(value) if value in (0, 1) else None
+    return None
+
+
 def decode_row(prls, note, location):
     """Decode stored row geometry and borders without resolving table styles."""
     require(note is None or callable(note), location, 'Invalid table diagnostic callback')
@@ -178,6 +187,7 @@ def decode_row(prls, note, location):
     require(len(prls) <= MAX_ROW_SPRMS, location, 'Table SPRM count budget exceeded', 'resource_limit')
     diagnostics = []
     definition = None
+    definition_columns = None
     row_borders = None
     alignment = None
     indent = {}
@@ -194,6 +204,7 @@ def decode_row(prls, note, location):
         require(isinstance(operand, Region), location, 'Table SPRM operand must be a bounded Region')
         if sprm == 0xD608:
             definition = _decode_definition(operand)
+            definition_columns = definition['column_count']
             saw_definition = True
             direct_borders = {}
             inline_overrides = []
@@ -213,12 +224,12 @@ def decode_row(prls, note, location):
             key = 'left_origin' if sprm == 0x9601 else 'half_gap'
             indent[key] = {'source_sprm': hex(sprm), **twips(value)}
         elif sprm in (0xD62F, 0xD620):
-            if definition is None:
+            if definition_columns is None:
                 _emit(note, diagnostics, 'cell_border_without_definition', operand.location(),
                       sprm=hex(sprm), order=index)
                 unsupported_sprms.append({'sprm': hex(sprm), 'reason': 'column_count_unavailable'})
                 continue
-            override = _parse_cell_override(operand, sprm, definition['column_count'])
+            override = _parse_cell_override(operand, sprm, definition_columns)
             override['order'] = index
             inline_overrides.append(override)
             for cell_index in range(override['first_cell'], override['limit_cell']):

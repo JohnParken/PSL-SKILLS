@@ -95,6 +95,8 @@
     "scripts/wps_review_cli.py",
     "scripts/wps_review_format.py",
     "scripts/wps_review_lists.py",
+    "scripts/wps_review_preset.py",
+    "scripts/wps_review_preset_structure.py",
     "scripts/wps_review_sections.py",
     "scripts/wps_review_sprms.py",
     "scripts/wps_review_styles.py",

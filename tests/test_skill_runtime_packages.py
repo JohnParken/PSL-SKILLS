@@ -275,6 +275,11 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertTrue(json.loads(created.stdout)['ai_notice_verified'])
         original = (self.work / 'source.wps').read_bytes()
         self.assertIn('合同 ABC', self.invoke('wps', 'read_wps.py', 'source.wps', expected=3).stdout)
+        preset = json.loads(self.invoke('wps', 'read_wps.py', 'source.wps', '--profile', 'review',
+                                        '--check-preset', 'official', expected=3).stdout)['preset_check']
+        self.assertEqual(preset['status'], 'incomplete')
+        self.assertEqual(preset['violations'], [])
+        self.assertGreater(preset['summary']['categories']['sections']['passed'], 0)
         edited = self.invoke('wps', 'run_wps_edit.py', 'text', 'source.wps', 'edited.wps', '--find', 'ABC', '--replace', 'XYZ', '--ai-notice')
         self.assertTrue(json.loads(edited.stdout)['ai_notice_verified'])
         recovered = json.loads(self.invoke('wps', 'read_wps.py', 'edited.wps', '--include-related', '--profile', 'full',

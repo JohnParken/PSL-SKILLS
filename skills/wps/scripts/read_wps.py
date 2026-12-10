@@ -338,6 +338,8 @@ def main():
     parser.add_argument('input', nargs='?', help='Read one WPS, RTF or DOC document per call')
     parser.add_argument('--profile', choices=('content', 'full', 'review', 'review-details'),
                         help='Content (default), full structure, format review or selected paragraph format details')
+    parser.add_argument('--check-preset', choices=('official',), default=None,
+                        help='Check saved formatting against the official preset (requires --profile review)')
     parser.add_argument('--format', choices=('json', 'text'), default='json')
     parser.add_argument('--reading-mode', choices=('standard', 'content', 'maximum'),
                         help='Defaults to content, or standard for summary, headings, paragraph range or section')
@@ -382,6 +384,8 @@ def main():
         if args.input and all(not value.startswith('-') for value in extra):
             parser.error('Read one input file per call. Run read_wps.py separately for each document.')
         parser.error('Unrecognized arguments. See --help for supported options.')
+    if args.check_preset is not None and args.profile != 'review':
+        parser.error('--check-preset requires --profile review')
     if args.profile in ('review', 'review-details'):
         from wps_review_cli import run_review
         return run_review(args, parser)

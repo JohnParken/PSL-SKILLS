@@ -1,8 +1,10 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261210.2036.0241`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261211.0506.4218`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
-二进制 MS-DOC .wps/.doc 支持独立格式核稿。`--profile review` 汇总分节、角色基线、偏离、原生列表、表格及页眉边框。`--profile review-details --paragraph-range START:END` 提供段落和 run 格式来源。两者只用标准库，按 32 KiB 上限无损续读，保留未解码属性和视觉核稿缺口。见 [核稿读取契约](../../skills/wps/references/review-reading.md)。
+二进制 MS-DOC .wps/.doc 支持独立格式核稿。`--profile review` 汇总分节、角色基线、偏离、原生列表、表格及页眉边框。`wps_review_v2` 概况将相同编号配置合并，按段号返回引用。`--profile review-details --paragraph-range START:END` 提供段落和 run 格式来源。两种核稿模式只用标准库，默认按实际序列化大小在 32 KiB 上限内无损续读，保留未解码属性和视觉核稿缺口。 [核稿读取契约](../../skills/wps/references/review-reading.md)
+
+按默认公文预设核稿时，在 `--profile review` 加 `--check-preset official`。查看 `preset_check` 中的页面、段落、标题后空行、落款、成文日期、表格和编号偏离，以及页眉线索、修订风险和待核项。RTF 和 OOXML 使用可取得的保存字段。续读请原样使用 `next_arguments`，其中保留预设参数。 [公文预设校验](../../skills/wps/references/review-reading.md#公文预设校验)
 
 新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 
