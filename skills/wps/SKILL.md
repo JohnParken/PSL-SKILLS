@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261210.1558.0235"
+version: "20261210.2036.0241"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的文字、表格及可读图表保存值，支持核稿时读取二进制 MS-DOC 的页面、段落和字符格式。可创建或受控重排 RTF 内容的 .wps/.rtf，也可从 .docx 导出兼容副本。读取报告证据缺口，编辑限于重排。
 ---
 
@@ -62,7 +62,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --ai-notice <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、工作进展\"},\n  {\"type\":\"heading\",\"level\":2,\"text\":\"（一）本期完成情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"signature\",\"text\":\"综合办公室\"},\n  {\"type\":\"date\",\"text\":\"2026年11月30日\"}\n]}\nJSON\n")
 ```
 
-默认 `official` 公文预设，中文正文成对英文双引号自动规范化为 `“”`，默认自然分页（不擅自加分页符）；公文显式开启页码时居中，短落款与日期尽量同页。新建发布前核对命名样式引用与已声明的大纲级别。
+默认 `official` 公文预设，中文正文成对英文双引号自动规范化为 `“”`，默认自然分页（不擅自加分页符）；公文显式开启页码时居中，短落款与日期尽量同页。主标题或最后一个副标题后默认空一行，再接主送单位等后续内容。已有空段或显式分页时保留原安排。新建发布前核对命名样式引用与已声明的大纲级别。
 
 用户已点名的文件直接以该裸文件名读取。修订本技能生成的通知时，使用 `read_wps.py 通知.wps --paragraph-range 1:20`（替换为实际文件名），按 `paragraphs[].index` 定位。范围结束号超过总段数时读取至末段。RTF 主文中的非空标题、称谓、署名和日期均计入；表格单元格、空段及页眉页脚另计。核对源读取状态和目标原文后执行，修订版用同一范围回读。
 

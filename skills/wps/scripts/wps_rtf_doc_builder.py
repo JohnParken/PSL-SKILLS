@@ -491,19 +491,20 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
     doc.add_table(table)
 
 
-def _needs_title_gap(spec_blocks: list, block_index: int, style: dict) -> bool:
-    """Official only: a level-1 heading directly after title/subtitle gets one empty paragraph."""
-    block = spec_blocks[block_index]
-    return (style["theme"] == "official" and block_index > 0 and block.get("type") == "heading"
-            and block.get("level", 1) == 1 and not block.get("page_break_before")
-            and spec_blocks[block_index - 1].get("type") in ("title", "subtitle"))
+def _needs_title_gap(previous_type: str | None, block_type: str, first_element: object) -> bool:
+    """Separate the title group from content, using any existing blank paragraph."""
+    if previous_type not in ("title", "subtitle") or block_type in ("title", "subtitle", "page_break"):
+        return False
+    if isinstance(first_element, RtfParagraph):
+        return not first_element.page_break_before and any(run.text.strip() for run in first_element.runs)
+    return True
 
 
-def _append_title_gap(doc: RtfDocument, style: dict) -> None:
+def _title_gap(style: dict) -> RtfParagraph:
     p = RtfParagraph(align="left", first_line_indent_chars=0.0, line_spacing_exact_pt=style["line_spacing_exact"],
-                     widow_control=None)
+                     line_spacing_mult=style["line_spacing_mult"], widow_control=None)
     p.add_text("", font=style["body_font"], size_pt=style["body_size"], latin_font=style["latin_font"])
-    doc.add_paragraph(p)
+    return p
 
 
 def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict, *, named_roles: bool) -> None:
@@ -611,7 +612,6 @@ def _append_block(doc: RtfDocument, block_index: int, block: dict, style: dict, 
         p = RtfParagraph(
             align="right",
             space_before_pt=0.0,
-            space_after_pt=0.0 if theme == "official" else style["space_after"],
             first_line_indent_chars=0.0,
             line_spacing_exact_pt=style["line_spacing_exact"],
             line_spacing_mult=None if style["line_spacing_exact"] is not None else style["line_spacing_mult"],
@@ -778,10 +778,9 @@ def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = T
     doc, style = _create_themed_document(spec)
     _apply_page_spec(doc, spec)
     blocks = spec["blocks"]
+    previous_type = None
     for block_index, block in enumerate(blocks):
         _warn_unknown(doc, block, _BLOCK_OPTIONS[block["type"]], f"blocks[{block_index}].")
-        if _needs_title_gap(blocks, block_index, style):
-            _append_title_gap(doc, style)
         block_style = style
         if style["theme"] == "official":
             if block["type"] == "table" and block_index == len(blocks) - 3:
@@ -790,5 +789,11 @@ def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = T
             if block["type"] == "signature" and block_index + 1 < len(blocks):
                 if _official_signoff_can_stay_together(doc, block, blocks[block_index + 1]):
                     block = {**block, "keep_with_next": True}
+        element_index = len(doc.elements)
         _append_block(doc, block_index, block, block_style, named_roles=named_roles)
+        if len(doc.elements) == element_index:
+            continue
+        if _needs_title_gap(previous_type, block["type"], doc.elements[element_index]):
+            doc.elements.insert(element_index, _title_gap(style))
+        previous_type = block["type"]
     return doc

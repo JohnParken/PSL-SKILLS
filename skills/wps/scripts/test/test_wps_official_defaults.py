@@ -62,6 +62,44 @@ class OfficialDefaultsTests(unittest.TestCase):
             self.assertEqual(bool(re.search(r'\\b(?:\s|\\)', paragraph)), bold)
         self.assertEqual(len(read_bytes(raw.encode('ascii'), reading_mode='standard')['paragraphs']), len(blocks))
 
+    def test_title_gap_uses_body_line_spacing_regardless_of_following_content(self):
+        """Check the gap position and line spacing in each supported theme."""
+        titles = [{'type': 'title', 'text': '主标题'}, {'type': 'subtitle', 'text': '副标题'}]
+        for theme, spacing in (('official', r'\sl-560\slmult0'), ('business', r'\sl300\slmult1'), ('general', r'\sl288\slmult1')):
+            for following in ({'type': 'paragraph', 'runs': [{'text': '各部门：'}]},
+                              {'type': 'heading', 'level': 2, 'text': '二级标题'},
+                              {'type': 'list', 'items': ['事项']}, {'type': 'table', 'rows': [['事项']]},
+                              {'type': 'signature', 'text': '签发单位'}):
+                with self.subTest(theme=theme, following=following['type']):
+                    document = build_document_from_spec({'theme': theme, 'blocks': [*titles, following]})
+                    self.assertEqual(len(document.elements), 4)
+                    self.assertEqual([p.runs[0].text for p in document.elements[:3]], ['主标题', '副标题', ''])
+                    gap = document.elements[2]
+                    self.assertIn(spacing, gap.to_rtf())
+                    self.assertIsNone(gap.style_id)
+
+    def test_title_gap_respects_blank_paragraphs_and_explicit_pagination(self):
+        """Keep deliberate spacing and explicit page transitions."""
+        subtitle = {'type': 'subtitle', 'text': '副标题'}
+        body = {'type': 'paragraph', 'text': '各部门：'}
+        for blocks, count in (
+            ([subtitle], 1),
+            ([subtitle, {'type': 'paragraph', 'runs': [{'text': '　'}]}, body], 3),
+            ([subtitle, {'type': 'page_break'}, body], 3),
+            ([subtitle, {**body, 'page_break_before': True}], 2),
+        ):
+            with self.subTest(blocks=blocks):
+                document = build_document_from_spec({'blocks': blocks})
+                self.assertEqual(len(document.elements), count)
+
+    def test_empty_list_does_not_interrupt_title_gap(self):
+        """An empty list produces no content between the subtitle and the body."""
+        subtitle = {'type': 'subtitle', 'text': '副标题'}
+        body = {'type': 'paragraph', 'text': '各部门：'}
+        empty_list = {'type': 'list', 'items': []}
+        document = build_document_from_spec({'blocks': [subtitle, empty_list, body]})
+        self.assertEqual([p.runs[0].text for p in document.elements], ['副标题', '', '各部门：'])
+
     def test_explicit_page_numbers_and_running_content(self):
         for page_numbers in (True, False):
             spec = {'page_numbering': page_numbers, 'header': '页眉 ABC', 'footer': '页脚',
@@ -187,7 +225,11 @@ class OfficialDefaultsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='wps-official-cli-') as directory:
             root = Path(directory)
             for name, extra in (('default.wps', {}), ('custom.rtf', {'page_numbering': True})):
-                spec = {'blocks': [{'type': 'title', 'text': '标题'}, {'type': 'paragraph', 'text': TEXT}], **extra}
+                titles = [{'type': 'title', 'text': '标题'}]
+                if extra:
+                    titles.append({'type': 'subtitle', 'text': '副标题'})
+                addressee = '各部门、各分支机构：'
+                spec = {'blocks': [*titles, {'type': 'paragraph', 'text': addressee}, {'type': 'paragraph', 'text': TEXT}], **extra}
                 result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), 'create', name, '--compact-receipt', '--verbose'],
                                         input=json.dumps(spec), text=True, capture_output=True, cwd=directory,
                                         env=environment, check=False)
@@ -198,7 +240,14 @@ class OfficialDefaultsTests(unittest.TestCase):
                 self.assertFalse(receipt['native_wps'])
                 self.assertEqual(receipt['partial'], bool(extra))
                 artifact = (root / name).read_bytes()
-                self.assertEqual(read_bytes(artifact, reading_mode='standard')['paragraphs'][-1]['text'], TEXT)
+                self.assertEqual([p['text'] for p in read_bytes(artifact, reading_mode='standard')['paragraphs']],
+                                 [*(t['text'] for t in titles), addressee, TEXT])
+                lines = artifact.decode('ascii').splitlines()
+                addressee_index = next(index for index, line in enumerate(lines) if escape_rtf_text(addressee) in line)
+                self.assertEqual(lines[addressee_index - 1], r'\pard\ql\sl-560\slmult0 {\hich\af5\dbch\af8\loch\f5\fs32 }\par')
+                self.assertIn(escape_rtf_text(titles[-1]['text']), lines[addressee_index - 2])
+                if extra:
+                    self.assertIn(escape_rtf_text(titles[0]['text']), lines[addressee_index - 3])
                 self.assertEqual(receipt['delivery']['archive_status'], 'success')
                 self.assertEqual((root / 'output' / question_id / name).read_bytes(), artifact)
             self.assertEqual({path.name for path in root.iterdir()}, {'default.wps', 'custom.rtf', 'output'})
@@ -309,14 +358,13 @@ class OfficialDefaultsTests(unittest.TestCase):
                 })
                 raw = doc.render()
                 is_official = options.get('theme', 'official') == 'official'
-                offset = 1 if is_official else 0
                 self.assertIn(r'\pard\s10\qc', doc.elements[0].to_rtf())
-                self.assertIn(r'\pard\s1\ql', doc.elements[1 + offset].to_rtf())
-                self.assertIn(r'\pard\qj', doc.elements[2 + offset].to_rtf())
+                self.assertIn(r'\pard\s1\ql', doc.elements[2].to_rtf())
+                self.assertIn(r'\pard\qj', doc.elements[3].to_rtf())
                 if is_official:
                     self.assertIn(r'{\header \pard\ql', raw)
                     self.assertIn(r'{\footer \pard\ql', raw)
-                self.assertIn(r'\pard\intbl\ql', doc.elements[3 + offset].rows[1].to_rtf())
+                self.assertIn(r'\pard\intbl\ql', doc.elements[4].rows[1].to_rtf())
         overridden = build_document_from_spec({
             'blocks': [{'type': 'paragraph', 'text': '左对齐正文', 'align': 'left'}],
         })

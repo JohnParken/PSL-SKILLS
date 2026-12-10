@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261210.1558.0235`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261210.2036.0241`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 二进制 MS-DOC .wps/.doc 支持独立格式核稿。`--profile review` 汇总分节、角色基线、偏离、原生列表、表格及页眉边框。`--profile review-details --paragraph-range START:END` 提供段落和 run 格式来源。两者只用标准库，按 32 KiB 上限无损续读，保留未解码属性和视觉核稿缺口。见 [核稿读取契约](../../skills/wps/references/review-reading.md)。
 
@@ -20,7 +20,7 @@ OOXML content/maximum 新增原生图表标题、系列、分类及数值的保�
 
 CLI默认 `--profile content` 输出 `wps_content_v1`：可用正文、精简表格、文本框/附加区域、图表保存值及归并缺口。内部ID、XML路径、二进制记录和详细诊断不默认回传。OOXML含表格时正文用 `body` 段落/表格顺序引用，表格内容仅保留于 `tables`；附加区域和嵌套单元格同样按真实归属处理，不按相同文字去重。`--profile full` 与原API保留详细结构；显式standard/maximum未指定profile时仍输出full。分页先投影后无损分片，游标绑定profile。
 
-当长标题在实际阅读器中形成短尾行时，可在指定标题内按语义换行。单个标题可显式增加段前距。正文两端对齐和中文双引号继续使用公文预设。见 [段落格式参数](../../skills/wps/references/generation.md#rtf结构与可验证排版范围)。
+主标题或最后一个副标题后默认空一行，再接主送单位、正文、章节标题、表格等内容。公文空行固定为 28 pt。已有空段或显式分页时保留原安排。长标题可在指定标题内按语义换行，单个标题可显式增加段前距。见 [声明式生成指南](../../skills/wps/references/generation.md#主题系统与公文规范)。
 
 同一条用户消息内连续修改 .wps/.rtf 时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿；受控重排每次加 `--ai-notice`。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次读取和重排直接使用该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续受控编辑在其 arguments 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
 
