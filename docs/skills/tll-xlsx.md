@@ -1,10 +1,10 @@
-# tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX 运行包
+# tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX Skill
 
-本页记录 tll-xlsx 的源码、依赖和验收方式。Skill 版本 20261210.1240.0692。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，精确运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录独立 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261210.1350.4132`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
-兼容运行包复用 `run_xlsx_task.py compute` 和同一结果契约，包括类型化谓词和日期序列边界。自检要求 openpyxl 3.0.7。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tl-xlsx/references/compute-query.md)。
+本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
 
-模板填报也复用同一 `--apply-plan` 入口。默认交付 XLSX，只有传入 `--audit AUDIT.json` 时才额外交付审计文件。参见 [计划契约](../../skills/tl-xlsx/references/plan-contract.md)。
+模板填报使用同一 `--apply-plan` 入口。默认交付 XLSX，只有传入 `--audit AUDIT.json` 时才额外交付审计文件。参见 [计划契约](../../skills/tll-xlsx/references/plan-contract.md)。
 
 提供工作簿概况、区域预览和创建诊断。主入口包含使用预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
 
@@ -26,10 +26,10 @@
 - `pandas-profile` 复用空白行并交由 `pandas==2.3.3` 推断类型、计算分位数、缺失值与重复行。选定工作表合计最多允许展开 100 万个位置，空位置计入预算。全簿校验仍限制最多 20 万个物理存储单元格。
 - 流式回读和普通回读使用同一累计时长格式解释。数组公式保留公式文本，已保存的缓存标为 `unverified`，缺少缓存标为 `missing`。旧流式游标须从首屏开始。
 - 定向读取的 `--range` 须搭配 `--sheet`。快捷创建接受与 `sheets` 同级的可选 `appearance`。默认布局可自动识别或逐表指定标题、表头及无表头，`readable` 预设可配置冻结窗格、分组底色及表头合并。组合任务可为明确要求的目标格指定显示格式，并在精简回执读到逐件归档核验及清理状态。
-- 工作表名不符时回报有限数量的真实标签。快捷创建可在默认报表上对单表指定 `column_widths`。按需使用只读 `check-layout` 核对合并、网格、折行、纸型和页向，并核对同一产物的 SHA-256。 [共享版式说明](../../skills/tl-xlsx/references/appearance-and-formats.md)
-- `edit --preserve-caches` 可只修改普通格并保留公式缓存，共享公式保护后的 `partial` 写入使用精简回执。数据验证以工作表原始 XML 为准。 [共享写入与编辑契约](../../skills/tl-xlsx/references/write-and-edit.md)
+- 工作表名不符时回报有限数量的真实标签。快捷创建可在默认报表上对单表指定 `column_widths`。按需使用只读 `check-layout` 核对合并、网格、折行、纸型和页向，并核对同一产物的 SHA-256。 [版式说明](../../skills/tll-xlsx/references/appearance-and-formats.md)
+- `edit --preserve-caches` 可只修改普通格并保留公式缓存，共享公式保护后的 `partial` 写入使用精简回执。数据验证以工作表原始 XML 为准。 [写入与编辑契约](../../skills/tll-xlsx/references/write-and-edit.md)
 
-详细参数和参考内容随安装包提供，可从运行时根目录查看 [CLI 协议契约](../../skills/tl-xlsx/references/cli-contract.md)、[有界读取](../../skills/tl-xlsx/references/bounded-reading.md) 及其他共享参考。公开 CLI 来源为 [xlsx_cli.py](../../skills/tl-xlsx/scripts/xlsx_cli.py)，画像入口为 [tl_pandas_tabular.py](../../skills/tl-xlsx/scripts/tl_pandas_tabular.py)，交付收尾实现为 [run_xlsx_task.py](../../skills/tl-xlsx/scripts/run_xlsx_task.py)。
+详细参数和参考内容随安装包提供，可从运行时根目录查看 [CLI 协议契约](../../skills/tll-xlsx/references/cli-contract.md)、[有界读取](../../skills/tll-xlsx/references/bounded-reading.md) 及其他参考。公开 CLI 来源为 [xlsx_cli.py](../../skills/tll-xlsx/scripts/xlsx_cli.py)，画像入口为 [tl_pandas_tabular.py](../../skills/tll-xlsx/scripts/tl_pandas_tabular.py)，交付收尾实现为 [run_xlsx_task.py](../../skills/tll-xlsx/scripts/run_xlsx_task.py)。
 
 ## 运行依赖与安装
 
@@ -40,7 +40,7 @@
 
 ## 源码与构建
 
-`skills/tll-xlsx/` 是小型源码覆盖层，维护独立的 Skill 入口、直接依赖和运行配置；其余获准分发的脚本、资源和参考按 [tll-xlsx 运行清单](../../packaging/runtime-manifests/tll-xlsx.json) 从 tl-xlsx 选取。打包器将其装配成自包含运行目录，并记录共享来源。运行包不包含仓库测试和缓存。
+`skills/tll-xlsx/` 包含完整的 Skill 入口、运行脚本、参考、静态资源和直接依赖。[运行清单](../../packaging/runtime-manifests/tll-xlsx.json) 以平铺的显式文件列表从该目录发布运行内容，排除 `scripts/test/` 与缓存，不使用 `shared_runtime`，也不装配其他 Skill 的源码。运行包不包含仓库测试和缓存。
 
 从仓库根目录构建：
 
@@ -52,26 +52,26 @@ python3 -I -S -B tools/package_skills.py tll-xlsx
 
 ## 验收
 
-严格结构检查的目标必须是解压后的完整运行目录，不是源码覆盖层。解压到独立目录后，从仓库根目录执行，并将示例中的 `<expanded-install-root>` 替换为真实解压目录：
+完整源码目录与解压后的独立运行目录都可执行严格结构检查。源码检查从仓库根目录运行：
 
 ~~~console
-python3 -I -S -B skills/skill-development-standards/scripts/check_skill.py "<expanded-install-root>/tll-xlsx" --strict
+python3 -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/tll-xlsx --strict
 ~~~
 
-在独立安装环境运行入口自检，要求返回码为 0 且 `status=ready`：
+构建后核对 ZIP 清单、CRC、源码快照和排除项。解压到独立目录后再次运行严格检查，并在独立安装环境运行入口自检，要求返回码为 0 且 `status=ready`：
 
 ~~~console
 "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run check
 ~~~
 
-共享 TL-XLSX 源码回归和 tll-xlsx 独立包回归分开运行。依赖型测试使用 Python 3.12 项目组；完整运行包验收还须将 `TLL_XLSX_TEST_PYTHON` 设为单独安装了 `openpyxl==3.0.7`、`pandas==2.3.3` 的解释器绝对路径：
+源码回归使用已配置 `openpyxl==3.0.7`、`pandas==2.3.3` 的 Python 3.12 项目组。运行包验收可将 `TLL_XLSX_TEST_PYTHON` 设为另行安装这两个精确版本的解释器绝对路径：
 
 ~~~console
-uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tl-xlsx/scripts/test
-TLL_XLSX_TEST_PYTHON="<absolute-path-to-tll-python>" uv run --locked --group tl-xlsx --python 3.12 python -I -B tools/run_skill_tests.py tests -p test_skill_runtime_packages.py
+uv run --locked --group tll-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test
+TLL_XLSX_TEST_PYTHON="<absolute-path-to-tll-python>" uv run --locked --group tll-xlsx --python 3.12 python -I -B tools/run_skill_tests.py tests -p test_skill_runtime_packages.py
 ~~~
 
-测试覆盖应分别记录 shared implementation、精确依赖自检、组装后独立安装、只读安装与无邻居依赖；没有运行的项目标记为未验证。严格检查通过仅说明结构规则满足，不等于所有业务流程已通过。
+测试覆盖应分别记录源码回归、精确依赖自检、独立安装、只读安装与无相邻目录依赖；没有运行的项目标记为未验证。严格检查通过仅说明结构规则满足，不等于所有业务流程已通过。
 
 验收脚本在独立任务目录调用已安装 Skill。若需要留存首次执行证据，用仓库的捕获工具包住当次真实命令。工具继承当前工作目录和 stdin，只保存本轮 stdout、stderr、命令与退出码到任务目录之外、预先确认的私有证据目录。复核直接使用该记录。 [首次调用取证工具](../../tools/capture_skill_call.py)
 
@@ -115,7 +115,7 @@ python -I -S -B "<repo-root>/tools/capture_skill_call.py" "<evidence-dir>" -- "<
 
 ## 项目来源
 
-共享实现的既有来源记录见 [tl-xlsx 生命周期来源记录](../../skills/tl-xlsx/references/lifecycle-upstream.json)。tll-xlsx 使用打包器记录的共享 Skill 名称、版本和成员数追踪来源；不复制或改写共享业务脚本。
+`tll-xlsx` 的当前工作簿代码由 `skills/tll-xlsx/` 自身维护，运行清单不从其他 Skill 选取源码。随包 [生命周期来源记录](../../skills/tll-xlsx/references/lifecycle-upstream.json) 只记录生命周期基础运行时的来源。`docs/maintenance/tl-xlsx/` 保留为历史档案，其中的历史测试数量、名称、日期、平台和结果保持原样，不代表当前源码基线。
 
 同轮继续修改同一份交付工作簿时，默认用 `run_xlsx_task.py --continue-edit 文件名 上次发布摘要`。文件名取最后一次写入回执的 `output`，摘要取其原始 `sha256`，沿用声明选项并从 stdin 提交补丁。确认 `same_turn_edit_ready=true` 后才续改，归属或摘要不符时暂停。
 

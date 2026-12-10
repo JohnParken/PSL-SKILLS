@@ -20,7 +20,7 @@ TL-DOCX、TL-XLSX 和 TLL-XLSX 由宿主使用各自的预置解释器直接运�
 
 ## 仓库级回传适配器
 
-`tools/run_skill_check.py`用于仓库维护与宿主接入测试。它调用固定环境入口，也可以检查完整的 Skill 源码目录。ET 使用同一解释器的 `-I -B` 以核对 pandas，标准库环境入口及结构检查使用 `-I -S -B`。TLL-XLSX 的源码是覆盖层，使用解包后的完整目录执行严格检查。 [TLL-XLSX 验收](skills/tll-xlsx.md#验收)
+`tools/run_skill_check.py`用于仓库维护与宿主接入测试。它调用固定环境入口，也可以检查完整的 Skill 源码目录。ET 使用同一解释器的 `-I -B` 以核对 pandas，标准库环境入口及结构检查使用 `-I -S -B`。TLL-XLSX 的完整源码和解包后的运行目录均可执行严格检查。 [TLL-XLSX 验收](skills/tll-xlsx.md#验收)
 
 在宿主已确认的任务目录运行以下命令，先将`<repo_dir>`替换为已确认的仓库真实路径，不能按独立Skill安装位置猜测仓库路径：
 

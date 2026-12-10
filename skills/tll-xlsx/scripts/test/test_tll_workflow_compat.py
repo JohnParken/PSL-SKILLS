@@ -11,11 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
-TARGET_SCRIPTS = REPO_ROOT / 'skills' / 'tll-xlsx' / 'scripts'
-COMMON_SCRIPTS = REPO_ROOT / 'skills' / 'tl-xlsx' / 'scripts'
-sys.path.insert(0, str(COMMON_SCRIPTS))
-sys.path.insert(0, str(TARGET_SCRIPTS))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import openpyxl
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, SKILL_NAME
