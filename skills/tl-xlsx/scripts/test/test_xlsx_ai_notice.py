@@ -94,17 +94,67 @@ class AiNoticeTests(unittest.TestCase):
         os.chdir(self.previous)
         self.temp.cleanup()
 
-    def test_formal_create_and_json_edit_require_notice_before_any_write(self):
+    def test_runner_requires_notice_for_every_native_delivery_before_any_write(self):
         def invoke(args, spec):
             return subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), *args],
                                   input=json.dumps(spec), text=True, capture_output=True)
         for args, spec in [(['--create', 'result.xlsx'], book_spec()),
                            ([], {'arguments': ['create', '@spec', 'result.xlsx'], 'configs': {'spec': book_spec()}}),
-                           ([], {'arguments': ['edit', 'source.xlsx', '@patch', 'result.xlsx']})]:
-            result = invoke(args, spec)
-            self.assertEqual(result.returncode, 1)
-            self.assertIn('--ai-notice-cell', json.loads(result.stdout)['message'])
-            self.assertEqual(list(Path.cwd().iterdir()), [])
+                           ([], {'arguments': ['edit', 'source.xlsx', '@patch', 'result.xlsx']}),
+                           ([], {'arguments': ['calculate', 'source.xlsm', 'result.XLSM']}),
+                           ([], {'script': 'xlsx_result_export.py', 'arguments': ['@result', 'result.xlsx'],
+                                 'output': 'result.xlsx', 'configs': {'result': {}}}),
+                           ([], {'script': 'xlsx_tabular.py', 'arguments': ['import', 'source.csv', 'result.xlsx'],
+                                 'output': 'result.xlsx'}),
+                           (['--apply-plan', 'result.xlsx'], {})]:
+            with self.subTest(args=args, spec=spec):
+                result = invoke(args, spec)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('--ai-notice-cell', json.loads(result.stdout)['message'])
+                self.assertEqual(list(Path.cwd().iterdir()), [])
+
+    def test_standard_cli_requires_notice_before_native_writes(self):
+        """The public run entry rejects unmarked writes before reading or saving files."""
+        for arguments in [
+            ['create', 'spec.json', 'out.xlsx'],
+            ['edit', 'source.xlsx', 'patch.json', 'out.xlsx'],
+            ['calculate', 'source.xlsx', 'out.xlsx'],
+            ['workflow', 'apply', '--output', 'out.xlsx'],
+        ]:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'xlsx_cli.py'), 'run', *arguments],
+                                        input='', text=True, capture_output=True)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn('--ai-notice-cell', json.loads(result.stdout)['message'])
+                self.assertEqual(list(Path.cwd().iterdir()), [])
+
+    def test_runner_calculate_marks_a_previously_unmarked_workbook(self):
+        """Mark the verified result of recalculation without replacing the source."""
+        Workbook.create(book_spec({'A1': {'formula': '2*3'}})).save('input.xlsx')
+        original = Path('input.xlsx').read_bytes()
+        result = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), '--ai-notice'],
+                                input=json.dumps({'arguments': ['calculate', 'input.xlsx', 'result.xlsx']}),
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual(receipt['ai_notice'], {'status': 'applied', 'sheet': NOTICE_SHEET, 'cell': 'A1'})
+        self.assertTrue(receipt['archive_verified'])
+        reopened = Workbook.load('result.xlsx')
+        self.assertEqual(reopened.cells['Data']['A1']['value'], 6)
+        self.assertEqual(reopened.cells[NOTICE_SHEET]['A1']['value'], NOTICE_TEXT)
+        self.assertEqual(Path('input.xlsx').read_bytes(), original)
+
+    def test_runner_exports_csv_without_workbook_notice(self):
+        """The native workbook requirement leaves the CSV export contract intact."""
+        Workbook.create(book_spec()).save('input.xlsx')
+        result = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py')],
+                                input=json.dumps({'script': 'xlsx_tabular.py',
+                                                  'arguments': ['export', 'input.xlsx', 'output.csv', '--sheet', 'Data'],
+                                                  'output': 'output.csv'}),
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('ai_notice', json.loads(result.stdout))
+        self.assertEqual(Path('output.csv').read_text(encoding='utf-8-sig').splitlines(), ['data'])
 
     def test_reuse_existing_cell_and_refuse_relocation_without_publication(self):
         Workbook.create(book_spec()).save('initial.xlsx', ai_notice_cell=('Data', 'D1'))

@@ -4,7 +4,7 @@
 
 先遵守 `<skill-root>/SKILL.md#执行环境约束与首步自检`，写文件任务先执行 `xlsx_cli.py run check --write` 确认 `status=ready` 与 `task_write_check=passed`。仅处理原生 XLSX/XLSM；输出参数必须为任务根目录 `./` 下的裸文件名。
 
-Skill 交付的每个最终 XLSX/XLSM 都须通过 `run_xlsx_task.py` 选择声明位置并发布。指定 `--ai-notice-cell 工作表 单元格` 时写入可见工作表的预留格，标记单元格不得位于隐藏行列或合并区的非起始格，且必须为空或已有相同声明；公式和其他值会被拒绝。没有已有声明时默认另增可见的 `AI生成声明` 页，追加后不改变既有工作表顺序、业务坐标与打开页（新建工作簿默认打开首个业务工作表，已有模板保留原打开页）。显式可见性核验覆盖 OOXML 工作表状态、行列隐藏标记及零高度/宽度，不推断客户端自定义视图对可见性的影响。受控运行器只将选项传给最终目标保存；中间临时构建不带声明。固定文本 CSV/TSV、协议内存快照和直接专项脚本写出的最终文件不支持此标记。
+Skill 交付的每个最终 XLSX/XLSM 都须通过 `run_xlsx_task.py` 选择声明位置并发布，覆盖重算、模板填报和专项导出。指定 `--ai-notice-cell 工作表 单元格` 时写入可见工作表的预留格，标记单元格不得位于隐藏行列或合并区的非起始格，且必须为空或已有相同声明；公式和其他值会被拒绝。没有已有声明时默认另增可见的 `AI生成声明` 页，追加后不改变既有工作表顺序、业务坐标与打开页（新建工作簿默认打开首个业务工作表，已有模板保留原打开页）。显式可见性核验覆盖 OOXML 工作表状态、行列隐藏标记及零高度/宽度，不推断客户端自定义视图对可见性的影响。受控运行器只将选项传给最终目标保存；中间临时构建不带声明。固定文本 CSV/TSV、协议内存快照和直接专项脚本写出的最终文件不支持此标记。
 
 ## 创建规格与原生可编辑图表
 
@@ -16,7 +16,7 @@ Skill 交付的每个最终 XLSX/XLSM 都须通过 `run_xlsx_task.py` 选择声�
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"script\":\"stdlib_xlsx.py\",\"arguments\":[\"create\",\"@spec\",\"经营周报.xlsx\"],\"output\":\"经营周报.xlsx\",\"configs\":{\"spec\":{\"sheets\":[{\"name\":\"汇总\",\"cells\":{\"A1\":{\"value\":\"项目\"},\"B1\":{\"value\":\"金额\"},\"C1\":{\"value\":\"占比\"},\"A2\":{\"value\":\"零售\"},\"B2\":{\"value\":120.5,\"number_format\":\"#,##0.00\"},\"C2\":{\"formula\":\"=B2/B4\",\"number_format\":\"0.00%\"},\"A3\":{\"value\":\"对公\"},\"B3\":{\"value\":279.5,\"number_format\":\"#,##0.00\"},\"C3\":{\"formula\":\"=B3/B4\",\"number_format\":\"0.00%\"},\"A4\":{\"value\":\"合计\"},\"B4\":{\"formula\":\"=SUM(B2:B3)\",\"number_format\":\"#,##0.00\"},\"C4\":{\"formula\":\"=SUM(C2:C3)\",\"number_format\":\"0.00%\"}},\"charts\":[{\"type\":\"column\",\"title\":\"分条线金额\",\"anchor\":\"E2\",\"data\":\"汇总!B1:B3\",\"categories\":\"汇总!A2:A3\",\"titles_from_data\":true,\"y_title\":\"万元\"}]}]}}}\nJSON\n")
 ```
 
-一般任务封装可把 `--ai-notice` 放在运行器参数上；stdin JSON 的创建快捷入口同样使用外层选项。为保持模板原工作表结构，改用 `--ai-notice-cell 汇总 Z1`。直接调用标准 CLI 的非 Skill 任务也可在 `create`、`edit`、`calculate` 命令末尾追加该选项，例如：
+一般任务封装可把 `--ai-notice` 放在运行器参数上；stdin JSON 的创建快捷入口同样使用外层选项。为保持模板原工作表结构，改用 `--ai-notice-cell 汇总 Z1`。使用标准 CLI 时，须在 `create`、`edit`、`calculate` 命令末尾追加该选项，例如：
 
 ```console
 "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run create 规格.json 中间结果.xlsx --ai-notice

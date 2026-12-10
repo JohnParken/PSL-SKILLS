@@ -16,7 +16,7 @@ from _artifact_runtime.controlled_cleanup import TaskFiles, plan_cleanup, seal_c
 from _artifact_runtime.archive_delivery import edit_destination, validate_output_path, validate_delivery_output
 from xlsx_delivery import check_edit_source, compact_issues, compact_write_receipt, is_written_partial_edit, unused_output
 from xlsx_ai_notice import (RUNNER_OPTIONS_ENV, RUNNER_TARGET_ENV, normalize_options,
-                            require_xlsx_output, verify_file_notice)
+                            require_delivery_notice, require_xlsx_output, verify_file_notice)
 
 SCRIPTS = {'stdlib_xlsx.py', 'xlsx_tabular.py', 'xlsx_result_export.py', 'xlsx_management.py',
            'xlsx_dashboard.py', 'xlsx_deposits.py', 'xlsx_deposit_structure.py',
@@ -157,7 +157,7 @@ def final_argument(script, arguments):
     return arguments[output_argument_index(script, arguments)]
 
 
-def _run_task(specification, *, notice_options=None, exact_copy=False):
+def _run_task(specification, *, notice_options=None, exact_copy=False, formal_delivery=False):
     if (not isinstance(specification, dict)
             or set(specification) - {'script', 'arguments', 'configs', 'output', 'audit', 'inputs', 'verbose'}
             or 'arguments' not in specification):
@@ -180,6 +180,8 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
     except IndexError as exc:
         raise ValueError('Missing command arguments') from exc
     command_output = validate_delivery_output(command_output)
+    if formal_delivery:
+        require_delivery_notice(command_output, notice_options)
     if script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate'):
         check_edit_source(arguments[1])
     if notice_options is not None:
@@ -391,9 +393,9 @@ def _run_task(specification, *, notice_options=None, exact_copy=False):
                    'message': str(exc), 'output_may_exist': output.exists()}
 
 
-def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False):
+def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False, formal_delivery=False):
     notice_options = normalize_options(ai_notice, ai_notice_cell)
-    code, result = _run_task(spec, notice_options=notice_options, exact_copy=exact_copy)
+    code, result = _run_task(spec, notice_options=notice_options, exact_copy=exact_copy, formal_delivery=formal_delivery)
     manifest = result.get('manifest')
     delivery = result.get('delivery')
     residuals = delivery.get('temporary_residuals') if isinstance(delivery, dict) else None
@@ -508,14 +510,10 @@ def main():
                     arguments.extend(['--' + field.replace('_', '-'), '@' + field])
                     configs[field] = spec[field]
             spec = {'arguments': arguments, 'configs': configs}
-        if isinstance(spec, dict) and spec.get('script', 'stdlib_xlsx.py') == 'stdlib_xlsx.py':
-            operation = spec.get('arguments')
-            if (isinstance(operation, list) and operation[:1] in (['create'], ['edit'])
-                    and not (args.ai_notice or args.ai_notice_cell)):
-                raise ValueError('Formal workbook delivery requires outer --ai-notice-cell SHEET CELL or --ai-notice')
         if isinstance(spec, dict) and spec.get('verbose') is True:
             verbose = True
-        code, result = run_task(spec, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell, exact_copy=args.edit is not None)
+        code, result = run_task(spec, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell,
+                                exact_copy=args.edit is not None, formal_delivery=True)
     except json.JSONDecodeError as exc:
         code, result = 1, {
             'status': 'failed', 'reason_code': 'invalid_json', 'line': exc.lineno, 'column': exc.colno,

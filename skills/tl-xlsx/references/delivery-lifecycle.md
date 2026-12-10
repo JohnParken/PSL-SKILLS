@@ -13,7 +13,7 @@
 - `xlsx_result_export.py`
 - 含 `--xlsx` 报告导出的专项脚本：`xlsx_management.py`、`xlsx_dashboard.py`、`xlsx_deposits.py`、`xlsx_deposit_structure.py`、`xlsx_customers.py`、`xlsx_reconcile.py`、`xlsx_management_policy.py`
 
-Skill 交付最终 XLSX/XLSM 时，须按表结构选择外层运行器的声明参数。它在最终 `Workbook.save()` 前写入固定文本“本内容由AI生成，仅供参考。”，发布摘要随后覆盖含声明的实际字节；运行器只把私有标记上下文绑定到最终输出路径，不影响写入入口的临时构建。没有已有声明时默认新增可见 `AI生成声明` 页；需要保留原工作表结构时传 `--ai-notice-cell 工作表 单元格`，仅接受可见工作表上非隐藏行列的空单元格、合并区域起始格或已有同一文本，公式、业务值、隐藏位置及合并区非起始格均拒绝。回执含 `ai_notice.status/sheet/cell`。CSV/TSV 固定文本输出在启动子进程前拒绝此选项。
+受控运行器发布 XLSX/XLSM 时，创建、编辑、重算、导入、填报和专项导出均须按表结构选择外层声明参数。参数缺失时在调用生产入口或写入临时配置前停止。它在最终 `Workbook.save()` 前写入固定文本“本内容由AI生成，仅供参考。”，发布摘要随后覆盖含声明的实际字节；运行器只把私有标记上下文绑定到最终输出路径，不影响写入入口的临时构建。没有已有声明时默认新增可见 `AI生成声明` 页；需要保留原工作表结构时传 `--ai-notice-cell 工作表 单元格`，仅接受可见工作表上非隐藏行列的空单元格、合并区域起始格或已有同一文本，公式、业务值、隐藏位置及合并区非起始格均拒绝。回执含 `ai_notice.status/sheet/cell`。CSV/TSV 固定文本输出在启动子进程前拒绝此选项。
 
 `xlsx_daily.py` 与 `xlsx_maturity.py` 不在受控运行器白名单，其直连 `--xlsx` 输出不会应用声明。需要声明的报告应先取得 JSON 结果，再通过运行器调用 `xlsx_result_export.py`；它支持 `daily_summary_v1` 和 `management_wide_v1`，可将结果对象作为 `configs.result`，参数写为 `arguments: ["@result", "报告.xlsx"]` 并在外层加 `--ai-notice`。如果结果 schema 不符合导出器支持范围，则停止并报告，不直接生成一个未标记的 Skill 交付文件。
 

@@ -265,7 +265,7 @@ def serve(single=False):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == 'run':
         sys.argv = [str(Path(__file__).with_name('stdlib_xlsx.py')), *sys.argv[2:]]
-        return core.main()
+        return core.main(formal_delivery=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('capabilities', 'serve', 'call', 'run'))
     args, remaining = parser.parse_known_args()

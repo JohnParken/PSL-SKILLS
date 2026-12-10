@@ -356,22 +356,25 @@ def build_parser(doc):
     return parser
 
 
-def run_cli(core):
+def run_cli(core, *, formal_delivery=False):
     parser = build_parser(core.__doc__)
     args = parser.parse_args()
     if args.command == 'workflow':
         from xlsx_workflow import main as workflow_main
-        return workflow_main(args.workflow_args)
+        return workflow_main(args.workflow_args, formal_delivery=formal_delivery)
     from tl_read_cache import ReadCache
     cache = ReadCache()
     try:
-        return _run_cli(core, args, parser, cache)
+        return _run_cli(core, args, parser, cache, formal_delivery=formal_delivery)
     finally:
         cache.close()
 
 
-def _run_cli(core, args, parser, cache):
+def _run_cli(core, args, parser, cache, *, formal_delivery=False):
     try:
+        if formal_delivery and args.command in ('create', 'edit', 'calculate'):
+            from xlsx_ai_notice import require_delivery_notice
+            require_delivery_notice(args.output, args.ai_notice or args.ai_notice_cell)
         if args.command in ('edit', 'calculate'):
             from _artifact_runtime.archive_delivery import edit_destination, editing
             from xlsx_delivery import check_edit_source

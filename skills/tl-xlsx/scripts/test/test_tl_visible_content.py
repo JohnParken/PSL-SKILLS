@@ -523,7 +523,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 }],
             }
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec), encoding='utf-8')
-            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'out.xlsx')
+            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'out.xlsx', '--ai-notice')
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             created = json.loads(res.stdout)
             self.assertEqual(created['status'], 'calculated_subset')
@@ -580,13 +580,13 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             path = Path(tmp)
             spec = path / 'spec.json'
             spec.write_text(json.dumps({'sheets': [{'name': 'S1', 'rows': [[1, '=A1+1']]}]}), encoding='utf-8')
-            failed = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'refused.xlsx')
+            failed = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'refused.xlsx', '--ai-notice')
             self.assertEqual(failed.returncode, 1)
             self.assertIn('S1!B1', json.loads(failed.stdout)['message'])
             self.assertFalse((path / 'refused.xlsx').exists())
             rows = [[1, {'value': '=A1+1'}, {'formula': '=A1+1'}, {'formula': '=CEILING(481899,100)'}]]
             spec.write_text(json.dumps({'sheets': [{'name': 'S1', 'rows': rows}]}), encoding='utf-8')
-            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'built.xlsx')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'built.xlsx', '--ai-notice')
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
             with zipfile.ZipFile(path / 'built.xlsx') as archive:
                 sheet = ET.fromstring(archive.read('xl/worksheets/sheet1.xml'))
@@ -629,13 +629,13 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 json.dumps({'sheets': [{'name': 'S1', 'cells': {'C1': {'value': 99, 'number_format': '#,##0.00'}}}]}),
                 encoding='utf-8',
             )
-            denied = _run_cli(tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_ok.json', 'denied.xlsx')
+            denied = _run_cli(tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_ok.json', 'denied.xlsx', '--ai-notice')
             self.assertEqual(denied.returncode, 1)
             self.assertFalse((Path(tmp) / 'denied.xlsx').exists())
 
             # With --allow-shared-formulas: plain cell is written with partial/exit 3 and retained formula warning
             allowed = _run_cli(
-                tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_ok.json', 'allowed.xlsx', '--allow-shared-formulas'
+                tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_ok.json', 'allowed.xlsx', '--allow-shared-formulas', '--ai-notice'
             )
             self.assertEqual(allowed.returncode, 3, allowed.stdout + allowed.stderr)
             adata = json.loads(allowed.stdout)
@@ -648,7 +648,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(adata['omitted_count'], 2)
             self.assertNotIn('issues', adata)
             verbose = _run_cli(tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_ok.json', 'detail.xlsx',
-                               '--allow-shared-formulas', '--verbose')
+                               '--allow-shared-formulas', '--ai-notice', '--verbose')
             self.assertEqual(verbose.returncode, 3, verbose.stdout + verbose.stderr)
             self.assertTrue(any('Shared/array/special' in i['message'] for i in json.loads(verbose.stdout)['issues']))
 
@@ -685,7 +685,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 encoding='utf-8',
             )
             refused = _run_cli(
-                tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_bad.json', 'refused.xlsx', '--allow-shared-formulas'
+                tmp, 'xlsx_cli.py', 'run', 'edit', 'shared.xlsx', 'patch_bad.json', 'refused.xlsx', '--allow-shared-formulas', '--ai-notice'
             )
             self.assertEqual(refused.returncode, 1)
             self.assertFalse((Path(tmp) / 'refused.xlsx').exists())
@@ -756,7 +756,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 }]
             }
             (Path(tmp) / 'chart_spec.json').write_text(json.dumps(spec), encoding='utf-8')
-            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'chart_spec.json', 'themed_chart.xlsx')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'chart_spec.json', 'themed_chart.xlsx', '--ai-notice')
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
             with zipfile.ZipFile(Path(tmp) / 'themed_chart.xlsx') as zf:
                 self.assertIn('xl/theme/theme1.xml', zf.namelist())
@@ -788,7 +788,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             }]}
             path = Path(tmp)
             (path / 'chart_spec.json').write_text(json.dumps(spec), encoding='utf-8')
-            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'chart_spec.json', 'lanes.xlsx')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'chart_spec.json', 'lanes.xlsx', '--ai-notice')
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
             with zipfile.ZipFile(path / 'lanes.xlsx') as zf:
                 self.assertIn('numCache', zf.read('xl/charts/chart1.xml').decode('utf-8'))
@@ -831,7 +831,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
                 }]
             }
             (Path(tmp) / 'neg_spec.json').write_text(json.dumps(spec), encoding='utf-8')
-            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'neg_spec.json', 'neg_charts.xlsx')
+            created = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'neg_spec.json', 'neg_charts.xlsx', '--ai-notice')
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
             with zipfile.ZipFile(Path(tmp) / 'neg_charts.xlsx') as zf:
                 c1 = zf.read('xl/charts/chart1.xml').decode('utf-8')

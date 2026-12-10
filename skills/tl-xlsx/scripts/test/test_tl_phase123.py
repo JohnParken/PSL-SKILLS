@@ -338,7 +338,7 @@ class TlXlsxPhase123Tests(unittest.TestCase):
                 }],
             }
             (Path(tmp) / 'spec.json').write_text(json.dumps(spec), encoding='utf-8')
-            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'rows.xlsx')
+            res = _run_cli(tmp, 'xlsx_cli.py', 'run', 'create', 'spec.json', 'rows.xlsx', '--ai-notice')
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             created = json.loads(res.stdout)
             self.assertEqual(created['status'], 'calculated_subset')

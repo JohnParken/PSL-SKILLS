@@ -167,7 +167,7 @@ class SkillRuntimePackages(unittest.TestCase):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '金额'},
                 'A2': {'value': '000123'}, 'B2': {'value': 12}, 'A3': {'value': '乙'}, 'B3': {'value': 8}}}]}
         self.write_json('spec.json', spec)
-        self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'spec.json', output, site_packages=True)
+        self.invoke('tl-xlsx', 'stdlib_xlsx.py', 'create', 'spec.json', output, site_packages=True)
         return spec
 
     def test_presentation_notice_runtime_copies_match(self):
@@ -882,7 +882,7 @@ class SkillRuntimePackages(unittest.TestCase):
         spec = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 'Code'}, 'B1': {'value': 'Amt'},
                                                       'A2': {'value': '001'}, 'B2': {'value': 12}}}]}
         (self.work / 'tl_spec.json').write_text(json.dumps(spec), encoding='utf-8')
-        created = call('run', 'create', 'tl_spec.json', 'tl_out.xlsx', '--verbose')
+        created = call('run', 'create', 'tl_spec.json', 'tl_out.xlsx', '--ai-notice', '--verbose')
         self.assertEqual(created['status'], 'calculated_subset')
         self.assertTrue(created['output_written'])
         paged = call('run', 'read', 'tl_out.xlsx', '--page-size', '2')
@@ -925,7 +925,7 @@ class SkillRuntimePackages(unittest.TestCase):
             'A2': {'value': '000123'}, 'A3': {'value': '乙'},
         }}]}
         self.write_json('template.json', template)
-        self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'template.json', 'target.xlsx', site_packages=True)
+        self.invoke('tl-xlsx', 'stdlib_xlsx.py', 'create', 'template.json', 'target.xlsx', site_packages=True)
         plan = {
             'schema_version': 'table_workflow_plan_v1',
             'sources': {'et_src': {
@@ -974,7 +974,7 @@ class SkillRuntimePackages(unittest.TestCase):
         template = {'sheets': [{'name': 'Data', 'cells': {'A1': {'value': '机构'}, 'B1': {'value': '余额'},
                      'A2': {'value': '000123'}, 'B2': {'value': None, 'style': 4}, 'A3': {'value': '乙'}}}]}
         self.write_json('template.json', template)
-        self.invoke('tl-xlsx', 'xlsx_cli.py', 'run', 'create', 'template.json', 'target.xlsx', site_packages=True)
+        self.invoke('tl-xlsx', 'stdlib_xlsx.py', 'create', 'template.json', 'target.xlsx', site_packages=True)
 
         def region(filename):
             return {'path': filename, 'sha256': digest((self.work / filename).read_bytes()),

@@ -35,8 +35,8 @@
 | [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261202.2022.4980 | 在 `./` 用 `ls -la` 核对混合格式、未指明名称或需盘点的附件，再按实际格式、操作与可用能力交接。单一明确格式可直接使用具备所需能力的入口。 |
 | [通用与专业写作（general-writing）](skills/general-writing/SKILL.md) | 源自原 `bank-writing` 升级扩展 | 20261202.2306.4000 | 覆盖通用职场、新媒体、商业方案、技术学术、跨语言英文、创意演讲与银行专业材料的起草、改写、去AI味、摘要、仿写和审校，按原文核党建提法与引语。支持长文共创门控、分级占位交付与通用/银行双模月报复盘。默认交付文本，明确需要 DOCX/PPTX 时按需交接 `tl-docx`/`tl-pptx` |
 | [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261209.1504.0925 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。 |
-| [tl-xlsx](skills/tl-xlsx/SKILL.md) | `skills/tl-xlsx`（`openpyxl` 与 `pandas`） | 20261210.0846.5718 | 基于 `openpyxl` 与 `pandas` 支持 XLSX/XLSM 创建、受控编辑、公式子集、CSV/TSV、ET JSON、多源模板填报（`workflow`）、共享 `compute` 条件统计、键索引 JSON 交接、专项分析及自动归档；新建默认采用白底正文、黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头；默认紧凑行分页读取、二维 `preview`、`pandas-profile`、按需 `check-layout` 与静态 `audit-formulas`，支持原生图表、`number_format` 与 `--allow-shared-formulas`、`--preserve-caches` |
-| [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（固定 openpyxl 3.0.7） | 20261210.0831.3641 | 使用 `openpyxl 3.0.7` 和 `pandas 2.3.3`，提供 XLSX/XLSM 读取、创建、保留缓存的受控编辑、公式计算、图表、表格分析、多源模板填报（`workflow`）、统一 `compute` 接口和自动归档。 |
+| [tl-xlsx](skills/tl-xlsx/SKILL.md) | `skills/tl-xlsx`（`openpyxl` 与 `pandas`） | 20261210.1155.1457 | 基于 `openpyxl` 与 `pandas` 支持 XLSX/XLSM 创建、受控编辑、公式子集、CSV/TSV、ET JSON、多源模板填报（`workflow`）、共享 `compute` 条件统计、键索引 JSON 交接、专项分析及自动归档；新建默认采用白底正文、黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头；默认紧凑行分页读取、二维 `preview`、`pandas-profile`、按需 `check-layout` 与静态 `audit-formulas`，支持原生图表、`number_format` 与 `--allow-shared-formulas`、`--preserve-caches` |
+| [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（固定 openpyxl 3.0.7） | 20261210.1155.1457 | 使用 `openpyxl 3.0.7` 和 `pandas 2.3.3`，提供 XLSX/XLSM 读取、创建、保留缓存的受控编辑、公式计算、图表、表格分析、多源模板填报（`workflow`）、统一 `compute` 接口和自动归档。 |
 | [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261209.1833.5190 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选 LibreOffice。支持定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。 |
 | [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261206.2157.1632 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261203.0802.2220 | CLI 按页提取正文和页码，通过 stdout 返回结果。支持分层筛选、长文本续读及显式结构读取，默认正文可附精简缺口分类。 |
@@ -173,11 +173,11 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 
 新建和受控编辑沿用目标 Skill 的 stdin 规格、交付回执和归档约定。核对实际文件名、公式计算状态及归档结果。 [TL-XLSX 主入口](skills/tl-xlsx/SKILL.md) · [TLL-XLSX 主入口](skills/tll-xlsx/SKILL.md)
 
-已有创建或修改规格文件时，可用标准 CLI。先运行 `check --write`，再传入任务目录中的规格文件名和交付文件名。
+已有创建或修改规格文件时，可用标准 CLI。先运行 `check --write`，再传入规格文件名、交付文件名和声明选项。固定模板使用 `--ai-notice-cell 工作表 单元格`。
 
 ```sh
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run create "report.json" "report.xlsx"
-"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run edit "input.xlsx" "patch.json" "edited.xlsx"
+"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run create "report.json" "report.xlsx" --ai-notice
+"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run edit "input.xlsx" "patch.json" "edited.xlsx" --ai-notice
 ```
 
 ### DOCX

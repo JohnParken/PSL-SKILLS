@@ -887,7 +887,7 @@ def _read_plan_input(plan_file):
     return read_request(io.BytesIO(raw))
 
 
-def main(argv=None):
+def main(argv=None, *, formal_delivery=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('inspect', 'names', 'plan', 'apply'))
     parser.add_argument('plan_file', nargs='?', help='Optional JSON plan file; defaults to stdin')
@@ -899,7 +899,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     workflow = None
     try:
-        if args.command != 'apply':
+        if args.command == 'apply':
+            require(args.output, 'apply requires --output')
+            if formal_delivery:
+                from xlsx_ai_notice import require_delivery_notice
+                require_delivery_notice(args.output, args.ai_notice or args.ai_notice_cell)
+        else:
             require(args.output is None and args.audit is None, '--output/--audit only apply to the apply command')
             require(args.plan_file is None, 'Only apply accepts an optional plan_file argument')
         workflow = Workflow()
@@ -910,7 +915,6 @@ def main(argv=None):
             _, report = workflow.prepare(request)
             result = workflow.receipt(report)
         else:
-            require(args.output, 'apply requires --output')
             result = workflow.apply(
                 request,
                 args.output,

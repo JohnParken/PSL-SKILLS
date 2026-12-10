@@ -951,9 +951,9 @@ def read_csv(path, encoding="utf-8-sig", delimiter=",", *, data=None):
     return {"rows": rows, "types": "text"}
 
 
-def main():
+def main(*, formal_delivery=False):
     from tl_cli_runner import run_cli
-    return run_cli(sys.modules[__name__])
+    return run_cli(sys.modules[__name__], formal_delivery=formal_delivery)
 
 
 if __name__ == "__main__":

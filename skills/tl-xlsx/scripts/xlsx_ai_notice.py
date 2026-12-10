@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 NOTICE_TEXT = '本内容由AI生成，仅供参考。'
 NOTICE_SHEET = 'AI生成声明'
 NOTICE_MAX_SUFFIX = 1000
+NOTICE_OUTPUT_SUFFIXES = ('.xlsx', '.xlsm')
 RUNNER_OPTIONS_ENV = 'PSL_TL_XLSX_INTERNAL_AI_NOTICE'
 RUNNER_TARGET_ENV = 'PSL_TL_XLSX_INTERNAL_AI_NOTICE_TARGET'
 
@@ -58,8 +59,14 @@ def options_for_save(path, ai_notice=False, ai_notice_cell=None):
 
 
 def require_xlsx_output(path, options):
-    if options is not None and Path(path).suffix.lower() not in ('.xlsx', '.xlsm'):
+    if options is not None and Path(path).suffix.lower() not in NOTICE_OUTPUT_SUFFIXES:
         raise ValueError('AI notice is supported only for .xlsx and .xlsm outputs')
+
+
+def require_delivery_notice(path, options):
+    """Require an explicit location choice for native workbook delivery."""
+    if not options and Path(path).suffix.lower() in NOTICE_OUTPUT_SUFFIXES:
+        raise ValueError('Formal workbook delivery requires --ai-notice-cell SHEET CELL or --ai-notice')
 
 
 def _workbook_sheet_node(book, name):
