@@ -14,13 +14,13 @@
 
 ## 保留与排除
 
-`tl-` 前缀 Skill 可按需使用第三方组件；运行包保留依赖声明，部署环境按其版本和条件提供组件。包内自有代码自包含不等于第三方组件已随 ZIP 安装，不应把依赖声明当成已安装证明；独立验收须使用具备声明依赖的解释器。其他 Skill 的原有依赖边界不变。
+`tl-` 前缀 Skill 可按需使用第三方组件；运行包保留依赖声明，部署环境按其版本和条件提供组件。`tll-xlsx` 固定依赖 `openpyxl==3.0.7` 和 `pandas==2.3.3`。包内自有代码自包含不等于第三方组件已随 ZIP 安装，不应把依赖声明当成已安装证明；独立验收须使用具备声明依赖的解释器。其他 Skill 的原有依赖边界不变。
 
 运行包包含入口、声明依赖、当前启用的正式脚本、任务参考和必需静态资源。业务 Python 不压缩改写、不删兼容接口、不把运行时移到仓库共享目录。运行时不依赖仓库测试、维护资料或相邻 Skill 的私有模块。
 
 纯指导的 `document-navigation` 仅分发 `SKILL.md`，不创建空脚本目录或依赖清单。导航可独立加载和报告缺口，实际文档操作需宿主另外提供所选格式 Skill；格式包不依赖导航。其维护场景和证据位于仓库 `docs/maintenance/document-navigation/`，不随包分发。
 
-业务包排除源码 `scripts/test/`、缓存和已移出的历史材料。当前发布包含 13 个 Skill。归档和临时文件清理通过业务包内入口提供，`tools/artifact_lifecycle/` 仅用于维护随包副本。两个有意保留的例外：
+业务包排除源码 `scripts/test/`、缓存和已移出的历史材料。当前发布包含 12 个 Skill。归档和临时文件清理通过业务包内入口提供，`tools/artifact_lifecycle/` 仅用于维护随包副本。两个有意保留的例外：
 
 - 银行写作全部21个文件都是业务参考，保留完整内容，不为数字缩小删功能。
 - 开发规范的业务就是检查和维护 Skill，其流程要求自身回归，因此保留唯一自测文件，4文件整包发布，不篡改规范来消除引用。
@@ -33,7 +33,7 @@ OFD 运行包只含读取入口及所需模块和参考资料。生成器、生�
 
 ```console
 python3 -I -S -B tools/package_skills.py
-python3 -I -S -B tools/package_skills.py tl-docx tl-xlsx tll-xlsx --output-dir dist/runtime/review
+python3 -I -S -B tools/package_skills.py tl-docx tll-xlsx --output-dir dist/runtime/review
 python3 -I -S -B tools/package_skills.py document-navigation
 python3 -I -S -B tools/package_skills.py tl-docx
 python3 -I -S -B tools/package_skills.py tl-pdf
@@ -62,9 +62,9 @@ python3 -I -S -B tools/check_project_docs.py
 
 全量回归按 Skill 分进程，另跑仓库跨技能套件与PPTX适配器；报告目录必须是新目录。零发现、导入错误和测试失败不得算通过，跳过数单独记录。受影响源码测试仍可用 `tools/run_skill_tests.py skills/<name>/scripts/test` 运行。
 
-设置 `TLL_XLSX_TEST_PYTHON` 为单独安装了 `openpyxl==3.0.7` 和 `pandas==2.3.3` 的 Python 绝对路径，即可在全量回归和独立包验收中运行兼容版。TL-XLSX 使用常规 TL 测试解释器。
+TLL-XLSX 源码回归使用已预置 `openpyxl==3.0.7` 和 `pandas==2.3.3` 的项目 Python 3.12 环境。独立包验收可设置 `TLL_XLSX_TEST_PYTHON`，指向另行安装这两个精确版本的 Python 绝对路径。
 
-仓库的 ET 跨表交接回归使用 TL-XLSX 维护解释器，以 `-I -B` 执行 `tools/run_skill_tests.py tests -p test_et_xlsx_workflow_handoff.py`。
+仓库的 ET 跨表交接回归使用 TLL-XLSX 维护解释器，以 `-I -B` 执行 `tools/run_skill_tests.py tests -p test_et_xlsx_workflow_handoff.py`。
 
 独立安装验收从 ZIP 解压到互不相邻的只读安装，非 root 实际尝试写入并确认拒绝。业务工作目录另建，标准库入口保留 `-I -S -B`，TL 依赖入口使用 `-I -B`，均清空 PATH。核对源码、ZIP、安装文件前后哈希。直接业务进程使用 Python 审计钩子拒绝仓库及未声明其他包读取。workflow 和 TL-PDF 的解析子进程不继承审计钩子，独立包验收仍核对实际入口和安装文件。
 
@@ -102,4 +102,4 @@ python3 -I -S -B tools/check_project_docs.py
 
 以上比较对象为保留的20261108.0102.2369完整包。旧 [DOCX验收](docx-runtime-contract-validation.json) 保持其原版本，不替代全体新包验收。Windows、真实客户端视觉与宿主集成未验证；Linux结论仅限独立记录中实际运行的范围。
 
-ET、TL-XLSX 和 TLL-XLSX 运行包显式分发统一计算模块和查询参考。独立包内的 ET 计算核心记录来源及文件摘要，TLL-XLSX 从自己的运行清单发布完整源码。ET 的可选 lxml 由部署方另行供给。
+ET 和 TLL-XLSX 运行包各自显式分发其获准的计算模块和查询参考。独立包内的 ET 计算核心记录来源及文件摘要，TLL-XLSX 从自身源码清单发布完整运行模块。ET 的可选 lxml 由部署方另行供给。

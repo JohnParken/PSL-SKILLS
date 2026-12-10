@@ -160,6 +160,28 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.guard = self.root / 'forbidden-call'
         self.env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
         self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': QUESTION}]})
+        self._tll_xlsx_interpreter = None
+
+    def tll_xlsx_python(self):
+        """Select and verify the pinned TLL-XLSX interpreter."""
+        if self._tll_xlsx_interpreter is not None:
+            return self._tll_xlsx_interpreter
+        interpreter = os.environ.get('TLL_XLSX_TEST_PYTHON') or sys.executable
+        if not Path(interpreter).is_absolute() or not os.access(interpreter, os.X_OK):
+            self.skipTest('A usable interpreter with openpyxl==3.0.7 and pandas==2.3.3 is unavailable')
+        probe = subprocess.run(
+            [interpreter, '-I', '-B', '-c',
+             'import json, openpyxl, pandas\n'
+             'print(json.dumps('
+             '{"openpyxl": openpyxl.__version__, "pandas": pandas.__version__}))'],
+            env=self.env, capture_output=True, check=False, text=True, timeout=20,
+        )
+        if probe.returncode:
+            self.skipTest('The selected interpreter cannot import the pinned TLL-XLSX dependencies')
+        if json.loads(probe.stdout) != {'openpyxl': '3.0.7', 'pandas': '2.3.3'}:
+            self.skipTest('The selected interpreter does not provide openpyxl==3.0.7 and pandas==2.3.3')
+        self._tll_xlsx_interpreter = interpreter
+        return interpreter
 
     def run_entry(self, skill, script, *args, payload=None, python=sys.executable, code=0, expect_forbidden=False,
                   entry_mode='--restricted-entry'):
@@ -173,7 +195,8 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.assertEqual(result.returncode, code, (script, args, result.stdout[:1800], result.stderr[:1800]))
         return result.stdout
 
-    def create_xlsx(self, name, contents=FACT, skill='tl-xlsx', python=sys.executable):
+    def create_xlsx(self, name, contents=FACT, skill='tll-xlsx', python=None):
+        python = python or self.tll_xlsx_python()
         receipt = json.loads(self.run_entry(skill, 'run_xlsx_task.py', '--create', name, '--ai-notice',
                                             payload=contents, python=python))
         self.assert_delivery(name, receipt)
@@ -184,7 +207,8 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.assertTrue(receipt['cleanup_complete'], receipt)
         self.assertEqual((self.work / filename).read_bytes(), (self.work / 'output' / QUESTION / filename).read_bytes())
 
-    def assert_compute(self, skill, file, script, python=sys.executable):
+    def assert_compute(self, skill, file, script, python=None):
+        python = python or (self.tll_xlsx_python() if skill == 'tll-xlsx' else sys.executable)
         source = {'file': file, 'header_rows': 1}
         period = {'op': 'period_change', 'metric': 'total', 'period': 'Month', 'partition_by': ['ID', 'Region'], 'on_missing': 'blank'}
         query = {
@@ -268,7 +292,7 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
 
     def test_dirty_tables_require_authorization_under_host_bans(self):
         (self.work / 'dirty.et').write_bytes(self.create_dirty_xlsx())
-        self.assert_cleaning('tl-xlsx', 'dirty.xlsx', 'run_xlsx_task.py')
+        self.assert_cleaning('tll-xlsx', 'dirty.xlsx', 'run_xlsx_task.py', self.tll_xlsx_python())
         self.assert_cleaning('et', 'dirty.et', 'et_cli.py')
 
     def test_et_read_compute_joins_and_both_period_offsets(self):
@@ -285,30 +309,31 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
         self.assert_compute('et', 'workbook.et', 'et_cli.py')
         self.assertEqual(fact.read_bytes(), original)
 
-    def test_tl_xlsx_check_create_edit_apply_and_compute(self):
-        check = json.loads(self.run_entry('tl-xlsx', 'xlsx_cli.py', 'run', 'check'))
+    def test_tll_xlsx_check_create_edit_apply_and_compute(self):
+        tll_python = self.tll_xlsx_python()
+        check = json.loads(self.run_entry('tll-xlsx', 'xlsx_cli.py', 'run', 'check', python=tll_python))
         self.assertEqual(check['status'], 'ready')
+        self.assertEqual(check['dependencies'], {'openpyxl': '3.0.7', 'pandas': '2.3.3'})
         original = self.make_spreadsheet_inputs()
-        read = json.loads(self.run_entry('tl-xlsx', 'xlsx_cli.py', 'run', 'read', 'source.xlsx',
-                                         '--sheet', 'Data', '--range', 'A1:C4'))
+        read = json.loads(self.run_entry('tll-xlsx', 'xlsx_cli.py', 'run', 'read', 'source.xlsx',
+                                         '--sheet', 'Data', '--range', 'A1:C4', python=tll_python))
         self.assertEqual(read['schema_version'], 'tl_xlsx_content_page_v1')
-        preview = json.loads(self.run_entry('tl-xlsx', 'xlsx_cli.py', 'run', 'preview', 'source.xlsx',
-                                            '--sheet', 'Data', '--range', 'A1:C4', '--streaming'))
+        preview = json.loads(self.run_entry('tll-xlsx', 'xlsx_cli.py', 'run', 'preview', 'source.xlsx',
+                                            '--sheet', 'Data', '--range', 'A1:C4', '--streaming', python=tll_python))
         self.assertEqual(preview['schema_version'], 'tl_xlsx_table_preview_v1')
         patch_data = {'sheets': [{'name': 'Data', 'cells': {'E2': {'value': 'updated'}}}]}
-        receipt = json.loads(self.run_entry('tl-xlsx', 'run_xlsx_task.py', '--edit', 'source.xlsx', '--output', 'updated.xlsx',
-                                            '--ai-notice', payload=patch_data))
+        receipt = json.loads(self.run_entry('tll-xlsx', 'run_xlsx_task.py', '--edit', 'source.xlsx',
+                                            '--output', 'updated.xlsx', '--ai-notice', payload=patch_data,
+                                            python=tll_python))
         self.assert_delivery('updated.xlsx', receipt)
         self.assertEqual((self.work / 'source.xlsx').read_bytes(), original)
-        self.assert_apply('tl-xlsx', sys.executable)
-        self.assert_compute('tl-xlsx', 'source.xlsx', 'run_xlsx_task.py')
+        self.assert_apply('tll-xlsx', tll_python)
+        self.assert_compute('tll-xlsx', 'source.xlsx', 'run_xlsx_task.py', tll_python)
         self.assertEqual({item.name for item in self.work.iterdir()},
                          {'output', 'source.xlsx', 'template.xlsx', 'updated.xlsx', 'filled.xlsx', 'audit.json'})
 
     def test_packaged_tll_xlsx_applies_plan_and_computes(self):
-        python = os.environ.get('TLL_XLSX_TEST_PYTHON')
-        if not python:
-            self.skipTest('Set TLL_XLSX_TEST_PYTHON to the independent openpyxl 3.0.7 interpreter')
+        python = self.tll_xlsx_python()
         release_dir = self.root / 'release'
         package = subprocess.run([sys.executable, '-I', '-S', '-B', str(ROOT / 'tools' / 'package_skills.py'),
                                   'tll-xlsx', '--output-dir', str(release_dir)], capture_output=True, check=True)
@@ -325,8 +350,8 @@ class RestrictedSkillRuntimeTests(unittest.TestCase):
 
     def test_pandas_profile_reports_denied_runtime_with_readonly_alternatives(self):
         self.create_xlsx('source.xlsx')
-        result = json.loads(self.run_entry('tl-xlsx', 'xlsx_cli.py', 'run', 'pandas-profile', 'source.xlsx',
-                                           code=1, expect_forbidden=True))
+        result = json.loads(self.run_entry('tll-xlsx', 'xlsx_cli.py', 'run', 'pandas-profile', 'source.xlsx',
+                                           python=self.tll_xlsx_python(), code=1, expect_forbidden=True))
         self.assertEqual(result['error_code'], 'pandas_profile_unavailable')
         self.assertIn('compute or workflow inspect', result['message'])
         self.assertNotIn(str(self.root), result['message'])

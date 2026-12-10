@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_LIMIT = 65536
 SKILLS = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
           'skill-development-standards', 'tl-docx', 'tl-pdf',
-          'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps')
+          'tl-pptx', 'tll-xlsx', 'wps')
 CHECKS = {
     'et': ('et/scripts/et_cli.py', ['run', '--check'], 'environment-ok'),
     'wps': ('wps/scripts/read_wps.py', ['--check'], 'environment-ok'),

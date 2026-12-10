@@ -80,7 +80,7 @@ class HostResultReadingContractTests(unittest.TestCase):
                 self.assertEqual(contract_issues(entry.read_text(encoding='utf-8'),
                                                  navigation=entry.parent.name == 'document-navigation',
                                                  writing=entry.parent.name == 'general-writing',
-                                                 workbook=entry.parent.name in ('tl-xlsx', 'tll-xlsx')), [])
+                                                 workbook=entry.parent.name == 'tll-xlsx'), [])
 
     def test_split_guidance_routes_to_a_bundled_recovery_section(self):
         for skill, route in SPLIT_REFERENCES.items():
@@ -117,11 +117,11 @@ class HostResultReadingContractTests(unittest.TestCase):
                 self.assertTrue(contract_issues(source.replace(fragment, ''), writing=True))
 
     def test_workbook_reference_contract_detects_missing_boundaries(self):
-        for name in ('tl-xlsx', 'tll-xlsx'):
-            source = (ROOT / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
-            for fragment in ('只用宿主 `read_file`', '真实引用', '覆盖', '工具缺失', '停止依赖操作'):
-                with self.subTest(skill=name, fragment=fragment):
-                    self.assertTrue(contract_issues(source.replace(fragment, ''), workbook=True))
+        name = 'tll-xlsx'
+        source = (ROOT / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
+        for fragment in ('只用宿主 `read_file`', '真实引用', '覆盖', '工具缺失', '停止依赖操作'):
+            with self.subTest(skill=name, fragment=fragment):
+                self.assertTrue(contract_issues(source.replace(fragment, ''), workbook=True))
 
 
 if __name__ == '__main__':

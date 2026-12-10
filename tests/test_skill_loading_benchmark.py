@@ -24,12 +24,12 @@ class LoadingBenchmarkTests(unittest.TestCase):
 
     def test_static_and_complex_routes_differ(self):
         before, after = BENCH.PROFILES['xlsx-static-create']
-        self.assertEqual(after, ['tl-xlsx/SKILL.md'])
+        self.assertEqual(after, ['tll-xlsx/SKILL.md'])
         self.assertIn('xlsx/references/create.md', before)
         before, after = BENCH.PROFILES['xlsx-formula-partial']
         self.assertIn('xlsx/references/formula-calculation.md', before)
-        self.assertIn('tl-xlsx/references/write-and-edit.md', after)
-        self.assertIn('tl-xlsx/references/delivery-lifecycle.md', after)
+        self.assertIn('tll-xlsx/references/write-and-edit.md', after)
+        self.assertIn('tll-xlsx/references/delivery-lifecycle.md', after)
 
     def test_basic_wps_baseline_does_not_count_optional_reference(self):
         before, after = BENCH.PROFILES['wps-static-create']
@@ -55,20 +55,20 @@ class LoadingBenchmarkTests(unittest.TestCase):
 
     def test_native_region_and_et_source_routes_preserve_required_union(self):
         native = BENCH.PROFILES['xlsx-basic-region-analysis'][1]
-        self.assertEqual(native, ['tl-xlsx/SKILL.md', 'tl-xlsx/references/data-analysis.md'])
+        self.assertEqual(native, ['tll-xlsx/SKILL.md', 'tll-xlsx/references/data-analysis.md'])
         for name in ('xlsx-et-analysis', 'xlsx-wps-analysis'):
             paths = BENCH.PROFILES[name][1]
-            self.assertIn('tl-xlsx/references/et-and-tabular.md', paths)
-            self.assertIn('tl-xlsx/references/data-analysis.md', paths)
+            self.assertIn('tll-xlsx/references/et-and-tabular.md', paths)
+            self.assertIn('tll-xlsx/references/data-analysis.md', paths)
             self.assertFalse(any(path.startswith('wps/') for path in paths))
 
     def test_trio_prompt_routes_keep_common_tasks_direct(self):
-        entry = BENCH.read_resource('tl-xlsx/SKILL.md').decode('utf-8')
+        entry = BENCH.read_resource('tll-xlsx/SKILL.md').decode('utf-8')
         self.assertIn('read --summary', entry)
         self.assertIn('区域统计与表间匹配用', entry)
         self.assertIn('ET 提取 JSON', entry)
-        self.assertEqual(BENCH.PROFILES['xlsx-summary'][1], ['tl-xlsx/SKILL.md'])
-        self.assertEqual(BENCH.PROFILES['xlsx-static-create'][1], ['tl-xlsx/SKILL.md'])
+        self.assertEqual(BENCH.PROFILES['xlsx-summary'][1], ['tll-xlsx/SKILL.md'])
+        self.assertEqual(BENCH.PROFILES['xlsx-static-create'][1], ['tll-xlsx/SKILL.md'])
         self.assertEqual(BENCH.PROFILES['docx-simple'][1],
                          ['tl-docx/SKILL.md', 'tl-docx/references/create-basic.md'])
         for name in ('wps-text-read', 'wps-static-create'):
@@ -83,9 +83,13 @@ class LoadingBenchmarkTests(unittest.TestCase):
         self.assertEqual(after, ['et/SKILL.md', 'et/references/result-delivery.md'])
         self.assertNotEqual(BENCH.ET_PILOT_BASELINE, BENCH.BASELINE)
 
-    def test_et_pilot_snapshot_matches_actual_resources(self):
+    def test_et_pilot_snapshot_matches_archived_resources(self):
         saved = json.loads(Path(__file__).with_name('et_read_pilot_loading_20261118.json').read_text(encoding='utf-8'))
-        current = BENCH.build_et_pilot_report()
+        # The pre-retirement commit contains the exact recorded after-resource hashes.
+        revision = '6e0e873e19800371f94251495cb9631e6bda8341'
+        current = BENCH.build_et_pilot_report(after_revision=revision)
+        self.assertEqual(current.pop('after_source'), f'commit {revision}')
+        self.assertEqual(saved.pop('after_source'), 'working tree; per-file SHA256 recorded')
         for key in ('platform', 'python', 'benchmark_sha256'):
             saved.pop(key)
             current.pop(key)
@@ -125,14 +129,14 @@ class LoadingBenchmarkTests(unittest.TestCase):
             self.assertIsNone(profile['delta_after_minus_before']['tokens'])
 
     def test_no_tokenizer_never_estimates_tokens(self):
-        result = BENCH.measure(['tl-xlsx/SKILL.md'])
+        result = BENCH.measure(['tll-xlsx/SKILL.md'])
         self.assertIsNone(result['tokens'])
         self.assertIsNone(result['files'][0]['tokens'])
         self.assertGreater(result['bytes'], result['chars'])
 
     def test_repeated_reads_are_not_silently_deduplicated(self):
-        one = BENCH.measure(['tl-xlsx/SKILL.md'])
-        two = BENCH.measure(['tl-xlsx/SKILL.md'] * 2)
+        one = BENCH.measure(['tll-xlsx/SKILL.md'])
+        two = BENCH.measure(['tll-xlsx/SKILL.md'] * 2)
         self.assertEqual(two['chars'], one['chars'] * 2)
         self.assertEqual(two['read_events'], 2)
         self.assertEqual(two['unique_files'], 1)
@@ -143,7 +147,7 @@ class LoadingBenchmarkTests(unittest.TestCase):
                 self.assertion = disallowed_special == ()
                 return [11, 22, 33]
         encoder = FakeEncoder()
-        result = BENCH.measure(['tl-xlsx/SKILL.md'] * 2, encoder=encoder)
+        result = BENCH.measure(['tll-xlsx/SKILL.md'] * 2, encoder=encoder)
         self.assertEqual(result['tokens'], 6)
         self.assertTrue(encoder.assertion)
         # This fake proves plumbing only; production reports do not use it.
@@ -274,17 +278,17 @@ class SnapshotFreshnessTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout)['status'], 'stale')
 
     def test_specialized_routes_keep_required_union(self):
-        self.assertEqual(BENCH.PROFILES['xlsx-summary'][1], ['tl-xlsx/SKILL.md'])
-        self.assertNotIn('tl-xlsx/references/bounded-reading.md', BENCH.PROFILES['mixed-format-read'][1])
+        self.assertEqual(BENCH.PROFILES['xlsx-summary'][1], ['tll-xlsx/SKILL.md'])
+        self.assertNotIn('tll-xlsx/references/bounded-reading.md', BENCH.PROFILES['mixed-format-read'][1])
         self.assertEqual(len(BENCH.SPECIALIZED_REFERENCES), 17)
         for reference in BENCH.SPECIALIZED_REFERENCES:
             before, after = BENCH.PROFILES['xlsx-specialized-' + reference]
             self.assertIn('xlsx/references/' + reference + '.md', before)
-            self.assertEqual(after[0], 'tl-xlsx/SKILL.md')
-            self.assertIn(after[1], ('tl-xlsx/references/banking-analytics.md', 'tl-xlsx/references/data-analysis.md'))
-        self.assertIn('tl-xlsx/references/banking-analytics.md',
+            self.assertEqual(after[0], 'tll-xlsx/SKILL.md')
+            self.assertIn(after[1], ('tll-xlsx/references/banking-analytics.md', 'tll-xlsx/references/data-analysis.md'))
+        self.assertIn('tll-xlsx/references/banking-analytics.md',
                       BENCH.PROFILES['xlsx-specialized-institution-hierarchy'][1])
-        self.assertIn('tl-xlsx/references/delivery-lifecycle.md',
+        self.assertIn('tll-xlsx/references/delivery-lifecycle.md',
                       BENCH.PROFILES['xlsx-specialized-result-export'][1])
 
 

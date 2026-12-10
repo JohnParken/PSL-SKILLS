@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CURRENT_SKILLS = {
     'document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
     'skill-development-standards', 'tl-docx', 'tl-pdf',
-    'tl-pptx', 'tl-xlsx', 'tll-xlsx', 'wps',
+    'tl-pptx', 'tll-xlsx', 'wps',
 }
 SPEC = importlib.util.spec_from_file_location('check_execution', ROOT / 'tools/run_skill_check.py')
 ADAPTER = importlib.util.module_from_spec(SPEC)

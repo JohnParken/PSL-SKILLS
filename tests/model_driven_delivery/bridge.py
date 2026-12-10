@@ -22,7 +22,7 @@ TOOL_SPECS = [
 SCRIPTS = {
     "tl-docx": {"tl_docx.py"},
     "wps": {"run_wps_task.py", "read_wps.py", "archive_delivery.py"},
-    "tl-xlsx": {"xlsx_cli.py", "run_xlsx_task.py"},
+    "tll-xlsx": {"xlsx_cli.py", "run_xlsx_task.py"},
     "tl-pptx": {"tl_pptx.py"},
 }
 WRITES = {
@@ -66,7 +66,7 @@ def check_passed(skill, result):
     receipt = json_object(stdout)
     if skill == "wps":
         return "environment-ok" in stdout.splitlines()
-    if skill == "tl-xlsx":
+    if skill == "tll-xlsx":
         return receipt.get("status") == "ready" and receipt.get("task_write_check") == "passed"
     return (receipt.get("status") == "environment-ok" and receipt.get("task_write_check") == "passed"
             and (skill != "tl-docx" or receipt.get("xml_resource_budget_available") is True))

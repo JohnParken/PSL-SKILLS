@@ -115,24 +115,20 @@ class CurrentSelectionCasesTests(unittest.TestCase):
     def test_comparison_routes_work_without_a_navigation_install(self):
         cases = {case['id']: case for case in self.data['cases']}
         self.assertEqual(cases['compare-docx-version-complete']['expected_include'], ['tl-docx'])
-        self.assertEqual(cases['compare-two-xlsx']['expected_include'], [])
-        self.assertEqual(cases['compare-mixed-report-table']['expected_include'], ['tl-docx'])
-        for task in ('compare-two-xlsx', 'compare-mixed-report-table'):
-            group, = cases[task]['expected_any_of']
-            self.assertEqual(set(group), {'tl-xlsx', 'tll-xlsx'}, task)
+        self.assertEqual(cases['compare-two-xlsx']['expected_include'], ['tll-xlsx'])
+        self.assertEqual(cases['compare-mixed-report-table']['expected_include'], ['tl-docx', 'tll-xlsx'])
         self.assertIn('document-navigation', cases['compare-columns-within-one-xlsx']['expected_exclude'])
 
-    def test_common_pptx_and_xlsx_tasks_allow_either_supported_entry(self):
-        """Overlapping capabilities keep both choices valid in ordinary cases."""
+    def test_common_tasks_route_to_current_pptx_and_workbook_entries(self):
         cases = {case['id']: case for case in self.data['cases']}
         for case_id in ('mixed-bank-docx', 'native-docx-reading', 'wps-app-native-docx', 'navigation-known-format'):
             self.assertIn('tl-docx', cases[case_id]['expected_include'], case_id)
         for case_id in ('pptx-positive', 'mixed-ofd-pptx-read', 'pptx-prose-create', 'pptx-math-read-limit', 'pptx-read-not-native-edit'):
             group, = cases[case_id]['expected_any_of']
             self.assertEqual(set(group), {'pptx', 'tl-pptx'}, case_id)
-        for case_id in ('xlsx-positive', 'single-xlsx-analysis', 'xlsx-existing-et-json'):
-            group, = cases[case_id]['expected_any_of']
-            self.assertEqual(set(group), {'tl-xlsx', 'tll-xlsx'}, case_id)
+        for case_id in ('xlsx-positive', 'single-xlsx-analysis', 'xlsx-existing-et-json', 'tll-xlsx-plain-workbook'):
+            self.assertIn('tll-xlsx', cases[case_id]['expected_include'], case_id)
+            self.assertFalse(cases[case_id].get('expected_any_of'), case_id)
         self.assertIn('tl-pptx', cases['tl-pptx-native-rebuild']['expected_include'])
         self.assertIn('pptx', cases['pptx-explicit-stdlib']['expected_include'])
         self.assertIn('tll-xlsx', cases['tll-xlsx-fixed-runtime']['expected_include'])

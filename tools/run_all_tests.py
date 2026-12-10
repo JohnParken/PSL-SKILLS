@@ -16,15 +16,15 @@ import time
 from xml.parsers import expat
 
 ROOT = Path(__file__).resolve().parents[1]
+XLSX_SUITE = "skills/tll-xlsx/scripts/test"
+XLSX_RUNTIME_REASON = "requires openpyxl==3.0.7 and pandas==2.3.3; use the tll-xlsx group or TLL_XLSX_TEST_PYTHON"
 TL_REQUIREMENTS = {
     "skills/et/scripts/test": (),
     "skills/tl-docx/scripts/test": ("docx",),
     "skills/tl-pdf/scripts/test": ("pdfplumber", "pypdfium2"),
     "skills/tl-pptx/scripts/test": ("pptx", "fitz", "lxml", "PIL", "yaml", "xlsxwriter"),
-    "skills/tl-xlsx/scripts/test": ("openpyxl", "pandas"),
-    "skills/tll-xlsx/scripts/test": ("openpyxl", "pandas"),
+    XLSX_SUITE: ("openpyxl", "pandas"),
 }
-LEGACY_XLSX_SUITE = "skills/tll-xlsx/scripts/test"
 RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py", "test_restricted_skill_runtime.py")
 HANDOFF_TESTS = ("test_et_xlsx_workflow_handoff.py", "test_compute_document_handoff.py")
 MODEL_DELIVERY_TEST = "test_model_driven_delivery_contract.py"
@@ -35,6 +35,16 @@ def _has_modules(python_exe: str, modules: tuple[str, ...]) -> bool:
     code = "import importlib.util, sys; sys.exit(0 if all(importlib.util.find_spec(m) for m in sys.argv[1:]) else 1)"
     res = subprocess.run([python_exe, "-I", "-B", "-c", code, *modules], capture_output=True, check=False)
     return res.returncode == 0
+
+
+def _has_xlsx_runtime(python_exe: str) -> bool:
+    code = ("import sys, openpyxl, pandas; "
+            "sys.exit((openpyxl.__version__, pandas.__version__) != ('3.0.7', '2.3.3'))")
+    try:
+        result = subprocess.run([python_exe, "-I", "-B", "-c", code], capture_output=True, check=False)
+    except OSError:
+        return False
+    return result.returncode == 0
 
 
 def _run_suite(
@@ -105,6 +115,8 @@ def main(argv=None):
 
     reports = []
     skill_dirs = sorted((ROOT / "skills").glob("*/scripts/test"))
+    xlsx_python = os.environ.get("TLL_XLSX_TEST_PYTHON") or args.tl_python
+    xlsx_ready = _has_xlsx_runtime(xlsx_python)
 
     # 1. Stdlib unit suites (-I -S -B)
     for directory in skill_dirs:
@@ -132,12 +144,14 @@ def main(argv=None):
         rel = directory.relative_to(ROOT).as_posix()
         if rel not in TL_REQUIREMENTS:
             continue
-        python_exe = os.environ.get("TLL_XLSX_TEST_PYTHON") if rel == LEGACY_XLSX_SUITE else args.tl_python
-        if not python_exe:
-            reports.append(_not_run(rel, "tl", "set TLL_XLSX_TEST_PYTHON to the separate openpyxl 3.0.7 interpreter"))
-            continue
         modules = TL_REQUIREMENTS[rel]
-        if _has_modules(python_exe, modules):
+        if rel == XLSX_SUITE:
+            python_exe, ready, reason = xlsx_python, xlsx_ready, XLSX_RUNTIME_REASON
+        else:
+            python_exe = args.tl_python
+            ready = _has_modules(python_exe, modules)
+            reason = f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"
+        if ready:
             reports.append(
                 _run_suite(python_exe, False, directory, layer="tl", report_dir=args.report_dir)
             )
@@ -150,31 +164,31 @@ def main(argv=None):
                 "tests": 0,
                 "skipped": 0,
                 "seconds": 0.0,
-                "reason": f"missing TL dependencies ({', '.join(modules)}) in {python_exe}",
+                "reason": reason,
             })
             print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
         else:
-            reports.append(_not_run(rel, "tl", f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"))
+            reports.append(_not_run(rel, "tl", reason))
 
     handoff_suite = "tests/et-xlsx-handoff"
-    if _has_modules(args.tl_python, TL_REQUIREMENTS["skills/tl-xlsx/scripts/test"]):
-        reports.append(_run_suite(args.tl_python, False, ROOT / "tests", pattern="test_et_xlsx_workflow_handoff.py",
+    if xlsx_ready:
+        reports.append(_run_suite(xlsx_python, False, ROOT / "tests", pattern="test_et_xlsx_workflow_handoff.py",
                                   suite_name=handoff_suite, layer="tl", report_dir=args.report_dir))
     elif args.include_tl:
         report = {"suite": handoff_suite, "layer": "tl", "status": "failed", "exit_code": 1,
                   "tests": 0, "skipped": 0, "seconds": 0.0,
-                  "reason": "requires the TL-XLSX test interpreter with openpyxl and pandas"}
+                  "reason": XLSX_RUNTIME_REASON}
         reports.append(report)
         print(json.dumps(report, ensure_ascii=False), flush=True)
     else:
-        reports.append(_not_run(handoff_suite, "tl", "requires the TL-XLSX test interpreter with openpyxl and pandas"))
+        reports.append(_not_run(handoff_suite, "tl", XLSX_RUNTIME_REASON))
 
     model_suite = "tests/model-driven-delivery"
-    if _has_modules(args.tl_python, MODEL_DELIVERY_MODULES):
-        reports.append(_run_suite(args.tl_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
+    if xlsx_ready and _has_modules(xlsx_python, MODEL_DELIVERY_MODULES):
+        reports.append(_run_suite(xlsx_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
                                   suite_name=model_suite, layer="tl", report_dir=args.report_dir))
     else:
-        reason = "requires python-docx, openpyxl and python-pptx; pass --tl-python or run via uv --group"
+        reason = XLSX_RUNTIME_REASON + "; also requires python-docx and python-pptx in that interpreter"
         if args.include_tl:
             report = {"suite": model_suite, "layer": "tl", "status": "failed", "exit_code": 1,
                       "tests": 0, "skipped": 0, "seconds": 0.0, "reason": reason}
@@ -184,16 +198,16 @@ def main(argv=None):
             reports.append(_not_run(model_suite, "tl", reason))
 
     documents_suite = "tests/compute-document-handoff"
-    if _has_modules(args.tl_python, ("openpyxl", "pandas", "docx")):
-        reports.append(_run_suite(args.tl_python, False, ROOT / "tests", pattern="test_compute_document_handoff.py",
+    if xlsx_ready and _has_modules(xlsx_python, ("docx",)):
+        reports.append(_run_suite(xlsx_python, False, ROOT / "tests", pattern="test_compute_document_handoff.py",
                                   suite_name=documents_suite, layer="tl", report_dir=args.report_dir))
     elif args.include_tl:
         report = {"suite": documents_suite, "layer": "tl", "status": "failed", "exit_code": 1,
-                  "tests": 0, "skipped": 0, "seconds": 0.0, "reason": "requires openpyxl, pandas and python-docx"}
+                  "tests": 0, "skipped": 0, "seconds": 0.0, "reason": XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"}
         reports.append(report)
         print(json.dumps(report, ensure_ascii=False), flush=True)
     else:
-        reports.append(_not_run(documents_suite, "tl", "requires openpyxl, pandas and python-docx"))
+        reports.append(_not_run(documents_suite, "tl", XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"))
 
     # 3. Runtime / ZIP acceptance suites
     for pattern in RUNTIME_TESTS:

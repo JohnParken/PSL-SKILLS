@@ -47,13 +47,12 @@ class MinimalRuntimeChecks(unittest.TestCase):
                 self.assertIn("顶层", section)
 
     def test_workbook_profiles_scope_write_probes_and_diagnostics(self):
-        for name in ("tl-xlsx", "tll-xlsx"):
-            with self.subTest(skill=name):
-                text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-                for phrase in ("仅读先确认目标可读", "写文件或创建缓存时加 `--write` 做独占写入探针",
-                               "`task_write_check=passed`", "失败做一次有界定位", "条件未变无需重复探测",
-                               "避免用系统全量侦察推断权限", "只查上传文件和产物的顶层"):
-                    self.assertIn(phrase, text)
+        name = "tll-xlsx"
+        text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+        for phrase in ("仅读先确认目标可读", "写文件或创建缓存时加 `--write` 做独占写入探针",
+                       "`task_write_check=passed`", "失败做一次有界定位", "条件未变无需重复探测",
+                       "避免用系统全量侦察推断权限", "只查上传文件和产物的顶层"):
+            self.assertIn(phrase, text)
 
     def test_scriptless_and_lifecycle_are_not_misclassified(self):
         """Do not force execution on guidance or remove lifecycle write checks."""

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUCCESS = "🎉 文件归档成功，请到云空间查看。 ☁️✨"
 ARCHIVE_REPORTED = re.compile(r"已(?:生成并|全部|完成|一并)?归档|成功归档|完整归档|"
                               r"归档(?:回执|状态|核验|确认|均|已|也|为|全部|显示)*\s*(?:成功|完成|通过|已核验)")
-STATUS = {"tl-docx": "verified", "wps": "success", "tl-xlsx": "calculated_subset", "tl-pptx": "verified"}
+STATUS = {"tl-docx": "verified", "wps": "success", "tll-xlsx": "calculated_subset", "tl-pptx": "verified"}
 
 
 def save(path, value):

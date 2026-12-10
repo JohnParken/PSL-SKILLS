@@ -57,7 +57,7 @@ class TestComputeDocumentHandoff(unittest.TestCase):
         packager_spec = spec_from_file_location('compute_package_builder', ROOT / 'tools/package_skills.py')
         packager = module_from_spec(packager_spec)
         packager_spec.loader.exec_module(packager)
-        for skill in ('et', 'tl-xlsx', 'tl-docx', 'wps'):
+        for skill in ('et', 'tll-xlsx', 'tl-docx', 'wps'):
             archive_path = cls.sandbox / (skill + '.zip')
             packager.build_package(ROOT / 'skills' / skill, archive_path)
             with ZipFile(archive_path) as archive:
@@ -101,7 +101,7 @@ class TestComputeDocumentHandoff(unittest.TestCase):
     def test_et_and_xlsx_to_docx_and_wps(self):
         self.templates()
         originals = {name: (self.task / name).read_bytes() for name in ('template.docx', 'template.wps')}
-        for skill, script, fmt in (('et', 'et_cli.py', 'et'), ('tl-xlsx', 'run_xlsx_task.py', 'xlsx')):
+        for skill, script, fmt in (('et', 'et_cli.py', 'et'), ('tll-xlsx', 'run_xlsx_task.py', 'xlsx')):
             with self.subTest(provider=skill):
                 workbook(self.task / ('fact.' + fmt))
                 query = {'schema_version': 'tabular_compute_v1', 'from': 'detail',
@@ -153,7 +153,7 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                 self.assertFalse((self.task / 'values.json').exists())
 
     def test_packaged_compute_components_match(self):
-        source = self.sandbox / 'install' / 'tl-xlsx' / 'scripts'
+        source = self.sandbox / 'install' / 'tll-xlsx' / 'scripts'
         packaged = self.sandbox / 'install' / 'et'
         provenance = json.loads((packaged / 'references/compute-upstream.json').read_text())
         for name, info in provenance['files'].items():

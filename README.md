@@ -18,8 +18,7 @@
 - [pptx](docs/skills/pptx.md) 使用 Python 标准库创建可编辑的 PPTX，支持内置矢量图示、原生图表与受限 SVG。有界读取可提取页内正文、表格、备注与图表保存值。
 - [tl-pptx](docs/skills/tl-pptx.md) 创建可编辑的 PPTX，支持有界读取、模板、备注和受控动画，可将受支持的已有文稿导入工作区并重建。
 - [tl-pdf](docs/skills/tl-pdf.md) 支持 PDF 目录和关键词定位、正文与表格读取、表单详情、单页视觉复核及有界 OCR 补读。
-- [tl-xlsx](docs/skills/tl-xlsx.md) 基于 `openpyxl` 与 `pandas` 默认提供 ET 风格可见内容分页读取（`tl_xlsx_content_page_v1`，含保存值、图表缓存、合并、批注、超链接与隐藏标记）及 `pandas-profile`，支持处理 XLSX/XLSM 与 CSV/TSV。
-- [tll-xlsx](docs/skills/tll-xlsx.md) 使用固定的 `openpyxl 3.0.7` 和 `pandas 2.3.3`，支持工作簿读取、新建、受控编辑、图表和公式计算。
+- [tll-xlsx](docs/skills/tll-xlsx.md) 是唯一 XLSX/XLSM Skill，固定使用 `openpyxl==3.0.7` 和 `pandas==2.3.3`，支持可见内容分页、统计、创建、受控编辑、图表、公式计算、多源模板填报和归档。
 - [文档任务导航](docs/skills/document-navigation.md)：上传文档优先列出本轮附件，再交给格式专用技能；导航不直接读取文档内容。
 - 当前导读以 2026-11-12（UTC）的源码 `fb6cdff0161a137ebb0e64ebc64d09d11534d6d2` 加本轮工作区变更为基线，涵盖 ET 容错读取、文档导航与归档展示契约，Skill 版本以各自 `SKILL.md` 为准。[分批提交核验](docs/maintenance/commit-preparation/validation-20261112.md) 记录本轮实际检查；下文日期化验收记录只代表当时基线，不自动成为当前全量重测。
 - [历史文档核验](docs/skill-docs-validation-20261107.json) 与 [文档防漂移检查](tools/check_project_docs.py) 分别记录实际检查结果和可重复检查入口。
@@ -35,10 +34,9 @@
 | [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261202.2022.4980 | 在 `./` 用 `ls -la` 核对混合格式、未指明名称或需盘点的附件，再按实际格式、操作与可用能力交接。单一明确格式可直接使用具备所需能力的入口。 |
 | [通用与专业写作（general-writing）](skills/general-writing/SKILL.md) | 源自原 `bank-writing` 升级扩展 | 20261202.2306.4000 | 覆盖通用职场、新媒体、商业方案、技术学术、跨语言英文、创意演讲与银行专业材料的起草、改写、去AI味、摘要、仿写和审校，按原文核党建提法与引语。支持长文共创门控、分级占位交付与通用/银行双模月报复盘。默认交付文本，明确需要 DOCX/PPTX 时按需交接 `tl-docx`/`tl-pptx` |
 | [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261209.1504.0925 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。 |
-| [tl-xlsx](skills/tl-xlsx/SKILL.md) | `skills/tl-xlsx`（`openpyxl` 与 `pandas`） | 20261210.1240.0692 | 基于 `openpyxl` 与 `pandas` 支持 XLSX/XLSM 创建、受控编辑、公式子集、CSV/TSV、ET JSON、多源模板填报（`workflow`）、共享 `compute` 条件统计、键索引 JSON 交接、专项分析及自动归档；新建默认采用白底正文、黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头；默认紧凑行分页读取、二维 `preview`、`pandas-profile`、按需 `check-layout` 与静态 `audit-formulas`，支持原生图表、`number_format` 与 `--allow-shared-formulas`、`--preserve-caches` |
 | [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（`openpyxl==3.0.7`、`pandas==2.3.3`） | 20261210.1350.4132 | 独立提供 XLSX/XLSM 及 CSV/TSV 读取、紧凑分页、二维 `preview`、`pandas-profile`、创建、保留缓存的受控编辑、公式子集、原生图表、多源模板填报（`workflow`）、条件统计（`compute`）、专项分析、AI 声明及自动归档；新建默认黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头。 |
 | [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261209.1833.5190 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选 LibreOffice。支持定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。 |
-| [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261206.2157.1632 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
+| [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261210.1350.4132 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261203.0802.2220 | CLI 按页提取正文和页码，通过 stdout 返回结果。支持分层筛选、长文本续读及显式结构读取，默认正文可附精简缺口分类。 |
 | [tl-pdf](skills/tl-pdf/SKILL.md) | 独立只读实现，使用 pdfplumber 和 PDFium | 20261206.2056.5782 | 支持目录、关键词、表格及表单详情。默认在受保护的 CLI 进程内读取和渲染单页 PNG。显式本地 OCR 需要预装 Tesseract。 |
 | [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261206.0033.0320 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |
@@ -82,7 +80,7 @@ PSL-SKILLS/
 
 ```console
 python3 -I -S -B tools/package_skills.py
-python3 -I -S -B tools/package_skills.py tl-docx tl-xlsx tll-xlsx --output-dir dist/runtime/review
+python3 -I -S -B tools/package_skills.py tl-docx tll-xlsx --output-dir dist/runtime/review
 ```
 
 输出目录必须未含同名包，工具不覆盖。旧 ZIP 已保留在 `dist/archive/`；不要用运行时归档清理器删除发布历史。`general-writing`（原 `bank-writing`）已全部是业务参考，保留完整内容；`skill-development-standards` 的自测是其维护功能的一部分，随包保留。其他业务包不含 `scripts/test`。
@@ -102,7 +100,7 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 - **document-navigation**：只有 `SKILL.md`；使用宿主已有的上下文、技能目录和读取/列目录能力，无脚本及 Python 依赖。所选格式 Skill 的执行条件另行自检。
 - **general-writing**（原 `bank-writing`）：主要面向云端 Linux 容器的对话式文本写作，开发可用 macOS、Windows 或 Linux；包内无脚本、第三方包或办公软件依赖。按任务读取参考，精确长度用宿主已有能力只读计数，不能核验时如实说明。
 - **tl-docx**：Python 3.10 及以上、`python-docx==1.2.0`（唯一直接依赖）及任务目录的安全文件操作。部署时提供该组件的上游依赖，所有 TL-DOCX 生产命令显式使用 `"<skill-root>/scripts/.venv/bin/python" -I -B`；该路径由真实入口定位，缺失则停止，不回退全局 Python、不自动安装。
-- **tl-xlsx**：Python 3.10 及以上、Expat ≥2.6.0 与 `skills/tl-xlsx/requirements.txt` 声明的 `openpyxl`、`pandas`（当前基线 `openpyxl==3.1.5`、`pandas==2.3.3`，基础自检校验 `openpyxl>=3.1.0` 并报告 pandas 安装版本。仅 `pandas-profile` 导入并校验 `pandas>=2.0.0`）；生产命令使用 `"<skill-root>/scripts/.venv/bin/python" -I -B`（禁止 `-S`）。
+- **tll-xlsx**：Python 3.10 及以上、Expat ≥2.6.0，直接依赖固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。生产命令使用 `"<skill-root>/scripts/.venv/bin/python" -I -B`（禁止 `-S`），缺少指定依赖时停止，不自动安装。
 - **wps**：Python 3.10 及以上，纯 Python 创建、读取、编辑与 RTF 导出仅用标准库；OOXML 读取另需 Expat >=2.6；二进制导出可选系统 LibreOffice。
 - **et**：Python 3.10+。OOXML 另需 Expat 2.6+，可选 lxml。
 - **ofd**：读取需 Python >=3.10、Expat >=2.6.0、内置 zlib 和安全文件操作能力；仅用标准库。OFD 写入服务暂不可用。
@@ -156,22 +154,22 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 
 ### 多源表格填报
 
-[tl-xlsx](skills/tl-xlsx/SKILL.md)（及兼容版 [tll-xlsx](skills/tll-xlsx/SKILL.md)）内置 `workflow` 引擎，在进程内直接完成“来源表 + 已有目标模板 → 指标映射 → 聚合与期间比较 → XLSX 副本”，并通过 `run_xlsx_task.py` 统一核验 AI 声明、发布、归档与清理，由 `same_turn_edit_ready` 标明能否同轮续改。需要交付逐格溯源文件时加 `--audit AUDIT.json`，与 XLSX 一起验收。需要发现单文件全部表名时先用 `workflow names` 续读；结构/表头定位使用有界 `workflow inspect`，再按需读取计划契约；`plan` 在内存试算，`apply` 才写入最终文件并归档。若来源包含 `.et`/`.ett` 文件，先由 `et` 通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>` 导出完整只读 JSON（不加 `--delivery`，不用分页视图），再交给 `tl-xlsx`/`tll-xlsx` 消费并在结束后按临时文件规则清理。简单建表或单表读取不加载 `workflow`。
+[tll-xlsx](skills/tll-xlsx/SKILL.md) 内置 `workflow` 引擎，在进程内直接完成“来源表 + 已有目标模板 → 指标映射 → 聚合与期间比较 → XLSX 副本”，并通过 `run_xlsx_task.py` 统一核验 AI 声明、发布、归档与清理，由 `same_turn_edit_ready` 标明能否同轮续改。需要交付逐格溯源文件时加 `--audit AUDIT.json`，与 XLSX 一起验收。需要发现单文件全部表名时先用 `workflow names` 续读；结构/表头定位使用有界 `workflow inspect`，再按需读取计划契约；`plan` 在内存试算，`apply` 才写入最终文件并归档。若来源包含 `.et`/`.ett` 文件，先由 `et` 通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>` 导出完整只读 JSON（不加 `--delivery`，不用分页视图），再交给 `tll-xlsx` 消费并在结束后按临时文件规则清理。简单建表或单表读取不加载 `workflow`。
 
 支持受控 one-to-one/many-to-one 维表补列后按键聚合，匹配唯一目标键；可配置业务勾稽与容差、缺期和空值政策，默认失败阻断、显式降级保留 partial。明确单位、期间、重复键、空值、小计及缓存政策；不支持任意明细级多表连接或原生ET写回。未知/数据性 partial、模板不支持公式、未刷新图表/透视/外链缓存均不得作为完整成功交付。模型负责业务语义，脚本不凭列名猜测口径。
 
-合成集成回归见 [工作流测试](skills/tl-xlsx/scripts/test/test_xlsx_workflow.py) 与 [ET 交接测试](tests/test_et_xlsx_workflow_handoff.py)；历史拆分阶段验证记录见 [初次验证记录](tests/table_workflow_validation.json)、[针对性复核](tests/table_workflow_review.json) 与 [本轮增强记录](tests/table_workflow_quality_validation.json)。仅本机 macOS 验证，含明确标注的公开 XLSX 样本；不代表 Linux、Windows、WPS/Excel 软件视觉或宿主 token 节省验收。没有修改已有发布ZIP。
+合成集成回归见 [工作流测试](skills/tll-xlsx/scripts/test/test_xlsx_workflow.py) 与 [ET 交接测试](tests/test_et_xlsx_workflow_handoff.py)；历史拆分阶段验证记录见 [初次验证记录](tests/table_workflow_validation.json)、[针对性复核](tests/table_workflow_review.json) 与 [本轮增强记录](tests/table_workflow_quality_validation.json)。这些历史记录只代表当时 macOS 上的源码与公开 XLSX 样本，不代表 Linux、Windows、WPS/Excel 软件视觉或宿主 token 节省验收。没有修改已有发布ZIP。
 
 ### XLSX
 
-两套工作簿入口均可独立处理其支持的 XLSX/XLSM 和 CSV/TSV 操作，各自使用声明的解释器与依赖。读取先自检，通过后使用工作目录中的文件名。大表按回执中的 `next_arguments` 续读，公式缓存按原文件保存值解释。
+唯一工作簿入口 `tll-xlsx` 可处理其支持的 XLSX/XLSM 和 CSV/TSV 操作，使用固定依赖的预置解释器。读取先自检，通过后使用工作目录中的文件名。大表按回执中的 `next_arguments` 续读，公式缓存按原文件保存值解释。
 
 ```sh
 "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run check
 "<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run read "input.xlsx"
 ```
 
-新建和受控编辑沿用目标 Skill 的 stdin 规格、交付回执和归档约定。核对实际文件名、公式计算状态及归档结果。 [TL-XLSX 主入口](skills/tl-xlsx/SKILL.md) · [TLL-XLSX 主入口](skills/tll-xlsx/SKILL.md)
+新建和受控编辑沿用目标 Skill 的 stdin 规格、交付回执和归档约定。核对实际文件名、公式计算状态及归档结果。 [TLL-XLSX 主入口](skills/tll-xlsx/SKILL.md)
 
 已有创建或修改规格文件时，可用标准 CLI。先运行 `check --write`，再传入规格文件名、交付文件名和声明选项。固定模板使用 `--ai-notice-cell 工作表 单元格`。
 
@@ -270,7 +268,7 @@ OFD 离线运行包由统一工具构建到 `dist/runtime/ofd-runtime-<version>.
 
 Word、WPS 与工作簿的连续修改以当前用户消息及其 `questionId` 为界，在 `./` 处理工作稿。逐个文件以最后一次写入回执的实际 `output` 和原始发布 `sha256` 为准。Word 和 WPS 在编辑参数中用 `--expected-input-sha256` 绑定该摘要。`same_turn_edit_ready=true` 确认本轮台账归属，编辑范围由各 Skill 的契约决定。跨轮首次编辑保留交接原件并另存修订稿。
 
-TL-XLSX 与 TLL-XLSX 同轮继续修改同一份成果时，默认用 `--continue-edit` 更新同名工作稿及其归档。归属或摘要未核验通过时暂停续改并核对回执。同轮另存仅用于用户明确要求副本或交付独立成果。
+TLL-XLSX 同轮继续修改同一份成果时，默认用 `--continue-edit` 更新同名工作稿及其归档。归属或摘要未核验通过时暂停续改并核对回执。同轮另存仅用于用户明确要求副本或交付独立成果。
 
 最新工作稿已发布但归档失败时，告知用户该状态，再用原回执文件名和摘要单独补归档；重试使用当前 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。工作区的旧版账本不自动迁移或删除。独立新建和导出仍使用各入口原有命名规则。详见[连续编辑与归档恢复](docs/maintenance/artifact-lifecycle/document-revisions.md)。
 
@@ -368,17 +366,16 @@ ET 与 WPS 都有名为 `read_wps` 的模块，不要在同一个 Python 进程�
 python3 -I -S -B tools/run_skill_tests.py skills/et/scripts/test skills/wps/scripts/test
 ```
 
-TL-XLSX 依赖第三方库，改用装好锁定依赖的解释器并保留 `-I -B`（不加 `-S`）。例如从仓库根目录直接验证摘要：
+TLL-XLSX 依赖固定版本的第三方库，使用预置了该依赖组的 Python 3.12 环境并保留 `-I -B`（不加 `-S`）。从仓库根目录运行源码回归：
 
 ```console
-python -I -B skills/tl-xlsx/scripts/test/test_tl_summary_budget.py -v
+uv run --locked --group tll-xlsx --python 3.12 python -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test
 ```
 
-DOCX 和 XLSX 源码回归使用各 Skill 声明的预装依赖，在仓库根目录执行。兼容版须用单独预置的 `openpyxl==3.0.7` 解释器。
+DOCX 与 TLL-XLSX 源码回归分别使用各 Skill 声明的预置依赖，在仓库根目录执行。TLL-XLSX 项目组固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。
 
 ```console
-python -I -B tools/run_skill_tests.py skills/tl-docx/scripts/test skills/tl-xlsx/scripts/test
-"<兼容版解释器>" -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test
+python -I -B tools/run_skill_tests.py skills/tl-docx/scripts/test skills/tll-xlsx/scripts/test
 ```
 
 PPTX 从仓库根目录运行隔离环境回归；要求满足其 Linux/Python/Expat 与描述符操作条件。测试覆盖的结构与内容不等于桌面软件显示或真实宿主触发验收：
@@ -438,7 +435,7 @@ OFD 政务原件相关验收证据已因既有 Library scope 拒绝撤回，不�
 
 仓库维护与接入可用 [run_skill_check.py](tools/run_skill_check.py) 执行固定自检入口并输出独立回传 JSON；[入口清单、用法及边界](docs/check-execution.md)列出全部 Skill 和未验证范围。该适配器不随独立 Skill 发布，不安装或修改项目专属 execute 工具；原 Skill 命令仍可直接执行，宿主按原生接口回传。
 
-适配器登记的标准库环境自检标识为 `wps`、`ofd`、`pptx`。完整源码目录使用 `skill-structure --skill <名称>` 检查。TLL-XLSX 可在完整源码目录或解包后的运行目录执行严格检查。TL-DOCX、TL-XLSX 和 TLL-XLSX 使用各自的预置解释器与主入口自检。 [TLL-XLSX 验收](docs/skills/tll-xlsx.md#验收)
+适配器登记的标准库环境自检标识为 `wps`、`ofd`、`pptx`。完整源码目录使用 `skill-structure --skill <名称>` 检查。TLL-XLSX 的源码和解包后的安装目录均可独立进行严格结构检查。TL-DOCX 和 TLL-XLSX 使用各自的预置解释器与主入口自检。 [TLL-XLSX 验收](docs/skills/tll-xlsx.md#验收)
 
 ## 云端 Linux 生产发布验收规范
 

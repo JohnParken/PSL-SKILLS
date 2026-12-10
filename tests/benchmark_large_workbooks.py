@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 
-XLSX_SCRIPTS = Path('skills/tl-xlsx/scripts')
+XLSX_SCRIPTS = Path('skills/tll-xlsx/scripts')
 LEGACY_SCRIPTS = Path('skills/table-workflow/scripts')
 
 
@@ -41,9 +41,9 @@ def workflow_factory(root):
         yield workflow, None
         return
 
-    with tempfile.TemporaryDirectory(prefix='tl-xlsx-benchmark-provider-') as installation:
-        provider = Path(installation) / 'tl-xlsx'
-        shutil.copytree(root / 'skills/tl-xlsx', provider,
+    with tempfile.TemporaryDirectory(prefix='tll-xlsx-benchmark-provider-') as installation:
+        provider = Path(installation) / 'tll-xlsx'
+        shutil.copytree(root / 'skills/tll-xlsx', provider,
                         ignore=shutil.ignore_patterns('__pycache__', '.venv', 'test'))
         (provider / 'scripts/.venv').symlink_to(Path(sys.prefix).resolve())
         dependency = import_module(runtime.stem).Dependencies(str(provider))

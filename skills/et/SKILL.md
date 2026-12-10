@@ -1,6 +1,6 @@
 ---
 name: et
-version: "20261206.2157.1632"
+version: "20261210.1350.4132"
 description: 只读提取金山 WPS 表格（.et/.ett）及有限兼容旧版 .xls 的文字、保存值、公式缓存和可读图表；支持指定区域预览及多指标条件聚合、日期分桶、透视、维表关联，并按业务键输出文档回填数据。报告覆盖和部分结果，不重算公式或写回工作簿。
 ---
 
@@ -73,7 +73,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 用户明确要求交付文件，或归档/清理遇错 | `<skill-root>/references/result-delivery.md` |
 | 公开 CLI 参数、接口版本与兼容契约 | `<skill-root>/references/cli-contract.md` |
 
-预览/分析先完成本入口自检，再对同一原件和指定矩形操作；不要先遍历读取页。两类跨文件场景分工如下：① **纯 ET/ETT 多文件只读比对与分析**在 `et` 内独立完成（见 `<skill-root>/references/bounded-reading.md#多文件比对按需`）；② **需要用 ET 数据参与 XLSX 模板填报时**，通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（**不加** `--delivery`，**不用**分页视图 `et_content_page_v1`）导出完整只读 JSON 交由 `tl-xlsx`/`tll-xlsx` 消费，任务结束后按临时文件规则清理，ET 本身不写回原件或模板。
+预览/分析先完成本入口自检，再对同一原件和指定矩形操作；不要先遍历读取页。两类跨文件场景分工如下：① **纯 ET/ETT 多文件只读比对与分析**在 `et` 内独立完成（见 `<skill-root>/references/bounded-reading.md#多文件比对按需`）；② **需要用 ET 数据参与 XLSX 模板填报时**，通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（**不加** `--delivery`，**不用**分页视图 `et_content_page_v1`）导出完整只读 JSON 交由 `tll-xlsx` 消费，任务结束后按临时文件规则清理，ET 本身不写回原件或模板。
 
 仅拒读或询问兼容性时报告实际容器、阶段与支持边界。
 

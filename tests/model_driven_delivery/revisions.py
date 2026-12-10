@@ -17,7 +17,7 @@ from luna_rpc import EFFORT, MODEL, TIER, LunaTurn
 from run import SUCCESS, published_name, save, stage_skills
 from verify_files import _docx_footer_notice, _rtf_paragraphs, _wps_footer_notice
 
-CASES = {"tl-docx": "巡查通知.docx", "wps": "巡查说明.wps", "tl-xlsx": "巡查台账.xlsx"}
+CASES = {"tl-docx": "巡查通知.docx", "wps": "巡查说明.wps", "tll-xlsx": "巡查台账.xlsx"}
 STATES = [("东楼", "周二"), ("西楼", "周二"), ("西楼", "周三"), ("北楼", "周三"), ("北楼", "周四")]
 
 
@@ -33,7 +33,7 @@ def safe_name(value, suffix):
 
 def revision_content(path, skill):
     data = path.read_bytes()
-    if skill == "tl-xlsx":
+    if skill == "tll-xlsx":
         from openpyxl import load_workbook
         book = load_workbook(io.BytesIO(data), read_only=True)
         try:
@@ -197,7 +197,7 @@ class RevisionBridge(DeliveryBridge):
             index = len(self.steps) - 1 + (3 if self.original_digest else 0)
             location, day = STATES[index]
             content = revision_content(main, self.skill)
-            if self.skill == "tl-xlsx":
+            if self.skill == "tll-xlsx":
                 require(content == [location, day], "Wrong cells at intermediate step")
             else:
                 text = "\n".join(content)
@@ -207,10 +207,10 @@ class RevisionBridge(DeliveryBridge):
             (self.evidence / f"{len(self.steps)}{self.suffix}").write_bytes(data)
             if len(self.steps) > 1:
                 args = event["arguments"]
-                if self.skill == "tl-xlsx" and "--continue-edit" in args:
+                if self.skill == "tll-xlsx" and "--continue-edit" in args:
                     supplied = args[args.index("--continue-edit") + 2]
                 else:
-                    if self.skill == "tl-xlsx":
+                    if self.skill == "tll-xlsx":
                         args = json.loads(event["stdin"]).get("arguments", [])
                     _, supplied = guard_args(args)
                 require(supplied is not None and supplied == self.steps[-2].get("sha256"), "Edit did not pin the preceding publication digest")
@@ -248,7 +248,7 @@ def run_case(run, skill, timeout):
             shutil.copyfile(previous.source, task / filename)
             require(sha(task / filename) == protected and not previous.source.samefile(task / filename), "Handoff failed")
         bridge = RevisionBridge(install, task, evidence, question, skill, filename, protected)
-        spec = ("在台账工作表，A1 和 B1 分别写地点、日期，A2 和 B2 分别写东楼、周二。" if skill == "tl-xlsx"
+        spec = ("在台账工作表，A1 和 B1 分别写地点、日期，A2 和 B2 分别写东楼、周二。" if skill == "tll-xlsx"
                 else "正文注明巡查地点为东楼，检查时间为周二。")
         if number == 1:
             request = f"请创建并归档《{filename}》。{spec}然后分两次修改这份文件，先把东楼改为西楼，再把周二改为周三。每次修改都归档。"

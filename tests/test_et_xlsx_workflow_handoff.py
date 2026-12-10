@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Cross-skill handoff tests: et (--profile full --output) -> tl-xlsx workflow."""
+"""Cross-skill handoff tests: et (--profile full --output) -> tll-xlsx workflow."""
 from decimal import Decimal
 import hashlib
 import json
@@ -13,7 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ET_ROOT = ROOT / 'skills' / 'et'
-XLSX_SCRIPTS = ROOT / 'skills' / 'tl-xlsx' / 'scripts'
+XLSX_SCRIPTS = ROOT / 'skills' / 'tll-xlsx' / 'scripts'
 sys.path[:0] = [str(ET_ROOT / 'scripts' / 'test'), str(XLSX_SCRIPTS)]
 
 from stdlib_xlsx import Workbook
@@ -23,6 +23,25 @@ from test_wps_cfb import synthetic_cfb as biff8_cfb
 
 
 class EtXlsxWorkflowHandoffTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        interpreter = os.environ.get('TLL_XLSX_TEST_PYTHON') or sys.executable
+        if not Path(interpreter).is_absolute() or not os.access(interpreter, os.X_OK):
+            raise unittest.SkipTest('A usable interpreter with the pinned TLL-XLSX dependencies is unavailable')
+        probe = subprocess.run(
+            [interpreter, '-I', '-B', '-c',
+             'import json, openpyxl, pandas\n'
+             'print(json.dumps('
+             '{"openpyxl": openpyxl.__version__, "pandas": pandas.__version__}))'],
+            capture_output=True, check=False, text=True, timeout=20,
+        )
+        if probe.returncode:
+            raise unittest.SkipTest('The selected interpreter cannot import the pinned TLL-XLSX dependencies')
+        dependencies = json.loads(probe.stdout)
+        if dependencies != {'openpyxl': '3.0.7', 'pandas': '2.3.3'}:
+            raise unittest.SkipTest('The selected interpreter does not provide openpyxl==3.0.7 and pandas==2.3.3')
+        cls.tll_python = interpreter
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='et-xlsx-handoff-')
         self.previous = Path.cwd()
@@ -41,10 +60,9 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
             capture_output=True, text=True, timeout=60, check=False,
         )
 
-    @staticmethod
-    def run_tl_xlsx(script, *args, stdin=None, env=None):
+    def run_tll_xlsx(self, script, *args, stdin=None, env=None):
         return subprocess.run(
-            [sys.executable, '-I', '-B', str(XLSX_SCRIPTS / script), *args],
+            [self.tll_python, '-I', '-B', str(XLSX_SCRIPTS / script), *args],
             input=stdin, env=env, capture_output=True, text=True, timeout=60, check=False,
         )
 
@@ -62,7 +80,7 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         Path('biff5.et').write_bytes(biff5_cfb({'Book': biff5_workbook(biff5_cells, codepages=(1252,))}))
 
         # Register temp intermediate JSON via xlsx_lifecycle.py before creating it.
-        reg = self.run_tl_xlsx(
+        reg = self.run_tll_xlsx(
             'xlsx_lifecycle.py', 'plan', 'cleanup.json',
             '--file', 'biff5.json', '--protect', 'biff5.et', '--protect', 'target.xlsx',
             '--deliverable', 'filled.xlsx', '--deliverable', 'audit.json',
@@ -103,7 +121,7 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         }
 
         env = {**os.environ, 'ROUTER_CONFIG_VARIABLES': json.dumps({'commonParam': [{'name': 'questionId', 'value': 'et-handoff'}]})}
-        apply_res = self.run_tl_xlsx(
+        apply_res = self.run_tll_xlsx(
             'run_xlsx_task.py', '--ai-notice-cell', 'Target', 'D1',
             '--apply-plan', 'filled.xlsx', '--audit', 'audit.json',
             stdin=json.dumps(plan, ensure_ascii=False), env=env,
@@ -116,9 +134,9 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         self.assertEqual(Workbook.load('filled.xlsx').cells['Target']['B2']['value'], Decimal('12.50'))
 
         # Seal and clean up the intermediate biff5.json.
-        seal = self.run_tl_xlsx('xlsx_lifecycle.py', 'seal', 'cleanup.json', '--outcome', 'success', '--verified', '--archive-status', 'success')
+        seal = self.run_tll_xlsx('xlsx_lifecycle.py', 'seal', 'cleanup.json', '--outcome', 'success', '--verified', '--archive-status', 'success')
         self.assertEqual(seal.returncode, 0, seal.stdout + seal.stderr)
-        clean = self.run_tl_xlsx('xlsx_lifecycle.py', 'clean', 'cleanup.json')
+        clean = self.run_tll_xlsx('xlsx_lifecycle.py', 'clean', 'cleanup.json')
         self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
         self.assertFalse(Path('biff5.json').exists())
         self.assertTrue(Path('biff5.et').is_file())
@@ -134,7 +152,7 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         ])
         Path('biff8.ett').write_bytes(biff8_cfb({'Workbook': biff8_workbook([records], strings=['Key', 'Amount', '0001'], names=['S'])}))
 
-        # Full JSON export succeeds and is accepted by tl-xlsx workflow plan.
+        # Full JSON export succeeds and is accepted by the sole XLSX workflow provider.
         exp = self.run_et('run', 'biff8.ett', '--profile', 'full', '--output', 'biff8.json')
         self.assertEqual(exp.returncode, 0, exp.stdout + exp.stderr)
         plan = {
@@ -151,16 +169,16 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
             },
             'metrics': [{'id': 'total', 'source': 'b8', 'operation': 'sum', 'measure': 'B', 'basis': 'sum BIFF8'}],
         }
-        plan_res = self.run_tl_xlsx('xlsx_cli.py', 'run', 'workflow', 'plan', stdin=json.dumps(plan))
+        plan_res = self.run_tll_xlsx('xlsx_cli.py', 'run', 'workflow', 'plan', stdin=json.dumps(plan))
         self.assertEqual(plan_res.returncode, 0, plan_res.stdout + plan_res.stderr)
         self.assertEqual(json.loads(plan_res.stdout)['write_count'], 1)
 
-        # Paged content JSON (et_content_page_v1) must be rejected by tl-xlsx workflow.
+        # Paged content JSON (et_content_page_v1) must be rejected by the XLSX workflow.
         page_res = self.run_et('run', 'biff8.ett')
         self.assertEqual(page_res.returncode, 0)
         Path('paged.json').write_text(page_res.stdout, encoding='utf-8')
         plan['sources']['b8'].update(path='paged.json', sha256=self.digest('paged.json'))
-        bad = self.run_tl_xlsx('xlsx_cli.py', 'run', 'workflow', 'plan', stdin=json.dumps(plan))
+        bad = self.run_tll_xlsx('xlsx_cli.py', 'run', 'workflow', 'plan', stdin=json.dumps(plan))
         self.assertEqual(bad.returncode, 1)
         self.assertEqual(json.loads(bad.stdout)['status'], 'failed')
 
@@ -169,7 +187,7 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         Path('b5f.et').write_bytes(biff5_cfb({'Book': biff5_workbook(b5_formula, codepages=(1252,))}))
         self.assertIn(self.run_et('run', 'b5f.et', '--profile', 'full', '--output', 'b5f.json').returncode, (0, 3))
         plan['sources']['b8'].update(path='b5f.json', sha256=self.digest('b5f.json'), accept_partial=True, formulas='cached')
-        bad_cache = self.run_tl_xlsx('xlsx_cli.py', 'run', 'workflow', 'plan', stdin=json.dumps(plan))
+        bad_cache = self.run_tll_xlsx('xlsx_cli.py', 'run', 'workflow', 'plan', stdin=json.dumps(plan))
         self.assertEqual(bad_cache.returncode, 1)
 
 

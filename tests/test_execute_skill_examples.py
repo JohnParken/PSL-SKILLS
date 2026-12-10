@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / 'skills'
 BUSINESS = ('dps', 'et', 'ofd', 'pptx', 'wps')
-EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf')
+EXECUTE_FENCE_SKILLS = (*BUSINESS, 'tl-docx', 'tl-pdf', 'tll-xlsx')
 
 
 class ExecuteExampleTests(unittest.TestCase):
@@ -26,14 +26,13 @@ class ExecuteExampleTests(unittest.TestCase):
                 self.assertIn('禁止拼接 `./` 或目录', notes[0])
                 self.assertIn('任务目录 `./` 写入', notes[0])
 
-    def test_tl_xlsx_profiles_keep_bare_delivery_and_archive_names(self):
-        for name in ('tl-xlsx', 'tll-xlsx'):
-            with self.subTest(skill=name):
-                text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
-                notes = [line for line in text.splitlines() if '输出和归档重试只传裸文件名' in line]
-                self.assertEqual(len(notes), 1)
-                self.assertIn('任务目录 `./`', notes[0])
-                self.assertIn('禁止通过绝对数据路径、父目录、符号链接', notes[0])
+    def test_xlsx_delivery_and_archive_use_bare_names(self):
+        name = 'tll-xlsx'
+        text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
+        notes = [line for line in text.splitlines() if '输出和归档重试只传裸文件名' in line]
+        self.assertEqual(len(notes), 1)
+        self.assertIn('任务目录 `./`', notes[0])
+        self.assertIn('禁止通过绝对数据路径、父目录、符号链接', notes[0])
 
     def test_runtime_command_fences_use_execute(self):
         for name in EXECUTE_FENCE_SKILLS:
@@ -53,9 +52,9 @@ class ExecuteExampleTests(unittest.TestCase):
     def test_production_python_uses_own_deployment_slot(self):
         """Check shell payloads and inline examples; maintenance commands use the local Python."""
         slot = '"<skill-root>/scripts/.venv/bin/python"'
-        for name in (*BUSINESS, 'tl-docx', 'tl-pdf', 'tl-pptx', 'tl-xlsx'):
+        for name in (*BUSINESS, 'tl-docx', 'tl-pdf', 'tl-pptx', 'tll-xlsx'):
             directory = SKILLS / name
-            flags = ' -I -B' if name == 'et' or name.startswith('tl-') else ' -I -S -B'
+            flags = ' -I -B' if name in ('et', 'tll-xlsx') or name.startswith('tl-') else ' -I -S -B'
             seen = 0
             for path in directory.rglob('*.md'):
                 text = path.read_text(encoding='utf-8').replace('\\"', '"')
@@ -68,7 +67,7 @@ class ExecuteExampleTests(unittest.TestCase):
             self.assertGreater(seen, 0, name)
 
     def test_complete_stdin_and_safe_subshell(self):
-        plan = (SKILLS / 'tl-xlsx/references/plan-contract.md').read_text(encoding='utf-8')
+        plan = (SKILLS / 'tll-xlsx/references/plan-contract.md').read_text(encoding='utf-8')
         self.assertIn('run workflow', plan)
         assessment = (SKILLS / 'et/references/reading-assessment.md').read_text(encoding='utf-8')
         self.assertNotIn('Path(__file__).resolve()', assessment)
@@ -98,7 +97,7 @@ class ExecuteExampleTests(unittest.TestCase):
             self.assertIn('execute(command=', text, name)
             self.assertIn('<skill-root>', text, name)
             self.assertIn('退出', text, name)
-        for name in ('et', 'tl-docx', 'wps', 'tl-xlsx'):
+        for name in ('et', 'tl-docx', 'wps', 'tll-xlsx'):
             text = (SKILLS / name / 'SKILL.md').read_text(encoding='utf-8')
             self.assertIn('顶层', text, name)
 

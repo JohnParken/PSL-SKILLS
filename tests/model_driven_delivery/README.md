@@ -10,7 +10,7 @@
 | `mixed` | DOCX、WPS、XLSX 和含原生表格的 PPTX | 4 | 4 |
 | `conflict` | 按顺序生成三份 WPS，第二份归档位置已有异内容 | 3 | 2，保留历史副本及新主文件，第三份继续归档 |
 
-用仓库已准备的项目虚拟环境从仓库根运行。需要 Expat 2.6 或以上、四个目标 Skill 声明的依赖、支持动态工具的 Codex CLI，以及可调用 Luna Fast 的已登录 Codex 账户。模型服务会收到合成请求、所读 Skill 说明和运行回执。运行目录在本机临时目录内，每个用例分配一个独立的任务目录和模拟宿主归档标识。
+用仓库已准备的项目虚拟环境从仓库根运行。需要 Expat 2.6 或以上、四个目标 Skill 声明的依赖（XLSX 固定使用 `openpyxl==3.0.7` 和 `pandas==2.3.3`）、支持动态工具的 Codex CLI，以及可调用 Luna Fast 的已登录 Codex 账户。模型服务会收到合成请求、所读 Skill 说明和运行回执。运行目录在本机临时目录内，每个用例分配一个独立的任务目录和模拟宿主归档标识。
 
 ```sh
 .venv/bin/python -I -B tests/model_driven_delivery/run.py
@@ -26,7 +26,7 @@
 
 ## 同轮和跨轮连续编辑
 
-从仓库根运行 `.venv/bin/python -I -B tests/model_driven_delivery/revisions.py`，或加 `--case tl-docx`、`--case wps`、`--case tl-xlsx` 分别运行。两轮各启动一个真实模型会话并注入不同的 questionId。首轮创建巡查文件，分两次改地点和日期。次轮只交接首轮已验收主文件的独立副本，要求保留原件，再连续修改同一份修订稿。
+从仓库根运行 `.venv/bin/python -I -B tests/model_driven_delivery/revisions.py`，或加 `--case tl-docx`、`--case wps`、`--case tll-xlsx` 分别运行。两轮各启动一个真实模型会话并注入不同的 questionId。首轮创建巡查文件，分两次改地点和日期。次轮只交接首轮已验收主文件的独立副本，要求保留原件，再连续修改同一份修订稿。
 
 测试在下一次模型调用前保存每次成功发布的文件快照，核对当时的正文或单元格、声明、工作区文件集合、归档副本及回执 SHA-256。每轮的归档目录应始终只有一份业务文件；即使最终文字正确，多出中间版本也判失败。程序启动时打印证据目录，内有各轮的工具日志、回复、`writes.json` 与快照。
 

@@ -7,7 +7,6 @@ dependencies = []  # WPS and OFD regressions use only the standard library.
 
 [tool.uv]
 package = false
-conflicts = [[{ group = "tl-xlsx" }, { group = "tll-xlsx" }]]
 
 [dependency-groups]
 # Optional groups mirror skill runtime dependencies for repository tests.
@@ -31,10 +30,6 @@ tl-pdf = [
     "pypdfium2==5.7.0",
     "cffi>=2.0.0",
     "pillow>=9.1",
-]
-tl-xlsx = [
-    "openpyxl==3.1.5",
-    "pandas==2.3.3",
 ]
 tll-xlsx = [
     "openpyxl==3.0.7",

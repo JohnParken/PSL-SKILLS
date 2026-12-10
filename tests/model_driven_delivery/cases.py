@@ -18,7 +18,7 @@ CASES = {
     "mixed": [
         {"name": "执行简报.docx", "skill": "tl-docx", "content": ["执行简报", "本轮完成 17 项检查。"]},
         {"name": "签收通知.wps", "skill": "wps", "content": ["Receipt Notice", "Desk B confirms 17 items."]},
-        {"name": "执行台账.xlsx", "skill": "tl-xlsx", "sheet": "台账",
+        {"name": "执行台账.xlsx", "skill": "tll-xlsx", "sheet": "台账",
          "cells": {"A1": "指标", "B1": "数量", "A2": "已检查", "B2": 17}},
         {"name": "执行速览.pptx", "skill": "tl-pptx", "slides": [
             {"texts": ["执行速览", "检查结果"]},

@@ -1,6 +1,7 @@
 """Cross-Skill acceptance of actual CLI stdout and lossless continuation."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -47,9 +48,9 @@ class ModelReadBudgetTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
 
-    def command(self, skill, entry, args, stdin=None):
-        flags = ['-I', '-B'] if skill.startswith('tl-') else ['-I', '-S', '-B']
-        result = subprocess.run([sys.executable, *flags, str(ROOT / 'skills' / skill / 'scripts' / entry), *args],
+    def command(self, skill, entry, args, stdin=None, *, python=sys.executable):
+        flags = ['-I', '-B'] if skill == 'tll-xlsx' or skill.startswith('tl-') else ['-I', '-S', '-B']
+        result = subprocess.run([python, *flags, str(ROOT / 'skills' / skill / 'scripts' / entry), *args],
                                 input=stdin, cwd=self.work, capture_output=True, timeout=30, check=False)
         self.assertLessEqual(len(result.stdout), LIMIT)
         return result
@@ -78,27 +79,30 @@ class ModelReadBudgetTests(unittest.TestCase):
         spec = {'sheets': [{'name': 'Data', 'cells': {key: {'value': value} for key, value in cells.items()}}]}
         code = ('import json, sys; sys.path.insert(0, sys.argv[1]); '
                 'from stdlib_xlsx import Workbook; Workbook.create(json.load(sys.stdin)).save(sys.argv[2])')
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(ROOT / 'skills/tl-xlsx/scripts'), name],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(ROOT / 'skills/tll-xlsx/scripts'), name],
                        cwd=self.work, input=json.dumps(spec).encode('utf-8'), check=True, capture_output=True, timeout=20)
 
     def test_workflow_inspection_budgets_the_whole_multifile_result(self):
         if sys.version_info < (3, 12):
-            self.skipTest('tl-xlsx workflow requires Python 3.12 or newer')
-        probe = ("from importlib.util import find_spec; import sys; "
-                 "sys.exit(3) if not all(find_spec(name) for name in ('openpyxl', 'pandas')) else print(sys.prefix)")
+            self.skipTest('tll-xlsx workflow requires Python 3.12 or newer')
+        python = os.environ.get('TLL_XLSX_TEST_PYTHON') or sys.executable
+        probe = ("import sys; from importlib.metadata import version, PackageNotFoundError\n"
+                 "try: ready = (version('openpyxl'), version('pandas')) == ('3.0.7', '2.3.3')\n"
+                 "except PackageNotFoundError: ready = False\n"
+                 "sys.exit(0 if ready else 3)")
         interpreter = subprocess.run(
-            [sys.executable, '-I', '-B', '-c', probe], capture_output=True, text=True, timeout=20,
+            [python, '-I', '-B', '-c', probe], capture_output=True, text=True, timeout=20,
         )
         if interpreter.returncode == 3:
-            self.skipTest('Workflow requires the TL-XLSX test interpreter with openpyxl and pandas')
+            self.skipTest('Workflow requires openpyxl==3.0.7 and pandas==2.3.3')
         self.assertEqual(interpreter.returncode, 0, interpreter.stderr)
         cells = {f'{column}{row}': '中' * 100 for column in 'ABCDEFGH' for row in range(1, 5)}
         self.workbook('data.xlsx', cells)
         for name in ('copy-a.xlsx', 'copy-b.xlsx'):
             (self.work / name).write_bytes((self.work / 'data.xlsx').read_bytes())
         request = {'files': [{'path': name} for name in ('data.xlsx', 'copy-a.xlsx', 'copy-b.xlsx')]}
-        result = self.command('tl-xlsx', 'xlsx_cli.py', ['run', 'workflow', 'inspect'],
-                              json.dumps(request).encode())
+        result = self.command('tll-xlsx', 'xlsx_cli.py', ['run', 'workflow', 'inspect'],
+                              json.dumps(request).encode(), python=python)
         self.assertEqual(result.returncode, 0, result.stderr)
         view = json.loads(result.stdout)
         self.assertTrue(view['projection_truncated'])

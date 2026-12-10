@@ -7,8 +7,7 @@
 各 Skill 自带测试已迁入 `skills/<目标>/scripts/test/`。在已确认的仓库维护目录中，使用满足目标 Skill 要求的解释器运行：
 
 ```console
-python -I -B tools/run_skill_tests.py skills/tl-docx/scripts/test skills/tl-xlsx/scripts/test
-"<兼容版解释器>" -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test
+python -I -B tools/run_skill_tests.py skills/tl-docx/scripts/test skills/tll-xlsx/scripts/test
 python -I -S -B tools/check_project_docs.py
 ```
 

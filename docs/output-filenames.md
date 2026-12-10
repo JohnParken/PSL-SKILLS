@@ -17,7 +17,7 @@
 | docx | 新建、编辑、报告保存、批注、run 合并、pack/rezip、runner 与显式归档均校验裸文件名；解包和内部 XML 操作为工作区能力 |
 | tl-docx | `create`、`edit`、`comments` 和 `replace` 使用任务根目录裸文件名，省略时自动取名，同名递增。`--exact-name` 可固定主文件名。`read` 和 `validate` 默认输出到 stdout，`-o` 发布指定新文件，`--delivery` 显式归档。 |
 | xlsx | Workbook.save、CSV/TSV与分析导出、标准CLI、runner、publish/delivery及legacy报告出口统一校验；禁用legacy编辑工具未重新启用 |
-| tl-xlsx / tll-xlsx | 正式创建编辑、报告导出和协议 `publish/delivery` 使用裸文件名。任务运行器要求声明与实际输出参数一致 |
+| tll-xlsx | 正式创建编辑、报告导出和协议 `publish/delivery` 使用裸文件名。任务运行器要求声明与实际输出参数一致 |
 | wps | 创建、受控编辑、RTF/DOCX兼容与可选转换导出、builder.save、job均校验；省略导出名时取输入主名，固定写任务根目录 |
 | pptx | create CLI/API校验原始输出字符串；读取、验证与组包内存输出不新增文件出口 |
 | tl-pptx | 正式生成、分析导出、模板、往返工作区交付与显式归档使用裸文件名 |
@@ -29,11 +29,11 @@
 
 ## 跨 Skill 兼容
 
-TL-XLSX 与 TLL-XLSX 声明 `delivery_filename_only=true` 与 `delivery_expected_sha256=true`；workflow 模板填报已内聚到 TL-XLSX / TLL-XLSX，并通过 `run_xlsx_task.py` 统一发布与归档。分步交付时用发布回执的实际裸文件名和摘要调用 `delivery`。处理失败回执时保留原发布摘要和逐文件失败码，只重试已验收文件的归档。
+TLL-XLSX 声明 `delivery_filename_only=true` 与 `delivery_expected_sha256=true`；workflow 模板填报通过 `run_xlsx_task.py` 统一发布与归档。分步交付时用发布回执的实际裸文件名和摘要调用 `delivery`。处理失败回执时保留原发布摘要和逐文件失败码，只重试已验收文件的归档。
 
 ## 同名与安全边界
 
-TL-XLSX、TLL-XLSX 和 WPS 的标准入口独占发布新建、独立导出及指定新名的编辑。工作区重名时拒绝写入。归属与摘要核验通过的同轮同名编辑更新原名；跨轮首次同名编辑保留输入并派生修订名。固定输出名仅在归档目录发生异内容冲突时，保留新主文件与旧归档并报告 `archive_conflict`。TL-DOCX 仍按自身入口和参数的命名规则执行。详见 [连续编辑与归档恢复](maintenance/artifact-lifecycle/document-revisions.md)。
+TLL-XLSX 和 WPS 的标准入口独占发布新建、独立导出及指定新名的编辑。工作区重名时拒绝写入。归属与摘要核验通过的同轮同名编辑更新原名；跨轮首次同名编辑保留输入并派生修订名。固定输出名仅在归档目录发生异内容冲突时，保留新主文件与旧归档并报告 `archive_conflict`。TL-DOCX 仍按自身入口和参数的命名规则执行。详见 [连续编辑与归档恢复](maintenance/artifact-lifecycle/document-revisions.md)。
 
 符号链接、硬链接输入别名、原件及图片输入保护继续执行，内部安全文件操作未降级。路径校验不是隔离同权限恶意进程的操作系统沙箱；宿主仍须分配可信、独占的任务目录。
 

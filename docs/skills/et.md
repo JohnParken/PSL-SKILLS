@@ -1,6 +1,6 @@
 # ET：WPS 表格只读提取与统计
 
-核对日期：2026-11-27。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261206.2157.1632`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-12-10。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261210.1350.4132`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。实际单元格缺口及已恢复的坏 XML 仍使结果为 partial。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 
@@ -26,7 +26,7 @@ ET Skill 离线读取 `.et/.ett` 中的工作表、单元格保存值和公式�
 - ZIP 分支：按安全 OPC 关系识别并读取受支持的 OOXML 电子表格子集；未知关系只记录不读取，外部目标不跟随。输入范围为 `.et/.ett` 工作簿。
 - 输出分支：run 默认 `et_content_page_v1` 有界内容页（100条记录，字符/UTF-8字节均32768），`--content-page --cursor` 续读，宽行和超大记录可无损分片；`--all-content` 返回完整 `et_content_v1`，`--profile full` 返回原完整提取。模型侧读取 stdout 整包最多 32 KiB，完整结果较大时可用 `--output` 导出；旧视图/预览/分析使用各自入口。
 - 分析分支：使用已读取的类型化保存值生成派生 JSON，不修改原表或输入提取对象。
-- 跨表计算后填入另一份 XLSX 模板由 `tl-xlsx` / `tll-xlsx` 的 `workflow` 完成；ET 只通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>` 导出完整只读 JSON（不加 `--delivery`，不用分页视图），任务结束后按临时文件规则清理。名称发现可使用仅元数据接口。
+- 跨表计算后填入另一份 XLSX 模板由 `tll-xlsx` 的 `workflow` 完成；ET 只通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>` 导出完整只读 JSON（不加 `--delivery`，不用分页视图），任务结束后按临时文件规则清理。名称发现可使用仅元数据接口。
 
 不提供新建、编辑、办公格式转换、版面恢复、公式重算、宏执行或外链访问。读取统一采用内容优先的容错策略：容器头差异、记录分帧尾、非单元格元数据、扩展关系或输出预算问题降级为 partial + issues + 原始证据；安全硬边界（加密、记录帧无法继续、无法安全建立基础分配表、ZIP/XML 安全、资源上限、输入变化）仍拒绝。CFB 容器识别、BIFF8 子集读取和完整 WPS 兼容是三个不同层次；未知容器、原生私有格式和未解码记录不能被当作已支持。
 

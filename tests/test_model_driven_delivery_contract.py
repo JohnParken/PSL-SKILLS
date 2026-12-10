@@ -153,12 +153,12 @@ class DeliveryBridgeContractTests(unittest.TestCase):
             task.mkdir()
             evidence.mkdir()
             bridge = DeliveryBridge(install, task, evidence, "contract-question", [
-                {"skill": "tl-xlsx", "name": "结果.xlsx"},
+                {"skill": "tll-xlsx", "name": "结果.xlsx"},
             ])
-            bridge.read_entries.add("tl-xlsx")
-            interpreter = install / "tl-xlsx/scripts/.venv/bin/python"
-            cli = install / "tl-xlsx/scripts/xlsx_cli.py"
-            runner = install / "tl-xlsx/scripts/run_xlsx_task.py"
+            bridge.read_entries.add("tll-xlsx")
+            interpreter = install / "tll-xlsx/scripts/.venv/bin/python"
+            cli = install / "tll-xlsx/scripts/xlsx_cli.py"
+            runner = install / "tll-xlsx/scripts/run_xlsx_task.py"
             success_like_check = json.dumps({"status": "ready", "task_write_check": "passed"}) + "\n"
             completed = subprocess.CompletedProcess([], 0, success_like_check.encode(), b"")
             with patch("bridge.subprocess.run", return_value=completed) as run:
@@ -167,7 +167,7 @@ class DeliveryBridgeContractTests(unittest.TestCase):
                 self.assertEqual(bridge.execute(f'"{interpreter}" -I -B "{runner}" --help')[:1], "{")
                 self.assertEqual(run.call_count, 2)
                 self.assertEqual(run.call_args.kwargs["cwd"], task)
-            self.assertNotIn("tl-xlsx", bridge.ready)
+            self.assertNotIn("tll-xlsx", bridge.ready)
             create = f'"{interpreter}" -I -B "{runner}" --ai-notice --create "结果.xlsx" <<\'JSON\'\n{{}}\nJSON'
             with self.assertRaisesRegex(ValueError, "self-check must pass"):
                 bridge.execute(create)
@@ -207,7 +207,7 @@ class DeliveryContentContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "原件.xlsx").touch()
-            bridge = RevisionBridge(root, root, root, "q", "tl-xlsx", "原件.xlsx", None)
+            bridge = RevisionBridge(root, root, root, "q", "tll-xlsx", "原件.xlsx", None)
             for flags in [
                 ["--ai-notice", "--edit", "原件.xlsx", "--output", "副本.xlsx"],
                 ["--continue-edit", "原件.xlsx", "a" * 64, "--ai-notice-cell", "台账", "F1"],
@@ -262,11 +262,11 @@ class DeliveryContentContractTests(unittest.TestCase):
 
     def test_xlsx_requires_exact_business_cells_and_notice_sheet(self):
         spec = {"sheet": "台账", "cells": {"A1": "指标", "B1": "数量", "A2": "已检查", "B2": 17}}
-        self.assertEqual(_content_errors("tl-xlsx", _workbook_bytes(), spec), [])
-        errors = _content_errors("tl-xlsx", _workbook_bytes(include_extra_cell=True), spec)
+        self.assertEqual(_content_errors("tll-xlsx", _workbook_bytes(), spec), [])
+        errors = _content_errors("tll-xlsx", _workbook_bytes(include_extra_cell=True), spec)
         self.assertIn("XLSX business cell coordinates differ", errors)
         self.assertIn("XLSX must contain one dedicated AI notice sheet with the exact notice text",
-                      _content_errors("tl-xlsx", _workbook_bytes(notice="missing"), spec))
+                      _content_errors("tll-xlsx", _workbook_bytes(notice="missing"), spec))
 
     def test_pptx_requires_exact_business_text_and_notice(self):
         spec = {"slides": [{"texts": ["执行速览", "检查结果"]}]}

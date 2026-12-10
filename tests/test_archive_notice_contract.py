@@ -23,7 +23,7 @@ DISTRIBUTIONS = (
     ('wps', '_wps_artifact_runtime', '_wps_artifact_runtime.archive_delivery'),
     ('tl-docx', '', 'archive_delivery'),
     ('tl-pptx', '', 'archive_delivery'),
-    ('tl-xlsx', '_artifact_runtime', '_artifact_runtime.archive_delivery'),
+    ('tll-xlsx', '_artifact_runtime', '_artifact_runtime.archive_delivery'),
 )
 PROBE = r'''
 import hashlib, importlib, json, os, shutil, sys
@@ -235,7 +235,7 @@ class IndependentArchiveNoticeTests(unittest.TestCase):
             self.assertFalse(list(Path(work).iterdir()))
 
     def test_workflow_compact_receipt_keeps_each_notice_and_business_state(self):
-        scripts = ROOT / 'skills/tl-xlsx/scripts'
+        scripts = ROOT / 'skills/tll-xlsx/scripts'
         code = r'''
 import json, sys
 sys.path.insert(0,sys.argv[1])

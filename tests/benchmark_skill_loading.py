@@ -21,18 +21,18 @@ FORMULA = CREATE_BEFORE + ['xlsx/references/formula-calculation.md', 'xlsx/refer
 PROFILES = {
     'docx-simple': (['docx/SKILL.md'], ['tl-docx/SKILL.md', 'tl-docx/references/create-basic.md']),
     'xlsx-summary': (['xlsx/SKILL.md', 'xlsx/references/bounded-reading.md'],
-                     ['tl-xlsx/SKILL.md']),
-    'xlsx-static-create': (CREATE_BEFORE, ['tl-xlsx/SKILL.md']),
-    'xlsx-formula-partial': (FORMULA, ['tl-xlsx/SKILL.md', 'tl-xlsx/references/write-and-edit.md',
-                                       'tl-xlsx/references/delivery-lifecycle.md']),
+                     ['tll-xlsx/SKILL.md']),
+    'xlsx-static-create': (CREATE_BEFORE, ['tll-xlsx/SKILL.md']),
+    'xlsx-formula-partial': (FORMULA, ['tll-xlsx/SKILL.md', 'tll-xlsx/references/write-and-edit.md',
+                                       'tll-xlsx/references/delivery-lifecycle.md']),
     'xlsx-tool-failure': (['xlsx/SKILL.md', 'xlsx/references/tool-execution.md', 'xlsx/references/environment-results.md'],
-                          ['tl-xlsx/SKILL.md']),
+                          ['tll-xlsx/SKILL.md']),
     'xlsx-et-analysis': (['xlsx/SKILL.md', 'xlsx/references/data-analysis.md',
                           'et/SKILL.md', 'et/references/spreadsheet-consumption.md'],
-                         ['tl-xlsx/SKILL.md', 'tl-xlsx/references/et-and-tabular.md', 'tl-xlsx/references/data-analysis.md',
+                         ['tll-xlsx/SKILL.md', 'tll-xlsx/references/et-and-tabular.md', 'tll-xlsx/references/data-analysis.md',
                           'et/SKILL.md', 'et/references/spreadsheet-consumption.md']),
     'xlsx-basic-region-analysis': (['xlsx/SKILL.md', 'xlsx/references/data-analysis.md'],
-                                   ['tl-xlsx/SKILL.md', 'tl-xlsx/references/data-analysis.md']),
+                                   ['tll-xlsx/SKILL.md', 'tll-xlsx/references/data-analysis.md']),
     # Historical profile names retained for comparisons; ET never routes to WPS text.
     'wps-default-et': (['et/SKILL.md'], ['et/SKILL.md']),
     'wps-selected-cells': (['et/SKILL.md', 'et/references/bounded-reading.md'],
@@ -44,10 +44,10 @@ PROFILES = {
                            ['wps/SKILL.md', 'wps/references/generation.md']),
     'mixed-format-read': (['xlsx/SKILL.md', 'xlsx/references/bounded-reading.md',
                            'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md'],
-                          ['tl-xlsx/SKILL.md', 'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md']),
-    'repeated-create-cold': (CREATE_BEFORE * 2, ['tl-xlsx/SKILL.md'] * 2),
-    'repeated-create-retained': (CREATE_BEFORE, ['tl-xlsx/SKILL.md']),
-    'repeated-create-compacted': (CREATE_BEFORE * 2, ['tl-xlsx/SKILL.md'] * 2),
+                          ['tll-xlsx/SKILL.md', 'et/SKILL.md', 'et/references/bounded-reading.md', 'wps/SKILL.md']),
+    'repeated-create-cold': (CREATE_BEFORE * 2, ['tll-xlsx/SKILL.md'] * 2),
+    'repeated-create-retained': (CREATE_BEFORE, ['tll-xlsx/SKILL.md']),
+    'repeated-create-compacted': (CREATE_BEFORE * 2, ['tll-xlsx/SKILL.md'] * 2),
 }
 # Preserve unrelated historical scenarios while refreshing their actual files.
 for _name, _paths in {
@@ -64,8 +64,8 @@ for _name, _after in {
     'bank-writing': ['general-writing/SKILL.md'],
     'docx-archive-failure': ['tl-docx/SKILL.md', 'tl-docx/references/delivery.md'],
     'docx-cleanup-recovery': ['tl-docx/SKILL.md', 'tl-docx/references/delivery.md'],
-    'xlsx-wps-analysis': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/et-and-tabular.md',
-                          'tl-xlsx/references/data-analysis.md'],
+    'xlsx-wps-analysis': ['tll-xlsx/SKILL.md', 'tll-xlsx/references/et-and-tabular.md',
+                          'tll-xlsx/references/data-analysis.md'],
 }.items():
     PROFILES[_name] = (PROFILES[_name][0], _after)
 
@@ -150,10 +150,10 @@ CAPABILITY_CHANGES = {
 PROFILES['et-overview'] = (PROFILES['et-overview'][0], ['et/SKILL.md'])
 for _name, _after in {
     'docx-complete-table-read': ['tl-docx/SKILL.md', 'tl-docx/references/read-basic.md'],
-    'table-inspect-many-sheets': ['tl-xlsx/SKILL.md'],
-    'table-plan-apply': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/plan-contract.md',
-                         'tl-xlsx/references/cli-contract.md'],
-    'table-partial-et-source': ['tl-xlsx/SKILL.md', 'tl-xlsx/references/plan-contract.md',
+    'table-inspect-many-sheets': ['tll-xlsx/SKILL.md'],
+    'table-plan-apply': ['tll-xlsx/SKILL.md', 'tll-xlsx/references/plan-contract.md',
+                         'tll-xlsx/references/cli-contract.md'],
+    'table-partial-et-source': ['tll-xlsx/SKILL.md', 'tll-xlsx/references/plan-contract.md',
                                 'et/SKILL.md', 'et/references/spreadsheet-consumption.md'],
 }.items():
     PROFILES[_name] = (PROFILES[_name][0], _after)
@@ -187,11 +187,11 @@ for _reference in SPECIALIZED_REFERENCES:
     if _reference in {'maturity-distribution', 'customer-structure', 'deposit-analysis', 'management-policy',
                       'management-reconciliation', 'management-dashboard', 'management-wide',
                       'institution-hierarchy', 'daily-analysis'}:
-        _after = ['tl-xlsx/SKILL.md', 'tl-xlsx/references/banking-analytics.md']
+        _after = ['tll-xlsx/SKILL.md', 'tll-xlsx/references/banking-analytics.md']
     else:
-        _after = ['tl-xlsx/SKILL.md', 'tl-xlsx/references/data-analysis.md']
+        _after = ['tll-xlsx/SKILL.md', 'tll-xlsx/references/data-analysis.md']
     if _reference == 'result-export':
-        _after += ['tl-xlsx/references/delivery-lifecycle.md']
+        _after += ['tll-xlsx/references/delivery-lifecycle.md']
     PROFILES['xlsx-specialized-' + _reference] = (
         ['xlsx/SKILL.md', 'xlsx/references/data-analysis.md'] + _required, _after,
     )
@@ -228,19 +228,20 @@ ET_PILOT_PROFILES = {
 }
 
 
-def build_et_pilot_report():
-    """Measure frozen ET pilot plans against the actual pre-pilot main commit."""
+def build_et_pilot_report(*, after_revision=None):
+    """Measure fixed ET pilot plans against the worktree or a saved Git revision."""
     profiles = {}
     for name, (before_paths, after_paths) in ET_PILOT_PROFILES.items():
         before = measure(before_paths, ET_PILOT_BASELINE)
-        after = measure(after_paths)
+        after = measure(after_paths, after_revision)
         profiles[name] = dict(before=before, after=after,
                               delta_after_minus_before={unit: after[unit] - before[unit]
                                                         for unit in ('chars', 'bytes', 'read_events')})
     return dict(schema_version=1, baseline_commit=ET_PILOT_BASELINE,
                 benchmark_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 method='planned whole-file read events, not observed model routing',
-                after_source='working tree; per-file SHA256 recorded', platform=sys.platform,
+                after_source=f'commit {after_revision}' if after_revision else 'working tree; per-file SHA256 recorded',
+                platform=sys.platform,
                 python='.'.join(map(str, sys.version_info[:3])), profiles=profiles,
                 tokenizer=dict(status='not_measured'), host_usage=dict(status='not_measured'),
                 behavior_validation='not_measured_by_loading_benchmark',

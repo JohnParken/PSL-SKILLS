@@ -30,12 +30,11 @@ class UserFileDiscoveryTests(unittest.TestCase):
                 self.assertNotIn("**用户文件定位：**", text)
 
     def test_workbook_entries_use_top_level_discovery_and_confirmed_inputs(self):
-        for name in ("tl-xlsx", "tll-xlsx"):
-            with self.subTest(skill=name):
-                text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
-                for fragment in ("只查上传文件和产物的顶层", "目标不明先澄清", "输入使用任务内相对路径",
-                                 "禁止通过绝对数据路径、父目录、符号链接"):
-                    self.assertIn(fragment, text)
+        name = "tll-xlsx"
+        text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+        for fragment in ("只查上传文件和产物的顶层", "目标不明先澄清", "输入使用任务内相对路径",
+                         "禁止通过绝对数据路径、父目录、符号链接"):
+            self.assertIn(fragment, text)
 
     def test_other_paths_keep_their_own_contracts(self):
         text = (ROOT / "skills/tl-docx/SKILL.md").read_text(encoding="utf-8")

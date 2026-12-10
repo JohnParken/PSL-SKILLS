@@ -25,7 +25,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
-SCRIPTS = REPO / 'skills' / 'tl-xlsx' / 'scripts'
+SCRIPTS = REPO / 'skills' / 'tll-xlsx' / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 from formula_engine import evaluate
 from stdlib_xlsx import Workbook

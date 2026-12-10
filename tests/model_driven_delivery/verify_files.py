@@ -183,7 +183,7 @@ def _content_errors(skill: str, data: bytes, spec: dict) -> list[str]:
         if not _wps_footer_notice(data):
             errors.append("WPS effective footers must each contain one formatted AI notice")
         return errors
-    if skill == "tl-xlsx":
+    if skill == "tll-xlsx":
         from openpyxl import load_workbook
 
         workbook = load_workbook(io.BytesIO(data), data_only=False, read_only=False)

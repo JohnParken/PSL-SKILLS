@@ -8,11 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class XlsxParityTests(unittest.TestCase):
-    """Compare the TL-XLSX copy with the upstream lifecycle baseline."""
+    """Compare the TLL-XLSX copy with the upstream lifecycle baseline."""
 
     def test_public_runtime_matches_pinned_xlsx_copy(self):
         """Verify exact vendored bytes and both sides of the hash record."""
-        skill = 'tl-xlsx'
+        skill = 'tll-xlsx'
         records = json.loads((ROOT / 'skills' / skill / 'references/lifecycle-upstream.json').read_text())
         for item in records['files']:
             with self.subTest(skill=skill, file=item['file']):

@@ -2,10 +2,10 @@
 
 本目录是仓库维护测试资料，不随 XLSX Skill 分发。包含 2026-11-03 从政府及监管机构官网取得的 5 份原始工作簿、来源与 SHA-256 清单、独立计算验证脚本及两次历史执行证据。
 
-从仓库根目录执行，使用满足 TL-XLSX 要求的预装解释器：
+从仓库根目录执行，使用满足 TLL-XLSX 要求的预装解释器：
 
 ```console
-python3 -I -B skills/tl-xlsx/scripts/xlsx_cli.py run check
+python3 -I -B skills/tll-xlsx/scripts/xlsx_cli.py run check
 python3 -I -B tests/xlsx_real_business_20261103/verify_real_business.py
 ```
 

@@ -6,7 +6,7 @@
 
 每份只需表名时用 `--summary`；已知范围就用 `--content-page --sheet=表名 --range A1:H20`，双预算先用 8192–16384。按可核实的业务键对齐，不以行号匹配重排数据；保留表名、格址、原值、期间和单位，区分空白、零和缺失的公式保存值。
 
-混合格式比对或跨格式填报按两类路径执行：① **纯 ET/ETT 多文件只读比对与分析**直接在 `et` 内完成，按同一指标、单位、期间和口径对齐证据（若有非 ET 文件未读，注明未覆盖范围）；② **需要用 ET 数据参与 XLSX 模板填报时**，先用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）导出完整只读 JSON 交由 `tl-xlsx`/`tll-xlsx` 消费，并在任务结束后按临时文件规则清理该 JSON。
+混合格式比对或跨格式填报按两类路径执行：① **纯 ET/ETT 多文件只读比对与分析**直接在 `et` 内完成，按同一指标、单位、期间和口径对齐证据（若有非 ET 文件未读，注明未覆盖范围）；② **需要用 ET 数据参与 XLSX 模板填报时**，先用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）导出完整只读 JSON 交由 `tll-xlsx` 消费，并在任务结束后按临时文件规则清理该 JSON。
 
 ## 目录
 
@@ -105,7 +105,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 概况用于确定所需表，分页用于抽查或精确局部核对。页越小，工具调用、游标和共同诊断的累计回传可能越多。默认续读重读并解析输入。显式缓存命中时跳过解析，源字节仍须核对。
 
-本 Skill 指定区域统计直接调用 `<skill-root>/scripts/analyze_et.py`，无需先输出完整 JSON 或拼接分页。需要把 ET 数据交给 `tl-xlsx`/`tll-xlsx` 参与多源计算或 XLSX 模板填报时，使用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）导出完整只读提取 JSON（`ooxml_spreadsheet_readonly_v1`、`biff8_readonly_v1` 或 `biff5_readonly_v1`）；不拼造原 schema、不省略 partial/源诊断，按需落盘的 JSON 仍只是本轮受控中间数据，任务结束后按临时文件规则清理，不作为最终交付物归档。单独概况统计已读保存单元格数量（计入压缩 blank），不排序或展开 blank，但格式验证和诊断仍来自完整解析。
+本 Skill 指定区域统计直接调用 `<skill-root>/scripts/analyze_et.py`，无需先输出完整 JSON 或拼接分页。需要把 ET 数据交给 `tll-xlsx` 参与多源计算或 XLSX 模板填报时，使用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）导出完整只读提取 JSON（`ooxml_spreadsheet_readonly_v1`、`biff8_readonly_v1` 或 `biff5_readonly_v1`）；不拼造原 schema、不省略 partial/源诊断，按需落盘的 JSON 仍只是本轮受控中间数据，任务结束后按临时文件规则清理，不作为最终交付物归档。单独概况统计已读保存单元格数量（计入压缩 blank），不排序或展开 blank，但格式验证和诊断仍来自完整解析。
 
 ## 游标投影版本
 
