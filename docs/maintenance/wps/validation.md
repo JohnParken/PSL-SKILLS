@@ -191,3 +191,50 @@ WPS 版本 `20261130.2103.3618`。原样本 `test_workspace/real_render_check_20
 Writer 复现了主标题“况的专报”短尾行。仅在该样本的长标题中按语义加换行，并对“二、归档与渲染核验说明”显式设置 8 pt 段前距。复渲页面保持两行标题居中、正文可读，上一段末行至标题的基线距离由 28 pt 增至 36 pt。原件与修订样本的正文一致。当前公文默认格式用现有对齐、引号和新增局部覆写用例核对。本轮未验证金山 WPS 或 Microsoft Word 的渲染。
 
 macOS 项目解释器 Python 3.12.12 通过 WPS 全量 839 项及独立运行包写入和回读用例。openEuler 25.09 aarch64 的 Python 3.11.13 与 Expat 2.7.1 通过公文默认格式 13 项和跨 Skill 对照 2 项。
+
+## 2026-12-10 二进制格式核稿
+
+本轮新增 `--profile review` 与 `--profile review-details`。合成 CFBF 样本分别写入有效 `nFib=0x00c1` 和 `0x010c`，独立设置格式字节并核对解析结果。验收覆盖中文字体与别名、样式继承和循环、分节单位与页面方向、段落和字符属性、原生列表覆盖、表行列宽和边框、页眉下边框及图形提示、RTF/OOXML 降级、坏偏移与超限，以及续读载荷的完整重组。格式字段依据 [MS-DOC](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-doc/) 的属性求值、SPRM 和结构定义。
+
+macOS 使用仓库 Python 3.12.12 及 Expat 2.6.3。系统默认 Python 3.9.6 低于运行门槛。openEuler 25.09 aarch64 容器使用 Python 3.11.13 及 Expat 2.7.1，以非 root 身份在禁网临时副本运行测试，仓库源只读挂载。两端 WPS 测试使用 `-I -S -B`。独立运行包测试的驱动器使用 `-I -B`，跨 Skill 用例的 TLL-XLSX 解释器从本机缓存准备到临时目录，使用仓库锁定依赖。WPS 生产入口依旧使用 `-I -S -B`。
+
+从仓库根目录运行的检查如下。
+
+```sh
+PATH="$PWD/.venv/bin:$PATH" python3 -I -S -B -m unittest discover -s skills/wps/scripts/test -p 'test_*.py'
+python3 -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/wps --strict
+python3 -I -S -B tools/check_project_docs.py
+.venv/bin/python -I -S -B tests/test_runtime_packager.py
+TLL_XLSX_TEST_PYTHON="$tll_test_interpreter" .venv/bin/python -I -B tests/test_skill_runtime_packages.py
+git diff --check
+```
+
+Pylint 4.1.5 使用 Python 3.12.16，命令覆盖新增与修改的所有 Python 文件。
+
+```sh
+.venv-uv/bin/python -m pylint --persistent=no \
+  --init-hook 'import sys; sys.path[:0] = ["skills/wps/scripts", "skills/wps/scripts/test"]' \
+  --max-line-length=200 skills/wps/scripts/wps_review*.py skills/wps/scripts/test/test_wps_review*.py \
+  skills/wps/scripts/read_wps.py skills/wps/scripts/wps_binary_headers.py skills/wps/scripts/wps_binary_table_fkp.py \
+  skills/wps/scripts/wps_msdoc_charprops.py skills/wps/scripts/wps_paragraph_sources.py
+```
+
+独立 ZIP 核稿冒烟将运行包解压到只读目录，在独立任务目录和空 `PATH` 中执行两种核稿模式，核对列表起始号及行列宽。定向详查重组 21 个分片，核对段落缩进、任务目录内容和输入字节。既有样本冒烟覆盖 10 份 CFBF/MS-DOC，9 份返回可重组的 `partial`，1 份旧 DOC 的 PAPX 属性组含截断 SPRM，按 `corrupt` 拒绝。样本冒烟核对输入字节和输出契约，字段准确性的独立预期来自合成夹具。WPS/Word 客户端显示、实际分页、修订生效视图及图形渲染仍待分别验证。
+
+| 检查 | 最终结果 |
+| --- | --- |
+| macOS 与 openEuler WPS 源码回归 | 每个平台 913 项通过，含新增 18 项，0 失败、0 跳过 |
+| WPS 严格结构检查 | macOS 与 openEuler 均通过 |
+| 项目文档与差异检查 | `check_project_docs.py` 和 `git diff --check` 通过 |
+| 打包安全与独立包安装 | 13 项打包安全检查及 27 项独立运行包检查通过，0 失败、0 跳过 |
+| Pylint | E、F、C0103、C0301、C0321 均为 0，另有 121 项 Convention、87 项 Refactor 和 21 项 Warning |
+
+## 2026-12-10 复核旧 DOC 的 PAPX 尾字节
+
+`test_workspace/downloads/doc_legacy_authors.doc` 为 Apache POI 的 `MarkAuthorsTable.doc`。本地 76,800 字节样本的 Git blob `acafa3aa4d57fa495b8bb0c2ec0eebf91ec680ce` 与上游树索引一致。复核期间样本 SHA-256 保持为 `42491fab86a86a7f67f4673c2d777a4c1eb5d8817e75da49e303a8a719b07d8d`。 [上游样本](https://github.com/apache/poi/blob/trunk/test-data/document/MarkAuthorsTable.doc)
+
+第 82 号 FKP 从 `WordDocument` 流偏移 `0xA400` 开始。第 5 条 BX 指向该流的 `0xA5AE`，计长字节为 `00 07`，14 字节负载范围为 `[0xA5B0, 0xA5BE)`。负载包含 2 字节样式号、3 条完整 PRL（`0xA413`、`0xA414`、`0x2407`）及尾部单个 `00`。旧核稿器在流偏移 `0xA5BD`（文件偏移 `0x123BD`）尝试读取两字节 SPRM，误将尾部字节判为截断。MS-DOC 要求属性数组由完整 PRL 组成，Apache POI 的 SPRM 迭代器在剩余不足两字节时停止。本次兼容仅适用于旧式内联 PAPX 的扩展计长负载中完整 PRL 之后的单个零，并记录 `papx_trailing_zero_padding`。 [MS-DOC PapxInFkp](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-doc/580510b8-df7a-467e-a51c-0d71eb15c7cd) · [Apache POI SprmIterator](https://raw.githubusercontent.com/apache/poi/trunk/poi-scratchpad/src/main/java/org/apache/poi/hwpf/sprm/SprmIterator.java)
+
+macOS 对原样本执行只读核稿与 `--paragraph-range 1:3` 详查，两者均返回 `partial`（退出 3），依次完整重组 7 和 4 个分片，诊断位置一致。概况统计 214 段。对样本的内存副本改写尾字节为非零、改写最后一条属性使操作数不完整，两者均被拒绝。合成回归另外核对已解码属性继续生效、严格模式拒绝、奇长记录和外置属性截断拒绝，以及 FKP 声明长度越界拒绝。
+
+`python -I -S -B -m unittest discover -s skills/wps/scripts/test -p 'test_*.py' -q` 在 macOS Python 3.12.12 和禁网 openEuler 25.09 aarch64 Python 3.11.13 各通过 916 项，均无失败、无跳过。两端严格结构检查通过。项目文档检查与 `git diff --check` 通过。Pylint 4.1.5 对本轮三个解析文件和一个测试文件执行 E、F、C0103、C0301、C0321 专项检查，退出 0。

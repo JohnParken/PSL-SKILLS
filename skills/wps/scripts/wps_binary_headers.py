@@ -7,7 +7,8 @@ HEADER_KINDS = ('even_header', 'odd_header', 'even_footer', 'odd_footer', 'first
 SEPARATOR_KINDS = ('footnote_separator', 'footnote_continuation_separator', 'footnote_continuation_notice', 'endnote_separator', 'endnote_continuation_separator', 'endnote_continuation_notice')
 
 
-def header_sections(word, table, story_start, story_count, main_count, read_unit, require, *, fib_end, cb_mac, text_spans):
+def header_sections(word, table, story_start, story_count, main_count, read_unit, require, *, fib_end, cb_mac, text_spans,
+                    allow_empty_story=False):
     """Return None if tables absent, otherwise verified stored slots and sections."""
     def load(pair):
         at = 154 + pair * 8
@@ -16,7 +17,7 @@ def header_sections(word, table, story_start, story_count, main_count, read_unit
     sed, hdd = load(6), load(11)
     if sed is None and hdd is None:
         return None
-    require(hdd is None or story_count > 0, table.location(), 'Header table without header story')
+    require(hdd is None or story_count > 0 or allow_empty_story, table.location(), 'Header table without header story')
     sections = []
     sepx_spans = set()
     ordered_text = sorted(text_spans)
@@ -59,10 +60,17 @@ def header_sections(word, table, story_start, story_count, main_count, read_unit
     unique_sepx = sorted(sepx_spans)
     for left,right in zip(unique_sepx,unique_sepx[1:]):
         require(left[1] <= right[0], word.location(right[0]), 'Overlapping SEPX structures')
-    if hdd is None:
+    empty_unused = hdd is not None and allow_empty_story and story_count == 0
+    if empty_unused:
+        # Some producers retain a zero CP array without a header document.
+        count, remainder = divmod(len(hdd.data), 4)
+        require(count <= 6 * MAX_SECTIONS + 8, hdd.location(), 'Empty header table budget exceeded', 'resource_limit')
+        require(count >= 2 and not remainder and not any(hdd.view(0, 4 * (count - 1))),
+                hdd.location(), 'Nonempty or malformed header slot table without a header story')
+    if hdd is None or empty_unused:
         return {'sections':sections,
             'slots':[],
-            'mapping_status':'header_table_absent',
+            'mapping_status':'unused_empty_header_table' if empty_unused else 'header_table_absent',
             'page_mapping':'unknown',
             'word_ranges': [{'stream':'WordDocument',
             'offset':a,
@@ -71,8 +79,9 @@ def header_sections(word, table, story_start, story_count, main_count, read_unit
     require(sed is not None, hdd.location(), 'Header slots require a section table in supported subset', 'unsupported')
     require(len(hdd.data) == (6+6*len(sections)+2)*4, hdd.location(), 'Header slot/section count mismatch')
     cps = [hdd.number(i*4) for i in range(len(hdd.data)//4-1)]
-    require(cps[0] == 0 and cps[-1] == story_count-1, hdd.location(), 'Invalid header coverage/terminal CP')
-    require(all(0 <= cp < story_count for cp in cps) and all(a<=b for a,b in zip(cps,cps[1:])), hdd.location(), 'Invalid header CP range/order')
+    terminal_cp = story_count - 1
+    require(cps[0] == 0 and cps[-1] == terminal_cp, hdd.location(), 'Invalid header coverage/terminal CP')
+    require(all(0 <= cp <= terminal_cp for cp in cps) and all(a<=b for a,b in zip(cps,cps[1:])), hdd.location(), 'Invalid header CP range/order')
     slots=[]
     for i,(a,b) in enumerate(zip(cps,cps[1:])):
         if b>a:

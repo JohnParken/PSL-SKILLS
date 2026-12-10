@@ -35,7 +35,7 @@ class FkpPropertyReader:
     """Lazy, bounded paragraph FKP page loader and PAPX SPRM decoder."""
 
     def __init__(self, *, word, bte, fc_limits, length, pieces, positions, fib_end,
-                 options, limits, helpers, result):
+                 options, limits, helpers, result, review_end=None):
         self.word = word
         self.bte = bte
         self.fc_limits = fc_limits
@@ -64,6 +64,7 @@ class FkpPropertyReader:
         self.external_ranges = []
         self.property_bytes = 0
         self.external_reference_count = 0
+        self.review_end = review_end
 
     def properties(self, cp, segment_start):
         """Return validated direct PAPX properties covering cp, or None."""
@@ -89,11 +90,20 @@ class FkpPropertyReader:
             return None
         return groups[run]
 
+    def load_review_pages(self):
+        """Check all BTE-owned pages before reporting review evidence."""
+        for index in range(len(self.fc_limits) - 1):
+            offset = (self.bte.number(4 * len(self.fc_limits) + index * 4) & 0x3FFFFF) * 512
+            self.pages[offset] = self._load_page(offset, index)
+
     def _load_page(self, page_offset, page_index):
         require = self.helpers['require']
         require(len(self.pages) < MAX_PAGES, self.word.location(page_offset),
                 'Paragraph FKP page budget exceeded', 'resource_limit')
         require(page_offset >= self.fib_end, self.word.location(page_offset), 'Paragraph FKP overlaps FIB')
+        if self.review_end is not None:
+            require(page_offset + 512 <= self.review_end and self.fc_limits[-1] <= self.review_end,
+                    self.word.location(page_offset), 'Paragraph FKP outside meaningful WordDocument')
         for left, right in self.word_ranges:
             require(page_offset + 512 <= left or right <= page_offset,
                     self.word.location(page_offset, **self.overlap_location),
@@ -122,9 +132,10 @@ class FkpPropertyReader:
         require = self.helpers['require']
         pointer = page.number(4 * (count + 1) + 13 * run, 1) * 2
         if not pointer:
-            return None
+            return {'istd': 0, 'source': page.location(4 * (count + 1) + 13 * run), 'prls': ()} if self.review_end is not None else None
         require(header_end <= pointer < 511, page.location(pointer), 'Paragraph property pointer overlaps arrays')
         size = page.number(pointer, 1)
+        has_extended_count = size == 0
         cursor = pointer + 1
         if size:
             size = 2 * size - 1
@@ -142,10 +153,39 @@ class FkpPropertyReader:
         style = page.number(cursor, 2)
         cursor += 2
         props = {'source': page.location(pointer), 'istd': style}
+        if self.review_end is not None:
+            # Some legacy inline PAPX records include one zero after the last
+            # complete PRL in the even-length payload counted by cb'.
+            on_trailing_zero = self.helpers.get('papx_padding') if has_extended_count else None
+            props['prls'] = self._review_prls(page, style, cursor, stop, props, on_trailing_zero)
+            return props
         valid = self._decode_sprms(page, style, cursor, stop, props)
         if self.enhanced:
             props['structure_unknown'] = not valid
         return props if valid or self.enhanced else None
+
+    def _review_prls(self, region, style, start, stop, props, on_trailing_zero):
+        from wps_review_sprms import iter_prls
+        found = []
+        visited = set()
+        table_only = False
+        while True:
+            for sprm, operand in iter_prls(region.region(start, stop - start), on_trailing_zero=on_trailing_zero):
+                if sprm in (0x6646, 0x646B):
+                    next_region, _, end, next_start, switched = self._follow_external(
+                        region, sprm, style, operand.base - region.base, stop, start, props, visited)
+                    if switched:
+                        region = next_region
+                        start, stop = next_start, end
+                        on_trailing_zero = None
+                        table_only = table_only or sprm == 0x646B
+                        break
+                    if sprm == 0x6646:
+                        continue
+                if not table_only or (sprm >> 10) & 7 == 5:
+                    found.append((sprm, operand))
+            else:
+                return tuple(found)
 
     def _follow_external(self, properties_region, sprm, style, cursor, stop, array_start, props, visited_external):
         require = self.helpers['require']

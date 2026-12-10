@@ -336,7 +336,8 @@ from wps_task_paths import cli_boundary, validate_argument
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', nargs='?', help='Read one WPS, RTF or DOC document per call')
-    parser.add_argument('--profile', choices=('content', 'full'), help='Content-focused output (default); full retains machine structure')
+    parser.add_argument('--profile', choices=('content', 'full', 'review', 'review-details'),
+                        help='Content (default), full structure, format review or selected paragraph format details')
     parser.add_argument('--format', choices=('json', 'text'), default='json')
     parser.add_argument('--reading-mode', choices=('standard', 'content', 'maximum'),
                         help='Defaults to content, or standard for summary, headings, paragraph range or section')
@@ -381,6 +382,9 @@ def main():
         if args.input and all(not value.startswith('-') for value in extra):
             parser.error('Read one input file per call. Run read_wps.py separately for each document.')
         parser.error('Unrecognized arguments. See --help for supported options.')
+    if args.profile in ('review', 'review-details'):
+        from wps_review_cli import run_review
+        return run_review(args, parser)
     selection_flags = [
         flag for flag, active in (
             ('--heading-only', args.heading_only), ('--summary', args.summary),

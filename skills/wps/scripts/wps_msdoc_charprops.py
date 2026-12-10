@@ -13,7 +13,8 @@ NON_PICTURE_PROPERTIES = (0x0806, 0x080A, 0x0856)  # CFData, CFOle2, CFObj
 PICTURE_PROPERTIES = {PIC_LOCATION, SPECIAL_CHARACTER, *NON_PICTURE_PROPERTIES}
 
 
-def inspect_character_properties(word, table, pieces, positions, fib_end, table_ranges=(), cp_limit=None, *, picture_cps=None):
+def inspect_character_properties(word, table, pieces, positions, fib_end, table_ranges=(), cp_limit=None, *,
+                                 picture_cps=None, review_end=None, word_ranges=()):
     # Local import prevents module-load dependency cycles with the public reader.
     from read_wps import require
     pair = 154 + 12 * 8
@@ -45,6 +46,8 @@ def inspect_character_properties(word, table, pieces, positions, fib_end, table_
             bte.location(), 'Character BTE FCs must strictly increase')
     require(offsets[-1] <= len(word.data), bte.location(count * 4),
             'Character BTE FC outside WordDocument')
+    if review_end is not None:
+        require(offsets[-1] <= review_end, bte.location(), 'Character BTE FC outside meaningful WordDocument')
     physical = sorted((a, b, stride, index) for a, b, stride, index in pieces)
     starts = [item[0] for item in physical]
     seen_pages = set()
@@ -57,6 +60,9 @@ def inspect_character_properties(word, table, pieces, positions, fib_end, table_
                 'Aliased character FKP page')
         seen_pages.add(page_offset)
         require(page_offset >= fib_end, word.location(page_offset), 'Character FKP overlaps FIB')
+        if review_end is not None:
+            require(page_offset + 512 <= review_end and all(page_offset + 512 <= left or right <= page_offset for left, right in word_ranges),
+                    word.location(page_offset), 'Character FKP outside meaningful WordDocument or overlapping metadata')
         nearest = max(0, bisect_right(starts, page_offset) - 1)
         for piece_index in range(nearest, min(len(physical), bisect_right(starts, page_offset + 511))):
             left, right, _, _ = physical[piece_index]
@@ -82,6 +88,7 @@ def inspect_character_properties(word, table, pieces, positions, fib_end, table_
             group_offset = None
             picture_properties = {}
             complete_group = True
+            group = None
             if pointer:
                 require(header_end <= pointer < 511, page.location(pointer),
                         'Character property pointer overlaps FKP arrays')
@@ -97,7 +104,9 @@ def inspect_character_properties(word, table, pieces, positions, fib_end, table_
                         'Character property byte budget exceeded', 'resource_limit')
                 cursor = pointer + 1
                 group_offset = page_offset + cursor
-                while cursor < stop:
+                if review_end is not None:
+                    group = page.region(cursor, size)
+                while review_end is None and cursor < stop:
                     require(stop - cursor >= 2, page.location(cursor), 'Truncated character SPRM')
                     at = cursor
                     sprm = page.number(cursor, 2)
@@ -156,6 +165,8 @@ def inspect_character_properties(word, table, pieces, positions, fib_end, table_
                                'fkp_offset': page_offset, 'group_offset': group_offset,
                                'piece': piece_index}, 'modifiers': mods,
                     'uninterpreted_modifier_count': unknown, 'effective_visibility': 'unknown'})
+                if review_end is not None:
+                    result['runs'][-1]['review_group'] = group
     result['runs'].sort(key=lambda item: item['cp_start'])
     result['availability'] = 'chpx_evidence_only'
     result['fkp_ranges'] = [[offset, offset + 512] for offset in sorted(seen_pages)]

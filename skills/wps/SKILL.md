@@ -1,7 +1,7 @@
 ---
 name: wps
-version: "20261209.1833.5190"
-description: 用于查阅 .wps、.rtf 和旧版 .doc 的正文、表格、文本框及可读图表保存值，支持创建 RTF 内容的 .wps/.rtf、按已读内容重排生成副本，以及将 .docx 导出为 .wps/.rtf/.doc。结果报告读取和格式缺口，编辑限于受控重排，不支持原位无损编辑或 OCR。
+version: "20261210.1558.0235"
+description: 用于查阅 .wps、.rtf 和旧版 .doc 的文字、表格及可读图表保存值，支持核稿时读取二进制 MS-DOC 的页面、段落和字符格式。可创建或受控重排 RTF 内容的 .wps/.rtf，也可从 .docx 导出兼容副本。读取报告证据缺口，编辑限于重排。
 ---
 
 # WPS 文字读取、RTF 创建与受控重排
@@ -51,6 +51,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ```
 
 每次 stdout 最多 32 KiB。content/maximum 的自动或显式分片默认 `page-size`、`max-output-chars` 和 `max-output-bytes` 均为 32768；standard 主文视图默认仍按 200 条主文项分页，字符和字节预算默认均为 32768。指定更小预算时，逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
+
+核对二进制 MS-DOC .wps/.doc 的页面、段落、字体、列表、表格或页眉横线时，用 `read_wps.py "待核稿.wps" --profile review`。用概况的段号执行 `--profile review-details --paragraph-range START:END` 查看逐段、逐 run 格式和来源。两种模式用上方同一隔离解释器，只读并保留缺口，使用 `next_arguments` 无损续读。结果口径及用法见 `<skill-root>/references/review-reading.md`。
 
 **新稿结构。** 依用户要求和稿件内容编排。无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节，逐项核对预定标题的文字、顺序和 `level`。正文编号保留其原有角色。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。
 

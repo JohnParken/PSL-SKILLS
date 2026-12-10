@@ -8,7 +8,7 @@ MAX_PARAGRAPHS = 100000
 MAX_UNITS = 8 * 1024 * 1024
 
 
-def paragraph_cp_ranges(text, cp_start, *, max_paragraphs=MAX_PARAGRAPHS):
+def paragraph_cp_ranges(text, cp_start, *, max_paragraphs=MAX_PARAGRAPHS, delimiters='\r'):
     if not isinstance(text, str) or type(cp_start) is not int or cp_start < 0:
         raise ValueError('Expected stored story text and nonnegative CP start')
     if type(max_paragraphs) is not int or not 0 <= max_paragraphs <= MAX_PARAGRAPHS:
@@ -19,7 +19,7 @@ def paragraph_cp_ranges(text, cp_start, *, max_paragraphs=MAX_PARAGRAPHS):
         cursor += 2 if ord(char) > 0xFFFF else 1
         if cursor - cp_start > MAX_UNITS:
             raise ValueError('Stored story CP budget exceeded')
-        if char == '\r':
+        if char in delimiters:
             if len(results) >= max_paragraphs:
                 raise ValueError('Paragraph CP range budget exceeded')
             results.append({'index': len(results), 'cp_start': start,
