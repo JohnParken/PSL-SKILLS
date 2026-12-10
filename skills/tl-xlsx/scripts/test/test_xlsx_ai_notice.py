@@ -9,14 +9,14 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from xml.etree import ElementTree as ET
-import zipfile
+
+from openpyxl import load_workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
-from stdlib_xlsx import Workbook, MAIN, NS, PKG, REL, CT
+from stdlib_xlsx import Workbook, MAIN, PKG, REL, CT
 from run_xlsx_task import run_task
 from xlsx_ai_notice import (NOTICE_TEXT, NOTICE_SHEET, RUNNER_OPTIONS_ENV,
                             RUNNER_TARGET_ENV)
@@ -154,21 +154,23 @@ class AiNoticeTests(unittest.TestCase):
         self.assertEqual(reopened.cells['Summary']['A1']['value'], 7)
         self.assertEqual(book.ai_notice_result, {'status': 'applied', 'sheet': NOTICE_SHEET, 'cell': 'A1'})
         self.assertEqual(digest, hashlib.sha256(Path('created.xlsx').read_bytes()).hexdigest())
-        with zipfile.ZipFile('created.xlsx') as archive:
-            workbook = ET.fromstring(archive.read('xl/workbook.xml'))
-        active = workbook.find(NS + 'bookViews/' + NS + 'workbookView')
-        self.assertIsNone(active)
+        self.assertEqual(load_workbook('created.xlsx').active.title, 'Data')
 
+    def test_notice_preserves_opening_sheet_and_frozen_header_for_readable_preset(self):
+        """The frozen header already defines a workbook view before publication."""
         styled = Workbook.create({'sheets': [
             {'name': 'Data', 'cells': {'A1': {'value': '项'}, 'A2': {'value': '内容'}}},
             {'name': 'Summary', 'cells': {'A1': {'value': '汇总'}}},
-        ]}, appearance={'preset': 'readable', 'sheets': {'Data': {'range': 'A1:A2', 'header_rows': '1', 'freeze_headers': True}}})
+        ]}, appearance={
+            'preset': 'readable',
+            'sheets': {'Data': {'range': 'A1:A2', 'header_rows': '1', 'freeze_headers': True}},
+        })
         styled.save('styled.xlsx', ai_notice=True)
-        with zipfile.ZipFile('styled.xlsx') as archive:
-            styled_wb = ET.fromstring(archive.read('xl/workbook.xml'))
-        styled_active = styled_wb.find(NS + 'bookViews/' + NS + 'workbookView')
-        self.assertIsNotNone(styled_active)
-        self.assertEqual(styled_active.get('activeTab'), '0')
+        reopened = load_workbook('styled.xlsx')
+        self.assertEqual(reopened.active.title, 'Data')
+        self.assertEqual(reopened.active.freeze_panes, 'A2')
+        self.assertEqual(reopened.sheetnames, ['Data', 'Summary', NOTICE_SHEET])
+        self.assertEqual(reopened[NOTICE_SHEET]['A1'].value, NOTICE_TEXT)
 
     def test_loaded_template_preserves_order_opening_sheet_caches_and_untouched_parts(self):
         book = Workbook.create({'sheets': [
@@ -177,8 +179,9 @@ class AiNoticeTests(unittest.TestCase):
         ]})
         book.calculate()
         book.parts['custom/opaque.bin'] = b'unchanged-source-part\x00\x01'
-        set_active_tab(book, 0)
+        set_active_tab(book, 1)
         book.save('template.xlsx')
+        self.assertEqual(load_workbook('template.xlsx').active.title, 'Summary')
         source = Workbook.load('template.xlsx')
         original_parts = dict(source.parts)
         digest = source.save('marked.xlsx', ai_notice=True)
@@ -192,10 +195,7 @@ class AiNoticeTests(unittest.TestCase):
         for name, contents in original_parts.items():
             if name not in ('xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'):
                 self.assertEqual(reopened.parts[name], contents, name)
-        with zipfile.ZipFile('marked.xlsx') as archive:
-            workbook = ET.fromstring(archive.read('xl/workbook.xml'))
-        active = workbook.find(NS + 'bookViews/' + NS + 'workbookView')
-        self.assertEqual(active.get('activeTab'), '0')
+        self.assertEqual(load_workbook('marked.xlsx').active.title, 'Summary')
 
     def test_existing_notice_is_deduplicated_and_unrelated_name_uses_suffix(self):
         book = Workbook.create(book_spec({'A1': {'value': 'business'}}))
