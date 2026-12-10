@@ -17,13 +17,13 @@
 
 `xlsx_daily.py` 与 `xlsx_maturity.py` 不在受控运行器白名单，其直连 `--xlsx` 输出不会应用声明。需要声明的报告应先取得 JSON 结果，再通过运行器调用 `xlsx_result_export.py`；它支持 `daily_summary_v1` 和 `management_wide_v1`，可将结果对象作为 `configs.result`，参数写为 `arguments: ["@result", "报告.xlsx"]` 并在外层加 `--ai-notice`。如果结果 schema 不符合导出器支持范围，则停止并报告，不直接生成一个未标记的 Skill 交付文件。
 
-普通 Skill 交付创建用 `--ai-notice --create 输出.xlsx`，stdin 直接传含 `sheets` 的工作簿 JSON；仅在显式选择可读预设时，可在同一对象中并列可选的 `appearance`。默认报表布局不需要该字段。快捷入口将 `sheets` 与 `appearance` 注册到和任务封装 `@spec`、`@appearance` 相同的配置机制；封装仍支持 `@appearance`。需要其他显式子命令选项、编辑或写入操作时，用下面的任务封装。stdin JSON 语法错误退出 1，回执返回 `reason_code=invalid_json` 和一基 `line`、`column`，在配置落盘之前停止。
+普通 Skill 交付创建用 `--ai-notice --create 输出.xlsx`，stdin 直接传含 `sheets` 的工作簿 JSON；仅在显式选择可读预设时，可在同一对象中并列可选的 `appearance`。默认报表布局不需要该字段。快捷入口将 `sheets` 与 `appearance` 注册到和任务封装 `@spec`、`@appearance` 相同的配置机制；封装仍支持 `@appearance`。同轮续改默认用 `--continue-edit`，首次编辑附件或跨轮交接件可用 `--edit INPUT --output OUTPUT`。需要传其他显式子命令选项时，用下面的任务封装。stdin JSON 语法错误退出 1，回执返回 `reason_code=invalid_json` 和一基 `line`、`column`，在配置落盘之前停止。
 
 任务封装必须提供 `arguments`。对 `stdlib_xlsx.py` 的 `create`、`edit`、`calculate`，`script` 可省略并默认使用该脚本，顶层 `output` 可省略并从对应命令位置取得。显式提供的 `script` 或 `output` 不会被当作缺省值；`output` 必须是安全裸文件名并与命令输出完全一致。其他白名单脚本仍须显式提供 `script` 和 `output`。
 
 运行器行为契约：
 1. **配置预登记与独占落盘**：stdin JSON 上限 2 MiB、最多 16 个具名 `configs`（在 `arguments` 中以 `@spec`、`@query`、`@appearance` 引用）。快捷 `--create` 将输入 `sheets` 和可选顶层 `appearance` 映射为这些已登记配置。创建前先向清理清单登记独占平铺 JSON，不写临时 Python 脚本；无 `configs` 时不建空清单。
-2. **输出名与原件保护**。显式提供 `output` 时，须与 `arguments` 中的输出裸文件名完全一致。仅 `stdlib_xlsx.py` 可省略顶层 `output` 并沿用命令参数。新建、独立导出、指定新名的编辑或计算以及模板填报遇工作区重名时直接拒绝，工作簿和可选审计文件分别检查。普通同名编辑若读取附件或上一轮交接件，保留原件并派生本轮修订名。后续编辑使用该轮最新回执的实际文件名和原始发布摘要。当前 `questionId` 下主文件和归档均与台账相符时，可同名更新主文件和归档。`--continue-edit` 遇归属或摘要不符时直接失败。仅归档目录有异内容同名件时保留主文件与旧归档，由归档返回 `archive_conflict`。
+2. **输出名与原件保护**。显式提供 `output` 时，须与 `arguments` 中的输出裸文件名完全一致。仅 `stdlib_xlsx.py` 可省略顶层 `output` 并沿用命令参数。新建、独立导出、指定新名的编辑或计算以及模板填报遇工作区重名时直接拒绝，工作簿和可选审计文件分别检查。普通同名编辑若读取附件或上一轮交接件，保留原件并派生本轮修订名。同一条用户消息内继续编辑同一份成果，默认用 `--continue-edit`，传本轮最新写入回执的实际 `output` 和原始 `sha256`。回执须显示 `same_turn_edit_ready=true`。运行器核验当前 `questionId` 下的主文件和归档后同名更新。归属或摘要不符时停止续改并核对回执。同轮另存仅用于用户明确要求副本或交付独立成果。仅归档目录有异内容同名件时保留主文件与旧归档，由归档返回 `archive_conflict`。
 3. **自动收尾与精简回执**：同进程写入入口返回后按原清单封存并清理可确认归属的本轮临时配置。正常写文件完成（退出 0）默认返回业务状态、实际文件名、发布 `sha256`、最终清单、归档尝试与核验状态、用户提示及可用的批次 `reason_code`、`fallback_reason` 和逐项 `archive_failures`。运行器在清理状态已确认时返回顶层布尔值 `cleanup_complete`，可与 `archive_verified` 分别核对。运行器确认无中间文件且归档无临时残留时，该值也为 true。完整 `delivery`、`child_execution`、`cleanup` 及未分组 `issues` 用 `--verbose`（或 stdin JSON 的 `"verbose": true`）。
 
 主文件已写入且收尾状态确定时，公式 `incomplete` 和已保留特殊公式缓存的 `partial` 编辑均默认输出精简回执，分别退出 2 和 3。`issues_summary` 按原因汇总，`omitted_count` 统计省略的逐格诊断。`--preserve-caches` 的精简回执报告 `calculation_status="not_run"`。逐格诊断和清理明细使用 `--verbose`。运行器用 `cleanup_complete` 表示受控清理结果。归档已核验时按实际文件名交付并说明公式缺口。归档失败时保留原始回执，仅重试归档。清理异常或发布结果不明时检查原回执和原清理清单。

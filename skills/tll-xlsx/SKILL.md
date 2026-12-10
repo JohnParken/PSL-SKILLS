@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261210.1155.1457"
+version: "20261210.1240.0692"
 description: 用于要求 openpyxl 3.0.7 的环境，可读取 CSV/TSV，并读取、统计、创建和受控编辑 XLSX/XLSM。支持多表条件汇总、透视、维表关联和按业务键输出文档回填数据，也可受控填写既有 XLSX 模板。不读取加密、签名、Strict OOXML、XLS 或 ET 原件。
 dependency:
   python:
@@ -29,9 +29,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 新建、独立导出、模板填报及指定新名的编辑只使用所填的裸文件名。工作区同名时停止并保留已有文件。只有归属和摘要核验通过的同轮同名编辑或计算才原地更新主文件并同步归档。普通同名编辑遇到上一轮交接件或上传原件时，先保留原件并派生本轮修订名。仅归档有异内容同名件时，保留主文件和旧归档，按 `archive_conflict` 报告。
 
-同一条用户消息内连续修改工作簿时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。跨轮第一步也从 `./` 顶层交接件的裸文件名读取，禁止从 `output/` 反读。用户要求本轮只交一份时，从第二步起用 `run_xlsx_task.py --continue-edit "上笔回执的实际文件名" "上笔sha256"`，同时传相同的外层声明选项，stdin 直接给补丁。该入口固定输入、输出同名；失败先核对原回执，不新起版本。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次编辑在 `arguments` 中直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。创建后的第一次 `edit` 也必须传摘要：使用创建成功回执中的 `output` 和 `sha256`；之后每次使用上一笔写入回执的 `sha256`，作为 `arguments` 中的 `--expected-input-sha256`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
+**同轮续改同一份成果。** 同一条用户消息内继续编辑同一份交付工作簿时，沿用当前 `questionId`，默认更新 `./` 顶层的最新工作稿及其同名归档。首笔创建或编辑发布后，逐文件取最后一次写入回执的实际 `output` 和原始发布 `sha256`。回执显示 `same_turn_edit_ready=true` 时，用 `run_xlsx_task.py --continue-edit "实际文件名" "上次发布摘要"`，沿用声明选项，从 stdin 提交补丁。适合一起交付的修改合并到同一次写入。同轮另存仅用于独立成果或用户明确要求的副本，使用未占用的裸文件名。
 
-`same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 XLSX 格式或请求受支持编辑。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。交付时以纯文本列出逐文件核验后的实际裸文件名。仅当本次每个最终交付文件的归档均核验成功（`archive_status=success` 且 `archive_verified=true`）时，原样输出回执的 `archive_user_notice`：「🎉 文件归档成功，请到云空间查看。 ☁️✨」；否则按逐文件回执如实报告，不输出归档成功提示。
+`same_turn_edit_ready=true` 确认本轮台账归属，具体操作仍须符合 XLSX 编辑范围。字段缺失、为 `false`、摘要不符或续改失败时，暂停续改并核对最新回执及工作稿。跨轮首次编辑以 `./` 顶层交接件为输入，保留原件并生成本轮修订副本。
+
+最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。交付时以纯文本列出逐文件核验后的实际裸文件名。仅当本次每个最终交付文件的归档均核验成功（`archive_status=success` 且 `archive_verified=true`）时，原样输出回执的 `archive_user_notice`：「🎉 文件归档成功，请到云空间查看。 ☁️✨」；否则按逐文件回执如实报告，不输出归档成功提示。
 
 ## 常用读取与定位
 
@@ -71,12 +73,12 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 首次编辑上传附件或上一轮交接件时，用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --edit "原件.xlsx" --output "续办台账.xlsx"`，stdin 直接给补丁。使用真实业务表名和安全声明格。指定的新文件名被占用时会停止。首次编辑不要用续改入口，附件摘要不能证明本轮归属。
 
-同轮继续编辑，请优先用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --continue-edit "续办台账.xlsx" "<上一笔写入回执的sha256>"`，文件名和声明位置均替换为回执实际值。stdin 如 `{"sheets":[{"name":"待办","cells":{"B2":{"value":22}}}]}`。续改更新该文件及其同轮归档。仅当需要保留缓存时再加外层 `--preserve-caches`。下方展示底层等价的通用编辑参数。
+同轮继续编辑同一份成果时，默认用 `run_xlsx_task.py --ai-notice-cell "待办" D1 --continue-edit "续办台账.xlsx" "<上一笔写入回执的sha256>"`，文件名和声明位置均替换为回执实际值。stdin 如 `{"sheets":[{"name":"待办","cells":{"B2":{"value":22}}}]}`。续改更新该文件及其同轮归档。仅当需要保留缓存时再加外层 `--preserve-caches`。下方是需要完整任务封装时的等价写法。
 
-创建后的第一次编辑使用创建回执中的原始 `sha256`；后续编辑使用上一笔写入回执中的 `sha256`。将示例占位摘要替换为对应回执中的摘要：
+通用任务封装使用同一个输入名和输出名，同时传 `--continue-current` 与 `--expected-input-sha256`。首次续改用创建或首次编辑回执的摘要，之后用该文件最新写入回执的摘要。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"arguments\":[\"edit\",\"模板.xlsx\",\"@patch\",\"模板.xlsx\",\"--expected-input-sha256\",\"<创建或上一笔写入回执中的sha256>\",\"--preserve-caches\"],\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"修订标题\"}}}]}}}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"arguments\":[\"edit\",\"模板.xlsx\",\"@patch\",\"模板.xlsx\",\"--continue-current\",\"--expected-input-sha256\",\"<创建或上一笔写入回执中的sha256>\",\"--preserve-caches\"],\"configs\":{\"patch\":{\"sheets\":[{\"name\":\"清单\",\"cells\":{\"A1\":{\"value\":\"修订标题\"}}}]}}}\nJSON\n")
 ```
 
 ## 回读与交付

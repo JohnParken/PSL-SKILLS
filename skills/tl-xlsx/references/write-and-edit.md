@@ -38,10 +38,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 编辑既有工作簿与共享公式边界
 
-编辑既有 `.xlsx`/`.xlsm` 使用 `edit` 子命令（XLSM 必须保留 `.xlsm` 输出后缀）。连续编辑将当前工作簿的裸文件名同时用作输入和输出，下次以成功回执的 `output` 替换这两处。另存时单独指定输出名。`@patch` 对应仅包含目标工作表和要修改单元格的规格，未列出的单元格不改：
+编辑既有 `.xlsx`/`.xlsm` 使用 `edit` 子命令（XLSM 须保留 `.xlsm` 输出后缀）。首次编辑上传附件或跨轮交接件时保留原件，另选未占用的裸文件名。下例的 `@patch` 只列目标表和需要修改的单元格。
 
 ```python
-execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\n  \"arguments\": [\"edit\", \"模板.xlsx\", \"@patch\", \"模板.xlsx\"],\n  \"configs\": {\n    \"patch\": {\n      \"sheets\": [{\n        \"name\": \"汇总\",\n        \"cells\": {\"B2\": {\"value\": 150.25, \"number_format\": \"#,##0.00\"}}\n      }]\n    }\n  }\n}\nJSON\n")
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\n  \"arguments\": [\"edit\", \"模板.xlsx\", \"@patch\", \"修订件.xlsx\"],\n  \"configs\": {\n    \"patch\": {\n      \"sheets\": [{\n        \"name\": \"汇总\",\n        \"cells\": {\"B2\": {\"value\": 150.25, \"number_format\": \"#,##0.00\"}}\n      }]\n    }\n  }\n}\nJSON\n")
 ```
 
 - **最小侵入保护**：`edit` 仅允许修改已存在工作表中的指定单元格，不增删工作表、合并区域、批注、图片或宏部件；未修改的 ZIP 成员原样保留字节。省略 `style` 与 `number_format` 时保留目标格原有样式索引；传入 `number_format` 时基于该格原样式派生新数字格式槽位，不破坏原字体、填充与边框。
@@ -71,7 +71,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 `run_xlsx_task.py` 的详细回执包含 `task_status`、`child_execution`、`delivery` 与 `cleanup`。已写入的 `incomplete` 或已保留特殊公式缓存的 `partial` 结果正常清理后仍分别退出 2 或 3，默认精简回执保留 `cleanup_complete` 和缓存诊断。主文件写出后如果清理未完成，核对 `task_status=cleanup_incomplete` 并保留主产物。独立新建遇工作区重名时停止。以回执实际 `output` 回读和交付。
 
-同一条消息中第二次及后续编辑同一工作簿，可用 `run_xlsx_task.py --continue-edit 文件名 上次发布摘要`，从标准输入给出补丁并照常选择声明位置。该入口仅接受本轮已核验的顶层工作稿，归属或摘要不符时停止。开启新一轮后先从工作区顶层交接件生成修订副本。
+同轮继续修改同一份交付工作簿时，默认用 `run_xlsx_task.py --continue-edit 文件名 上次发布摘要`。文件名取最后一次写入回执的 `output`，摘要取其原始 `sha256`，沿用声明选项并从 stdin 提交补丁。确认 `same_turn_edit_ready=true` 后才续改，归属或摘要不符时暂停。使用通用任务封装时，输入和输出同名，并在 `arguments` 中同时传 `--continue-current` 与 `--expected-input-sha256`。
 
 首次编辑附件或上一轮交接件可用 `run_xlsx_task.py --edit 原件.xlsx --output 修订件.xlsx`，从标准输入提交补丁并选择声明位置。目标须为未占用的裸文件名，冲突时保留原件和已有交付。
 
