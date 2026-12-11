@@ -1,9 +1,5 @@
 name: WPS BIFF8 government ET candidate discovery
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_biff8_gov_et_discovery.py'
-      - '.github/workflows/wps-biff8-gov-et.yml'
   workflow_dispatch:
 permissions:
   contents: read

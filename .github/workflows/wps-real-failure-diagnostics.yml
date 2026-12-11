@@ -1,9 +1,5 @@
 name: WPS real failure compatibility diagnostics
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_real_failure_deep_probe.py'
-      - '.github/workflows/wps-real-failure-diagnostics.yml'
   workflow_dispatch:
 permissions:
   contents: read

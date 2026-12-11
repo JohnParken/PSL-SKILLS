@@ -1,17 +1,5 @@
 name: ET BIFF8 isolated audit regression
 on:
-  pull_request:
-    paths:
-      - 'skills/et/**'
-      - 'skills/skill-development-standards/**'
-      - 'packaging/runtime-manifests/et.json'
-      - 'docs/maintenance/et/**'
-      - 'tests/wps_biff8_audit_real_samples.py'
-      - 'tests/test_runtime_packager.py'
-      - 'tests/test_skill_runtime_packages.py'
-      - 'tools/run_skill_tests.py'
-      - 'tools/check_project_docs.py'
-      - '.github/workflows/wps-biff8-audit.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +17,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install ET runtime requirements
-        run: python -m pip install -r skills/et/requirements.txt
+        run: python -I -B -m pip install -r skills/et/requirements.txt
       - name: Read-only ET self-check
         run: |
           python -I -B skills/et/scripts/read_et.py --check

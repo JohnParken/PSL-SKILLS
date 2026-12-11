@@ -1,11 +1,5 @@
 name: WPS read quality resource profile
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_read_quality_profile.py'
-      - 'skills/wps/scripts/read_wps.py'
-      - 'skills/wps/scripts/wps_diagnostics.py'
-      - '.github/workflows/wps-read-quality-profile.yml'
   workflow_dispatch:
 permissions:
   contents: read

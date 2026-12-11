@@ -2,38 +2,134 @@ name: Restricted host regression
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: restricted-host-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  restricted-host:
+  structure-and-lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-      - name: Strict structure check for all skills
+          python-version: '3.12.12'
+      - name: Strict structure and project documentation
         run: |
-          strict_failed=0
-          for skill_dir in skills/*/; do
-            python -I -S -B skills/skill-development-standards/scripts/check_skill.py "$skill_dir" --strict || strict_failed=1
-          done
-          exit "$strict_failed"
-      - name: Install current runtime dependencies
+          python -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/*/ --strict
+          python -I -S -B tools/check_project_docs.py
+      - name: Check vendored runtime parity
+        run: python -I -S -B tools/check_vendored_parity.py --check
+      - name: Install maintenance and declared runtime dependencies
         run: |
-          python -m venv "$RUNNER_TEMP/current"
-          "$RUNNER_TEMP/current/bin/python" -m pip install -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
+          python -I -B -m pip install pylint==4.0.4 -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
+      - name: Check changed Python and whitespace
+        env:
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$CI_BASE" ] || [ "$CI_BASE" = 0000000000000000000000000000000000000000 ]; then
+            CI_BASE="$(git hash-object -w -t tree /dev/null)"
+          fi
+          export CI_BASE
+          git diff --check "$CI_BASE" HEAD
+          python -I -B - <<'PY'
+          from collections import defaultdict
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          root = Path.cwd()
+          raw = subprocess.check_output(['git', 'diff', '--name-only', '-z', '--diff-filter=ACMR',
+                                         os.environ['CI_BASE'], 'HEAD', '--', '*.py'])
+          groups = defaultdict(list)
+          for entry in raw.split(b'\0'):
+              if not entry:
+                  continue
+              name = os.fsdecode(entry)
+              parts = Path(name).parts
+              if not (root / name).is_file():
+                  continue
+              key = '/'.join(parts[:2]) if parts[0] == 'skills' and len(parts) > 2 else parts[0]
+              groups[key].append(name)
+          if not groups:
+              print('No changed Python files')
+          for group, paths in sorted(groups.items()):
+              directories = [root / 'tests', root / 'tools']
+              if group.startswith('skills/'):
+                  scripts = root / group / 'scripts'
+                  directories[:0] = [scripts, scripts / 'test', scripts / '_engine']
+                  directories.extend(sorted({path.parent for path in scripts.rglob('*.py')}))
+              elif group == 'tests':
+                  directories[:0] = [root / 'skills/et/scripts/test', root / 'skills/et/scripts']
+              hook = 'import sys; sys.path[:0] = ' + repr([str(path) for path in directories if path.is_dir()])
+              command = [sys.executable, '-I', '-B', '-m', 'pylint', '--persistent=n', '--max-line-length=200',
+                         '--disable=all', '--enable=E,F,C0103', '--init-hook=' + hook, *sorted(paths)]
+              print('Checking', group, len(paths), 'Python files', flush=True)
+              subprocess.run(command, check=True)
+          PY
+  stdlib-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.12'
+      - name: Run repository stratified regression
+        run: python -I -S -B tools/run_all_tests.py
+  package-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.12'
+      - name: Install dependencies for synthetic package fixtures
+        run: |
+          python -I -B -m pip install -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
+          python -I -B -c "import openpyxl, pandas, docx, pdfplumber, pypdfium2; assert openpyxl.__version__ == '3.0.7' and pandas.__version__ == '2.3.3'"
+      - name: Verify packager safety
+        run: python -I -S -B tools/run_skill_tests.py tests -p test_runtime_packager.py
+      - name: Package and independently accept all Skills
+        run: |
+          mkdir "$RUNNER_TEMP/psl-packages"
+          python -I -S -B tools/package_skills.py --output-dir "$RUNNER_TEMP/psl-packages" > "$RUNNER_TEMP/psl-packages/release.json"
+          python -I -B tools/verify_release.py --release-dir "$RUNNER_TEMP/psl-packages"
+  restricted-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.12'
+      - name: Install declared runtime dependencies
+        run: |
+          python -I -B -m pip install -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
+          python -I -B -c "import openpyxl, pandas, docx, pdfplumber, pypdfium2; assert openpyxl.__version__ == '3.0.7' and pandas.__version__ == '2.3.3'"
       - name: Restricted host and focused regressions
         run: |
-          "$RUNNER_TEMP/current/bin/python" -I -B skills/tl-pptx/scripts/attribution_guard.py
-          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py tests -p test_restricted_skill_runtime.py
-          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-pdf/scripts/test -p test_pdf_cli_process.py
-          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tl-pptx/scripts/test -p test_host_execution_paths.py
-          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/et/scripts/test -p test_compute_et.py
-          "$RUNNER_TEMP/current/bin/python" -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test -p test_compute_query.py
-          python -I -S -B tools/check_project_docs.py
+          python -I -B skills/tl-pptx/scripts/attribution_guard.py
+          python -I -B tools/run_skill_tests.py tests -p test_restricted_skill_runtime.py
+          python -I -B tools/run_skill_tests.py skills/tl-pdf/scripts/test -p test_pdf_cli_process.py
+          python -I -B tools/run_skill_tests.py skills/tl-pptx/scripts/test -p test_host_execution_paths.py
+          python -I -B tools/run_skill_tests.py skills/et/scripts/test -p test_compute_et.py
+          python -I -B tools/run_skill_tests.py skills/tll-xlsx/scripts/test -p test_compute_query.py
       - name: Build runtime packages and smoke test assembled skills
         run: |
-          python -I -S -B tools/package_skills.py et tll-xlsx wps tl-pdf tl-pptx tl-docx --output-dir "$RUNNER_TEMP/packages"
-          mkdir "$RUNNER_TEMP/installed"
-          for archive in "$RUNNER_TEMP"/packages/*.zip; do unzip -q "$archive" -d "$RUNNER_TEMP/installed"; done
-          python -I -B "$RUNNER_TEMP/installed/tl-pptx/scripts/attribution_guard.py"
-          "$RUNNER_TEMP/current/bin/python" -I -B tests/restricted_package_smoke.py "$RUNNER_TEMP/installed"
+          python -I -S -B tools/package_skills.py et tll-xlsx wps tl-pdf tl-pptx tl-docx --output-dir "$RUNNER_TEMP/restricted-packages"
+          mkdir "$RUNNER_TEMP/restricted-installed"
+          for archive in "$RUNNER_TEMP"/restricted-packages/*.zip; do unzip -q "$archive" -d "$RUNNER_TEMP/restricted-installed"; done
+          python -I -B "$RUNNER_TEMP/restricted-installed/tl-pptx/scripts/attribution_guard.py"
+          python -I -B tests/probes/restricted_package_smoke.py "$RUNNER_TEMP/restricted-installed"

@@ -1,13 +1,5 @@
 name: WPS BIFF8 real government ET salvage probe
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_biff8_salvage_government_probe.py'
-      - 'skills/et/scripts/wps_biff8.py'
-      - 'skills/et/scripts/wps_biff8_names.py'
-      - 'tests/wps_biff8_name_oracle.py'
-      - 'skills/et/scripts/test/test_wps_biff8_print_titles_memfunc.py'
-      - '.github/workflows/wps-biff8-government-et.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +13,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install ET runtime requirements
-        run: python -m pip install -r skills/et/requirements.txt
+        run: python -I -B -m pip install -r skills/et/requirements.txt
       - name: ET offline environment check
         run: |
           python -I -B skills/et/scripts/read_et.py --check

@@ -1,9 +1,5 @@
 name: WPS BOC CCB ICBC official attachment probe
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_boc_ccb_icbc_probe.py'
-      - '.github/workflows/wps-boc-ccb-icbc.yml'
   workflow_dispatch:
 permissions:
   contents: read

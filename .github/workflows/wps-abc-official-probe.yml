@@ -1,9 +1,5 @@
 name: WPS Agricultural Bank official attachment probe
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_abc_official_probe.py'
-      - '.github/workflows/wps-abc-official-probe.yml'
   workflow_dispatch:
 permissions:
   contents: read

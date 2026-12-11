@@ -1,9 +1,5 @@
 name: WPS government attachment provenance probe
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_government_attachment_probe.py'
-      - '.github/workflows/wps-government-probe.yml'
   workflow_dispatch:
 permissions:
   contents: read

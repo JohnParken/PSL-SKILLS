@@ -1,9 +1,5 @@
 name: WPS BIFF8 real built-in Name discovery
 on:
-  pull_request:
-    paths:
-      - 'tests/wps_biff8_builtin_real_source_discovery.py'
-      - '.github/workflows/wps-biff8-builtin-real.yml'
   workflow_dispatch:
 permissions:
   contents: read
