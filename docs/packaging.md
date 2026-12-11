@@ -51,9 +51,35 @@ python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 
 维护 TL-PPTX 发行文件时，先审阅实际变更及来源记录，再同步 `references/tl-release-integrity.json` 的成员哈希和 `scripts/tl_release_integrity.py` 的清单固定摘要。验证器自身条目按固定摘要归零的规则计算。重建后用独立安装测试验证原包可通过门禁，以及增删或修改发行文件会被拒绝。
 
+## 公共运行时副本
+
+[副本检查与同步工具](../tools/check_vendored_parity.py) 用 Python 标准库检查仓库中的整文件副本。各 Skill 随包分发自己的副本，由包内入口加载。归档与清理的维护源位于 `tools/artifact_lifecycle/scripts/`，六个核心文件见[来源清单](../tools/artifact_lifecycle/upstream.json)。
+
+| 模块 | 源头及副本 |
+| --- | --- |
+| `archive_delivery.py`、`artifact_files.py`、`output_location.py`、`router_config.py` | ET、PPTX、TL-DOCX、TL-PPTX 平铺逐字节复制。TLL-XLSX 的 `scripts/_artifact_runtime/` 和 WPS 的 `scripts/_wps_artifact_runtime/` 使用下述子包变换。 |
+| `controlled_cleanup.py`、`cleanup_task.py` | TL-PPTX 平铺逐字节复制。TLL-XLSX 和 WPS 的两个子包使用下述变换，ET 平铺的 `controlled_cleanup.py` 也使用同一变换。 |
+| `lifecycle.py` | TL-PPTX 平铺逐字节复制，来源另见其 `references/cleanup-upstream.json`。 |
+| `tabular_compute.py`、`tabular_compute_query.py`、`tabular_compute_result.py` | 以 TLL-XLSX 为源，ET 逐字节复制。 |
+| `tabular_result_input.py` | 以 TLL-XLSX 为源，ET、TL-DOCX、WPS 逐字节复制。 |
+| `pptx_ai_notice.py` | 以 PPTX 为源，TL-PPTX 逐字节复制。 |
+
+子包变换在模块文档字符串后加入 `from __future__ import annotations`，把已知同包模块的 `from` 导入改为相对导入，并移除 `archive_delivery.py` 和 `cleanup_task.py` 的入口解析器 `description=__doc__` 参数。工具从源文件生成期望字节，对副本全文比对。TLL-XLSX 和 WPS 顶层的 `scripts/archive_delivery.py` 是各自的入口转接脚本。DPS 从 WPS 移植的部分代码由其[来源检查](../tests/test_dps_runtime_sources.py)覆盖。
+
+```console
+python3 -I -S -B tools/check_vendored_parity.py --check
+python3 -I -S -B tools/check_vendored_parity.py --check --target skills/et/scripts/tabular_result_input.py
+python3 -I -S -B tools/check_vendored_parity.py --sync --target skills/et/scripts/tabular_result_input.py
+python3 -I -S -B tools/run_skill_tests.py tests -p 'test_*vendored*.py'
+```
+
+默认执行只读检查。`--target` 可重复，省略时覆盖全部已声明副本。退出码 `0` 表示一致或同步完成，`1` 表示只读检查发现缺失或漂移，`2` 表示未知目标、无效清单、受保护路径或读写错误。生产脚本目录出现同名的新副本时，先在工具中明确其归属再执行同步。检查输出列出缺失项或有界的统一差异。
+
+实际同步前按开发规范确认改动范围和目标路径上的现有编辑。`--sync` 按目标逐个原子替换 Python 副本，整批错误时可用 `--check` 核对进度后重试。代码同步后的来源摘要、Skill 版本、运行清单及 TL-PPTX 发行完整性数据，按对应 Skill 的维护流程检查和更新。既有生命周期与独立分发测试继续核对这些来源记录和运行时边界。
+
 ## 验证与维护
 
-对含 `release.json` 的完整发布目录，使用随该批发布提供的验证目录和 [发布验证器](../tools/verify_release.py)。`--release-dir` 指向现有发布目录。验证器根据同一验证目录的 `packaging/runtime-manifests/*.json` 文件名确定预期包集合，拒绝重名、缺项和额外包，再检查 ZIP 哈希、成员数量和路径，最后启动独立安装验收。历史批次应使用对应的清单和验收环境。
+对含 `release.json` 的完整发布目录，使用该批次的源码验证目录和 [发布验证器](../tools/verify_release.py)。发布目录可作为位置参数或通过 `--release-dir` 传入。验证器根据 `packaging/runtime-manifests/*.json` 文件名确定预期包集合，拒绝重名、缺项和额外包，再检查 ZIP 哈希、成员数量和路径，最后启动独立安装验收。合成夹具由源码侧的测试构造器提供，安装目录中的 Skill 文件来自发布 ZIP。历史批次应使用对应的清单、夹具源码和验收环境。
 
 ```console
 python3 -I -S -B tools/run_all_tests.py --report-dir docs/validation/new-test-run

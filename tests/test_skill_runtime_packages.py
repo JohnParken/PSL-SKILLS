@@ -1,6 +1,6 @@
 """Repository-only acceptance of independently built runtime packages.
 
-Run with Python >=3.12.11 / Expat >=2.6, -I -S -B, as a non-root user.
+Run with Python >=3.12.11 / Expat >=2.6, -I -B, as a non-root user.
 Every runtime is extracted separately, chmod read-only, and invoked from a fresh
 outside task directory with an empty PATH. Runtime Python is never transformed.
 Synthetic fixtures are not real WPS/ET samples or desktop visual acceptance.
@@ -30,6 +30,7 @@ import xml.parsers.expat as expat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE_ROOT = Path(os.environ.get('PSL_FIXTURE_SOURCE_ROOT', ROOT))
 DOCUMENT_CASES = runpy.run_path(str(Path(__file__).with_name('runtime_package_document_cases.py')))
 NAMES = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
          'skill-development-standards', 'tl-docx', 'tl-pdf', 'tl-pptx', 'tll-xlsx', 'wps')
@@ -242,12 +243,13 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def test_wps_native_chart_from_readonly_package(self):
         """Read saved native chart data through the isolated WPS entry."""
+        fixture_dir = FIXTURE_ROOT / 'skills/wps/scripts/test'
         scripts = ROOT / 'skills/wps/scripts'
         code = ('import sys; from pathlib import Path\n'
                 'sys.path[:0] = sys.argv[1:]\n'
                 'from test_wps_ooxml_objects import native_package\n'
                 "Path('chart.docx').write_bytes(native_package())\n")
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(scripts / 'test'), str(scripts)],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(fixture_dir), str(scripts)],
                        cwd=self.work, env=self.env, check=True, capture_output=True, text=True)
         before = (self.work / 'chart.docx').read_bytes()
         result = json.loads(self.invoke('wps', 'read_wps.py', 'chart.docx', '--profile', 'full', expected=3).stdout)
@@ -292,7 +294,7 @@ class SkillRuntimePackages(unittest.TestCase):
         """Retrieve stored PNG bytes from an installed WPS reader without rendering."""
         # Fixture builder belongs to the source tests. The runtime process
         # reads the resulting bytes from its task directory with no repository access.
-        fixture_dir = str(ROOT / 'skills/wps/scripts/test')
+        fixture_dir = str(FIXTURE_ROOT / 'skills/wps/scripts/test')
         script_dir = str(ROOT / 'skills/wps/scripts')
         fixture_code = (
             'from base64 import b64encode\n'
@@ -328,8 +330,9 @@ class SkillRuntimePackages(unittest.TestCase):
             'from test_wps_msdoc_table_groups import grouped_fixture\n'
             "Path('tables.doc').write_bytes(grouped_fixture())\n"
         )
+        fixture_dir = FIXTURE_ROOT / 'skills/wps/scripts/test'
         scripts = ROOT / 'skills/wps/scripts'
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', fixture_code, str(scripts / 'test'), str(scripts)],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', fixture_code, str(fixture_dir), str(scripts)],
                        cwd=self.work, env=self.env, capture_output=True, check=True, timeout=10)
         original = (self.work / 'tables.doc').read_bytes()
         response = self.invoke('wps', 'read_wps.py', 'tables.doc', '--reading-mode', 'maximum', expected=3)
@@ -351,8 +354,9 @@ class SkillRuntimePackages(unittest.TestCase):
             "('P\\r', props(1)), ('A\\r', props(2, cell=True)), ('\\r', props(2, row=True)),"
             "('Q\\x07', props(1)), ('\\x07', props(1, row=True)), ('\\r', b''))))\n"
         )
+        fixture_dir = FIXTURE_ROOT / 'skills/wps/scripts/test'
         scripts = ROOT / 'skills/wps/scripts'
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', fixture_code, str(scripts / 'test'), str(scripts)],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', fixture_code, str(fixture_dir), str(scripts)],
                        cwd=self.work, env=self.env, capture_output=True, check=True, timeout=10)
         original = (self.work / 'nested.doc').read_bytes()
         response = self.invoke('wps', 'read_wps.py', 'nested.doc', '--profile', 'full', expected=3)
@@ -371,8 +375,9 @@ class SkillRuntimePackages(unittest.TestCase):
             'from test_wps_binary_charts import chart_fixture, chart_package\n'
             "Path('charts.wps').write_bytes(chart_fixture(floating=chart_package(), inline=chart_package(values='')))\n"
         )
+        fixture_dir = FIXTURE_ROOT / 'skills/wps/scripts/test'
         scripts = ROOT / 'skills/wps/scripts'
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', fixture_code, str(scripts / 'test'), str(scripts)],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', fixture_code, str(fixture_dir), str(scripts)],
                        cwd=self.work, env=self.env, capture_output=True, check=True, timeout=10)
         path = self.work / 'charts.wps'
         original = path.read_bytes()
@@ -424,12 +429,13 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def test_et_default_chart_from_readonly_package(self):
         """Return accessible chart caches through the default ET content view."""
+        fixture_dir = FIXTURE_ROOT / 'skills/et/scripts/test'
         scripts = ROOT / 'skills/et/scripts'
         code = ('import sys; from pathlib import Path\n'
                 'sys.path[:0] = sys.argv[1:]\n'
                 'from test_et_visible_content import chart_package\n'
                 "Path('chart.et').write_bytes(chart_package())\n")
-        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(scripts / 'test'), str(scripts)],
+        subprocess.run([sys.executable, '-I', '-S', '-B', '-c', code, str(fixture_dir), str(scripts)],
                        cwd=self.work, env=self.env, check=True, capture_output=True, text=True)
         before = (self.work / 'chart.et').read_bytes()
         result = json.loads(self.invoke('et', 'read_et.py', 'chart.et', expected=3).stdout)
@@ -444,7 +450,7 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def test_et_synthetic_biff8_compatibility_in_readonly_package(self):
         """Read synthetic BIFF8 content and report compatibility gaps in isolation."""
-        fixture_root = ROOT / 'skills/et/scripts/test'
+        fixture_root = FIXTURE_ROOT / 'skills/et/scripts/test'
         with patch.object(sys, 'path', [str(fixture_root), *sys.path]):
             from test_wps_biff8 import cell, rec, workbook
             from test_wps_biff8_links import external_book
@@ -642,7 +648,7 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def test_dps_isolated_content_and_current_edit(self):
         """Read DPS content in isolation and follow the current legacy presentation edit."""
-        fixture_path = ROOT / 'skills/dps/scripts/test/dps_fixtures.py'
+        fixture_path = FIXTURE_ROOT / 'skills/dps/scripts/test/dps_fixtures.py'
         spec = importlib.util.spec_from_file_location('dps_package_fixtures', fixture_path)
         fixture = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(fixture)
@@ -671,7 +677,7 @@ class SkillRuntimePackages(unittest.TestCase):
 
     def test_tl_pdf_reads_contents_from_isolated_install(self):
         """Read synthetic PDF content without modifying the isolated task inputs."""
-        DOCUMENT_CASES['exercise_pdf_package'](self, fingerprints)
+        DOCUMENT_CASES['exercise_pdf_package'](self, fingerprints, fixture_root=FIXTURE_ROOT)
 
     def test_tll_xlsx_pinned_dependency_read_write_and_profile(self):
         """Check workbook creation, readback and profiles with the pinned dependencies."""

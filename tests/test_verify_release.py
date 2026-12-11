@@ -1,5 +1,5 @@
 """Exercise release inventory validation and archive preflight without dependencies."""
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import hashlib
 import importlib.util
 from io import StringIO
@@ -56,14 +56,21 @@ class ReleaseVerifierTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             return VERIFIER.main(["--release-dir", str(self.release)])
 
+    def verify_positional(self, *packages):
+        """Run the public CLI entry point with a positional release directory."""
+        (self.release / "release.json").write_text(json.dumps({"packages": packages}), encoding="utf-8")
+        with redirect_stdout(StringIO()):
+            return VERIFIER.main([str(self.release)])
+
     def test_matches_manifest_inventory_in_any_order(self):
         """Accept a two-package release and pass its isolated source to acceptance."""
         (self.manifests / "README.md").touch()
         (self.manifests / "not-a-manifest.json").mkdir()
 
-        def run_acceptance(command, *, cwd, check):
-            self.assertEqual(command[1:4], ["-I", "-S", "-B"])
+        def run_acceptance(command, *, cwd, check, env):
+            self.assertEqual(command[1:5], ["-I", "-B", "-m", "unittest"])
             self.assertFalse(check)
+            self.assertEqual(env["PSL_FIXTURE_SOURCE_ROOT"], str(VERIFIER.ROOT))
             for skill in ("alpha", "beta"):
                 self.assertEqual((cwd / f"skills/{skill}/SKILL.md").read_text(encoding="utf-8"), f"# {skill}\n")
                 self.assertTrue((cwd / f"packaging/runtime-manifests/{skill}.json").is_file())
@@ -72,6 +79,29 @@ class ReleaseVerifierTests(unittest.TestCase):
         self.acceptance.side_effect = run_acceptance
         self.assertEqual(self.verify(self.make_package("beta"), self.make_package("alpha")), 0)
         self.acceptance.assert_called_once()
+
+    def test_accepts_packager_output_fallback_and_positional_release_dir(self):
+        """Resolve the archive basename from packager output and accept positional CLI input."""
+        alpha = self.make_package("alpha")
+        alpha["output"] = str(self.release / alpha.pop("file"))
+        beta = self.make_package("beta")
+        self.acceptance.return_value = subprocess.CompletedProcess([], 0)
+
+        self.assertEqual(self.verify_positional(alpha, beta), 0)
+        self.acceptance.assert_called_once()
+        _, kwargs = self.acceptance.call_args
+        self.assertEqual(kwargs["env"]["PSL_FIXTURE_SOURCE_ROOT"], str(VERIFIER.ROOT))
+
+    def test_cli_requires_exactly_one_release_directory_form(self):
+        """Reject missing and conflicting release directory arguments as usage errors."""
+        for arguments in ([], [str(self.release), "--release-dir", str(self.release)]):
+            with self.subTest(arguments=arguments):
+                stderr = StringIO()
+                with redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+                    VERIFIER.main(arguments)
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("usage:", stderr.getvalue())
+        self.acceptance.assert_not_called()
 
     def test_rejects_missing_and_unexpected_packages(self):
         """A report with the right count can still contain the wrong Skill."""

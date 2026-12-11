@@ -73,10 +73,12 @@ class MinimalRuntimeChecks(unittest.TestCase):
                 self.assertIn(marker, lifecycle)
 
     def test_project_and_development_standard_keep_rule(self):
-        """Keep the maintenance rule synchronized."""
-        for relative in ("AGENTS.md", "skills/skill-development-standards/SKILL.md"):
-            with self.subTest(path=relative):
-                text = (ROOT / relative).read_text(encoding="utf-8")
+        """Require the complete rule in both the project guide and the standalone Skill."""
+        groups = (("AGENTS.md", "docs/agent-guidelines/runtime-and-packaging.md"),
+                  ("skills/skill-development-standards/SKILL.md",))
+        for group in groups:
+            with self.subTest(paths=group):
+                text = "\n".join((ROOT / path).read_text(encoding="utf-8") for path in group)
                 for phrase in ("最小必要自检与有界环境诊断", "根挂载", "实际", "真实 DeepAgents", "安全门槛"):
                     self.assertIn(phrase, text)
 

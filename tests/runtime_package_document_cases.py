@@ -3,13 +3,9 @@
 import importlib.util
 from io import BytesIO
 import json
-from pathlib import Path
 import subprocess
 import sys
 import zipfile
-
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def exercise_docx_package(case, fingerprints):
@@ -235,11 +231,11 @@ def exercise_docx_package(case, fingerprints):
     case.assertEqual(original, (case.work / 'source.docx').read_bytes())
 
 
-def exercise_pdf_package(case, fingerprints):
+def exercise_pdf_package(case, fingerprints, *, fixture_root):
     """Read synthetic PDF content without modifying the isolated task inputs."""
     if any(importlib.util.find_spec(module) is None for module in ('pdfplumber', 'pypdfium2')):
         case.skipTest('TL-PDF package requires pinned pdfplumber and pypdfium2')
-    fixture_path = ROOT / 'skills/tl-pdf/scripts/test/test_tl_pdf_cli.py'
+    fixture_path = fixture_root / 'skills/tl-pdf/scripts/test/test_tl_pdf_cli.py'
     spec = importlib.util.spec_from_file_location('tl_pdf_package_fixtures', fixture_path)
     fixture = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixture)
