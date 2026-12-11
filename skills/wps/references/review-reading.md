@@ -2,10 +2,10 @@
 
 从已确认的任务目录执行，输入使用任务目录内的文件名；将 `<skill-root>` 替换为主入口确认的真实根目录。只读 Python 3.10+ 标准库流程保留 `-I -S -B`，无需启动外部程序。结果为 JSON stdout。
 
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" "待核稿.wps" --profile review
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" "待核稿.wps" --profile review --check-preset official
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" "待核稿.wps" --profile review-details --paragraph-range 3:8
+```python
+execute(command='"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" "待核稿.wps" --profile review')
+execute(command='"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" "待核稿.wps" --profile review --check-preset official')
+execute(command='"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" "待核稿.wps" --profile review-details --paragraph-range 3:8')
 ```
 
 ## 结果字段

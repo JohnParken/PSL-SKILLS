@@ -195,7 +195,7 @@ class AINoticeTests(unittest.TestCase):
         self.command('create', 'original.docx', spec=spec)
         created = self.command('create', 'marked.docx', '--ai-notice', spec=spec)
         edited = self.command('edit', 'marked.docx', 'edited.docx', '--ai-notice', spec={
-            'operations': [{'type': 'replace_run_text', 'paragraph_index': 2, 'run_index': 0,
+            'operations': [{'type': 'replace_run_text', 'paragraph_index': 3, 'run_index': 0,
                             'expected_text': '原始内容', 'expected_run_text': '原始内容', 'text': '更新内容'}]})
 
         with ZipFile(self.root / 'original.docx') as original, ZipFile(self.root / 'marked.docx') as marked:
@@ -203,8 +203,8 @@ class AINoticeTests(unittest.TestCase):
                        if original.read(name) != marked.read(name)}
             self.assertEqual({'word/document.xml', 'word/_rels/document.xml.rels', '[Content_Types].xml'}, changed)
             self.assertEqual({'word/footer1.xml'}, set(marked.namelist()) - set(original.namelist()))
-        for name, receipt, body in (('marked.docx', created, ['记录', NOTICE, '原始内容']),
-                                    ('edited.docx', edited, ['记录', NOTICE, '更新内容'])):
+        for name, receipt, body in (('marked.docx', created, ['记录', '', NOTICE, '原始内容']),
+                                    ('edited.docx', edited, ['记录', '', NOTICE, '更新内容'])):
             path = self.root / name
             document = Document(path)
             self.assertEqual(body, [paragraph.text for paragraph in document.paragraphs])
@@ -223,7 +223,7 @@ class AINoticeTests(unittest.TestCase):
             {'type': 'paragraph', 'text': '报告正文'},
         ]})
         document = Document(self.root / 'cover.docx')
-        self.assertEqual(['封面', NOTICE, '报告正文'], [paragraph.text for paragraph in document.paragraphs])
+        self.assertEqual(['封面', '', NOTICE, '报告正文'], [paragraph.text for paragraph in document.paragraphs])
         self.assertEqual([NOTICE], [paragraph.text for paragraph in document.sections[0].footer.paragraphs])
 
     def test_replace_comments_and_repack_writer_paths_keep_footer_notice(self):

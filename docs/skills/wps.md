@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261211.0506.4218`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261211.0506.4219`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 二进制 MS-DOC .wps/.doc 支持独立格式核稿。`--profile review` 汇总分节、角色基线、偏离、原生列表、表格及页眉边框。`wps_review_v2` 概况将相同编号配置合并，按段号返回引用。`--profile review-details --paragraph-range START:END` 提供段落和 run 格式来源。两种核稿模式只用标准库，默认按实际序列化大小在 32 KiB 上限内无损续读，保留未解码属性和视觉核稿缺口。 [核稿读取契约](../../skills/wps/references/review-reading.md)
 

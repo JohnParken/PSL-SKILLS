@@ -220,6 +220,57 @@ class CreationStylesTests(unittest.TestCase):
         self.assertEqual(paragraph.style.font.size.pt, 18)
         self.assertIsNone(paragraph.paragraph_format.page_break_before)
 
+    def test_title_gap_before_addressee_is_written_and_verified(self):
+        """Save and reopen a title followed by an ordinary addressee paragraph."""
+        from tl_docx import create_verified_bytes
+
+        title = {'type': 'title', 'text': '关于报送材料的通知'}
+        subtitle = {'type': 'subtitle', 'text': '第一批'}
+        addressee = {'type': 'paragraph', 'text': '各部门、各分支机构：'}
+        for titles in ([title], [title, subtitle], [subtitle]):
+            with self.subTest(titles=titles):
+                spec = {'blocks': [*titles, addressee]}
+                data, receipt = create_verified_bytes(spec, lambda _path: b'')
+                self.assertEqual(receipt['content_verification']['status'], 'verified')
+                paragraphs = Document(BytesIO(data)).paragraphs
+                self.assertEqual([p.text for p in paragraphs], [*(block['text'] for block in titles), '', addressee['text']])
+                gap = paragraphs[-2]
+                self.assertEqual(gap.style.style_id, 'BodyText')
+                self.assertEqual(gap.style.paragraph_format.line_spacing, Pt(28))
+                self.assertEqual(gap.style.paragraph_format.line_spacing_rule, WD_LINE_SPACING.EXACTLY)
+
+    def test_title_gap_precedes_various_blocks_and_uses_theme_body_spacing(self):
+        """A title can be followed by a heading, numbered item, or table."""
+        for theme, expected_spacing in (('business', 1.25), ('academic', 1.25)):
+            for block in ({'type': 'heading', 'level': 2, 'text': '工作要求'},
+                          {'type': 'list', 'ordered': True, 'items': ['报送材料']},
+                          {'type': 'table', 'rows': [['项目']]},
+                          {'type': 'official_signature', 'issuer': '办公室', 'date': '2026年12月10日'}):
+                with self.subTest(theme=theme, block=block):
+                    document = build(theme=theme, blocks=[{'type': 'title', 'text': '通知'}, block])
+                    elements = document.element.body
+                    self.assertEqual(elements[1].tag, qn('w:p'))
+                    self.assertFalse(elements[1].xpath('.//w:t'))
+                    self.assertEqual(document.paragraphs[1].style.paragraph_format.line_spacing, expected_spacing)
+                    self.assertEqual(elements[2].tag, qn('w:tbl' if block['type'] == 'table' else 'w:p'))
+
+    def test_title_gap_respects_explicit_blank_and_pagination(self):
+        """A manual gap or page boundary supplies the separation."""
+        title = {'type': 'title', 'text': '通知'}
+        body = {'type': 'paragraph', 'text': '各部门：'}
+        rich_blank = {'type': 'paragraph', 'runs': [{'text': ''}, {'text': '　'}]}
+        for options, blocks, expected_count in (
+            ({}, [title, rich_blank, body], 3),
+            ({}, [title, {'type': 'page_break'}, body], 3),
+            ({}, [title, {'type': 'section_break'}, body], 3),
+            ({}, [title, {**body, 'page_break_before': True}], 2),
+            ({}, [title, {**body, 'format': {'page_break_before': True}}], 2),
+            ({'styles': {'body': {'page_break_before': True}}}, [title, body], 2),
+            ({'styles': {'body': {'page_break_before': True}}}, [title, {**body, 'page_break_before': False}], 3),
+        ):
+            with self.subTest(options=options, blocks=blocks):
+                self.assertEqual(len(build(**options, blocks=blocks).paragraphs), expected_count)
+
     def test_default_body_alignment_is_justify_and_overridable(self):
         cases = (
             {}, {'theme': 'official'}, {'theme': 'business'}, {'theme': 'academic'},
@@ -332,7 +383,7 @@ class CreationStylesTests(unittest.TestCase):
                 {'type': 'table', 'header': True, 'rows': [['"Key"'], ['"Value"']]},
             ],
         )
-        self.assertEqual([p.text for p in en_doc.paragraphs], ['Annual "Review"', 'Use "standard" quotes in English.'])
+        self.assertEqual([p.text for p in en_doc.paragraphs], ['Annual "Review"', '', 'Use "standard" quotes in English.'])
         self.assertEqual(en_doc.tables[0].cell(0, 0).text, '"Key"')
         self.assertEqual(en_doc.sections[0].header.paragraphs[0].text, 'Project "Alpha"')
 

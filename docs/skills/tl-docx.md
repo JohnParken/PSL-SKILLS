@@ -4,7 +4,7 @@
 
 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。
 
-当前 Skill 版本 `20261209.1504.0925`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261210.2041.4595`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
@@ -16,7 +16,9 @@
 
 交付 Word 文件时在正式写入命令加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示声明。有效页脚按节确认，保留页码、原有页脚内容及正文。回执 `ai_notice_verified=true` 记录发布前的关系和格式核验，客户端分页按实际样件验收。
 
-创建时把表头放在 `rows` 第一行，并用 `header_rows: 1` 或 `header: true` 标记。检测到表格块的 `headers` 字段时给出改写提示。按报告需要通过 `widths_mm` 和后续标题块的 `format.space_before_pt` 显式调整。见 [简单新建](../../skills/tl-docx/references/create-basic.md) 和 [高级排版](../../skills/tl-docx/references/advanced-layout.md)。
+主标题或最后一个副标题后默认空一行，再接主送单位、正文、章节标题、表格等内容。默认公文空行固定为 28 pt。已有空段或显式分页、分节时保留原安排。 [简单新建](../../skills/tl-docx/references/create-basic.md)
+
+创建时把表头放在 `rows` 第一行，并用 `header_rows: 1` 或 `header: true` 标记。检测到表格块的 `headers` 字段时给出改写提示。按报告需要通过 `widths_mm` 和后续标题块的 `format.space_before_pt` 显式调整。见 [高级排版](../../skills/tl-docx/references/advanced-layout.md)。
 
 同一条用户消息内连续修改 DOCX 时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次定位和编辑直接读取该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续 `edit` 在 arguments 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
 

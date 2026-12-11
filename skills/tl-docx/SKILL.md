@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261209.1504.0925"
+version: "20261210.2041.4595"
 description: 读取与校验 DOCX/DOTX，提取正文、合并表格、修订和图表保存值。可创建 DOCX 公文、报告、通知及申报书，并受控修改 DOCX 副本。支持多级编号、分节版式、模板填充与线程批注。不支持 DOCX/DOTX 互转、页面渲染、图片 OCR 或旧版 .doc、.rtf、.wps 文件。
 dependency:
   python:
@@ -50,7 +50,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 **新建配置按篇幅提交。** 普通短稿在一次 `execute` 中把完整 JSON 送给 `create` 的 stdin。长稿、长表格或曾触发宿主命令截断的任务，直接按 `<skill-root>/references/create-long.md` 用 `draft` 在当前任务目录分段写入，再由 `create` 读取草稿生成 DOCX。两条路径使用同一配置、发布验收和归档流程。归档尝试结束后清理草稿，清理失败单独报告。
 
-**新稿结构。** 无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节。生成前对照用户要求、原稿或拟定提纲，核对各标题的文字、顺序和 `level`。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。发布前核对已声明的段落角色和大纲级别。
+**新稿结构。** 无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节。主标题或最后一个副标题后默认空一行，再接主送单位等后续内容。已有空段或显式分页、分节时保留原安排。生成前对照用户要求、原稿或拟定提纲，核对各标题的文字、顺序和 `level`。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。发布前核对已声明的段落角色和大纲级别。
 
 **AI 生成声明。** `create`、`edit`、`replace`、`comments` 写入和 `repack` 交付 Word 文件时加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。入口覆盖各节实际启用的首页、奇数页和偶数页页脚，保留原有页脚文字和页码。已有合规声明时复用，正文按原稿及编辑请求处理。核对回执 `ai_notice_verified=true`，以及用户要求的实际版式。
 

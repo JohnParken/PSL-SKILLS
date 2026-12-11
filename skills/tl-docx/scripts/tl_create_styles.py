@@ -382,6 +382,53 @@ def _normalize_blocks(blocks):
     return normalized
 
 
+def _starts_new_page(block, styles):
+    kind = block['type']
+    if kind in ('page_break', 'section_break'):
+        return True
+    if 'page_break_before' in block:
+        return block['page_break_before'] is True
+    formatting = block.get('format')
+    if isinstance(formatting, dict) and 'page_break_before' in formatting:
+        return formatting['page_break_before'] is True
+    if kind == 'paragraph':
+        return styles.get('body', {}).get('page_break_before') is True
+    if kind in ('heading', 'toc'):
+        role = 'heading1' if kind == 'toc' else f"heading{block.get('level')}"
+        return styles.get(role, {}).get('page_break_before') is True
+    return False
+
+
+def _is_blank_paragraph(block):
+    if block['type'] != 'paragraph':
+        return False
+    if 'text' in block:
+        return isinstance(block['text'], str) and not block['text'].strip()
+    runs = block.get('runs')
+    return isinstance(runs, list) and all(
+        isinstance(run, dict) and 'field' not in run
+        and isinstance(run.get('text', ''), str) and not run.get('text', '').strip()
+        for run in runs
+    )
+
+
+def _add_title_gaps(blocks, styles):
+    """Plan a single blank paragraph at the end of each title group."""
+    result = []
+    previous_is_title = False
+    for block in blocks:
+        kind = block.get('type') if isinstance(block, dict) else None
+        is_title = kind in ('title', 'subtitle')
+        if previous_is_title and kind is not None and not is_title and not _starts_new_page(block, styles) and not _is_blank_paragraph(block):
+            result.append({
+                'type': 'paragraph', 'text': '', 'page_break_before': False,
+                'format': {'first_line_chars': 0, 'space_before_pt': 0, 'space_after_pt': 0},
+            })
+        result.append(block)
+        previous_is_title = is_title
+    return result
+
+
 def normalize_spec(spec):
     """Resolve preset layers without changing caller input or legacy defaults."""
     if not isinstance(spec, dict):
@@ -407,19 +454,7 @@ def normalize_spec(spec):
             raise ValueError('table_format must be an object')
         result['table_format'] = dict(preset['table_format'], **given)
     if isinstance(result.get('blocks'), list):
-        blocks = _normalize_blocks(result['blocks'])
-        if result.get('theme', 'official') == 'official':
-            for idx in range(len(blocks) - 1):
-                current, nxt = blocks[idx], blocks[idx + 1]
-                if isinstance(current, dict) and current.get('type') in {'title', 'subtitle'}:
-                    if isinstance(nxt, dict) and nxt.get('type') == 'heading' and nxt.get('level', 1) == 1:
-                        blocks.insert(idx + 1, {
-                            'type': 'paragraph', 'text': '', 'format': {'first_line_chars': 0},
-                        })
-                        break
-                elif isinstance(current, dict) and current.get('type') == 'heading' and current.get('level', 1) == 1:
-                    break
-        result['blocks'] = blocks
+        result['blocks'] = _add_title_gaps(_normalize_blocks(result['blocks']), resolved)
     _normalize_spec_quotes(result)
     return result
 

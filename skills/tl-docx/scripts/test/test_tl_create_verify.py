@@ -113,12 +113,18 @@ class CreationVerificationTests(unittest.TestCase):
         ]}
         package = candidate(spec)
         self.assertEqual(self.check(package, spec)['status'], 'verified')
-        for index, style_id in enumerate(('BodyText', 'Title', 'Title')):
+        for index, style_id in enumerate(('BodyText', 'Title', 'Title', 'Title')):
             with self.subTest(index=index, style_id=style_id):
                 def wrong_role(root):
                     set_paragraph_style(root, index, style_id)
                 with self.assertRaises(CreationMismatch):
                     self.check(mutated(package, package.main, wrong_role), spec)
+
+        def remove_gap(root):
+            body = root.find(qn('w:body'))
+            body.remove(body.findall(qn('w:p'))[2])
+        with self.assertRaises(CreationMismatch):
+            self.check(mutated(package, package.main, remove_gap), spec)
 
     def test_heading_rejects_downgraded_and_wrong_level_styles(self):
         heading_one = {'blocks': [{'type': 'heading', 'level': 1, 'text': 'Chapter'}]}
