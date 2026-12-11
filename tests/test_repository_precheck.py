@@ -1,0 +1,182 @@
+"""Behavior tests for repository precheck and concurrent suite reporting."""
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+PRECHECK = load('repository_precheck', ROOT / 'tools/precheck.py')
+RUNNER = load('all_suite_runner', ROOT / 'tools/run_all_tests.py')
+
+
+class PrecheckTests(unittest.TestCase):
+    def test_git_status_rename_untracked_and_deleted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            subprocess.run(['git', 'config', 'user.email', 'test@example.invalid'], cwd=root, check=True)
+            subprocess.run(['git', 'config', 'user.name', 'Test'], cwd=root, check=True)
+            skill = root / 'skills' / 'demo'
+            skill.mkdir(parents=True)
+            (skill / 'SKILL.md').write_text('fixture', encoding='utf-8')
+            (skill / 'old.py').write_text('x = 1\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run(['git', 'commit', '-qm', 'initial'], cwd=root, check=True)
+            subprocess.run(['git', 'mv', 'skills/demo/old.py', 'skills/demo/new.py'], cwd=root, check=True)
+            (root / 'new file.py').write_text('x = 2\n', encoding='utf-8')
+            paths = PRECHECK.git_changes(root)
+            skills, files = PRECHECK.select_changes(root, paths)
+            self.assertEqual(skills, ['demo'])
+            self.assertEqual(files, ['new file.py', 'skills/demo/new.py'])
+            self.assertIn('skills/demo/old.py', paths)
+
+    def test_failed_check_is_nonzero_and_skips_do_not_pass_as_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[]), \
+                    patch.object(PRECHECK, 'lint_files', return_value={'name': 'pylint', 'status': 'skipped'}), \
+                    patch.object(PRECHECK, 'run_command', side_effect=[
+                        {'name': 'project docs', 'status': 'failed', 'exit_code': 1},
+                        {'name': 'vendored parity', 'status': 'passed', 'exit_code': 0},
+                        {'name': 'git diff', 'status': 'passed', 'exit_code': 0},
+                        {'name': 'git staged diff', 'status': 'passed', 'exit_code': 0}]), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                code = PRECHECK.main(['--json'])
+            report = json.loads(output.getvalue())
+            self.assertEqual(code, 1)
+            self.assertFalse(report['ok'])
+            self.assertEqual(report['checks'][-1]['status'], 'skipped')
+
+    def test_vendored_parity_report_and_exit_code(self):
+        """Propagate parity failures and record the isolated command in the report."""
+        def fake_run_for(calls, parity_exit_code):
+            def fake_run(label, command, _root):
+                calls.append((label, command))
+                code = parity_exit_code if label == 'vendored parity' else 0
+                return {'name': label, 'status': 'failed' if code else 'passed', 'exit_code': code}
+            return fake_run
+
+        for exit_code in (0, 1):
+            with self.subTest(exit_code=exit_code), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                commands = []
+                with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[]), \
+                        patch.object(PRECHECK, 'run_command', side_effect=fake_run_for(commands, exit_code)), \
+                        patch.object(PRECHECK, 'lint_files', return_value={'name': 'pylint', 'status': 'skipped'}), \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(PRECHECK.main(['--json']), exit_code)
+                report = json.loads(output.getvalue())
+                parity = next(check for check in report['checks'] if check['name'] == 'vendored parity')
+                self.assertEqual(parity['exit_code'], exit_code)
+                self.assertEqual(parity['status'], 'failed' if exit_code else 'passed')
+                self.assertEqual(report['ok'], exit_code == 0)
+                self.assertEqual([item[0] for item in commands[:2]], ['project docs', 'vendored parity'])
+                self.assertEqual(commands[1][1], [PRECHECK.sys.executable, '-I', '-S', '-B',
+                                                   str(root / 'tools/check_vendored_parity.py'), '--check'])
+
+    def test_invalid_explicit_skill_fails(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(PRECHECK, 'ROOT', Path(directory)), \
+                patch.object(PRECHECK, 'git_changes', return_value=[]), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(PRECHECK.main(['--skills', '../invalid', '--json']), 1)
+        self.assertEqual(json.loads(output.getvalue())['checks'][0]['status'], 'failed')
+
+    def test_lint_missing_is_skipped_but_broken_probe_fails(self):
+        missing = {'status': 'failed', 'exit_code': 1, 'stderr': 'No module named pylint'}
+        broken = {'status': 'failed', 'exit_code': 1, 'stderr': 'Pylint crashed'}
+        with patch.object(PRECHECK, 'run_command', return_value=missing), patch.object(PRECHECK.shutil, 'which', return_value=None):
+            self.assertEqual(PRECHECK.lint_files(ROOT, ['example.py'])['status'], 'skipped')
+        with patch.object(PRECHECK, 'run_command', return_value=broken):
+            self.assertEqual(PRECHECK.lint_files(ROOT, ['example.py'])['status'], 'failed')
+
+    def test_explicit_skill_with_tests_invokes_strict_and_isolated_suite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill = root / 'skills/demo'
+            (skill / 'scripts/test').mkdir(parents=True)
+            (skill / 'SKILL.md').write_text('fixture', encoding='utf-8')
+            commands = []
+
+            def fake_run(label, command, _root):
+                commands.append((label, command))
+                return {'name': label, 'status': 'passed', 'exit_code': 0}
+
+            with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[]), \
+                    patch.object(PRECHECK, 'run_command', side_effect=fake_run), \
+                    patch.object(PRECHECK, 'lint_files', return_value={'name': 'pylint', 'status': 'skipped'}), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(PRECHECK.main(['--skills', 'demo', '--with-tests', '--json']), 0)
+            self.assertEqual(json.loads(output.getvalue())['skills'], ['demo'])
+            self.assertIn('--strict', commands[0][1])
+            self.assertEqual(commands[-1][0], 'tests: demo')
+            self.assertEqual(commands[-1][1][1:4], ['-I', '-S', '-B'])
+
+
+class ParallelRunnerTests(unittest.TestCase):
+    def test_parallel_reports_remain_in_serial_plan_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('a', 'b', 'c'):
+                (root / 'skills' / name / 'scripts/test').mkdir(parents=True)
+            (root / 'tools/artifact_lifecycle/scripts/test').mkdir(parents=True)
+            (root / 'tests/pptx').mkdir(parents=True)
+            lock = threading.Lock()
+            parallel_started = threading.Event()
+            active = []
+            maximum = []
+
+            def fake_run(_python, _isolated, directory, **kwargs):
+                name = kwargs.get('suite_name') or directory.relative_to(root).as_posix()
+                if kwargs.get('quiet', False):
+                    with lock:
+                        active.append(name)
+                        maximum.append(len(active))
+                        if len(active) >= 3:
+                            parallel_started.set()
+                    parallel_started.wait(2)
+                if '/a/' in name:
+                    time.sleep(0.05)
+                if kwargs.get('quiet', False):
+                    with lock:
+                        active.remove(name)
+                item = {'suite': name, 'layer': kwargs.get('layer', 'stdlib'), 'status': 'passed',
+                        'exit_code': 0, 'tests': 1, 'skipped': 0, 'seconds': 0.0}
+                if not kwargs.get('quiet', False):
+                    print(json.dumps(item))
+                return item
+
+            results = []
+            for jobs in (1, 4):
+                with patch.object(RUNNER, 'ROOT', root), patch.object(RUNNER, '_run_suite', side_effect=fake_run), \
+                        patch.object(RUNNER, '_has_xlsx_runtime', return_value=False), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(RUNNER.main(['--jobs', str(jobs)]), 0)
+                results.append(json.loads(output.getvalue().splitlines()[-1]))
+            self.assertEqual(results[0]['suites'], results[1]['suites'])
+            self.assertTrue(results[1]['ok'])
+            self.assertGreaterEqual(max(maximum), 3)
+            self.assertEqual([x['suite'] for x in results[1]['suites'][:3]],
+                             ['skills/a/scripts/test', 'skills/b/scripts/test', 'skills/c/scripts/test'])
+
+    def test_rejects_zero_jobs(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            RUNNER.main(['--jobs', '0'])
+        self.assertEqual(raised.exception.code, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

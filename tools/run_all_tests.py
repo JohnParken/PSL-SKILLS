@@ -6,6 +6,7 @@ when dependencies are present or --include-tl is specified.
 Independent runtime/ZIP acceptance suites run when --include-runtime is specified.
 """
 import argparse
+from concurrent.futures import Future, ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -57,6 +58,7 @@ def _run_suite(
     suite_name: str | None = None,
     layer: str = "stdlib",
     report_dir: Path | None = None,
+    quiet: bool = False,
 ) -> dict:
     relative = suite_name or directory.relative_to(ROOT).as_posix()
     flags = ["-I", "-S", "-B"] if isolated_stdlib else ["-I", "-B"]
@@ -80,14 +82,17 @@ def _run_suite(
         name = relative.replace("/", "_")
         for channel in ("stdout", "stderr"):
             (report_dir / (name + "." + channel + ".txt")).write_text(getattr(result, channel), encoding="utf-8")
+    elif result.returncode and quiet:
+        item["_output"] = (result.stdout, result.stderr)
     elif result.returncode:
         print(result.stdout, end="")
         print(result.stderr, end="", file=sys.stderr)
-    print(json.dumps(item, ensure_ascii=False), flush=True)
+    if not quiet:
+        print(json.dumps(item, ensure_ascii=False), flush=True)
     return item
 
 
-def _not_run(suite_name: str, layer: str, reason: str) -> dict:
+def _not_run(suite_name: str, layer: str, reason: str, *, emit: bool = True) -> dict:
     item = {
         "suite": suite_name,
         "layer": layer,
@@ -98,7 +103,8 @@ def _not_run(suite_name: str, layer: str, reason: str) -> dict:
         "seconds": 0.0,
         "reason": reason,
     }
-    print(json.dumps(item, ensure_ascii=False), flush=True)
+    if emit:
+        print(json.dumps(item, ensure_ascii=False), flush=True)
     return item
 
 
@@ -106,14 +112,27 @@ def main(argv=None):
     """Discover and run the repository's stdlib, dependency, and runtime test layers."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-dir", type=Path)
+    parser.add_argument("--jobs", "-j", type=int, default=1, help="Maximum concurrent suites (default: 1).")
     parser.add_argument("--tl-python", default=sys.executable, help="Python interpreter for TL dependency suites (-I -B).")
     parser.add_argument("--include-tl", action="store_true", help="Require TL suites selected for this run to have their dependencies.")
     parser.add_argument("--include-runtime", action="store_true", help="Include independent runtime/ZIP acceptance suites.")
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     if args.report_dir is not None:
         args.report_dir.mkdir(parents=True, exist_ok=False)
 
     reports = []
+    executor = ThreadPoolExecutor(max_workers=args.jobs) if args.jobs > 1 else None
+
+    def run_suite(*positional, **keyword):
+        if executor is None:
+            return _run_suite(*positional, **keyword)
+        return executor.submit(_run_suite, *positional, **keyword, quiet=True)
+
+    def not_run(*positional):
+        return _not_run(*positional, emit=executor is None)
+
     skill_dirs = sorted((ROOT / "skills").glob("*/scripts/test"))
     xlsx_python = os.environ.get("TLL_XLSX_TEST_PYTHON") or args.tl_python
     xlsx_ready = _has_xlsx_runtime(xlsx_python)
@@ -123,12 +142,12 @@ def main(argv=None):
         rel = directory.relative_to(ROOT).as_posix()
         if rel in TL_REQUIREMENTS:
             continue
-        reports.append(_run_suite(sys.executable, True, directory, layer="stdlib", report_dir=args.report_dir))
+        reports.append(run_suite(sys.executable, True, directory, layer="stdlib", report_dir=args.report_dir))
 
-    reports.append(_run_suite(sys.executable, True, ROOT / "tools/artifact_lifecycle/scripts/test",
+    reports.append(run_suite(sys.executable, True, ROOT / "tools/artifact_lifecycle/scripts/test",
                               layer="stdlib", report_dir=args.report_dir))
     reports.append(
-        _run_suite(
+        run_suite(
             sys.executable,
             True,
             ROOT / "tests",
@@ -137,7 +156,7 @@ def main(argv=None):
             report_dir=args.report_dir,
         )
     )
-    reports.append(_run_suite(sys.executable, True, ROOT / "tests/pptx", layer="stdlib", report_dir=args.report_dir))
+    reports.append(run_suite(sys.executable, True, ROOT / "tests/pptx", layer="stdlib", report_dir=args.report_dir))
 
     # 2. TL dependency-backed suites (-I -B, site-packages visible)
     for directory in skill_dirs:
@@ -153,7 +172,7 @@ def main(argv=None):
             reason = f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"
         if ready:
             reports.append(
-                _run_suite(python_exe, False, directory, layer="tl", report_dir=args.report_dir)
+                run_suite(python_exe, False, directory, layer="tl", report_dir=args.report_dir)
             )
         elif args.include_tl:
             reports.append({
@@ -166,26 +185,28 @@ def main(argv=None):
                 "seconds": 0.0,
                 "reason": reason,
             })
-            print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
+            if executor is None:
+                print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
         else:
-            reports.append(_not_run(rel, "tl", reason))
+            reports.append(not_run(rel, "tl", reason))
 
     handoff_suite = "tests/et-xlsx-handoff"
     if xlsx_ready:
-        reports.append(_run_suite(xlsx_python, False, ROOT / "tests", pattern="test_et_xlsx_workflow_handoff.py",
+        reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern="test_et_xlsx_workflow_handoff.py",
                                   suite_name=handoff_suite, layer="tl", report_dir=args.report_dir))
     elif args.include_tl:
         report = {"suite": handoff_suite, "layer": "tl", "status": "failed", "exit_code": 1,
                   "tests": 0, "skipped": 0, "seconds": 0.0,
                   "reason": XLSX_RUNTIME_REASON}
         reports.append(report)
-        print(json.dumps(report, ensure_ascii=False), flush=True)
+        if executor is None:
+            print(json.dumps(report, ensure_ascii=False), flush=True)
     else:
-        reports.append(_not_run(handoff_suite, "tl", XLSX_RUNTIME_REASON))
+        reports.append(not_run(handoff_suite, "tl", XLSX_RUNTIME_REASON))
 
     model_suite = "tests/model-driven-delivery"
     if xlsx_ready and _has_modules(xlsx_python, MODEL_DELIVERY_MODULES):
-        reports.append(_run_suite(xlsx_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
+        reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
                                   suite_name=model_suite, layer="tl", report_dir=args.report_dir))
     else:
         reason = XLSX_RUNTIME_REASON + "; also requires python-docx and python-pptx in that interpreter"
@@ -193,28 +214,30 @@ def main(argv=None):
             report = {"suite": model_suite, "layer": "tl", "status": "failed", "exit_code": 1,
                       "tests": 0, "skipped": 0, "seconds": 0.0, "reason": reason}
             reports.append(report)
-            print(json.dumps(report, ensure_ascii=False), flush=True)
+            if executor is None:
+                print(json.dumps(report, ensure_ascii=False), flush=True)
         else:
-            reports.append(_not_run(model_suite, "tl", reason))
+            reports.append(not_run(model_suite, "tl", reason))
 
     documents_suite = "tests/compute-document-handoff"
     if xlsx_ready and _has_modules(xlsx_python, ("docx",)):
-        reports.append(_run_suite(xlsx_python, False, ROOT / "tests", pattern="test_compute_document_handoff.py",
+        reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern="test_compute_document_handoff.py",
                                   suite_name=documents_suite, layer="tl", report_dir=args.report_dir))
     elif args.include_tl:
         report = {"suite": documents_suite, "layer": "tl", "status": "failed", "exit_code": 1,
                   "tests": 0, "skipped": 0, "seconds": 0.0, "reason": XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"}
         reports.append(report)
-        print(json.dumps(report, ensure_ascii=False), flush=True)
+        if executor is None:
+            print(json.dumps(report, ensure_ascii=False), flush=True)
     else:
-        reports.append(_not_run(documents_suite, "tl", XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"))
+        reports.append(not_run(documents_suite, "tl", XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"))
 
     # 3. Runtime / ZIP acceptance suites
     for pattern in RUNTIME_TESTS:
         suite_name = f"tests/{pattern}"
         if args.include_runtime:
             reports.append(
-                _run_suite(
+                run_suite(
                     args.tl_python,
                     False,
                     ROOT / "tests",
@@ -225,7 +248,22 @@ def main(argv=None):
                 )
             )
         else:
-            reports.append(_not_run(suite_name, "runtime", "pass --include-runtime to run isolated ZIP/venv acceptance"))
+            reports.append(not_run(suite_name, "runtime", "pass --include-runtime to run isolated ZIP/venv acceptance"))
+
+    if executor is not None:
+        resolved = []
+        try:
+            for pending in reports:
+                item = pending.result() if isinstance(pending, Future) else pending
+                output = item.pop("_output", None)
+                if output is not None:
+                    print(output[0], end="")
+                    print(output[1], end="", file=sys.stderr)
+                print(json.dumps(item, ensure_ascii=False), flush=True)
+                resolved.append(item)
+        finally:
+            executor.shutdown(wait=True)
+        reports = resolved
 
     executed = [item for item in reports if item["status"] != "not_run"]
     report = {
