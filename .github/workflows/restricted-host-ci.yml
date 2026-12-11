@@ -10,6 +10,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Strict structure check for all skills
+        run: |
+          strict_failed=0
+          for skill_dir in skills/*/; do
+            python -I -S -B skills/skill-development-standards/scripts/check_skill.py "$skill_dir" --strict || strict_failed=1
+          done
+          exit "$strict_failed"
       - name: Install current runtime dependencies
         run: |
           python -m venv "$RUNNER_TEMP/current"
