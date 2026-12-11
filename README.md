@@ -1,5 +1,3 @@
-普通读取与同页游标续读由 OFD 主入口自包含指导；结构、复杂来源/故障处理按任务加载，只有明确保存并交付 JSON 时才读取 task-delivery 参考。字符统计与本轮验证见 [OFD 提示词精简记录](docs/maintenance/ofd/prompt-loading-20261118.md)，不代表真实宿主 Token 实测。
-
 # PSL-SKILLS
 
 任务文件参数直接使用工作目录顶层的文件名，例如 `报告 甲.docx`；不要求输入 `./` 或目录。命令需正确引用含空格的文件名。安装路径、内部归档和工具结果引用不适用此约定。
@@ -249,6 +247,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 # 仅明确要求结构时：
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_ofd.py\" './input.ofd' --view full")
 ```
+
+普通读取与同页游标续读由 OFD 主入口自包含指导；结构、复杂来源/故障处理按任务加载，只有明确保存并交付 JSON 时才读取 task-delivery 参考。字符统计与本轮验证见 [OFD 提示词精简记录](docs/maintenance/ofd/prompt-loading-20261118.md)，不代表真实宿主 Token 实测。
 
 OFD 创建、生成、编辑等写入服务暂不提供。已有文件的读取与分析保留；源码中的生成实现、字体和历史证据仅供后续恢复，不属于运行包。旧 ZIP 不会自动改变，部署时应更换为按当前清单新建的只读运行包。
 
