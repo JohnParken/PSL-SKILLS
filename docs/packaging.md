@@ -53,9 +53,12 @@ python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 
 ## 验证与维护
 
+对含 `release.json` 的完整发布目录，使用随该批发布提供的验证目录和 [发布验证器](../tools/verify_release.py)。`--release-dir` 指向现有发布目录。验证器根据同一验证目录的 `packaging/runtime-manifests/*.json` 文件名确定预期包集合，拒绝重名、缺项和额外包，再检查 ZIP 哈希、成员数量和路径，最后启动独立安装验收。历史批次应使用对应的清单和验收环境。
+
 ```console
 python3 -I -S -B tools/run_all_tests.py --report-dir docs/validation/new-test-run
 python3 -I -S -B tools/run_skill_tests.py tests -p test_runtime_packager.py
+python3 -I -S -B tools/run_skill_tests.py tests -p test_verify_release.py
 python3 -I -S -B tools/run_skill_tests.py tests -p test_skill_runtime_packages.py
 python3 -I -S -B tools/check_project_docs.py
 ```

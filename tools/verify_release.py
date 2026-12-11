@@ -1,7 +1,8 @@
 """Verify exact release archives, then run isolated package acceptance (no network).
 
 Requires the same tools, tests and manifests shipped in verification/. Does not
-mutate release ZIPs. Requires non-root Python >=3.12.11 / Expat >=2.6 for tests.
+mutate release ZIPs. The runtime manifest filenames define the expected Skill
+set. Requires non-root Python >=3.12.11 / Expat >=2.6 for tests.
 """
 import argparse
 import hashlib
@@ -17,15 +18,29 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _check_release_inventory(packages, manifest_dir):
+    """Require one reported package for each shipped runtime manifest."""
+    expected = {path.stem for path in manifest_dir.glob("*.json") if path.is_file()}
+    if not expected:
+        raise ValueError("No Skill runtime manifests found")
+    names = [item["skill"] for item in packages]
+    actual = set(names)
+    if len(names) != len(actual):
+        raise ValueError("Duplicate Skill packages in release report")
+    if actual != expected:
+        missing = sorted(expected - actual)
+        unexpected = sorted(actual - expected)
+        raise ValueError(f"Release Skill packages do not match runtime manifests (missing={missing}, unexpected={unexpected})")
+
+
 def main(argv=None):
     """Verify release archive hashes and members before isolated package acceptance."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release-dir", type=Path, required=True)
     args = parser.parse_args(argv)
-    report = json.loads((args.release_dir / "release.json").read_text(encoding="utf-8"))
-    names = [item["skill"] for item in report["packages"]]
-    if len(names) != 10 or len(set(names)) != 10:
-        raise ValueError("Expected exactly ten distinct Skill packages")
+    packages = json.loads((args.release_dir / "release.json").read_text(encoding="utf-8"))["packages"]
+    manifest_dir = ROOT / "packaging/runtime-manifests"
+    _check_release_inventory(packages, manifest_dir)
     with tempfile.TemporaryDirectory(prefix="verify-skill-release-") as directory:
         project = Path(directory)
         (project / "tools").mkdir()
@@ -33,8 +48,8 @@ def main(argv=None):
         shutil.copy2(ROOT / "tools/package_skills.py", project / "tools/package_skills.py")
         shutil.copy2(ROOT / "tests/test_skill_runtime_packages.py", project / "tests/test_skill_runtime_packages.py")
         shutil.copy2(ROOT / "tests/runtime_package_document_cases.py", project / "tests/runtime_package_document_cases.py")
-        shutil.copytree(ROOT / "packaging/runtime-manifests", project / "packaging/runtime-manifests")
-        for item in report["packages"]:
+        shutil.copytree(manifest_dir, project / "packaging/runtime-manifests")
+        for item in packages:
             filename = item["file"]
             if Path(filename).name != filename or not filename.endswith(".zip"):
                 raise ValueError("Unsafe release filename")
