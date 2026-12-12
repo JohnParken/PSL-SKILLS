@@ -127,7 +127,17 @@ def lint_files(root, files):
         directories = [root / 'tests', root / 'tools']
         if group.startswith('skills/'):
             scripts = root / group / 'scripts'
-            directories[:0] = [scripts, scripts / 'test', scripts / '_engine']
+            if not scripts.is_symlink() and scripts.is_dir():
+                preferred = [path for path in (scripts, scripts / 'test', scripts / '_engine') if not path.is_symlink()]
+                directories[:0] = preferred
+                nested = []
+                for directory, children, filenames in os.walk(scripts, followlinks=False):
+                    current = Path(directory)
+                    children[:] = [name for name in children if not name.startswith('.') and name != '__pycache__'
+                                   and not (current / name).is_symlink()]
+                    if current not in preferred and any(name.endswith('.py') and not (current / name).is_symlink() for name in filenames):
+                        nested.append(current)
+                directories.extend(sorted(nested))
         elif group == 'tests':
             directories[:0] = [root / 'skills/et/scripts/test', root / 'skills/et/scripts']
         hook = 'import sys; sys.path[:0] = ' + repr([str(p) for p in directories if p.is_dir()])

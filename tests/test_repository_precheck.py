@@ -1,4 +1,5 @@
 """Behavior tests for repository precheck and concurrent suite reporting."""
+import ast
 import contextlib
 import importlib.util
 import io
@@ -98,6 +99,28 @@ class PrecheckTests(unittest.TestCase):
                 patch.object(PRECHECK, 'git_changes', return_value=[]), contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(PRECHECK.main(['--skills', '../invalid', '--json']), 1)
         self.assertEqual(json.loads(output.getvalue())['checks'][0]['status'], 'failed')
+
+    def test_lint_hook_adds_nested_python_directories_and_skips_excluded_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'repo'
+            scripts = root / 'skills/demo/scripts'
+            nested = scripts / 'helpers/nested'
+            outside = Path(directory) / 'outside'
+            for folder in (nested, scripts / '.hidden/modules', scripts / '__pycache__/modules', outside):
+                folder.mkdir(parents=True)
+                (folder / 'module.py').write_text('value = 1\n', encoding='utf-8')
+            (scripts / 'test').symlink_to(outside, target_is_directory=True)
+            (scripts / 'helpers/linked').symlink_to(outside, target_is_directory=True)
+
+            changed = (nested / 'module.py').relative_to(root).as_posix()
+            probe = {'status': 'passed', 'stdout': 'pylint fixture'}
+            lint = {'exit_code': 0, 'stdout': '[]'}
+            with patch.object(PRECHECK, 'run_command', side_effect=[probe, lint]) as run:
+                self.assertEqual(PRECHECK.lint_files(root, [changed])['status'], 'passed')
+
+            command = run.call_args.args[1]
+            hook = next(argument for argument in command if argument.startswith('--init-hook='))
+            self.assertEqual(ast.literal_eval(hook.split(' = ', 1)[1]), [str(scripts), str(nested)])
 
     def test_lint_missing_is_incomplete_but_broken_probe_fails(self):
         missing = {'status': 'failed', 'exit_code': 1, 'stderr': 'No module named pylint'}

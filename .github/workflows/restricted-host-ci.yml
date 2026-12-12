@@ -78,7 +78,7 @@ jobs:
                   directories[:0] = [root / 'skills/et/scripts/test', root / 'skills/et/scripts']
               hook = 'import sys; sys.path[:0] = ' + repr([str(path) for path in directories if path.is_dir()])
               command = [sys.executable, '-I', '-B', '-m', 'pylint', '--persistent=n', '--max-line-length=200',
-                         '--disable=all', '--enable=E,F,C0103', '--init-hook=' + hook, *sorted(paths)]
+                         '--disable=all', '--enable=E,F,C0103,C0301,C0321', '--init-hook=' + hook, *sorted(paths)]
               print('Checking', group, len(paths), 'Python files', flush=True)
               subprocess.run(command, check=True)
           PY
