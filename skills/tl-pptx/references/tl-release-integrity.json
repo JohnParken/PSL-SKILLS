@@ -1,7 +1,7 @@
 {
   "distribution": "tl-pptx (unofficial MIT derivative)",
   "sha256": {
-    "SKILL.md": "c092c1d0789a956f08e9dbab466ce244710ace368f3f9fe8ac9c5f82df47b4f3",
+    "SKILL.md": "3fc3e58a45846d5b7bbfca6de89e181430b130470167567c689ac53200896e8f",
     "assets/project-specs/scaffolds/design_spec.txt": "199ca11a9eae950a63b790090ebaf8b2942807d34f8b154cf09aa270fdb61587",
     "assets/project-specs/scaffolds/spec_lock.txt": "b04def0962247560e74eb57b26daed65aab64566c71ecc43ad9ab44fcdd80194",
     "assets/project-specs/schemas/design_spec.schema.json": "160f60b255bc326038992c150aa5a2e9400b2072b3ad0b099f60ac541e053248",
@@ -538,7 +538,7 @@
     "scripts/tl_svg_resources.py": "3eb84cb2cd7cd0d17d8c67c1596109e3c872d37594a74e054d04730301d0ad4b",
     "scripts/tl_templates.py": "16c9fd56e214778a4b7859190a94e04034b192e8264b583a0e01d794981bf863",
     "scripts/tl_text_outline.py": "6983286e0861d3d42b4726d96c4bb7aeaac1640ff094fa8544436acfcb6effff",
-    "scripts/tl_workspace.py": "cf52c938269fbfb681f540870fcb58e5eea825f34f0bf32bef3dc8d5617a6e05",
+    "scripts/tl_workspace.py": "1b1feb36417848c9aa4eb63bfa64c531feb8ac8c01569c0b6b9442ee9cba1e97",
     "scripts/visualization_catalog.py": "31bd028a202a95ee9257c106fae1bcfa3eaed193fec1e26c58a03677e6f8873d"
   }
 }

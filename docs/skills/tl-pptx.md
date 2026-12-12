@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261211.2135.1502`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261212.1456.2958`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 原生编辑可用 `workspace-read` 按预算读取导入 ZIP 内的指定 SVG，用 `workspace-copy` 复制已登记的临时编辑副本，再由 `rebuild` 完成重建和交付。工作区 ZIP、分析 JSON 可作为已登记的临时结果，仅归档最终演示文稿。 [原生编辑入口](../../skills/tl-pptx/references/usage.md)
 
@@ -27,6 +27,8 @@ Skill 版本：`20261211.2135.1502`。第二阶段离线精简版，已改为独
 `convert` 以默认命名空间写入包内 `[Content_Types].xml`，兼容 LibreOffice Impress。使用 `rebuild` 调整页序时，页序 JSON 须声明 `"schema":"ppt-master.roundtrip-page-plan.v1"`。
 
 调用方自建的临时 SVG、JSON 由随包 `scripts/lifecycle.py` 登记和清理。原生生成及最终产物归档继续由主入口负责。见 [临时输入清理](../../skills/tl-pptx/references/workflows.md#临时输入清理)。
+
+Linux `overlayfs` 上，私有工作区清理通过已固定的目录句柄重新打开目录，以枚举生成过程中新增的条目。单链接普通文件通过身份校验后可清理，递归遇到设备号不同的子目录时停止并保留工作区。
 
 部署方预先提供 `"<skill-root>/scripts/.venv/bin/python"`；从本次实际读取 SKILL.md 的真实 file_path 去掉文件名得到根目录，相对路径先按宿主确认基准解析。替换完整占位符、正确引用，全部执行 `-I -B`，不激活回退、不自动安装。七项精确直接依赖见 [requirements.txt](../../skills/tl-pptx/requirements.txt)，依赖闭包及能力限制见 [dependency-groups.json](../../skills/tl-pptx/references/dependency-groups.json)。虚拟环境不随包。
 

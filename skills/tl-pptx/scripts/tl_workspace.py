@@ -53,12 +53,19 @@ def _same(parent, name, expected):
 
 def _empty(fd, live, device):
     """Delete only inside the pinned private tree, without following links."""
-    for name in os.listdir(fd):
+    # A previously opened overlayfs directory can omit entries created after open.
+    listing = os.open(".", _DIR, dir_fd=fd)
+    try:
+        names = os.listdir(listing)
+    finally:
+        os.close(listing)
+    for name in names:
         live()
         info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-        if info.st_dev != device:
-            raise OSError("Unexpected mounted filesystem; retain workspace")
         if stat.S_ISDIR(info.st_mode):
+            # Overlayfs can report a different device for regular files.
+            if info.st_dev != device:
+                raise OSError("Unexpected mounted filesystem; retain workspace")
             child = os.open(name, _DIR, dir_fd=fd)
             try:
                 def child_live():
