@@ -20,7 +20,7 @@ def _merge_base(reference):
 
 
 def _empty_tree():
-    result = _git('hash-object', '-w', '-t', 'tree', '--stdin', input_data=b'')
+    result = _git('hash-object', '-t', 'tree', '--stdin', input_data=b'')
     result.check_returncode()
     return result.stdout.decode('ascii').strip()
 

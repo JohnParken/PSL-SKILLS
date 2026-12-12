@@ -15,7 +15,7 @@ class CiDiffBaseTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.git('init', '-q')
-        self.tree = self.git('hash-object', '-w', '-t', 'tree', '--stdin', input_data=b'')
+        self.tree = self.git('hash-object', '-t', 'tree', '--stdin', input_data=b'')
         self.base = self.make_object('Default root')
         self.tip = self.make_object('Feature', self.base)
         self.updated_base = self.make_object('Default advance', self.base)
@@ -47,6 +47,16 @@ class CiDiffBaseTests(unittest.TestCase):
         self.assertEqual(self.baseline('0' * 40, ref='refs/heads/main')[0], ['diff', self.tree])
         self.git('update-ref', 'HEAD', self.tip)
         self.assertEqual(self.baseline('0' * 40, ref='refs/heads/main')[0], ['diff', self.tree])
+
+    def test_first_push_empty_tree_supports_diff_check_without_writing_objects(self):
+        objects = self.root / '.git/objects'
+        before = set(objects.rglob('*'))
+
+        selection, _ = self.baseline('0' * 40, ref='refs/heads/main')
+
+        self.assertEqual(selection, ['diff', self.tree])
+        self.assertEqual(self.git('diff', '--check', selection[1], 'HEAD'), '')
+        self.assertEqual(set(objects.rglob('*')), before)
 
     def test_merge_checkout_uses_its_own_first_parent(self):
         merged = self.make_object('GitHub merge', self.updated_base, self.tip)
