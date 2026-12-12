@@ -1,5 +1,11 @@
 name: WPS public candidate sample smoke
 on:
+  pull_request:
+    paths:
+      - 'skills/wps/**'
+      - 'tests/wps_public_sample_probe.py'
+      - 'tests/wps_public_story_oracle.py'
+      - '.github/workflows/wps-public-sample.yml'
   workflow_dispatch:
 permissions:
   contents: read
