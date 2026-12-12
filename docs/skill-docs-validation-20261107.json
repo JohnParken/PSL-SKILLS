@@ -8,7 +8,7 @@
   "python": "3.12.12 (main, Feb  4 2026, 01:57:59) [Clang 21.1.4 ]",
   "historical_evidence_preserved": [
     "docs/skill-docs-validation.json",
-    "tests/batched_publish_validation_20261107.json"
+    "docs/validation/legacy/batched_publish_validation_20261107.json"
   ],
   "tests": [
     {

@@ -17,7 +17,7 @@
 3. 七项 description 均经实际能力核对，长度为 100–150 个 Unicode 字符：PPTX 以文字材料制作汇报起笔；ET 强调保存值与缓存；XLSX 区分有限编辑、原生格式和模板填报；WPS 说明原生 DOCX 优先路由；bank-writing 补全摘要、仿写；OFD 排除页面预览；table-workflow 明确已有目标模板。名称未改。人工期望不等于模型选路实测。
 4. PPTX inspect 保留原文字拼接和结构/退出码契约；检测所选语义分支中的 OMML 标记时，逐页附加 `text_assessment.status=math_structure_not_preserved`、`diagnostics=["math_text_flattened"]`，并分别记录正文/备注数学段落数。`scope=slide_text_and_notes_before_projection` 明确计数在投影之前；概况、选页、分页和省略备注仍保留返回页诊断。分数 12/15 可读成 1215，上下标也可丢失；入口必须提示不能据此精确转录或计算。结构通过仍为退出 0，PNG 容错 partial 仍为退出 3；没有诊断也不证明所有数学表达形式准确。
 
-README、docs 当前索引及七篇 Skill 导读同步更新；历史日期化验收记录未改写。当前加载快照为 58 个计划场景，选择快照为 41 条人工期望；原 57/31 项快照分别逐字保存在 [加载旧快照](../../../tests/runtime_loading_profiles_before_review_451_20261110.json) 与 [选择旧快照](../../../tests/skill_selection_current_cases_before_review_451_20261110.json)。它们的 SHA-256 分别为 `d1f8d7c5c0733f1ccf9371915492f8f18353a17a9a57d4023c281c0c2f7daf48`、`90dd6977e10a609935c28af7f1a78ddadac76a132709048ac7e0cef4d5d53e03`，已与基线 Git 字节比较。
+README、docs 当前索引及七篇 Skill 导读同步更新；历史日期化验收记录未改写。当前加载快照为 58 个计划场景，选择快照为 41 条人工期望；原 57/31 项快照分别逐字保存在 [加载旧快照](../../validation/legacy/runtime_loading_profiles_before_review_451_20261110.json) 与 [选择旧快照](../../validation/legacy/skill_selection_current_cases_before_review_451_20261110.json)。它们的 SHA-256 分别为 `d1f8d7c5c0733f1ccf9371915492f8f18353a17a9a57d4023c281c0c2f7daf48`、`90dd6977e10a609935c28af7f1a78ddadac76a132709048ac7e0cef4d5d53e03`，已与基线 Git 字节比较。
 
 ## 可复现的字符量比较
 

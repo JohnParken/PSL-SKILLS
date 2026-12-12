@@ -50,7 +50,7 @@ Office 高密度中文渲染：[首批修复与验证](maintenance/rendering/hig
 | [tl-pptx](skills/tl-pptx.md) | 20261211.2135.1502 | 完整原生能力与安全入口迁移；纯离线本地执行且无浏览器渲染预览，支持只读有界 `inspect`（可显式省略本地附件链接）、批量文本测量/SVG 预检、`quick` JSON 速览、SVG 新建/完整 builder/导入、工作区 SVG 读取与副本、重建，保留模板和普通备注，移除旁白/字幕/视频及旧布尔轮廓残留。 |
 | [skill-development-standards](skills/skill-development-standards.md) | 20261130.1600.4911 | Skill 维护规范与静态检查器；结构检查不能替代真实业务、视觉或宿主验收。 |
 
-分层回归：兼容 Python 运行 `tools/run_all_tests.py`；完整验收用 `--include-tl --include-runtime --tl-python` 指向已装锁定依赖的维护解释器，并按 TL-PPTX 独立验收预置 `TL_PPTX_TEST_VENV`。标准库套件仍使用 `-I -S -B`，TL 源码与依赖型验收驱动使用 `-I -B`；独立包测试仍按各自生产条件启动子进程。未经选择或缺依赖的套件须核对 `not_run`。
+分层回归使用兼容的 Python 运行 `tools/run_all_tests.py`，默认串行，`--jobs 4` 可并行执行独立套件。完整验收用 `--include-tl --include-runtime --tl-python` 指向已装锁定依赖的维护解释器，并按 TL-PPTX 独立验收预置 `TL_PPTX_TEST_VENV`。标准库套件使用 `-I -S -B`，TL 源码与依赖型验收驱动使用 `-I -B`，独立包测试仍按各自生产条件启动子进程。已选套件全部跳过会失败，未经选择或缺少可选依赖的套件见 `not_run`。变更驱动检查使用 `tools/precheck.py`，可选 `--skills`、`--all`、`--with-tests` 和 `--json`。预检独立检查变更 Python 的语法，有 Python 变更且 Pylint 不可用时报告 `incomplete` 并退出非零。
 
 ## 整体架构图
 

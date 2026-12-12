@@ -58,12 +58,14 @@ PSL-SKILLS/
 ├── packaging/runtime-manifests/    # 每个 Skill 的显式发布文件白名单
 ├── tools/                         # 仓库构建、检查和测试入口，不随业务包分发
 ├── tests/                         # 跨 Skill 回归、发布验收与测试样本
-│   └── fixtures/docx/             # 原 skills/ 根部的七个跨技能样本
+│   ├── fixtures/docx/             # 原 skills/ 根部的七个跨技能样本
+│   └── probes/                    # 独立维护探针，不随业务包分发
 ├── docs/
 │   ├── README.md                  # 当前版本与功能索引
 │   ├── skills/                    # 架构及功能说明
 │   ├── maintenance/<name>/        # 不随包的历史验收与维护证据
 │   ├── validation/                # 项目重组/发布证据与历史包指纹
+│   │   └── legacy/                # 已归档且保持原字节的历史快照
 │   └── packaging.md               # 项目边界、构建与验证命令
 ├── dist/                          # 生成物；不纳入 Git
 │   ├── runtime/                   # 新运行 ZIP 与逐包发布清单
@@ -126,29 +128,7 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 
 ### 通用与专业写作（general-writing）
 
-原 `bank-writing` 已正式更名为 [general-writing](skills/general-writing/SKILL.md)，新增 7 份通用写作与语感按需参考（`workplace-general.md`、`new-media-content.md`、`business-proposals.md`、`technical-and-longform.md`、`english-and-bilingual.md`、`creative-and-public-speaking.md`、`humanize-and-style.md`），合并收敛了 `length-check.md`、`summary-and-imitation.md`、`business-topic.md` 三份碎片参考，并将公共操作页及月报/经营复盘解耦为通用与银行双模底座；新增 3000+ 字长文分阶段共创门控、个人风格锚定（Voice 画像）、轻协议/招投标偏离表及即发类干净正文+文末【待核与补充建议】分级交付，同时扩展支持 `tl-docx` 与 `tl-pptx` 双格式授权交接。
-
-读取 [general-writing](skills/general-writing/SKILL.md) 完成经营解读、构思、起草、改写、整合或审校。月报任务先判断是否需要新经营判断：根据数据总结表现、找亮点/拖累或增长机会，即使只要三句话，也读取 [独立月报参考](skills/general-writing/references/monthly-report.md)；仅提炼原文结论要点走摘要，压缩并改写原稿走编辑，按已确认结论写工作总结才走综合写作。月报分析与成稿由独立参考完成；只在复杂分解需要时追加经营分析，不把纯摘要或润色升级为分析。
-
-写作指导先核对受众、决策目的和证据，区分事实、假设、建议及已批安排；不以合规措辞粉饰风险，不套用未核验准入或制度阈值。文种最小要素与三级审校见[专业写作增强说明](docs/maintenance/bank-writing/professional-writing-20261114.md)。
-
-经营分析依次核对口径、比较基期、贡献与拖累、增长质量及用户需要的机会；区分数据事实、计算结果、原因假设与建议。批量表格计算按需由宿主定位已有 XLSX/ET 公开能力，保留来源、缓存和部分结果限制，不新增计算引擎或强制依赖。当前独立月报路线、合成演练与未验证范围见 [月报写作增强验收](docs/maintenance/bank-writing/monthly-writing-20261114.md)。
-
-非月报经营复盘按实际频率比较本期与前一可比期间，月报仍明确对比上月。常见邮件直接使用通用页的场景结构表；详细示例可选，客户服务/投诉专业内容按需追加。邮件示例均注明合成素材并保留审批、部署、收益与单据审查的证据边界，见[本轮精修验收](docs/maintenance/bank-writing/period-email-refinement-20261115.md)。
-
-摘要、参考范文仿写和先摘要再仿写按需读取专项参考；组合页只保留阶段与事实交接，不把范文摘要当成目标事实，也不保证素材已核实。范文与目标事实分开，摘要保留关键限定，严格篇幅实际计数，直接交付文本。
-
-用户授权导出 DOCX 或转演示文稿 PPTX 后，将终稿、标题层级（或分页大纲与讲者备注）交给 `tl-docx` / `tl-pptx` 生成。经确认的无章节稿保留原结构。导出后按实际回执核对归档状态。目标技能不可用时保留正文并说明限制。[DOCX/PPTX 交接规则](skills/general-writing/references/docx-handoff.md)
-
-业务参考按实际证据区分金额口径、交易特征、审计状态与审批权限；制度、工时、会议、活动和项目排期示例不作统一规则，规划中的服务与接口不默认已部署。仿写可保留目标素材独立支持的同名实体与数值，不凭范文补事实。对外文稿核对承诺与披露边界，排名证据不自动证明宣传用语合法，共情也不代替责任认定。修订与合成任务验证见[参考证据边界验收](docs/maintenance/bank-writing/reference-evidence-refinement-20261115.md)。
-
-基于稳定版本的[草稿、正式稿与高压场景验证](docs/maintenance/bank-writing/pressure-scenarios-20261115.md)覆盖一句话/无素材模板、关键缺口可见性、粉饰事实、越权赔付和跨任务污染，并配正常润色、建议与共情对照。保存9组13轮真实Codex合成输入输出与主代理评阅；仓库静态检查和真实DeepAgents未执行状态分别记录，本轮未增加写作规则或运行脚本。
-
-前次多轮编辑升级的同素材新旧执行、匿名评阅和读者检查见[写作评测记录](tests/bank_writing_upgrade_evaluation/summary.json)，结果包含持平与退步。摘要与仿写三路径的完整输入输出、计数和内容检查、独立评阅及本地分发校验见[专项评测记录](tests/bank_writing_summary_imitation_evaluation/summary.json)。两组记录均限于虚构场景，不等同于宿主自动触发验收；当时在 macOS 实测，云端 Linux 与 Windows 未验证。
-
-描述调整时的独立选择模拟见[描述评测记录](tests/bank_writing_description_evaluation/summary.json)，不代表宿主自动注册或触发验收。当前入口还包含按任务直达参考与归档交接约定；纯文本写作本身不触发文件归档。
-
-[错别字核稿](skills/general-writing/references/typo-review.md)和[党建核稿](skills/general-writing/references/party-building-review.md)均可独立使用；混合核稿先逐段查基础文字，再只核相关党建句段；普通起草不预载。党建核稿还对照《人民日报》、学习强国所载正式文件和新华社通稿，核对主体、动词、引语归属及稿件所指的年份。能裁定的给出处和最小修改，原文不足的保留原句并指出待核段落。专项按需读取，无需运行脚本。[党建核稿规则](skills/general-writing/references/party-building-review.md) · [原文出处](docs/skills/general-writing.md#党建核稿的原文依据)
+面向通用、专业及银行材料的起草、改写、摘要、仿写与审校；按任务选择参考，事实和来源以输入及证据为准。详见 [Skill 入口](skills/general-writing/SKILL.md)、[能力说明](docs/skills/general-writing.md)和[原导读与历史证据](docs/maintenance/history/repository-guide-20261211.md#通用与专业写作general-writing)。
 
 ### 多源表格填报
 
@@ -187,55 +167,11 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 
 ### WPS 文字（.wps/.rtf）
 
-独立入口见 [wps](skills/wps/SKILL.md)。简单读取、含署名和日期的通知创建及按段落号修订只需主入口；其他任务按操作直达参考，不递归预读全部指南。支持读取受限的 WPS 文字/RTF、内容重排编辑，以及生成 RTF 文档（可使用 `.wps` 后缀）和将 DOCX 导出为 WPS 兼容格式。生成结果默认使用 `.wps` 后缀，用户显式请求 `.rtf` 时保留；内容仍是 RTF 流，回执明确标注，不能称为金山原生 WPS 二进制。首次操作按任务类型分别自检：
-
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_wps.py" --check
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/run_wps_task.py" check
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/export_wps.py" check
-```
-
-默认 content 返回全文结构 JSON；纯文本、大纲或章节切片须显式 --reading-mode standard，不能当全文；RTF 全文纯文本按顺序包含表格，JSON 的 text 保持段落口径，表格及顺序见 tables/blocks；超限及不支持的筛选不会静默冒充完整结果。可选 `--max-output-bytes` 为有界视图增加真实 UTF-8 JSON 字节预算，保留完整诊断及源绑定续读，详见 [有界读取](skills/wps/references/bounded-reading.md)；创建命令和共同边界见 WPS 主入口，编辑/导出按需加载其直达参考；仅创建支持 `--compact-receipt`，不省略现有 partial/警告。文字入口仅处理受支持的文字文档。纯 Python 工作流无需第三方包；系统安装 LibreOffice 时可选择二进制导出后端。读取及导出退出码 3 表示 `status=partial`，须保留已读内容、降级原因和缺口诊断。输入按内容识别，`.doc` 内装 RTF/OOXML 仍可读取；创建/重排/纯 Python 导出只写 `.rtf/.wps`，`.doc` 必须实际取得 MS-DOC 字节。`auto` 仅对 `.wps` 允许明确标记的 RTF 回退；检查与回读不能证明视觉或原生格式完整性。
-
-格式核稿使用 `--profile review` 获取 MS-DOC 文档和分节基线、角色主格式、偏离及专项证据；使用 `--profile review-details --paragraph-range START:END` 追查指定段落和字符 run。两者均可无损续读并保留未确认项。 [核稿读取契约](skills/wps/references/review-reading.md)
-
-默认 content 保留 MS-DOC 的表格分组、可确认的横向和纵向合并、绘图文字及组内文本框关联；图表保存值默认读取；直接段落属性和 PNG 须显式 `--reading-mode maximum`。`binary_images` 返回存储 PNG 元数据，显式加 `--include-image-bytes` 可取得有界原始字节。`binary_charts` 返回可定位的图表缓存及缺值范围，外部工作簿只记录引用状态。 [最大化读取](skills/wps/references/reading-assessment.md#最大化读取模式) · [图表缓存](skills/wps/references/binary-shapes.md#存储图表缓存)
-
-WPS 图表读取新增保存值展示：按分类索引对齐原始数值与简单百分比/小数格式，逐字段报告缺失，保留缓存来源和未刷新标记。不得自动访问外部工作簿、反算缺失计数或把存储系列当成已验证的视觉系列；不做图片 OCR。合法内嵌 XLSX 可按明确单行/列引用补读已存值，不覆盖图表缓存；外链、缺失单元格和不支持格式保持明确缺口。
-
-WPS CLI 默认 content 返回精简有用内容，显式 `--profile full` 保留详细结构；Python `read/read_bytes` 保持原机器接口。content 默认有界读取支持的二进制及 OOXML 图表保存值，跳过 PNG 和非必要布局明细；maximum、standard 显式选择时维持原详细输出。OOXML/RTF 按结构返回正文与表格顺序，不按文字盲删重复；二进制存储文字与结构表格仍可能重复。修订存储视图不混入当前正文，无法确认当前视图则明确 partial。两种全文模式均支持无损分片，游标绑定源、模式和投影；片段须收齐重组。仍完整解析，CFB 流物化及 OOXML/RTF 双视图尚未优化，不宣称流式解析或内存/Token 降幅；不做 OCR、渲染或缓存重算。创建/编辑/导出内部回读保持 standard。
-
-读取容错：OOXML 主文按合法包关系定位；独立附加部件损坏保留正文和其他可读内容，standard 未请求的关联文字明确提示。公式、未知块内容与损坏位置保留诊断。MS-DOC content/maximum 对已分类的独立映射/文字损坏返回部分结果；安全、资源及共享结构错误不放宽。content/maximum 支持完整 JSON 或 [全结果无损分片](skills/wps/references/maximum-pagination.md)，不把仅正文分页当完整附加区域读取。
-
-WPS 新建公文与 TL-DOCX 使用相同的默认页边距，上下 25.4 mm、左 31.7 mm、右 26.2 mm。正文使用仿宋 16 pt 与 Times New Roman、固定 28 pt、首行缩进 2 字、段前段后 0 pt。默认页眉页脚留白并关闭页码。未明确要求新页时自然分页，保留用户显式配置。RTF与OOXML不是同一格式，不保证字体回退或跨阅读器分页一致；现有DOCX→RTF导出不解析完整样式继承，不作为统一排版的捷径。仓库公文预设回归见 [测试](tests/test_wps_docx_official_parity.py)，350项历史测试结果、缓存告警与未验证范围见 [排版对齐记录](tests/wps_docx_official_alignment_20261104.json)。后续 DOC 回读与格式匹配修复的377项 WPS、2项对照测试、8份已有输入回归及真实二进制导出未通过的范围，见 [导出契约验证](tests/wps_export_contract_validation_20261104.json)。默认 `.wps`、显式 `.rtf` 的命名与回读回归见 [后缀验证记录](tests/wps_default_suffix_validation_20261104.json)。
+使用标准库读取 WPS/RTF 与受支持的旧 DOC、创建 RTF 内容，并进行受控重排和 DOCX 导出；保留格式缺口和 partial 诊断。入口、支持范围与命令见 [WPS Skill](skills/wps/SKILL.md) 和 [WPS 说明](docs/skills/wps.md)；原详细导读见[历史归档](docs/maintenance/history/repository-guide-20261211.md#wps-文字wpsrtf)。
 
 ### WPS 表格（.et/.ett）
 
-CLI 默认有界内容读取 `et_content_page_v1`（100条记录，字符/UTF-8字节均32768），显式 `--all-content` 使用完整 `et_content_v1` 投影，超出 stdout 预算时以 `--output` 导出；默认页及可续读记录保留文字、保存值、缓存状态、数值含义、合并、批注/超链接和覆盖诊断，省略样式/绘图/原始二进制证据。需要原始完整 schema 时用 `--profile full`；Python API、分析与跨技能协议仍默认原 schema，不将内容投影作为原工作簿交接。BIFF 内容路径不构造不必要元数据 hex，安全扫描与预算不省略；其余路径仍完整解析后投影；默认分页每页仍重扫，不承诺普遍降低解析内存或时间。续读优先安全逐参数使用页内 `next_arguments`（同一原输入，保留entrypoint/mode/范围/预算），手动时显式使用 `--content-page --cursor`；旧视图参数未带 `--content-page` 时保留原 `wps_read_view_v1`。
-
-真实扩样（2026-11-12）：通过 Edge 新下载五个政府发布方的 8 份 ET 原件，599 个非空保存值（含 83 个缓存）、712 个空白及 102 处合并核对一致；发现并修复一处共享公式 cUse=0 的兼容性缺口，保存值未丢失。详见 [本轮审计与限制](docs/maintenance/et/edge-real-samples-20261112.md) 与 [专项修复](docs/maintenance/et/shared-formula-zero-use-20261112.md)；这不是完整格式或 WPS 版本认证。
-
-独立入口见 [et](skills/et/SKILL.md)。离线提取工作表、单元格保存值与公式缓存；使用实际文件结构识别 BIFF8 或 OOXML 子集。支持候选表头区域预览，还可对指定区域按物理行号排除行、筛选、排序、去重、做列统计和分组汇总，并返回统计质量报告，输出派生 JSON；不重算公式，不修改原表，也不转换办公文件。可安全定界的非单元格元数据异常保留证据并继续；损坏图表和重复数据段恢复明确可读值，同时报告覆盖歧义，图表缓存不冒充单元格。BIFF8 Note 批注与 HLink/HLinkTooltip 元数据分别返回在 comments/hyperlinks，目标不解析、不跟随。重叠合并不阻断普通统计；加密、安全和硬资源边界仍保留。概况大诊断可显式摘要，不能代替完整读取。当前实现、xlrd 样本对照与验收限制见 [兼容读取补强记录](docs/maintenance/et/compatibility-recovery-20261111.md)。
-
-```console
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_et.py" --check
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/read_et.py" ./input.et
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/analyze_et.py" --check
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/analyze_et.py" ./input.et --sheet "数据" --range A1:D8 --preview
-"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/analyze_et.py" ./input.et --sheet "数据" --range A1:D100 --header-rows 1
-```
-
-尚不确定表头时，先用 `--preview` 查看明确矩形内的物理位置、空白/缺失、保存缓存与合并锚点，再选择表头和数据范围。预览返回独立 `et_table_preview_v1`，不推断表头、不填值、不计算统计；默认最多 10 行，分页和遗漏见 [表头区域预览](skills/et/references/table-preview.md)。
-
-区域内穿插已确认的小计、总计或重复表头时，可在 `--query` 的 JSON 中用 `exclude_rows` 列出原始物理行号；不自动识别这些行。排除项必须位于所选数据行内，结果保留原始行号和单独的排除计数；被排除的合并锚点不会向其他行填充标签。选区诊断与最终匹配数据数量分别报告，排除行不会隐藏源 partial。
-
-分析默认排除公式参与计算；显式选择缓存政策才使用已保存缓存，错误或缺失缓存保留诊断，不补零。合并区域默认不填充；可显式填充普通文本标签并记录来源，数字和公式标签不扩散。统计覆盖全部匹配行，行与分组预览有界，源 partial 不升级为完整成功。筛选、排序、去重、分组等查询及限制见 [统计与结果表处理](skills/et/references/table-analysis.md)。
-
-基础表头和统计可按入口直达 [基础统计](skills/et/references/basic-statistics.md)，复杂筛选/排序/分组再读完整查询参考。读取、预览和分析可选 UTF-8 字节预算；分析分页保留全区域统计、质量分母、覆盖及绑定游标，不以返回页缩小计算范围。
-
-分析的 `quality_report` 覆盖全部匹配数据，报告数值纳入/排除分母、缺失与缓存状态、有界位置样本、表头标签及分组覆盖；样本截断不缩小统计范围。它是事实诊断，不是业务正确性评分，也不证明公式缓存最新；仍需保留源 partial 和选区诊断。字段与边界见 [统计质量报告](skills/et/references/table-analysis.md#统计质量报告)。
-
-退出码 0 表示当前声明范围的操作完成；退出码 3 保留结果，读取/预览保留源诊断，分析同时保留源诊断和 `analysis_issues`；退出码 1 表示读取、查询或资源失败，退出码 2 表示参数错误。
+ET 只读提取支持的保存值、公式缓存、表格与图表内容，提供有界预览、分析及统计，不重算或写回。操作与覆盖边界见 [ET Skill](skills/et/SKILL.md) 和 [ET 说明](docs/skills/et.md)；原详细导读见[历史归档](docs/maintenance/history/repository-guide-20261211.md#wps-表格etett)。
 
 ### OFD
 
@@ -334,6 +270,8 @@ print(version)
 ## 开发验证
 
 维护中的业务主流程保持各自声明的依赖边界，不将维护工具依赖混入独立包。每次功能或代码优化，必须检查并同步相关 README、docs、架构/流程图、示例和验证记录，核对 description、正文、引用说明、依赖及实际 CLI 行为；无需文档变更时说明已检查及原因，不强制无关改动。结构检查不能替代能力与证据核对。
+
+本地可用 `python3 -I -S -B tools/precheck.py` 检查工作区改动。可选 `--skills <名称...>`、`--all`、`--with-tests` 和 `--json`。预检拒绝链接路径，并独立检查变更 Python 的语法。有 Python 变更且 Pylint 不可用时，报告 `incomplete` 并退出非零。分层回归 `tools/run_all_tests.py` 默认串行，可用 `--jobs 4` 并行。已选套件全部跳过会失败，未选或缺少可选依赖的层见 `not_run`。
 
 从仓库根运行文档防漂移检查及其回归：
 
@@ -450,167 +388,4 @@ OFD 政务原件相关验收证据已因既有 Library scope 拒绝撤回，不�
 
 ## 历史维护与验收记录
 
-以下日期化记录保留各轮版本、测试数、平台及发布状态，后续源码变更不回写历史事实。当前使用以本文前半部、各 Skill 主入口及 [当前架构文档](docs/README.md) 为准。
-
-## 三技能上线修复（2026-10-29）
-
-本次版本为20261029.2043.2946。bank-writing明确素材指令边界及按需导出，保持纯文本交付；DOCX明确简单占位符和已支持的结构验证范围；XLSX明确公式子集与编辑边界。三个description均为100–150字符，人工核对适用/不适用场景；未声明已完成新版模型触发评测。
-
-XLSX十个受支持写文件CLI在业务处理前检查输入、配置和输出路径；DOCX读取/兼容生成与五类编辑CLI检查任务文件路径，公开生成交付及标准runner同时检查图片资源路径。拒绝绝对路径、父目录、符号链接组件及输出输入别名。低层库仍保留显式路径能力，调用方负责任务隔离；不是同权限恶意并发写者沙箱。
-
-路由配置诊断默认关闭，开启时只输出是否配置和脱敏标记。XLSX 运行器同进程调用写入入口，保留退出码及通道省略记录，不回显任意stderr或无效JSON正文。清理仅覆盖登记项；DOCX新建、受控编辑和XLSX配置runner在业务验收后删除本轮中间文件及清单，归档失败/跳过也收尾。保留材料可能含业务数据，归属核实及宿主留存策略不可省略。
-
-
-本轮验证记录：[上线修复与分发包验收](tests/production_readiness_20261029_20432946.json)。源码回归共579项通过；运行平台为macOS/Python3.12.14，不能替代目标Linux生产宿主验收。
-
-## 最终收尾规则（20261029.2053.4764）
-
-任务结束时必须清理本轮全部中间文件，包括脚本、配置、回读结果、日志、暂存、锁、回执和清单；仅将当前与历史交付物作为任务生成的留存文件。用户原件、主文件与其他任务文件仍受保护，不属于可删除中间文件。创建前完整登记，普通内部暂存由创建函数收尾；生成或编辑失败后，待生产进程退出立即按原清单清理归属明确且安全可删的临时项，不因可能重试而保留。删除失败、仍占用、身份变化或状态不明时保护相关文件并报告收尾未完成，不扫描删除未知文件；再次生成从原始输入建立新任务。
-
-自动DOCX新建/编辑与XLSX在主文件验收后，即使归档失败/跳过也清理。公共CLI clean最后删除清单；底层cleanup_task只是内部阶段，最终API使用finalize_cleanup。清单删除后不能继续resume/clean；实际残留返回cleanup_incomplete，DOCX与XLSX自动入口退出3，不能把主文件成功当成收尾完成。
-
-本版验证记录：[最终清理与发布包验收](tests/terminal_cleanup_20261029_20534764.json)。macOS/Python3.12.14源码回归581项通过，4个Skill严格检查通过；只读解压目录56项回归通过，执行前后安装文件哈希一致，4个ZIP的CRC与源码逐字节核对通过。目标Linux生产容器、Windows、真实宿主回传/下载、强杀与宿主崩溃恢复、Office视觉验收、模型触发评测及专用命名检查器未验证。
-
-## 失败立即清理（20261029.2101.4877）
-
-生成或编辑失败、子进程超时也自动清理本轮脚本、配置和清单，不再默认保留待重试材料；重试从原始输入重新建立任务。原失败退出码保留。用户原件及已有交付物不删除；锁占用、归属变化或删除失败明确报告清理未完成。旧版retry协议仅用于历史中断状态兼容，不是新任务失败策略。
-
-本版macOS源码回归575项通过；四包严格检查、CRC和源码逐字节比对通过；只读解包回归58项通过，安装内容哈希未变。验证证据：[failure_cleanup_20261029_2101_4877.json](tests/failure_cleanup_20261029_2101_4877.json)。Linux生产容器、Windows、真实宿主回传和强杀恢复、Office视觉验收、模型触发及专用命名检查仍未验证。
-
-## 任务路径专项复核（20261029.2106.1859）
-
-扫描全部7个Skill的98份Markdown，并核对相关入口实现。修正DOCX虚设输入子目录的示例及图片基准的入口歧义；写作、DOCX、XLSX明确工作目录始终为宿主确认的`./`，仅按真实附件路径使用子目录，不为示例创建或切换输入目录。运行时代码未改动，三个description能力与触发范围未变。
-
-全部7个Skill严格检查通过，8项路径回归通过；从测试任务根目录实际验证兼容CLI、字典API与标准stdin入口均读取根目录图片并生成DOCX，输入未变，无虚设输入子目录或辅助文件残留。三份新ZIP的CRC及源码逐字节核对通过。详见[路径审查证据](tests/task_path_audit_20261029_2106_1859.json)。仅macOS验证，未做生产Linux/Windows或真实模型路径选择评测。
-
-## 最终发布包复核（20261029.2109.3562）
-
-原三个2106发布包均与当时源码完全一致。复核修正DOCX失败重试/清理的残留旧说明、归档暂存位置说明，以及XLSX部分计算或无配置调用时归档残留可能误报清理完成的问题；DOCX/XLSX更新为20261029.2109.3562，纯文本写作包保持20261029.2106.1859。描述能力与触发范围未扩大。
-
-最终三个包完整成员、CRC与源码逐字节一致；源码及解包严格检查通过。只读安装目录执行DOCX258项、XLSX302项回归全部通过，2项共享实现一致性检查通过；安装文件哈希未变。成功、失败、超时及清理拒绝分别核对，不将cleanup_incomplete视作完成。写作包不生成本地中间文件；旧CLI及调用方自建辅助文件仍需显式登记收尾。验证限macOS，生产Linux/Windows、真实宿主回传下载、强杀恢复、Office视觉验收、模型选择与路径理解、专用命名linter未验证。详见[最终复核证据](tests/prelaunch_final_20261029_2109_3562.json)。
-
-## 工具调用故障规避（20261029.2116.5828）
-
-业务 Skill 的脚本执行示例采用 `execute(command=完整命令)`；宿主需提供可执行后端，完整提交 stdin 并按实际回传核对结果。没有执行能力时停止并报告，Python API 与协议接口仍保留原契约。
-
-
-针对用户提供的五类历史故障，更新三个Skill的调用与结果读取说明：阻止空参数调用、JSON改正后才重试、任务临时文件仅用./、退出3按完整摘要区分业务与清理、大结果引用使用指定读取工具。宿主侧需实现call_id去重、完成参数后再调度、非零退出完整回传及明确文件可见性；未声称这些宿主问题已由文档修复。运行时代码未修改，描述能力与触发范围不变。
-
-严格检查与34项相关回归通过；实际验证错误列表JSON在生成前拒绝且无残留，文档中的合法列表和解码后的heredoc命令生成通过，保留产物并清理辅助文件。三个ZIP完整成员、CRC及源码字节一致。仅macOS本地执行，不替代真实execute/read_file隔离、重复注入、模型调用成功率或生产Linux验收。[验证记录](tests/tool_stability_20261029_2116_5828.json)。
-
-大结果读取契约（20261029.2119.1860）：按用户确认，三个Skill统一明确`/large_tool_results/`必须由`read_file`读取；不可用时报告缺口，不回退到execute/Python/Shell。严格检查及三个ZIP完整成员、CRC、源码字节核对通过；仅文档变更，未执行真实宿主read_file调用。
-
-## 复杂JSON调用模板（20261029.2126.3558）
-
-简单JSON可直接写；复杂JSON使用Python dict/list与json.dumps序列化。DOCX/XLSX提供经过验证的源码和完整execute调用表示，默认Python源码及JSON均走stdin，复用既有runner，不新增运行时生成器。写作仍为纯文本，导出时交接DOCX模板。实际保存Python临时文件时创建前登记，由外层等待退出后在成功、业务失败、序列化失败及语法错误下seal/clean，不自删、不用成功条件链跳过清理。
-
-7项模板测试覆盖20个子场景，源码和只读解包均通过；另34项现有清理/边界回归通过。三个Skill源码及解包严格检查通过，ZIP完整成员/CRC/源码字节一致，安装内容哈希未变；运行时Python与上版逐字节一致，描述触发范围保持不变。验证为macOS，生产Linux/Windows、真实宿主与模型效果、强杀清理及专用命名linter未验证。[验证记录](tests/complex_json_templates_20261029_2126_3558.json)。
-
-上线前复核（20261029.2132.0838）：修正DOCX复杂JSON模板缺失official主题、旧失败收尾retain/retry示例、旧JSON非独占落盘示例，并移除XLSX模板中误带的DOCX专用说明。复杂输入统一引用已验证的Python序列化模板；临时文件成功和失败均收尾，清理受阻仍如实报告。DOCX/XLSX更新包，写作保持20261029.2126.3558；原有修改及历史包保留，三个最终包完整成员、CRC和源码字节一致。三个源码及只读解包严格检查通过；模板7项/20子场景在源码与最终解包均通过，两项生命周期副本一致性检查通过；本轮只读解包完整回归DOCX 258项、XLSX 302项通过，随后仅补充文档，运行时Python字节未变。description适用范围人工复核无须调整。macOS结果不替代云端Linux验收；真实宿主execute/read_file、模型路由、强杀或宿主崩溃清理、Windows及命名linter未验证。详见[复核记录](tests/prelaunch_review_20261029_2132_0838.json)。
-
-## 路径与自检规范标准化及仓库适配器（2026-10-29）
-
-规范与测试演进更新为 20261029.2024.0082。统一全仓库 7 个 Skill 共 98 份 Markdown 的 `<skill-root>` 资源路径占位符说明，禁止内部使用相对 Markdown 资源链接。
-
-实现了仓库级回传适配器 [run_skill_check.py](tools/run_skill_check.py) 及自检回归 [test_self_check_contracts.py](tests/test_self_check_contracts.py) 与 [test_check_execution.py](tests/test_check_execution.py)。支持 8 个环境自检入口，统一回传 `execution_status`、`stdout`/`stderr` 分离通道、真实 `exit_code` 及 `check_kind=environment artifact_validation=not_run` 契约，防止模型将环境通过误判为业务产物验收。
-
-## WPS DXF 记录校验与格式增强（2026-10-29）
-
-支持 MS-XLS 0x088D DXF（差异格式）标准结构校验与属性保留，新增 [test_wps_dxf.py](skills/et/scripts/test/test_wps_dxf.py) 与 [test_wps_dxf_integration.py](skills/et/scripts/test/test_wps_dxf_integration.py)。WPS 电子表格在读取时将 DXF 记录保留于元数据，不将格式混入单元格值，不将其误判为 WPS 私有记录。WPS 技能全量 424 项回归测试通过。
-
-## 同名保护与递增版本命名（20261029.2203.2365）
-
-
-源码回归 591 项通过（DOCX 269、XLSX 304、公共生命周期 16、来源一致性 2）；三包严格检查、CRC、源码逐字节核对及只读安装回归 52 项通过，安装内容哈希未变。description 能力与适用范围人工核对后保持不变。验证为 macOS/Python 3.12.14 和隔离合成样本，未执行云端 Linux/Windows、真实生产宿主、Office 视觉或模型触发验收；专用命名 linter 不可用。新版本三包保留于 skills 目录，旧包未覆盖。证据：[同名保护验收](tests/archive_collision_20261029_2203_2365.json)。本轮主代理完成实现、审查与验收，未调用子代理。
-
-
-### Skill 层按需加载优化验收
-
-XLSX 简单静态创建改为单入口闭环，WPS 保留读取/基础创建并按任务直达低频参考；不修改 Deep Agents 加载机制。评测方法及真实宿主复验清单见 [加载评测说明](tests/skill_loading_benchmark.md)，当前静态计划见 [读取快照](tests/runtime_loading_profiles.json)，上一轮 XLSX/WPS 的 macOS/Linux 回归、独立复制及公开样本核对见 [上一轮验收记录](tests/skill_loading_validation_20261107.json)。字符/字节变化不是 token 节省；真实模型路由与 provider usage 尚未测量。
-
-
-### 有界读取与跨表迭代
-
-- ET 按概况、矩形预览、直接区域统计、完整证据分流；有界参考仅描述电子表格，不再示例 WPS 文字。
-- DOCX 入口明确 compact 表格默认仅前两行、`--tables rows` 与 `next_block` 续读。保留原安全、归档与创建约束；入口7458字节，静态回归上限从7000调整为8000并增加完整性断言，字节不是token。
-- PPTX inspect 保留原完整默认，新增 summary、slides、notes、UTF-8字节预算和整页续读。未选页、关系和媒体仍全包检查；超大单页明确拒绝，不静默截断，源partial继续退出3。
-- table-workflow 新增 names 单文件有界表名发现及SHA绑定续读；inspect继续保留原最多8表预览。XLSX公开接口v1增添address_many，每批最多10000地址；新workflow明确要求该能力。金额舍入复用既有evaluate_many，保留Decimal和错误边界。
-
-计划加载评测扩展至39个场景，包括PPTX、跨表、ET直接统计、OFD创建和partial。新能力的baseline缺口单独注明，静态读取计划、工具输出和RPC测试不替代真实模型路由或token计量。本轮验证范围和限制见 [迭代验收记录](tests/skill_reading_iteration_validation_20261107.json)。该记录保留当时验收快照；后续源码分批发布不更新发布ZIP。
-
-
-### 大表写入与跨进程传输优化
-
-XLSX 的 create/patch/calculate 使用单次操作内的行与单元格索引，操作结束即丢弃；非规范DOM结构沿用原查找路径，保留插入、错误和非目标保护规则。公开接口v1增添 typed_values 与 open_metadata，ET增添metadata；旧操作不变。table-workflow的目标键批量转换、names元数据路径显式协商新能力，完整解析/安全校验、SHA、partial及公式缓存门禁保持。
-
-同输入基准与本轮真实样本/平台/独立部署范围见 [大表优化验收](tests/large_workbook_optimization_validation_20261107.json)。耗时与字节是指定样本的维护测量，不是通用加速或token保证；未修改Deep Agents或替换发布ZIP。两份验收记录中的 publication 字段均为各自 checked_utc 时的历史状态，不代表后续 Git 发布状态。
-
-
-## Skill 级 Deep Agents 适配补强（2026-11-07）
-
-本轮只维护 Skill、说明与仓库验收工具，不修改 Deep Agents 宿主或加载机制。WPS 有界读取只说明文字能力；当前十技能中文正反与混合场景使用人工能力边界期望，历史四技能模型选择记录原样保留，不将新期望称为模型准确率。
-
-DOCX 新增可选 UTF-8 字节预算及源/参数绑定续读；ET/WPS 输出支持可选字节预算，ET 预览与分析使用明确的 has_more、覆盖和绑定游标，保留旧默认契约、源 partial、全区域统计和质量分母。新预算计算实际 JSON 与末尾换行，元数据或单块无法容纳时明确失败。XLSX 专项从入口直达共同契约与命中参考，ET 表头/基础统计独立成页，四个易混淆入口重新划分文本、原生格式、兼容处理与自动收尾职责。
-
-加载快照仍为计划读取，不是实际模型轨迹；新增新旧快照哈希与路径集合过期检查，旧快照保留历史副本。当前人工期望见 [当前选路场景](tests/skill_selection_current_cases.json)，复现与边界见 [加载评测说明](tests/skill_loading_benchmark.md)。最终自动回归见 [本轮统一验收](tests/deepagents_adaptation_validation.json)，真实样本、只读独立安装与组合流程见 [独立验收详情](tests/deepagents_adaptation_acceptance_details.json)。这些记录区分通过、失败与未验证；字符/字节不是 token，真实宿主 usage 和未执行平台不作通过声明。该验收记录反映当时仅本地修改、未提交和未推送的状态；后续分批发布验收见下节，历史发布 ZIP 未替换。
-
-## 归档提示更新（2026-11-07）
-
-本次九个业务 Skill 版本为 20261107.1943.5370。完整归档成功即提示“归档完成”，无需等待后续宿主映射确认；部分、失败、跳过及未知按真实结果报告，不宣称已验证上传或展示时效。纯文本/stdout 不虚构归档。
-
-验收见 [归档提示统一验证](tests/archive_notice_validation_20261107.json)：macOS 上 2209 项回归通过，9 份无缓存独立副本 strict 通过；源码目录已有 WPS/ET 缓存告警保留，未清理未知文件。该记录中的未提交、未推送为当时的历史状态，后续 Git 发布单独记录；未更新发布 ZIP，上传及展示时效未验证。
-
-## 分批发布验收（2026-11-07）
-
-按读取分页、任务路由、归档契约、评测证据四批整理；前三批分别为 `4cae8b3`、`d387e86`、`a21b30a`。每批从精确暂存树重算加载快照并执行对应检查，不改写用户工作区来拆分提交。最终 57 个计划读取场景快照为 fresh；历史快照原样保留并预期为 stale。
-
-本次最终组合在 macOS/Python 3.12.12 上执行 28 个测试进程，共 2282 项、0 失败、0 跳过；14 项嵌套预算执行另记，不重复计入总数。九份干净副本 strict 通过，八个只读生产安装的十一项自检通过，跨技能副本与独立归档行为在回归中覆盖。原工作区 WPS/ET strict 仍因原有缓存分别产生 56/70 项警告，未删除或提交这些缓存。详细证据见 [分批发布验证](tests/batched_publish_validation_20261107.json)。
-
-保留历史 OFD 验收目录和两份归属不明旧报告为未跟踪，不提交真实样本、不替换 ZIP。Linux/Windows、真实宿主模型选路与 usage、Office 视觉、云端上传和可见时效未验证；Pylint 未安装，AST/定点格式检查不替代完整 lint。仓库现有 CI 仅由 pull request 或 workflow_dispatch 触发，直接推 main 不等于已通过远端 CI；提交与推送结果以 Git 历史和精确远端 SHA 为准。
-
-## 裸文件名输出分批发布（2026-11-07）
-
-输出约束已按 DOCX/公共归档、WPS/PPTX/OFD、XLSX/workflow、公共文档及证据四批提交：`ebf67ad`、`ff27f9b`、`fdc8765`、`9fcf9fc`。四批普通快进推送后核实当时远端 main 为 `9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`，未强推。随后补正仓库导读的三个旧输出示例及发布基线，增加文档示例回归；补正后的 14 项文档测试及 429 个本地链接检查通过，加载快照仍为 fresh；业务源码和 Skill 版本不变。
-
-提交前重新执行 29 个测试进程，共 2317 项全部通过；十份干净独立副本 strict 通过，当前加载快照 fresh，文档版本与 427 个本地链接检查通过。已保存的 [输出验证记录](docs/output-filenames-validation.json) 中“未提交/未推送”描述的是采样时状态，保留为历史证据；发布结果以 Git 历史为准。原三项未知文件和既有缓存未提交或清理，历史 ZIP 未替换。远端精确提交的 status 与 PR workflow 查询均为空，仓库现有工作流仅由 PR 或手动触发，不能称为远端 CI 已通过。
-
-归档回复展示边界已统一：内部回执用于核验，最终回复及下载链接不得带出归档地址；实际主文件引用仍可交付。范围、检查证据与未验证项见 [归档展示复核](docs/maintenance/artifact-lifecycle/archive-reply-privacy-20261112.md)。
-
-### 最终交付入口与完整性边界
-
-文件写入不是归档完成。业务入口先声明用户最终交付清单，区分工作文件、读取中间结果与最终文件，再验证并收尾；禁止扫描工作目录把所有文件自动归档。
-
-首批办公文件交付使用目标 Skill 的 `--ai-notice`，在正式发布前写入并回读「本内容由AI生成，仅供参考。」。Word/WPS 在每页页脚用五号楷体_GB2312 居中显示，工作簿使用可见说明区，PPTX 在每页角落显示。工作簿限单表或固定模板时用 `--ai-notice-cell` 指向原表可见空格。Word 编辑指定交付名时须把该名传给 `edit` 并核对回执。同一个已核验的文件参与发布与归档；归档重试沿用原发布摘要。
-
-| 场景 | 归档方式与完成条件 |
-| --- | --- |
-| DOCX、WPS、XLSX 的正式创建/编辑/导出 CLI；PPTX 创建/重建 | 正式入口调用随包归档实现；分别核对业务、发布、归档与清理，不以退出 0 代替归档成功 |
-| DOCX 读取落盘 | 用户要求最终交付时用 `--delivery`；普通 `-o` 仍是内部读取结果 |
-| ET 读取落盘 | 用户要求最终 JSON 时使用 `--output 文件名 --delivery`；普通读取中间 JSON 不归档 |
-| OFD 提取 | 只读，结果通过 stdout 返回，无需归档 |
-| DOCX 底层 pack/comment/merge_runs、XLSX 内存 API 或协议 publish | 属内部步骤，不等于完成交付；执行相应验收后显式调用正式收尾，协议 publish 后必须另执行 delivery |
-| 跨表工作流 | XLSX 与审计 JSON 是固定两件最终清单，两件均准备校验好才归档；准备失败保留已生成文件并标记整批未就绪，不擅自作为单件交付 |
-
-`pptx`、`tl-pptx`、`wps` 与 `tl-docx` 的自动归档使用原始已验证发布 SHA-256 校验源文件和完整候选，在独占发布链接前拒绝摘要不符，并保留发布后核验；失败重试传原回执摘要，不重做生成。各技能参考分别见 [PPTX](skills/pptx/references/creation.md)、[TL-PPTX](skills/tl-pptx/references/usage.md)、[WPS](skills/wps/references/delivery.md) 和 [TL-DOCX](skills/tl-docx/references/delivery.md)。
-
-WPS 已声明交付但业务、发布或内部清理未就绪时，返回 failed 与阻塞原因，不能误报 not_required。跨表逐件归档可部分成功，整批完成必须全部核验且没有清理残留；失败时只重试归档，不重新生成覆盖原件。每次归档读取宿主当前 questionId，宿主仍须保证它确为最新轮次。归档目录和子目录不放临时校验文件；云上传及真实模型是否完整执行这些步骤仍需宿主验收，不能由单元测试证明绝无遗漏。
-
-WPS 11 / 12.1 生成的 `.doc` 直接按实际内容读取，不以应用版本或扩展名代替格式判断。默认 maximum 保留可读内容与局部缺口；五种 FIB 结构和内容路由有合成回归，但不等于所有软件构建、对象及版式均获兼容认证。
-
-WPS maximum 的可选图表检查保留64候选上限：达到上限不再解析后续候选，正文和已读图表保持可用，明确partial与未检查数量，不把候选数当图表数。其他共享结构和资源安全门禁保持拒绝。分页消费者区分standard主文text与maximum全JSON片段，不混用契约或游标。
-
-银行写作入口本轮精简为素材读取与纯文本指导，不要求执行环境自检；文件制作细节只在DOCX交接时读取，精确长度规则独立按需加载且不新增脚本。字符/字节与验证范围见 [精简记录](docs/maintenance/bank-writing/entry-slimming-20261114.md)。
-
-无脚本指导 Skill 可在入口集中说明资源定位，执行型仍按完整路径规范；bank-writing参考头及专业组合已按此调整，边界与验证见[无脚本指导验收](docs/maintenance/bank-writing/scriptless-guidance-20261114.md)。
-
-银行写作按专业判断风险而非句数决定是否追加专项，纯摘要/编辑不背书原结论；本轮章节、描述及路由核查见[记录](docs/maintenance/bank-writing/routing-priority-20261114.md)。
-
-银行写作路由按局部与结构性编辑区分，月报摘要转分析直达月报；同类缺口可合并但审批状态不降格，锚点只作定位提示。见[精简与边界验收](docs/maintenance/bank-writing/route-cleanup-20261114.md)。
-
-ET 工作表 XML 在完整安全预检后逐行解析；减少临时 DOM 峰值，但完整结果仍按已保留单元格增长，不承诺恒定内存。
-
-ET OOXML 另提供可选解析期窗口分页，完整扫描且只保留当前页格对象；继承样式自动回退全量并明示未优化。接口与旧投影分页分开，详见 [ET 说明](docs/skills/et.md)。
-
-跨表workflow现可经公开能力消费ET的BIFF5/7完整提取schema；XLSX提供方须显式声明支持，原partial、覆盖与缓存门禁不变。
-
-DOCX 表内编号/公式文本及 WPS OOXML 图表/兼容分支的本轮边界与验收见 [报告要素集成复核](docs/validation/report-elements-integration-20261116.md)。
+整理前的完整导读、历史变更和验收记录保存在[历史归档](docs/maintenance/history/repository-guide-20261211.md)。日期化证据仅代表原记录的基线与验证范围。
