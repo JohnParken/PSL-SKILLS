@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / 'tools/artifact_lifecycle'
-DIGEST_BOUND_FILES = {'archive_delivery.py', 'artifact_files.py'}
+DIGEST_BOUND_FILES = {'archive_delivery.py', 'archive_diagnostics.py', 'artifact_files.py'}
 
 
 class ParityTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class ParityTests(unittest.TestCase):
         target = ROOT / 'skills/tl-docx'
         manifest = json.loads((target / 'references/lifecycle-upstream.json').read_text(encoding='utf-8'))
         self.assertEqual({item['file'] for item in manifest['files']},
-                         {'archive_delivery.py', 'artifact_files.py', 'output_location.py', 'router_config.py'})
+                         {'archive_delivery.py', 'archive_diagnostics.py', 'artifact_files.py', 'output_location.py', 'router_config.py'})
         for item in manifest['files']:
             with self.subTest(file=item['file']):
                 original = (source / item['file']).read_bytes()
@@ -32,7 +32,7 @@ class ParityTests(unittest.TestCase):
         metadata = json.loads((BASELINE / 'upstream.json').read_text(encoding='utf-8'))
         self.assertEqual({item['file'] for item in metadata['files']},
                          {'router_config.py', 'output_location.py', 'artifact_files.py',
-                          'controlled_cleanup.py', 'cleanup_task.py', 'archive_delivery.py'})
+                          'controlled_cleanup.py', 'cleanup_task.py', 'archive_delivery.py', 'archive_diagnostics.py'})
         for item in metadata['files']:
             with self.subTest(file=item['file']):
                 source = (BASELINE / 'scripts' / item['file']).read_bytes()
@@ -43,7 +43,7 @@ class ParityTests(unittest.TestCase):
         for skill in ('et', 'pptx'):
             metadata = json.loads((ROOT / 'skills' / skill / 'references/lifecycle-upstream.json').read_text())
             self.assertEqual({item['file'] for item in metadata['files']},
-                             {'archive_delivery.py', 'artifact_files.py', 'output_location.py', 'router_config.py'})
+                             {'archive_delivery.py', 'archive_diagnostics.py', 'artifact_files.py', 'output_location.py', 'router_config.py'})
             for item in metadata['files']:
                 with self.subTest(skill=skill, file=item['file']):
                     source = (BASELINE / 'scripts' / item['file']).read_bytes()

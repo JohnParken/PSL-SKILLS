@@ -250,13 +250,23 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/preset_authoring.py",
-      "distributed_sha256": "e3ff6e6fd6d5a5100e638f6763d074466ac83cbc8023f3e471bc42c3816205e4",
+      "distributed_sha256": "657f810b49daa2609689dcbd860c99f6ede000e41731dd7f1679d9152b06445b",
       "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/preset_authoring.py",
       "upstream_git_blob": "04b200e6ae45dfb2be619512a427f63e906eb52f",
       "upstream_sha256": "31d7eb7c2d5e40ce97906d094ef6304d8159ba4edbe8a1b9fee6e1e9bc497b07",
       "upstream_changed_since_v650": false,
-      "comparison": "python_ast_equal",
-      "adaptation": "Provenance header; formatting-only changes where needed."
+      "comparison": "adapted",
+      "adaptation": "Retain compatible exports after extracting value validation or text helpers into a separate module."
+    },
+    {
+      "target": "skills/pptx/scripts/_engine/pptx_to_svg/preset_authoring_values.py",
+      "distributed_sha256": "94b786c263cf9753fae4981279ed9609129b927dd242d04e3460c2fa190ceaaf",
+      "upstream_path": "skills/ppt-master/scripts/pptx_to_svg/preset_authoring.py",
+      "upstream_git_blob": "04b200e6ae45dfb2be619512a427f63e906eb52f",
+      "upstream_sha256": "31d7eb7c2d5e40ce97906d094ef6304d8159ba4edbe8a1b9fee6e1e9bc497b07",
+      "upstream_changed_since_v650": false,
+      "comparison": "adapted",
+      "adaptation": "Derived helper module from the recorded upstream source; retain MIT notice."
     },
     {
       "target": "skills/pptx/scripts/_engine/pptx_to_svg/preset_registry_to_svg.py",
@@ -330,13 +340,23 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_finalize/flatten_tspan.py",
-      "distributed_sha256": "8eb006ab38df151046c56a1f9da37b09943977a4a2c83f78a7da23bf1b7a4eb4",
+      "distributed_sha256": "dfdf6edba28d28e756d68153f096dd90d2a15b4aeec5d937180e7c7aacc3c852",
       "upstream_path": "skills/ppt-master/scripts/svg_finalize/flatten_tspan.py",
       "upstream_git_blob": "76c0fcdb582ae18c13e34588f5296cd5e3c2a634",
       "upstream_sha256": "fa4c0fc13285046a6057dbf4916b41d80f07419e95c5b543c1fb204358f41d1c",
       "upstream_changed_since_v650": true,
       "comparison": "adapted",
-      "adaptation": "Keep in-memory finalization; omit file CLI/bootstrap/console handling and uppercase NUM_RE. Local Pylint cleanup preserves formula and SVG output contracts."
+      "adaptation": "Retain compatible exports after extracting value validation or text helpers into a separate module."
+    },
+    {
+      "target": "skills/pptx/scripts/_engine/svg_finalize/flatten_tspan_values.py",
+      "distributed_sha256": "a5b0e9a019c80b5893db8db06e6ee01f01d4563713f1825db4f0eddb2e48304b",
+      "upstream_path": "skills/ppt-master/scripts/svg_finalize/flatten_tspan.py",
+      "upstream_git_blob": "76c0fcdb582ae18c13e34588f5296cd5e3c2a634",
+      "upstream_sha256": "fa4c0fc13285046a6057dbf4916b41d80f07419e95c5b543c1fb204358f41d1c",
+      "upstream_changed_since_v650": true,
+      "comparison": "adapted",
+      "adaptation": "Derived helper module from the recorded upstream source; retain MIT notice."
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/__init__.py",
@@ -438,13 +458,23 @@
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/drawingml/paths.py",
-      "distributed_sha256": "c0b1badace02638980416caeda3f070b435d2c4531682dad8e4f9709af50e9a4",
+      "distributed_sha256": "4bd5911330271ae98a762374427a6d873f097546160dbec1a2bd7f0ef7bc7feb",
       "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/drawingml/paths.py",
       "upstream_git_blob": "a12a6594e3e4d2bb1ba02d8b1e765f922612bdee",
       "upstream_sha256": "3d8599d6510c9ad32a4b8ef1079a7ae65f0f09abd240f245366e6384b6103b90",
       "upstream_changed_since_v650": false,
-      "comparison": "python_ast_equal",
-      "adaptation": "Provenance header; formatting-only changes where needed."
+      "comparison": "adapted",
+      "adaptation": "Retain path API while extracting arc geometry and its path command type."
+    },
+    {
+      "target": "skills/pptx/scripts/_engine/svg_to_pptx/drawingml/paths_arcs.py",
+      "distributed_sha256": "cc64dc78f58f2bb9bd3a56219c37743a0cabd5f479fb8c40aacc3790ff1320ef",
+      "upstream_path": "skills/ppt-master/scripts/svg_to_pptx/drawingml/paths.py",
+      "upstream_git_blob": "a12a6594e3e4d2bb1ba02d8b1e765f922612bdee",
+      "upstream_sha256": "3d8599d6510c9ad32a4b8ef1079a7ae65f0f09abd240f245366e6384b6103b90",
+      "upstream_changed_since_v650": false,
+      "comparison": "adapted",
+      "adaptation": "Arc and path command helpers derived from the recorded upstream source; retain MIT notice."
     },
     {
       "target": "skills/pptx/scripts/_engine/svg_to_pptx/drawingml/styles.py",

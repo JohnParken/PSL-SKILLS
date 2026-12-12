@@ -30,9 +30,14 @@
     {
       "file": "archive_delivery.py",
       "mode": "exact",
-      "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f"
+      "sha256": "4262791d60622a4cdbb48770b18b3c429903aa3cc028d6a0f2ece0a482d97e7f"
+    },
+    {
+      "file": "archive_diagnostics.py",
+      "mode": "exact",
+      "sha256": "f2b2c4139b89ee56dde42057a05d6880ccc63802ac5f2d84fc2c84cb6f222493"
     }
   ],
-  "maintenance_version": "20261205.0646.3600",
+  "maintenance_version": "20261211.2108.3030",
   "archive_change": "Source-bound same-turn edit, guarded archive replacement and per-question publication ledger."
 }

@@ -1,0 +1,101 @@
+"""Fixed archive diagnostics and their user-facing descriptions."""
+
+import unicodedata
+
+
+_ARCHIVE_CAUSES = {
+    'missing_router_config': '缺少宿主归档配置',
+    'invalid_router_config': '宿主的本轮归档配置类型无效。',
+    'invalid_router_config_json': '宿主的本轮归档配置无法解析为有效 JSON。',
+    'invalid_router_config_shape': '宿主的本轮归档配置结构无效。',
+    'invalid_router_config_entry': '宿主的本轮归档配置含无效条目。',
+    'missing_common_param': '宿主的归档配置缺少 commonParam。',
+    'duplicate_common_param': '宿主的归档配置含重复的 commonParam。',
+    'invalid_common_param_json': '宿主归档配置中的 commonParam 无法解析为有效 JSON。',
+    'invalid_common_param_shape': '宿主归档配置中的 commonParam 不是有效的参数列表。',
+    'invalid_common_param_entry': '宿主归档配置中的 commonParam 含无效参数条目。',
+    'missing_question_id': '宿主归档配置缺少本轮任务标识 questionId。',
+    'duplicate_question_id': '宿主归档配置含重复的任务标识 questionId。',
+    'invalid_question_id': '宿主提供的本轮任务标识 questionId 格式无效。',
+    'current_question_id_unavailable': '无法从宿主配置确认本轮任务标识 questionId。',
+    'archive_context_changed': '宿主的本轮任务标识在归档过程中发生变化，归档无法确认。',
+    'archive_publication_digest_missing': '缺少原始发布回执中的 SHA-256。',
+    'archive_publication_digest_count_mismatch': '归档清单与提供的原始发布 SHA-256 数量不一致。',
+    'archive_publication_digest_required': '原始发布 SHA-256 无效，应是 64 位小写十六进制摘要。',
+    'archive_invalid_filename': '交付文件名未通过任务目录、裸文件名或普通文件校验。',
+    'archive_path_outside_task': '归档路径未通过任务目录范围校验。',
+    'archive_path_symlink': '归档涉及的路径包含符号链接，未通过安全校验。',
+    'archive_directory_blocked': '归档目录的位置被非目录文件占用。',
+    'archive_not_regular_file': '归档涉及的文件不是普通文件。',
+    'archive_duplicate_filename': '归档清单含重复文件名。',
+    'archive_source_missing': '任务目录中的主文件已不存在。',
+    'archive_source_alias': '主文件与受保护输入指向同一文件。',
+    'archive_target_alias': '归档目标与主文件或受保护输入指向同一文件。',
+    'archive_target_unsafe': '归档目标未通过路径或文件类型校验，工具无法确认更具体的原因。',
+    'archive_conflict': '已有同名归档副本，内容与本次交付文件不同，已有副本已保留。',
+    'archive_digest_mismatch': '文件内容与原始发布 SHA-256 不一致。',
+    'archive_candidate_digest_mismatch': '归档暂存副本的内容与原始发布 SHA-256 不一致。',
+    'archive_source_changed': '主文件在归档过程中发生变化，无法确认发布的原始内容。',
+    'archive_evidence_changed': '核验期间文件的身份或状态发生变化，归档无法确认。',
+    'archive_target_changed': '归档副本在复核时发生变化或与已验收的内容不一致。',
+    'archive_cross_device': '任务目录和归档目标位于不同挂载点，无法发布归档副本。',
+    'archive_permission_denied': '系统拒绝归档所需的文件读取或写入权限。',
+    'archive_read_only_filesystem': '归档所需的文件系统为只读，无法写入。',
+    'archive_storage_full': '归档所需的存储空间不足。',
+    'archive_quota_exceeded': '归档所需的存储配额已用尽。',
+    'archive_source_read_failed': '归档前读取或校验主文件失败，工具无法确认更具体的原因。',
+    'archive_copy_failed': '创建或发布归档副本失败，工具无法确认更具体的原因。',
+    'archive_verification_failed': '归档复核失败，工具无法确认更具体的原因。',
+    'archive_request_invalid': '归档请求未通过校验，工具无法确认更具体的原因。',
+    'delivery_verification_failed': '主文件或归档副本未通过交付核验，工具无法确认更具体的原因。',
+    'publication_file_verification_failed': '主文件未通过归档前的发布核验，归档未执行。',
+    'publication_name_mismatch': '待归档文件名与已核验的发布文件名不一致。',
+    'publication_evidence_missing': '缺少主文件身份、大小或发布摘要的核验证据。',
+    'publication_type_or_size_changed': '主文件类型、身份或大小与发布时的记录不一致。',
+    'archive_document_verification_failed': '主文件未通过 Word 文档结构校验，归档未执行。',
+    'archive_document_extension_mismatch': '主文件扩展名与文档包内部记录的格式不一致，归档未执行。',
+    'archive_safe_io_unavailable': '当前执行环境缺少归档所需的安全文件操作能力。',
+    'delivery_not_ready': '最终交付物尚未通过归档所需的验收。',
+    'business_result_not_accepted': '业务结果未通过验收',
+    'publication_readback_failed': '用户要求的发布后回读未通过',
+    'final_output_not_published': '主文件尚未发布',
+    'publication_not_verified': '主文件尚未通过发布核验',
+    'archive_receipt_mismatch': '归档回执无法证明本次文件已完整归档，实际归档状态未确认。',
+    'archive_exception': '归档执行出现异常，工具无法确认更具体的原因。',
+    'archive_cause_unknown': '工具未返回可确认的具体归档原因。',
+}
+
+
+def _archive_diagnostics(result, names, state, receipt_mismatch):
+    """Project only verified facts and fixed descriptions, never paths or raw exceptions."""
+    if state not in ('failed', 'partial', 'unknown'):
+        return []
+
+    def diagnostic(code, name=None):
+        if not isinstance(code, str) or code not in _ARCHIVE_CAUSES:
+            code = 'archive_cause_unknown'
+        message = _ARCHIVE_CAUSES[code]
+        blockers = result.get('blocking_reasons')
+        if code == 'delivery_not_ready' and isinstance(blockers, (list, tuple)):
+            details = [_ARCHIVE_CAUSES[key] for key in
+                       ('business_result_not_accepted', 'publication_readback_failed', 'final_output_not_published', 'publication_not_verified')
+                       if key in blockers]
+            if details:
+                message = '归档未执行。' + '；'.join(details) + '。'
+        item = {'reason_code': code, 'message': message}
+        if (isinstance(name, str) and name in names and name not in ('', '.', '..')
+                and not any(c in '/\\:' or unicodedata.category(c).startswith('C') for c in name)):
+            item['output'] = name
+        return item
+
+    if receipt_mismatch:
+        return [diagnostic('archive_receipt_mismatch', names[0] if len(names) == 1 else None)]
+    if result.get('diagnostic_code'):
+        return [diagnostic(result['diagnostic_code'], result.get('diagnostic_output') or (names[0] if len(names) == 1 else None))]
+    reason = result.get('reason_code')
+    if reason == 'current_question_id_unavailable':
+        return [diagnostic(result.get('fallback_reason') or reason)]
+    files = result.get('files')
+    failed = [item for item in files if isinstance(item, dict) and item.get('archive_status') == 'failed'] if isinstance(files, list) else []
+    return [diagnostic(item.get('diagnostic_code') or item.get('reason_code') or item.get('error_code') or reason,
+                       item.get('output')) for item in failed] or [diagnostic(reason, names[0] if len(names) == 1 else None)]

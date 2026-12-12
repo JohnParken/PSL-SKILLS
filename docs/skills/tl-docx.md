@@ -4,7 +4,7 @@
 
 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。
 
-当前 Skill 版本 `20261210.2041.4595`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261211.2123.4856`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 

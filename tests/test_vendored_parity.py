@@ -9,6 +9,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'tools' / 'check_vendored_parity.py'
@@ -224,6 +225,84 @@ class VendoredParityTests(unittest.TestCase):
         self.assertTrue(target.is_symlink())
         self.assertEqual(os.readlink(target), str(referent))
         self.assertEqual(referent.read_bytes(), before)
+
+    def test_sync_prepares_all_targets_before_first_publication(self):
+        first, second = self.copies[:2]
+        for copy in (first, second):
+            target = self.root / copy.target
+            target.write_bytes(target.read_bytes() + b'\n# before failing preparation\n')
+        before = {copy.target: (self.root / copy.target).read_bytes() for copy in (first, second)}
+        chmod = os.fchmod
+        count = 0
+
+        def fail_second_prepare(fd, mode):
+            nonlocal count
+            count += 1
+            if count == 2:
+                raise PermissionError('simulated second target permission failure')
+            chmod(fd, mode)
+
+        with patch.object(PARITY.os, 'fchmod', side_effect=fail_second_prepare):
+            code, output = self._invoke(['--sync', '--target', str(first.target), '--target', str(second.target)])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn('second target permission failure', output)
+        self.assertNotIn('SYNCED', output)
+        for relative, content in before.items():
+            self.assertEqual((self.root / relative).read_bytes(), content)
+        self.assertFalse(list(self.root.rglob('.*.sync-*')))
+
+    def test_sync_restores_edit_made_between_verification_and_publication(self):
+        target, relative = self._target(self.copies[0])
+        original = target.read_bytes()
+        target.write_bytes(original + b'\n# before sync\n')
+        edited = original + b'\n# concurrent edit\n'
+        exchange = PARITY._exchange_operation()
+        exchanges = 0
+
+        def exchange_with_concurrent_edit(parent, left, right):
+            nonlocal exchanges
+            exchanges += 1
+            if exchanges == 1:
+                target.write_bytes(edited)
+            exchange(parent, left, right)
+
+        with patch.object(PARITY, '_exchange_operation', return_value=exchange_with_concurrent_edit):
+            code, output = self._invoke(['--sync', '--target', relative])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn('displaced file restored', output)
+        self.assertEqual(exchanges, 2)
+        self.assertEqual(target.read_bytes(), edited)
+        self.assertFalse(list(self.root.rglob('.*.sync-*')))
+
+    def test_sync_rejects_relinked_parent_after_staging(self):
+        target, relative = self._target(self.copies[0])
+        prior = target.read_bytes() + b'\n# drift\n'
+        target.write_bytes(prior)
+        saved_parent = target.parent.with_name('saved-scripts')
+        external = self.root / 'external'
+        external.mkdir()
+        (external / target.name).write_bytes(b'external file')
+        verify = PARITY._verify_prepared
+        calls = 0
+
+        def verify_after_parent_edit(root_fd, entry):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                target.parent.rename(saved_parent)
+                target.parent.symlink_to(external, target_is_directory=True)
+            verify(root_fd, entry)
+
+        with patch.object(PARITY, '_verify_prepared', side_effect=verify_after_parent_edit):
+            code, output = self._invoke(['--sync', '--target', relative])
+
+        self.assertEqual(code, 2, output)
+        self.assertIn('pending: ' + relative, output)
+        self.assertEqual((external / target.name).read_bytes(), b'external file')
+        self.assertEqual((saved_parent / target.name).read_bytes(), prior)
+        self.assertFalse(list(saved_parent.glob('.*.sync-*')))
 
 
 if __name__ == '__main__':

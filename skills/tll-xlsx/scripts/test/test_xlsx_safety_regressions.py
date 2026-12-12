@@ -112,6 +112,11 @@ class SafetyRegressions(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'row/field limit'):
                 x.read_csv(source)
 
+    def test_spec_validation_uses_current_cell_limit(self):
+        with patch.object(x, 'MAX_CELLS', 1):
+            with self.assertRaisesRegex(ValueError, 'Too many cells'):
+                x.validate_spec({'sheets': [{'name': 'Data', 'cells': {'A1': {'value': 1}, 'A2': {'value': 2}}}]})
+
     def test_missing_styles_and_headers_raise_value_error(self):
         book = x.Workbook.create(spec())
         book.parts['xl/styles.xml'] = ('<styleSheet xmlns="'+x.MAIN+'"/>').encode()

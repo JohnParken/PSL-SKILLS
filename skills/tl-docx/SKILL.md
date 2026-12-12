@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261210.2041.4595"
+version: "20261211.2123.4856"
 description: 读取与校验 DOCX/DOTX，提取正文、合并表格、修订和图表保存值。可创建 DOCX 公文、报告、通知及申报书，并受控修改 DOCX 副本。支持多级编号、分节版式、模板填充与线程批注。不支持 DOCX/DOTX 互转、页面渲染、图片 OCR 或旧版 .doc、.rtf、.wps 文件。
 dependency:
   python:

@@ -21,7 +21,7 @@ class XlsxParityTests(unittest.TestCase):
                 expected = docstring + '\nfrom __future__ import annotations\n' + body
                 if item['file'] in {'archive_delivery.py', 'cleanup_task.py'}:
                     expected = expected.replace('argparse.ArgumentParser(description=__doc__)', 'argparse.ArgumentParser()', 1)
-                for module in ('router_config', 'output_location', 'artifact_files', 'controlled_cleanup'):
+                for module in ('router_config', 'output_location', 'artifact_files', 'controlled_cleanup', 'archive_diagnostics'):
                     expected = expected.replace('from ' + module + ' import ', 'from .' + module + ' import ')
                 actual = (ROOT / 'skills' / skill / 'scripts/_artifact_runtime' / item['file']).read_bytes()
                 self.assertNotIn('local_diff_sha256', item)

@@ -19,6 +19,9 @@ if __name__ == '__main__' and sys.flags.isolated:
 from tl_contract import (CAPABILITIES, MAX_SPEC, ContractError, ContractParser, UsageError, draft_arguments, failure,
                          read_continuation, table_read_arguments, validate_table_read_arguments)
 
+from tl_docx_args import arguments
+from tl_docx_reports import _compact_validation_result, compact_write_receipt, layout_report, plain_report
+
 API_VERSION = 1
 MIN_BUDGET = 512
 DEFAULT_OUTPUT_BUDGET = 32_768
@@ -319,47 +322,8 @@ def enhanced_records(package, records, *, compact, points):
     return result
 
 
-def plain_report(result):
-    """Project selected records to readable UTF-8 text."""
-    lines = []
-    for item in result['records']:
-        if item['type'] == 'table_row':
-            lines.append('\t'.join(cell.get('text', '').replace('\n', ' ') for cell in item['cells']))
-        elif item['type'] == 'textbox' and item.get('text'):
-            lines.append(item['text'])
-        elif item['type'] == 'paragraph' and item.get('text') and 'table_index' not in item:
-            lines.append(item['text'])
-    return ('\n'.join(lines) + '\n').encode('utf-8')
 
 
-def layout_report(body, part):
-    """Report page geometry errors and local risks visible in saved OOXML."""
-    from docx.oxml.ns import qn  # pylint: disable=import-outside-toplevel
-
-    issues = []
-    warnings = []
-    breaks = [node for node in body.iter(qn('w:br')) if node.get(qn('w:type')) == 'page']
-    sections = list(body.iter(qn('w:sectPr')))
-
-    def enabled(node):
-        return node is not None and node.get(qn('w:val'), '1') not in ('0', 'false', 'off')
-
-    paragraph_breaks = [node for node in body.iter(qn('w:pageBreakBefore')) if enabled(node)]
-    for position, para in enumerate(body.findall(qn('w:p')), 1):
-        props = para.find(qn('w:pPr'))
-        if props is not None and enabled(props.find(qn('w:pageBreakBefore'))) and any(
-            child.get(qn('w:type')) == 'page' for child in para.iter(qn('w:br'))
-        ):
-            warnings.append({'code': 'paragraph_has_two_page_break_mechanisms', 'paragraph': position})
-    for position, table in enumerate(body.findall(qn('w:tbl')), 1):
-        rows = table.findall(qn('w:tr'))
-        headers = [enabled(row.find(f'./{qn("w:trPr")}/{qn("w:tblHeader")}')) for row in rows]
-        if len(rows) > 1 and all(headers):
-            warnings.append({'code': 'all_rows_marked_repeat_header', 'table': position})
-        elif any(headers) and headers != sorted(headers, reverse=True):
-            warnings.append({'code': 'noncontiguous_repeat_headers', 'table': position})
-    return issues, {'sections': len(sections), 'explicit_page_breaks': len(breaks),
-                    'page_break_before': len(paragraph_breaks), 'warnings': warnings}
 
 
 def validate(package):
@@ -389,72 +353,8 @@ def validate(package):
             'layout': layout}
 
 
-def _compact_validation_result(validation):
-    """Group and cap audit/validation/pagination issues in place for stdout responses."""
-    from tl_layout_audit import compact_audit_issues  # pylint: disable=import-outside-toplevel
-
-    layout = validation.get('layout')
-    if isinstance(layout, dict):
-        audit = layout.get('audit')
-        if isinstance(audit, dict) and audit.get('issues'):
-            sampled, summary, omitted = compact_audit_issues(audit['issues'])
-            audit['issues_summary'] = summary
-            if omitted > 0:
-                audit['issues'] = sampled
-                audit['omitted_count'] = omitted
-        if layout.get('pagination_warnings'):
-            sampled, summary, omitted = compact_audit_issues(layout['pagination_warnings'], limit=5)
-            layout['pagination_warnings_summary'] = summary
-            if omitted > 0:
-                layout['pagination_warnings'] = sampled
-                layout['omitted_pagination_warnings'] = omitted
-    if validation.get('issues'):
-        sampled, summary, omitted = compact_audit_issues(validation['issues'])
-        validation['issues_summary'] = summary
-        if omitted > 0:
-            validation['issues'] = sampled
-            validation['omitted_count'] = omitted
 
 
-def compact_write_receipt(receipt):
-    """Return a concise write receipt on clean completion."""
-    from archive_delivery import archive_receipt  # pylint: disable=import-outside-toplevel
-    out = {'status': receipt.get('status'), 'output': receipt.get('output')}
-    if (receipt.get('result') or {}).get('ai_notice_verified') is True:
-        out['ai_notice_verified'] = True
-    if 'cleanup_complete' in receipt:
-        out['cleanup_complete'] = receipt['cleanup_complete']
-    out.update(archive_receipt(receipt, receipt.get('final_deliverables', []),
-                               attempted=receipt.get('archive_attempted'), sha256=receipt.get('sha256')))
-    for field in ('reason_code', 'fallback_reason'):
-        if receipt.get(field):
-            out[field] = receipt[field]
-    files = receipt.get('files')
-    if isinstance(files, list):
-        failures = [
-            {'output': item.get('output') or receipt.get('output'),
-             'reason_code': item.get('reason_code') or item.get('error_code')}
-            for item in files
-            if isinstance(item, dict)
-            and not (item.get('archive_status') in ('copied', 'already_archived')
-                     and item.get('archive_verified') is True)
-        ]
-        if failures:
-            out['archive_failures'] = failures
-    warnings = list(receipt.get('warnings') or [])
-    if warnings:
-        layout_warn = [w for w in warnings if isinstance(w, str) and w.startswith('layout-warning:')]
-        if len(layout_warn) > 5:
-            other_warn = [w for w in warnings if not (isinstance(w, str) and w.startswith('layout-warning:'))]
-            extra = len(layout_warn) - 5
-            warnings = other_warn + layout_warn[:5] + [
-                f'layout-warning: {extra} further entries; use validate --verbose for full diagnostics'
-            ]
-        out['warnings'] = warnings
-    audit_summary = ((receipt.get('result') or {}).get('layout') or {}).get('audit', {}).get('issues_summary')
-    if audit_summary:
-        out['issues_summary'] = audit_summary
-    return out
 
 
 def finish(root, data, summary, *, name, protected, status, exact_name, task_id=None, archive_requested=True, edit_source=None, base=None):
@@ -782,134 +682,6 @@ def self_check(args, constructor, package_type, version):
             'task_write_check': 'passed' if args.write else 'not_requested'}
 
 
-def arguments(argv):
-    """Parse the public command-line interface."""
-    parser = ContractParser(description=__doc__)
-    actions = parser.add_subparsers(dest='action', required=True)
-    actions.add_parser('check').add_argument('--write', action='store_true')
-    actions.add_parser('capabilities')
-    reader = actions.add_parser('read')
-    reader.add_argument('source')
-    view = reader.add_mutually_exclusive_group()
-    view.add_argument('--summary', action='store_true', help='show document coverage and headings (32 KiB per stdout page)')
-    view.add_argument('--headings', action='store_true', help='show outline only, without --details')
-    view.add_argument('--paragraph-range', metavar='START:END')
-    view.add_argument('--section', metavar='HEADING')
-    reader.add_argument('--section-occurrence', type=int)
-    reader.add_argument('--format', choices=('json', 'text', 'structure', 'xml'), default='json')
-    reader.add_argument('--revisions', choices=('accepted', 'original', 'all'))
-    related = reader.add_mutually_exclusive_group()
-    related.add_argument('--include-related', dest='include_related', action='store_true', default=None)
-    related.add_argument('--body-only', dest='include_related', action='store_false')
-    reader.add_argument('--xml-part', action='append', default=[])
-    report_view = reader.add_mutually_exclusive_group()
-    report_view.add_argument('--report', action='store_true')
-    report_view.add_argument('--compact-json', action='store_true')
-    reader.add_argument('--tables', choices=('summary', 'rows'))
-    table_read_arguments(reader)
-    reader.add_argument('--table-header', action='append', default=[])
-    reader.add_argument('-o', '--output')
-    reader.add_argument('--delivery', action='store_true')
-    reader.add_argument('--max-output-bytes', type=int)
-    reader.add_argument('--cursor')
-    reader.add_argument('--all-content', action='store_true')
-    reader.add_argument('--fragment-records', action='store_true')
-    content_view = reader.add_mutually_exclusive_group()
-    content_view.add_argument('--content', action='store_true')
-    content_view.add_argument('--full', action='store_true')
-    reader.add_argument('--details', action='store_true', help='show locations and runs in the default JSON content view')
-    cache = reader.add_mutually_exclusive_group()
-    cache.add_argument('--cache', action='store_true')
-    cache.add_argument('--cache-token')
-    actions.add_parser('release-cache').add_argument('token')
-    format_checker = actions.add_parser('verify-format')
-    format_checker.add_argument('source')
-    format_checker.add_argument('candidate')
-    validator = actions.add_parser('validate')
-    validator.add_argument('source')
-    validator.add_argument('--strict-pagination', action='store_true')
-    validator.add_argument('--strict-layout', action='store_true')
-    validator.add_argument('--verbose', action='store_true')
-    validator.add_argument('-o', '--output')
-    validator.add_argument('--delivery', action='store_true')
-    archiver = actions.add_parser('archive')
-    archiver.add_argument('source')
-    archiver.add_argument('--sha256', required=True)
-    actions.add_parser('resume').add_argument('manifest')
-    unpacker = actions.add_parser('unpack')
-    unpacker.add_argument('source')
-    unpacker.add_argument('-o', '--output')
-    unpacker.add_argument('--delivery', action='store_true')
-    draft_arguments(actions)
-    for action in ('create', 'edit', 'comments', 'replace', 'repack'):
-        writer = actions.add_parser(action)
-        if action == 'create':
-            writer.add_argument('--draft', help='consume a managed draft in place of stdin')
-            writer.add_argument('--draft-bytes', type=int, help='expected final draft byte count')
-        else:
-            writer.add_argument('source')
-            writer.add_argument('--expected-input-sha256', help='Require the input digest from the previous write receipt')
-        writer.add_argument('output', nargs='?')
-        writer.add_argument('--ai-notice', action='store_true', help='Ensure the final Word file has a visible AI generation notice')
-        writer.add_argument('--exact-name', action='store_true')
-        writer.add_argument('--task-id', help='optional unique 32-digit lowercase hexadecimal recovery identifier')
-        writer.add_argument('--verbose', action='store_true')
-        if action == 'replace':
-            writer.add_argument('--parts', nargs='+')
-            writer.add_argument('--require-no-placeholders', action='store_true')
-    args = parser.parse_args(argv)
-    if args.action == 'create' and (args.draft is None) != (args.draft_bytes is None):
-        parser.error('--draft and --draft-bytes must be supplied together')
-    if args.action == 'read':
-        alternate_view = args.format != 'json' or any((args.report, args.compact_json, args.summary, args.headings, args.tables, args.tables_only))
-        if args.content and alternate_view:
-            parser.error('--content cannot be combined with another explicit output view')
-        if args.full and alternate_view:
-            parser.error('--full cannot be combined with another explicit output view')
-        args.content = args.content or not (args.full or alternate_view)
-        if args.details and not args.content:
-            raise UsageError(
-                '--details requires the default JSON content view. Remove --details to keep the selected view, '
-                'or use --paragraph-range START:END --details to locate editable runs.',
-                action='choose_read_view',
-            )
-        if args.fragment_records and (args.format not in ('json', 'structure') or args.max_output_bytes is None):
-            parser.error('--fragment-records requires JSON/structure and an explicit --max-output-bytes')
-        if (args.cache or args.cache_token) and (args.format != 'json' or args.output):
-            parser.error('Parsing cache requires JSON stdout content/report output, without -o')
-        if args.format == 'text' and (args.cursor is not None or args.max_output_bytes is not None or args.summary):
-            parser.error('Text output cannot use cursors, a byte budget or summary mode')
-        if args.max_output_bytes is not None and args.max_output_bytes < MIN_BUDGET:
-            parser.error(f'Byte budget must be at least {MIN_BUDGET}')
-        if args.all_content and (args.max_output_bytes is not None or args.cursor is not None
-                                 or args.fragment_records or args.output is not None
-                                 or args.format != 'json' or not args.content):
-            parser.error('--all-content requires default JSON content stdout without paging or file output')
-        if args.section_occurrence is not None and (not args.section or args.section_occurrence < 1):
-            parser.error('--section-occurrence requires --section and a positive index')
-        if args.xml_part and args.format not in ('structure', 'xml'):
-            parser.error('--xml-part requires --format structure or xml')
-        if args.format in ('structure', 'xml') and any((args.headings, args.summary, args.paragraph_range, args.section,
-                                                       args.table_header, args.report, args.compact_json, args.tables)):
-            parser.error('The XML views cannot be combined with report selectors')
-        if args.format == 'xml' and (args.revisions or args.include_related is not None or args.cursor or args.max_output_bytes
-                                     or len(args.xml_part) > 1):
-            parser.error('The raw XML view returns one original part without revision or paging options')
-        if args.format == 'text' and any((args.report, args.compact_json, args.tables, args.table_header)):
-            parser.error('Report table options require JSON output')
-        if args.tables and not args.compact_json:
-            parser.error('--tables requires --compact-json')
-        validate_table_read_arguments(args, parser)
-        args._bounded_stdio = args.output is None
-        if args._bounded_stdio and args.max_output_bytes is not None and args.max_output_bytes > DEFAULT_OUTPUT_BUDGET:
-            parser.error('Stdout byte budget must be at most 32768')
-    if getattr(args, 'delivery', False) and not args.output:
-        parser.error('--delivery requires an explicit report output filename')
-    if getattr(args, 'exact_name', False) and args.output is None:
-        parser.error('--exact-name requires an explicit output filename')
-    if getattr(args, 'task_id', None) is not None and not re.fullmatch(r'[0-9a-f]{32}', args.task_id):
-        parser.error('--task-id requires 32 lowercase hexadecimal digits')
-    return args
 
 
 def write_stdout(output):

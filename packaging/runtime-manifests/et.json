@@ -41,6 +41,7 @@
     "requirements.txt",
     "scripts/analyze_et.py",
     "scripts/archive_delivery.py",
+    "scripts/archive_diagnostics.py",
     "scripts/artifact_files.py",
     "scripts/controlled_cleanup.py",
     "scripts/et_cli.py",

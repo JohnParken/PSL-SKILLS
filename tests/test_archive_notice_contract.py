@@ -190,7 +190,7 @@ class IndependentArchiveNoticeTests(unittest.TestCase):
                 if package:
                     shutil.copytree(source / package, install / package, ignore=shutil.ignore_patterns('__pycache__'))
                 else:
-                    for name in ('archive_delivery.py', 'artifact_files.py', 'output_location.py',
+                    for name in ('archive_delivery.py', 'archive_diagnostics.py', 'artifact_files.py', 'output_location.py',
                                  'router_config.py', 'controlled_cleanup.py', 'cleanup_task.py'):
                         if (source / name).is_file():
                             shutil.copy2(source / name, install / name)

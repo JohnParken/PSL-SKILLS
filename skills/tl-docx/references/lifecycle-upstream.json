@@ -1,13 +1,18 @@
 {
-  "origin": "artifact-lifecycle repository baseline 20261205.0646.3600",
+  "origin": "artifact-lifecycle repository baseline 20261211.2108.3030",
   "origin_path": "tools/artifact_lifecycle/scripts",
   "license": "Repository-authored shared runtime, distributed under the same repository terms as its source.",
   "changes": "Exact standalone copy of the maintained runtime.",
   "files": [
     {
       "file": "archive_delivery.py",
-      "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f",
-      "installed_sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f"
+      "sha256": "4262791d60622a4cdbb48770b18b3c429903aa3cc028d6a0f2ece0a482d97e7f",
+      "installed_sha256": "4262791d60622a4cdbb48770b18b3c429903aa3cc028d6a0f2ece0a482d97e7f"
+    },
+    {
+      "file": "archive_diagnostics.py",
+      "sha256": "f2b2c4139b89ee56dde42057a05d6880ccc63802ac5f2d84fc2c84cb6f222493",
+      "installed_sha256": "f2b2c4139b89ee56dde42057a05d6880ccc63802ac5f2d84fc2c84cb6f222493"
     },
     {
       "file": "artifact_files.py",

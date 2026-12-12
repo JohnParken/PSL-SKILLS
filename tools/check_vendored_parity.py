@@ -3,7 +3,10 @@
 
 import argparse
 import ast
+from contextlib import ExitStack, contextmanager
+import ctypes
 from dataclasses import dataclass
+import errno
 from difflib import unified_diff
 import hashlib
 from itertools import islice
@@ -11,15 +14,15 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import sys
-from tempfile import NamedTemporaryFile
 from typing import Optional
 
 
 ROOT = Path(__file__).resolve().parents[1]
 LIFECYCLE = Path('tools/artifact_lifecycle')
-ARCHIVE_FILES = ('archive_delivery.py', 'artifact_files.py', 'output_location.py', 'router_config.py')
+ARCHIVE_FILES = ('archive_diagnostics.py', 'archive_delivery.py', 'artifact_files.py', 'output_location.py', 'router_config.py')
 CLEANUP_FILES = ('cleanup_task.py', 'controlled_cleanup.py')
 LIFECYCLE_PACKAGES = ('tll-xlsx/scripts/_artifact_runtime', 'wps/scripts/_wps_artifact_runtime')
 WRAPPERS = {Path('skills') / skill / 'scripts/archive_delivery.py' for skill in ('tll-xlsx', 'wps')}
@@ -47,6 +50,18 @@ class Drift:
     actual: Optional[bytes]
     expected: bytes
     info: Optional[os.stat_result]
+
+
+@dataclass
+class PreparedCopy:
+    """A candidate held in its verified target directory until publication."""
+
+    item: Drift
+    parent: int
+    name: str
+    candidate: os.stat_result
+    retain: bool = False
+    cleanup_info: Optional[os.stat_result] = None
 
 
 def _require_directory(path):
@@ -182,7 +197,7 @@ def _target_state(root, relative):
     return (path.read_bytes(), info) if info is not None else (None, None)
 
 
-def _find_drift(root, copies):
+def _find_drift(root, copies, root_fd=None):
     expected = {}
     sources = {}
     drift = []
@@ -190,11 +205,17 @@ def _find_drift(root, copies):
         key = (copy.source, copy.packaged)
         if key not in expected:
             if copy.source not in sources:
-                path, _ = _regular_file(root, copy.source)
-                sources[copy.source] = path.read_bytes()
+                if root_fd is None:
+                    path, _ = _regular_file(root, copy.source)
+                    sources[copy.source] = path.read_bytes()
+                else:
+                    sources[copy.source], _ = _read_relative(root_fd, copy.source)
             data = sources[copy.source]
             expected[key] = _package_variant(data, copy.source) if copy.packaged else data
-        actual, info = _target_state(root, copy.target)
+        if root_fd is None:
+            actual, info = _target_state(root, copy.target)
+        else:
+            actual, info = _read_relative(root_fd, copy.target, allow_missing=True)
         if actual != expected[key]:
             drift.append(Drift(copy, actual, expected[key], info))
     return drift
@@ -219,36 +240,201 @@ def _report_drift(item):
         print(f'... diff truncated after {DIFF_LINES} lines ...')
 
 
-def _verify_target_state(root, item):
-    actual, info = _target_state(root, item.copy.target)
-    previous = item.info
-    if actual != item.actual or (info is not None and (previous is None or not os.path.samestat(info, previous)
-                                                       or info.st_mode != previous.st_mode)):
-        raise ValueError(f'Target changed during sync: {item.copy.target}')
-
-
-def _sync_copy(root, item):
-    _verify_target_state(root, item)
-    path = root / item.copy.target
-    temporary = None
+@contextmanager
+def _open_parent(root_fd, relative):
+    parent = os.dup(root_fd)
     try:
-        with NamedTemporaryFile(dir=path.parent, prefix=f'.{path.name}.', delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(item.expected)
-        source, source_info = _regular_file(root, item.copy.source)
-        if item.info is None:
-            mode = stat.S_IMODE(source_info.st_mode)
-        else:
-            mode = stat.S_IMODE(item.info.st_mode)
-        temporary.chmod(mode)
-        if (_package_variant(source.read_bytes(), item.copy.source) if item.copy.packaged else source.read_bytes()) != item.expected:
-            raise ValueError(f'Source changed during sync: {item.copy.source}')
-        _verify_target_state(root, item)
-        os.replace(temporary, path)
+        for part in relative.parts[:-1]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        yield parent
     finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-    print(f'SYNCED {item.copy.target}')
+        os.close(parent)
+
+
+def _read_entry(parent, name, *, allow_missing=False):
+    try:
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    except FileNotFoundError:
+        if allow_missing:
+            return None, None
+        raise
+    with os.fdopen(descriptor, 'rb') as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f'Expected a regular file with a single link: {name}')
+        return handle.read(), info
+
+
+def _read_relative(root_fd, relative, *, allow_missing=False):
+    with _open_parent(root_fd, relative) as parent:
+        return _read_entry(parent, relative.name, allow_missing=allow_missing)
+
+
+def _same_state(actual, info, expected, previous):
+    if actual != expected:
+        return False
+    if info is None or previous is None:
+        return info is previous
+    return (os.path.samestat(info, previous) and info.st_mode == previous.st_mode
+            and info.st_mtime_ns == previous.st_mtime_ns)
+
+
+def _check_source(root_fd, item):
+    data, info = _read_relative(root_fd, item.copy.source)
+    expected = _package_variant(data, item.copy.source) if item.copy.packaged else data
+    if expected != item.expected:
+        raise ValueError(f'Source changed during sync: {item.copy.source}')
+    return info
+
+
+@contextmanager
+def _prepare_copy(root_fd, item):
+    relative = item.copy.target
+    source = _check_source(root_fd, item)
+    with _open_parent(root_fd, relative) as parent:
+        name = f'.{relative.name}.sync-{secrets.token_hex(8)}'
+        descriptor = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+        cleanup_info = os.fstat(descriptor)
+        prepared = None
+        try:
+            with os.fdopen(descriptor, 'wb') as handle:
+                os.fchmod(handle.fileno(), stat.S_IMODE((item.info or source).st_mode))
+                handle.write(item.expected)
+                handle.flush()
+                candidate = os.fstat(handle.fileno())
+            prepared = PreparedCopy(item, parent, name, candidate)
+            yield prepared
+        finally:
+            if prepared is None or not prepared.retain:
+                remove = prepared.cleanup_info if prepared and prepared.cleanup_info else cleanup_info
+                try:
+                    current = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                except FileNotFoundError:
+                    current = None
+                if current is not None and os.path.samestat(current, remove):
+                    os.unlink(name, dir_fd=parent)
+
+
+def _exchange_operation():
+    """Require an atomic exchange that retains the actual displaced entry."""
+    if sys.platform.startswith('linux'):
+        symbol, flags = 'renameat2', 2  # RENAME_EXCHANGE
+    elif sys.platform == 'darwin':
+        symbol, flags = 'renameatx_np', 2  # RENAME_SWAP
+    else:
+        raise OSError('Safe vendored sync requires Linux or macOS atomic directory entry exchange')
+    operation = getattr(ctypes.CDLL(None, use_errno=True), symbol, None)
+    if operation is None:
+        raise OSError(f'Safe vendored sync requires {symbol}')
+    operation.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    operation.restype = ctypes.c_int
+
+    def exchange(parent, left, right):
+        if operation(parent, os.fsencode(left), parent, os.fsencode(right), flags) != 0:
+            error = ctypes.get_errno() or errno.EIO
+            raise OSError(error, os.strerror(error), right)
+
+    return exchange
+
+
+def _verify_prepared(root_fd, prepared):
+    item = prepared.item
+    relative = item.copy.target
+    _check_source(root_fd, item)
+    with _open_parent(root_fd, relative) as current:
+        if not os.path.samestat(os.fstat(current), os.fstat(prepared.parent)):
+            raise ValueError(f'Target parent changed during sync: {relative}')
+    actual, info = _read_entry(prepared.parent, relative.name, allow_missing=True)
+    if not _same_state(actual, info, item.actual, item.info):
+        raise ValueError(f'Target changed during sync: {relative}')
+    actual, info = _read_entry(prepared.parent, prepared.name)
+    if not _same_state(actual, info, item.expected, prepared.candidate):
+        raise ValueError(f'Prepared copy changed during sync: {relative}')
+
+
+def _restore_displaced(prepared, exchange):
+    """Restore a concurrently replaced entry if the installed candidate is still ours."""
+    parent, name = prepared.parent, prepared.name
+    item = prepared.item
+    target = item.copy.target.name
+    try:
+        actual, info = _read_entry(parent, target)
+        if _same_state(actual, info, item.expected, prepared.candidate):
+            exchange(parent, name, target)
+            actual, info = _read_entry(parent, name)
+            prepared.retain = not _same_state(actual, info, item.expected, prepared.candidate)
+    except (OSError, ValueError):
+        # Keep both directory entries when recovery cannot be verified.
+        pass
+    if prepared.retain:
+        recovery = item.copy.target.with_name(name)
+        return f'displaced file retained as {recovery}'
+    return 'displaced file restored'
+
+
+def _publish_copy(root_fd, prepared, exchange):
+    item = prepared.item
+    relative = item.copy.target
+    parent, name = prepared.parent, prepared.name
+    _verify_prepared(root_fd, prepared)
+    if item.info is None:
+        os.link(name, relative.name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+        return
+    exchange(parent, name, relative.name)
+    prepared.retain = True
+    try:
+        actual, info = _read_entry(parent, name)
+        if not _same_state(actual, info, item.actual, item.info):
+            raise ValueError('Displaced file differs from the checked target')
+    except (OSError, ValueError) as exc:
+        recovery = _restore_displaced(prepared, exchange)
+        raise ValueError(f'Target changed during sync: {relative} ({recovery})') from exc
+    recovery = relative.with_name(name)
+    try:
+        actual, published = _read_entry(parent, relative.name)
+        if not _same_state(actual, published, item.expected, prepared.candidate):
+            raise ValueError('Published file differs from the prepared copy')
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'Cannot confirm published copy: {relative} (displaced file retained as {recovery})') from exc
+    prepared.cleanup_info = info
+    prepared.retain = False
+
+
+def _sync_copies(root, selected):
+    """Lock, stage and verify every selected change before publishing."""
+    try:
+        import fcntl
+    except ImportError as exc:
+        raise OSError('Safe vendored sync requires directory locking') from exc
+    required = {os.open, os.stat, os.link, os.unlink}
+    if not required.issubset(os.supports_dir_fd) or not hasattr(os, 'O_NOFOLLOW'):
+        raise OSError('Safe vendored sync requires descriptor-relative file operations and O_NOFOLLOW')
+    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(root_fd, fcntl.LOCK_EX)
+        drift = _find_drift(root, selected, root_fd)
+        if not drift:
+            return 0
+        exchange = _exchange_operation()
+        with ExitStack() as stack:
+            prepared = [stack.enter_context(_prepare_copy(root_fd, item)) for item in drift]
+            for entry in prepared:
+                _verify_prepared(root_fd, entry)
+            published = []
+            try:
+                for entry in prepared:
+                    _publish_copy(root_fd, entry, exchange)
+                    target = entry.item.copy.target.as_posix()
+                    published.append(target)
+                    print(f'SYNCED {target}')
+            except (OSError, ValueError) as exc:
+                pending = [entry.item.copy.target.as_posix() for entry in prepared[len(published):]]
+                raise ValueError(f'{exc}; updated: {", ".join(published) or "(none)"}; pending: {", ".join(pending)}') from exc
+        return len(drift)
+    finally:
+        os.close(root_fd)
 
 
 def main(argv=None, *, root=ROOT):
@@ -268,12 +454,11 @@ def main(argv=None, *, root=ROOT):
             raise ValueError('Unknown target(s): ' + ', '.join(sorted(unknown)))
         _reject_unknown_copies(root, copies)
         selected = tuple(copy for copy in copies if not requested or copy.target.as_posix() in requested)
-        drift = _find_drift(root, selected)
         if args.sync:
-            for item in drift:
-                _sync_copy(root, item)
-            print(f'Synced {len(drift)} of {len(selected)} declared runtime copies.')
+            written = _sync_copies(root, selected)
+            print(f'Synced {written} of {len(selected)} declared runtime copies.')
             return 0
+        drift = _find_drift(root, selected)
         for item in drift:
             _report_drift(item)
         print(f'Checked {len(selected)} declared runtime copies; {len(drift)} differ.')

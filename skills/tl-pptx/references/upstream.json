@@ -3118,8 +3118,8 @@
     },
     {
       "target": "scripts/archive_delivery.py",
-      "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f",
-      "bytes": 48040,
+      "sha256": "4262791d60622a4cdbb48770b18b3c429903aa3cc028d6a0f2ece0a482d97e7f",
+      "bytes": 40430,
       "stage1_record": {
         "target": "scripts/archive_delivery.py",
         "sha256": "958726938951c2d64a17a307e1c9da6fcfac279b2d58447d4892b44f1479451c",
@@ -3132,8 +3132,20 @@
       },
       "origin": {
         "path": "tools/artifact_lifecycle/scripts/archive_delivery.py",
-        "skill_version": "20261205.0646.3600",
-        "sha256": "b542d5e444a086dfa3d9303745df3c6fefe0e8da7896fa073fab73b756cd6b0f",
+        "skill_version": "20261211.2108.3030",
+        "sha256": "4262791d60622a4cdbb48770b18b3c429903aa3cc028d6a0f2ece0a482d97e7f",
+        "change": "Exact repository-maintained lifecycle copy"
+      },
+      "classification": "shared_lifecycle_unchanged"
+    },
+    {
+      "target": "scripts/archive_diagnostics.py",
+      "sha256": "f2b2c4139b89ee56dde42057a05d6880ccc63802ac5f2d84fc2c84cb6f222493",
+      "bytes": 7773,
+      "origin": {
+        "path": "tools/artifact_lifecycle/scripts/archive_diagnostics.py",
+        "skill_version": "20261211.2108.3030",
+        "sha256": "f2b2c4139b89ee56dde42057a05d6880ccc63802ac5f2d84fc2c84cb6f222493",
         "change": "Exact repository-maintained lifecycle copy"
       },
       "classification": "shared_lifecycle_unchanged"
@@ -20350,8 +20362,8 @@
     },
     {
       "target": "scripts/text_measure.py",
-      "sha256": "1c3e87a51eeb7d8166d9eb932438828d7f21bdc33741cf2155cd4480924fb711",
-      "bytes": 39493,
+      "sha256": "c5b87247965e478915160a36bb3895366097b64e38c0c54dba43652d3884c415",
+      "bytes": 30179,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -20377,7 +20389,50 @@
         "Historical mapping note: Project specifications split with resource paths moved to assets; catalogs reused via canonical ID-to-TXT map",
         "Historical mapping note: 39 indexed chart/table SVGs and 2 indexes copied unchanged; two schemas and two scaffold texts copied unchanged",
         "Historical mapping note: No PowerPoint execution, user project mutation, commit, or push",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Outline and typography helpers extracted to text_measure_outline.py; existing imports retained."
+      ],
+      "mapping_evidence": [
+        {
+          "source": "skills/ppt-master/scripts/text_measure.py",
+          "map": "tl-pptx-quality-split-map.json",
+          "full_record": "references/upstream-splits.json"
+        }
+      ],
+      "mapping_evidence_status": "Historical worker records; current classification/hash supersede older unchanged/limited-capability claims."
+    },
+    {
+      "target": "scripts/text_measure_outline.py",
+      "sha256": "5bb5dc3c6d49047474a2abb2d91d7ffd02623ad8c73af833bdfa881240c9b14a",
+      "bytes": 10367,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/text_measure.py",
+          "sha256": "6f1a7ca82ec16da8b6567c10108434d9435b5b714986ed5d391449ac9a58e519",
+          "git_blob": "11e2ae77d6690c2feb4bcf3102ba2320c004cbe7"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/text_measure.py",
+        "sha256": "6f1a7ca82ec16da8b6567c10108434d9435b5b714986ed5d391449ac9a58e519",
+        "git_blob": "11e2ae77d6690c2feb4bcf3102ba2320c004cbe7"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Guarded best tuple converted using tuple(best) before indexing to clarify Pylint inference; valid result unchanged.",
+        "Historical mapping note: Checker 193 methods/helpers and contracts 21 functions split; AST preserved except inserted explicit facade imports",
+        "Historical mapping note: Original attribution_guard and both quality CLI integrity calls retained unchanged; official distribution identity is not satisfied by this independent Skill",
+        "Historical mapping note: text_measure guarded best tuple made explicit with tuple(best) for Pylint; valid result unchanged",
+        "Historical mapping note: Project specifications split with resource paths moved to assets; catalogs reused via canonical ID-to-TXT map",
+        "Historical mapping note: 39 indexed chart/table SVGs and 2 indexes copied unchanged; two schemas and two scaffold texts copied unchanged",
+        "Historical mapping note: No PowerPoint execution, user project mutation, commit, or push",
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Outline and typography helpers extracted to text_measure_outline.py; existing imports retained.",
+        "Helper is derived from the recorded text_measure.py source and retains its license."
       ],
       "mapping_evidence": [
         {

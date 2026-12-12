@@ -15,7 +15,7 @@ class WpsLifecycleParityTests(unittest.TestCase):
         metadata = json.loads((ROOT / 'skills/wps/references/lifecycle-upstream.json').read_text(encoding='utf-8'))
         self.assertEqual({item['file'] for item in metadata['files']},
                          {'router_config.py', 'output_location.py', 'artifact_files.py', 'controlled_cleanup.py',
-                          'cleanup_task.py', 'archive_delivery.py'})
+                          'cleanup_task.py', 'archive_delivery.py', 'archive_diagnostics.py'})
         for item in metadata['files']:
             with self.subTest(file=item['file']):
                 source = (ROOT / 'tools/artifact_lifecycle/scripts' / item['file']).read_bytes()
@@ -23,7 +23,7 @@ class WpsLifecycleParityTests(unittest.TestCase):
                 expected = docstring + '\nfrom __future__ import annotations\n' + body
                 if item['file'] in {'archive_delivery.py', 'cleanup_task.py'}:
                     expected = expected.replace('argparse.ArgumentParser(description=__doc__)', 'argparse.ArgumentParser()', 1)
-                for module in ('router_config', 'output_location', 'artifact_files', 'controlled_cleanup'):
+                for module in ('router_config', 'output_location', 'artifact_files', 'controlled_cleanup', 'archive_diagnostics'):
                     expected = expected.replace('from ' + module + ' import ', 'from .' + module + ' import ')
                 installed = (ROOT / 'skills/wps/scripts/_wps_artifact_runtime' / item['file']).read_bytes()
                 self.assertNotIn('local_diff_sha256', item)
