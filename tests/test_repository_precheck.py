@@ -30,21 +30,24 @@ class PrecheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
-            subprocess.run(['git', 'config', 'user.email', 'test@example.invalid'], cwd=root, check=True)
-            subprocess.run(['git', 'config', 'user.name', 'Test'], cwd=root, check=True)
+            subprocess.run(['git', 'config', 'status.renames', 'true'], cwd=root, check=True)
             skill = root / 'skills' / 'demo'
             skill.mkdir(parents=True)
             (skill / 'SKILL.md').write_text('fixture', encoding='utf-8')
             (skill / 'old.py').write_text('x = 1\n', encoding='utf-8')
+            deleted = skill / 'deleted.py'
+            deleted.write_text('y = 3\n', encoding='utf-8')
             subprocess.run(['git', 'add', '.'], cwd=root, check=True)
-            subprocess.run(['git', 'commit', '-qm', 'initial'], cwd=root, check=True)
-            subprocess.run(['git', 'mv', 'skills/demo/old.py', 'skills/demo/new.py'], cwd=root, check=True)
+            (skill / 'old.py').rename(skill / 'new.py')
+            deleted.unlink()
+            subprocess.run(['git', 'add', '-N', 'skills/demo/new.py'], cwd=root, check=True)
             (root / 'new file.py').write_text('x = 2\n', encoding='utf-8')
             paths = PRECHECK.git_changes(root)
             skills, files = PRECHECK.select_changes(root, paths)
             self.assertEqual(skills, ['demo'])
             self.assertEqual(files, ['new file.py', 'skills/demo/new.py'])
             self.assertIn('skills/demo/old.py', paths)
+        self.assertIn('skills/demo/deleted.py', paths)
 
     def test_failed_check_is_nonzero_and_skips_do_not_pass_as_checks(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -96,13 +99,66 @@ class PrecheckTests(unittest.TestCase):
             self.assertEqual(PRECHECK.main(['--skills', '../invalid', '--json']), 1)
         self.assertEqual(json.loads(output.getvalue())['checks'][0]['status'], 'failed')
 
-    def test_lint_missing_is_skipped_but_broken_probe_fails(self):
+    def test_lint_missing_is_incomplete_but_broken_probe_fails(self):
         missing = {'status': 'failed', 'exit_code': 1, 'stderr': 'No module named pylint'}
         broken = {'status': 'failed', 'exit_code': 1, 'stderr': 'Pylint crashed'}
         with patch.object(PRECHECK, 'run_command', return_value=missing), patch.object(PRECHECK.shutil, 'which', return_value=None):
-            self.assertEqual(PRECHECK.lint_files(ROOT, ['example.py'])['status'], 'skipped')
+            self.assertEqual(PRECHECK.lint_files(ROOT, ['example.py'])['status'], 'incomplete')
         with patch.object(PRECHECK, 'run_command', return_value=broken):
             self.assertEqual(PRECHECK.lint_files(ROOT, ['example.py'])['status'], 'failed')
+
+    def test_required_lint_cannot_be_skipped_even_with_valid_syntax(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'example.py'
+            for code, syntax_status in (('VALUE = 1\n', 'passed'), ('if (\n', 'failed')):
+                source.write_text(code, encoding='utf-8')
+
+                def simulate_checks(name, _command, _root):
+                    if name == 'pylint probe':
+                        return {'status': 'failed', 'exit_code': 1, 'stderr': 'No module named pylint'}
+                    return {'name': name, 'status': 'passed', 'exit_code': 0}
+
+                with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[source.name]), \
+                        patch.object(PRECHECK, 'run_command', side_effect=simulate_checks), \
+                        patch.object(PRECHECK.shutil, 'which', return_value=None), contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(PRECHECK.main(['--json']), 1)
+                report = json.loads(output.getvalue())
+                self.assertFalse(report['ok'])
+                checks = {item['name']: item for item in report['checks']}
+                self.assertEqual(checks['python syntax']['status'], syntax_status)
+                self.assertEqual(checks['pylint']['status'], 'incomplete')
+                if syntax_status == 'failed':
+                    self.assertIn('example.py', checks['python syntax']['detail'])
+
+    def test_linked_skill_is_rejected_in_every_selection_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'repo'
+            (root / 'skills').mkdir(parents=True)
+            external = Path(directory) / 'outside'
+            external.mkdir()
+            (external / 'SKILL.md').write_text('fixture', encoding='utf-8')
+            (root / 'skills/external').symlink_to(external, target_is_directory=True)
+            for selection, changed in ((['--skills', 'external'], []), (['--all'], []), ([], ['skills/external'])):
+                with self.subTest(selection=selection), patch.object(PRECHECK, 'ROOT', root), \
+                        patch.object(PRECHECK, 'git_changes', return_value=changed), patch.object(PRECHECK, 'run_command') as run, \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(PRECHECK.main(['--json', '--with-tests', *selection]), 1)
+                run.assert_not_called()
+                self.assertIn('Linked repository path', json.loads(output.getvalue())['checks'][0]['reason'])
+
+    def test_linked_test_directory_is_rejected_before_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'repo'
+            skill = root / 'skills/demo'
+            (skill / 'scripts').mkdir(parents=True)
+            (skill / 'SKILL.md').write_text('fixture', encoding='utf-8')
+            (skill / 'scripts/test').symlink_to(Path(directory), target_is_directory=True)
+            with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[]), \
+                    patch.object(PRECHECK, 'run_command') as run, contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(PRECHECK.main(['--skills', 'demo', '--with-tests', '--json']), 1)
+            run.assert_not_called()
+            self.assertIn('skills/demo/scripts/test', json.loads(output.getvalue())['checks'][0]['reason'])
 
     def test_explicit_skill_with_tests_invokes_strict_and_isolated_suite(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -155,7 +211,8 @@ class ParallelRunnerTests(unittest.TestCase):
                     with lock:
                         active.remove(name)
                 item = {'suite': name, 'layer': kwargs.get('layer', 'stdlib'), 'status': 'passed',
-                        'exit_code': 0, 'tests': 1, 'skipped': 0, 'seconds': 0.0}
+                        'exit_code': 0, 'tests': 1, 'tests_run': 1, 'tests_executed': 1,
+                        'skipped': 0, 'seconds': 0.0}
                 if not kwargs.get('quiet', False):
                     print(json.dumps(item))
                 return item

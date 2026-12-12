@@ -30,6 +30,38 @@ RUNTIME_TESTS = ("test_skill_runtime_packages.py", "test_tl_pptx_runtime.py", "t
 HANDOFF_TESTS = ("test_et_xlsx_workflow_handoff.py", "test_compute_document_handoff.py")
 MODEL_DELIVERY_TEST = "test_model_driven_delivery_contract.py"
 MODEL_DELIVERY_MODULES = ("docx", "openpyxl", "pptx")
+MACHINE_RESULT_PREFIX = "PSL_SKILL_TEST_RESULT="
+
+
+def _machine_result(stdout: str) -> dict | None:
+    """Read the runner's final structured line, rejecting malformed summaries."""
+    lines = stdout.splitlines()
+    if not lines or not lines[-1].startswith(MACHINE_RESULT_PREFIX):
+        return None
+    try:
+        item = json.loads(lines[-1][len(MACHINE_RESULT_PREFIX):])
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(item, dict):
+        return None
+    for name in ("tests", "tests_run", "tests_executed"):
+        value = item.get(name)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return None
+    skipped = item.get("skipped")
+    if not isinstance(skipped, int) or isinstance(skipped, bool) or skipped < 0:
+        return None
+    if not 0 <= item["tests_executed"] <= item["tests_run"] <= item["tests"]:
+        return None
+    return item
+
+
+def _without_machine_result(stdout: str) -> str:
+    """Keep captured legacy logs free of the opt-in runner protocol line."""
+    lines = stdout.splitlines(keepends=True)
+    if lines and lines[-1].startswith(MACHINE_RESULT_PREFIX):
+        return "".join(lines[:-1])
+    return stdout
 
 
 def _has_modules(python_exe: str, modules: tuple[str, ...]) -> bool:
@@ -62,30 +94,51 @@ def _run_suite(
 ) -> dict:
     relative = suite_name or directory.relative_to(ROOT).as_posix()
     flags = ["-I", "-S", "-B"] if isolated_stdlib else ["-I", "-B"]
-    command = [python_exe, *flags, str(ROOT / "tools/run_skill_tests.py"), str(directory), "-p", pattern]
+    command = [python_exe, *flags, str(ROOT / "tools/run_skill_tests.py"), str(directory), "-p", pattern,
+               "--machine-result"]
     for item in excludes:
         command.extend(["--exclude", item])
     started = time.monotonic()
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+    machine = _machine_result(result.stdout)
+    stdout = _without_machine_result(result.stdout)
     collected = re.search(r"Collected ([0-9]+) tests", result.stdout)
-    skipped = re.search(r"skipped=([0-9]+)", result.stderr)
+    tests = machine["tests"] if machine is not None else int(collected[1]) if collected else 0
+    tests_run = machine["tests_run"] if machine is not None else 0
+    tests_executed = machine["tests_executed"] if machine is not None else 0
+    skipped = machine["skipped"] if machine is not None else 0
+    exit_code = result.returncode
+    reason = None
+    if result.returncode == 0 and machine is None:
+        exit_code = 1
+        reason = "test runner succeeded without a valid machine result"
+    elif result.returncode == 0 and tests_executed == 0:
+        exit_code = 1
+        reason = "no test cases executed"
     item = {
         "suite": relative,
         "layer": layer,
-        "status": "passed" if result.returncode == 0 else "failed",
-        "exit_code": result.returncode,
-        "tests": int(collected[1]) if collected else 0,
-        "skipped": int(skipped[1]) if skipped else 0,
+        "status": "passed" if exit_code == 0 else "failed",
+        "exit_code": exit_code,
+        "tests": tests,
+        "tests_run": tests_run,
+        "tests_executed": tests_executed,
+        "skipped": skipped,
         "seconds": round(time.monotonic() - started, 3),
     }
+    if reason is not None:
+        item["reason"] = reason
+    if exit_code != result.returncode:
+        item["raw_exit_code"] = result.returncode
     if report_dir is not None:
         name = relative.replace("/", "_")
         for channel in ("stdout", "stderr"):
-            (report_dir / (name + "." + channel + ".txt")).write_text(getattr(result, channel), encoding="utf-8")
-    elif result.returncode and quiet:
-        item["_output"] = (result.stdout, result.stderr)
-    elif result.returncode:
-        print(result.stdout, end="")
+            content = stdout if channel == "stdout" else result.stderr
+            (report_dir / (name + "." + channel + ".txt")).write_text(content, encoding="utf-8")
+    elif exit_code and quiet:
+        item["_output"] = (stdout, result.stderr)
+    elif exit_code:
+        print(stdout, end="")
         print(result.stderr, end="", file=sys.stderr)
     if not quiet:
         print(json.dumps(item, ensure_ascii=False), flush=True)
@@ -99,6 +152,8 @@ def _not_run(suite_name: str, layer: str, reason: str, *, emit: bool = True) -> 
         "status": "not_run",
         "exit_code": None,
         "tests": 0,
+        "tests_run": 0,
+        "tests_executed": 0,
         "skipped": 0,
         "seconds": 0.0,
         "reason": reason,
@@ -181,6 +236,8 @@ def main(argv=None):
                 "status": "failed",
                 "exit_code": 1,
                 "tests": 0,
+                "tests_run": 0,
+                "tests_executed": 0,
                 "skipped": 0,
                 "seconds": 0.0,
                 "reason": reason,
@@ -196,7 +253,7 @@ def main(argv=None):
                                   suite_name=handoff_suite, layer="tl", report_dir=args.report_dir))
     elif args.include_tl:
         report = {"suite": handoff_suite, "layer": "tl", "status": "failed", "exit_code": 1,
-                  "tests": 0, "skipped": 0, "seconds": 0.0,
+                  "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
                   "reason": XLSX_RUNTIME_REASON}
         reports.append(report)
         if executor is None:
@@ -212,7 +269,8 @@ def main(argv=None):
         reason = XLSX_RUNTIME_REASON + "; also requires python-docx and python-pptx in that interpreter"
         if args.include_tl:
             report = {"suite": model_suite, "layer": "tl", "status": "failed", "exit_code": 1,
-                      "tests": 0, "skipped": 0, "seconds": 0.0, "reason": reason}
+                      "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
+                      "reason": reason}
             reports.append(report)
             if executor is None:
                 print(json.dumps(report, ensure_ascii=False), flush=True)
@@ -225,7 +283,8 @@ def main(argv=None):
                                   suite_name=documents_suite, layer="tl", report_dir=args.report_dir))
     elif args.include_tl:
         report = {"suite": documents_suite, "layer": "tl", "status": "failed", "exit_code": 1,
-                  "tests": 0, "skipped": 0, "seconds": 0.0, "reason": XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"}
+                  "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
+                  "reason": XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"}
         reports.append(report)
         if executor is None:
             print(json.dumps(report, ensure_ascii=False), flush=True)
@@ -272,9 +331,14 @@ def main(argv=None):
         "expat": expat.EXPAT_VERSION,
         "suites": reports,
         "tests": sum(item["tests"] for item in reports),
+        "tests_run": sum(item["tests_run"] for item in reports),
+        "tests_executed": sum(item["tests_executed"] for item in reports),
         "skipped": sum(item["skipped"] for item in reports),
         "not_run": [item["suite"] for item in reports if item["status"] == "not_run"],
-        "ok": bool(executed) and all(item["exit_code"] == 0 and item["tests"] > 0 for item in executed),
+        "ok": bool(executed) and all(
+            item["exit_code"] == 0 and item["tests"] > 0 and item["tests_executed"] > 0
+            for item in executed
+        ),
         "limitations": "Stratified regression results only; not all-platform, client visual or production host acceptance.",
     }
     if args.report_dir is not None:

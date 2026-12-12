@@ -3,11 +3,13 @@ import argparse
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+SKILL_NAME = re.compile(r'[A-Za-z_](?:[A-Za-z_-]*[A-Za-z_])?')
 
 
 def git_changes(root):
@@ -34,6 +36,24 @@ def git_changes(root):
     return sorted(paths)
 
 
+def _local_path(root, relative):
+    """Reject linked path components before selecting input or executable tests."""
+    path = root
+    for part in relative.parts:
+        path /= part
+        if path.is_symlink():
+            raise ValueError('Linked repository path: ' + relative.as_posix())
+    if path.resolve() != root.resolve() / relative:
+        raise ValueError('Redirected repository path: ' + relative.as_posix())
+    return path
+
+
+def _skill_entry(root, name):
+    if not SKILL_NAME.fullmatch(name):
+        raise ValueError('Unknown Skill: ' + name)
+    return _local_path(root, Path('skills', name, 'SKILL.md'))
+
+
 def select_changes(root, paths):
     """Map changed paths to existing Skill directories and existing Python files."""
     skills = set()
@@ -43,10 +63,12 @@ def select_changes(root, paths):
         if relative.is_absolute() or '..' in relative.parts:
             raise ValueError('Unsafe git path: ' + name)
         if len(relative.parts) >= 2 and relative.parts[0] == 'skills':
-            skill = root / 'skills' / relative.parts[1]
-            if (skill / 'SKILL.md').is_file():
-                skills.add(relative.parts[1])
-        if relative.suffix == '.py' and (root / Path(*relative.parts)).is_file():
+            skill_name = relative.parts[1]
+            entry = _local_path(root, Path('skills', skill_name, 'SKILL.md'))
+            if entry.is_file():
+                _skill_entry(root, skill_name)
+                skills.add(skill_name)
+        if relative.suffix == '.py' and _local_path(root, Path(*relative.parts)).is_file():
             python_files.append(name)
     return sorted(skills), sorted(set(python_files))
 
@@ -61,6 +83,20 @@ def run_command(label, command, root):
             'exit_code': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr}
 
 
+def check_python_syntax(root, files):
+    """Compile changed sources in memory, independently of Pylint availability."""
+    if not files:
+        return {'name': 'python syntax', 'status': 'skipped', 'reason': 'No changed Python files'}
+    errors = []
+    for name in files:
+        path = _local_path(root, Path(name))
+        try:
+            compile(path.read_bytes(), name, 'exec', dont_inherit=True)
+        except (OSError, SyntaxError, ValueError) as exc:
+            errors.append(f'{name}: {exc}')
+    return {'name': 'python syntax', 'status': 'failed' if errors else 'passed', 'detail': '\n'.join(errors)}
+
+
 def lint_files(root, files):
     """Run full Pylint and enforce project E/F and named convention rules."""
     if not files:
@@ -73,7 +109,7 @@ def lint_files(root, files):
                     'stderr': probe.get('stderr', ''), 'exit_code': probe['exit_code']}
         executable = shutil.which('pylint')
         if executable is None:
-            return {'name': 'pylint', 'status': 'skipped', 'reason': 'Pylint unavailable for current interpreter and PATH'}
+            return {'name': 'pylint', 'status': 'incomplete', 'reason': 'Pylint unavailable for current interpreter and PATH'}
         runner = [executable]
         probe = run_command('pylint probe', [*runner, '--version'], root)
         if probe['status'] != 'passed':
@@ -130,15 +166,21 @@ def main(argv=None):
     parser.add_argument('--json', action='store_true', help='Write a machine-readable JSON report to stdout')
     args = parser.parse_args(argv)
     try:
+        skills_dir = _local_path(ROOT, Path('skills'))
         paths = git_changes(ROOT)
         skills, files = select_changes(ROOT, paths)
         if args.all:
-            skills = sorted(p.parent.name for p in (ROOT / 'skills').glob('*/SKILL.md'))
+            skills = sorted(p.name for p in skills_dir.iterdir()
+                            if _local_path(ROOT, Path('skills', p.name, 'SKILL.md')).is_file())
+            for name in skills:
+                _skill_entry(ROOT, name)
         elif args.skills:
             skills = sorted(set(args.skills))
             for name in skills:
-                if not name or Path(name).name != name or not (ROOT / 'skills' / name / 'SKILL.md').is_file():
+                if not _skill_entry(ROOT, name).is_file():
                     raise ValueError('Unknown Skill: ' + name)
+        test_dirs = {name: _local_path(ROOT, Path('skills', name, 'scripts', 'test'))
+                     for name in skills} if args.with_tests else {}
         checks = []
         checker = ROOT / 'skills/skill-development-standards/scripts/check_skill.py'
         if skills:
@@ -151,19 +193,20 @@ def main(argv=None):
                                                        str(ROOT / 'tools/check_vendored_parity.py'), '--check'], ROOT))
         checks.append(run_command('git diff', ['git', 'diff', '--check'], ROOT))
         checks.append(run_command('git staged diff', ['git', 'diff', '--cached', '--check'], ROOT))
+        checks.append(check_python_syntax(ROOT, files))
         checks.append(lint_files(ROOT, files))
-        if args.with_tests:
-            for name in skills:
-                directory = ROOT / 'skills' / name / 'scripts/test'
-                if directory.is_dir():
-                    # TL suites may require installed third-party packages; don't hide them with -S.
-                    flags = ['-I', '-B'] if name.startswith('tl-') or name in ('et', 'tll-xlsx') else ['-I', '-S', '-B']
-                    checks.append(run_command('tests: ' + name, [sys.executable, *flags, str(ROOT / 'tools/run_skill_tests.py'),
-                                                                  str(directory)], ROOT))
-                else:
-                    checks.append({'name': 'tests: ' + name, 'status': 'skipped', 'reason': 'No test directory'})
+        for name, directory in test_dirs.items():
+            if checks[0]['status'] == 'failed':
+                checks.append({'name': 'tests: ' + name, 'status': 'incomplete', 'reason': 'Skill structure check failed'})
+            elif directory.is_dir():
+                # TL suites may require installed third-party packages; don't hide them with -S.
+                flags = ['-I', '-B'] if name.startswith('tl-') or name in ('et', 'tll-xlsx') else ['-I', '-S', '-B']
+                checks.append(run_command('tests: ' + name, [sys.executable, *flags, str(ROOT / 'tools/run_skill_tests.py'),
+                                                              str(directory)], ROOT))
+            else:
+                checks.append({'name': 'tests: ' + name, 'status': 'skipped', 'reason': 'No test directory'})
         report = {'skills': skills, 'python_files': files, 'checks': checks,
-                  'ok': all(item['status'] != 'failed' for item in checks)}
+                  'ok': all(item['status'] in ('passed', 'skipped') for item in checks)}
     except (OSError, ValueError, RuntimeError) as exc:
         report = {'skills': [], 'python_files': [], 'checks': [{'name': 'selection', 'status': 'failed', 'reason': str(exc)}], 'ok': False}
     if args.json:
