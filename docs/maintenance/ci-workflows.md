@@ -6,6 +6,7 @@
 `structure-and-lint` 直接复用 `tools/precheck.py --lint-only --required-only` 对变更（或全量）Python 启用 E/F/C0103/C0301/C0321，与本地 `tools/precheck.py` 共用同一套模块搜索路径与必过规则。Python 源码每行最多 200 个字符，每行一条语句；跳过隐藏目录、`__pycache__` 和符号链接目录。
 `structure-and-lint` 在文档检查后、安装依赖前执行 `tools/check_vendored_parity.py --check`，本地预检也将此检查纳入汇总和 JSON 报告；本地可通过 `pyproject.toml` 中的 `lint` 依赖组安装 `pylint==4.0.4`。
 `stdlib-regression` 使用 `--jobs 4 --layer stdlib` 并行运行标准库套件，`tl-regression` 安装各 Skill 声明依赖后使用 `--jobs 4 --layer tl` 运行 `et`、`tl-docx`、`tl-pdf`、`tl-pptx`、`tll-xlsx` 及跨技能交接回归。
+选择 `--layer tl` 或全量运行时指定 `--include-tl`，上述五个测试目录均须存在。每个缺失目录都会单独记为 `failed`，即使交接测试全部通过，汇总仍会失败并退出非零。
 包验收使用 `tools/package_skills.py --write-release-json` 生成 `release.json`，再由 `verify_release.py` 校验刚构建的 ZIP 并调用 `test_skill_runtime_packages.py`，合成夹具来自仓库测试源码。安装第三方依赖的 job 均启用 `setup-python` pip 缓存。
 各 job 独立运行并设置超时，同分支新运行会取消旧运行。实际覆盖、跳过和 `not_run` 以运行日志为准。
 

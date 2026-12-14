@@ -248,15 +248,18 @@ def main(argv=None):
 
     # 2. TL dependency-backed suites (-I -B, site-packages visible)
     if run_tl:
-        for directory in skill_dirs:
-            rel = directory.relative_to(ROOT).as_posix()
-            if rel not in TL_REQUIREMENTS:
-                continue
-            modules = TL_REQUIREMENTS[rel]
-            if rel == XLSX_SUITE:
+        # Required runs must account for every declared suite, even if discovery missed it.
+        for rel, modules in sorted(TL_REQUIREMENTS.items()):
+            directory = ROOT / rel
+            python_exe = args.tl_python
+            if not directory.is_dir():
+                if not include_tl:
+                    continue
+                ready = False
+                reason = f"required TL test directory missing: {rel}"
+            elif rel == XLSX_SUITE:
                 python_exe, ready, reason = xlsx_python, xlsx_ready, XLSX_RUNTIME_REASON
             else:
-                python_exe = args.tl_python
                 ready = _has_modules(python_exe, modules)
                 reason = f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"
             if ready:

@@ -254,6 +254,43 @@ class PrecheckTests(unittest.TestCase):
 
 
 class ParallelRunnerTests(unittest.TestCase):
+    PASSING_TEST = 'import unittest\nclass Example(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n'
+
+    def test_required_tl_directories_cannot_disappear_behind_passing_handoffs(self):
+        """Run real fixture tests and require explicit failures for missing Skill suites."""
+        declared = set(RUNNER.TL_REQUIREMENTS)
+        handoffs = {'tests/et-xlsx-handoff', 'tests/compute-document-handoff', 'tests/model-driven-delivery'}
+        for missing in ({'skills/tl-pdf/scripts/test'}, declared):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'tools').mkdir()
+                (root / 'tools/run_skill_tests.py').write_bytes((ROOT / 'tools/run_skill_tests.py').read_bytes())
+                (root / 'tests/pptx').mkdir(parents=True)
+                for filename in (*RUNNER.HANDOFF_TESTS, RUNNER.MODEL_DELIVERY_TEST, 'test_example.py'):
+                    (root / 'tests' / filename).write_text(self.PASSING_TEST, encoding='utf-8')
+                for path in (declared - missing) | {'tools/artifact_lifecycle/scripts/test', 'tests/pptx'}:
+                    (root / path).mkdir(parents=True, exist_ok=True)
+                    (root / path / 'test_example.py').write_text(self.PASSING_TEST, encoding='utf-8')
+                for jobs in ('1', '4'):
+                    for flags in (['--layer', 'tl'], ['--include-tl']):
+                        with self.subTest(missing=missing, jobs=jobs, flags=flags), patch.object(RUNNER, 'ROOT', root), \
+                                patch.dict(RUNNER.os.environ, TLL_XLSX_TEST_PYTHON=RUNNER.sys.executable), \
+                                patch.object(RUNNER, '_has_modules', return_value=True), patch.object(RUNNER, '_has_xlsx_runtime', return_value=True), \
+                                contextlib.redirect_stdout(io.StringIO()) as output:
+                            self.assertEqual(RUNNER.main([*flags, '--jobs', jobs]), 1)
+                            report = json.loads(output.getvalue().splitlines()[-1])
+                            self.assertFalse(report['ok'])
+                            suites = {s['suite']: s for s in report['suites'] if s['layer'] == 'tl'}
+                            self.assertEqual(set(suites), declared | handoffs)
+                            for name, item in suites.items():
+                                if name in missing:
+                                    self.assertEqual(item['status'], 'failed')
+                                    self.assertIn(name, item['reason'])
+                                    self.assertEqual(item['tests_executed'], 0)
+                                else:
+                                    self.assertEqual(item['status'], 'passed')
+                                    self.assertEqual(item['tests_executed'], 1)
+
     def test_parallel_reports_remain_in_serial_plan_order(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
