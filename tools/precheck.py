@@ -196,11 +196,11 @@ def main(argv=None):
     """Select changed Skills and run their checks in a predictable order."""
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument('--skills', nargs='+')
-    selection.add_argument('--all', action='store_true')
+    selection.add_argument('--skills', nargs='+', help='Select Skills for structure checks and optional tests')
+    selection.add_argument('--all', action='store_true', help='Check every Skill structure and optionally its tests')
     parser.add_argument('--with-tests', action='store_true')
     parser.add_argument('--lint-only', action='store_true',
-                        help='Run only Python syntax and Pylint checks (reusable by CI)')
+                        help='Check changed Python only, or select --all-python or --diff-base REV')
     lint_scope = parser.add_mutually_exclusive_group()
     lint_scope.add_argument('--diff-base', help='Select committed Python changes since this Git revision')
     lint_scope.add_argument('--all-python', action='store_true', help='Select all tracked Python files')
@@ -208,7 +208,11 @@ def main(argv=None):
                         help='Ask Pylint to run only required E/F/C0103/C0301/C0321 checks')
     parser.add_argument('--json', action='store_true', help='Write a machine-readable JSON report to stdout')
     args = parser.parse_args(argv)
-    if (args.diff_base or args.all_python) and not args.lint_only:
+    if args.lint_only and (args.all or args.skills or args.with_tests):
+        parser.error('--lint-only cannot be combined with --all, --skills or --with-tests. Use --all-python or --diff-base REV for lint scope.')
+    if args.diff_base is not None and not args.diff_base.strip():
+        parser.error('--diff-base requires a nonempty Git revision')
+    if (args.diff_base is not None or args.all_python) and not args.lint_only:
         parser.error('--diff-base and --all-python require --lint-only')
     try:
         if args.lint_only:

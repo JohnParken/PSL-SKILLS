@@ -273,6 +273,10 @@ print(version)
 
 本地可用 `python3 -I -S -B tools/precheck.py` 检查工作区改动。可选 `--skills <名称...>`、`--all`、`--with-tests` 和 `--json`。预检拒绝链接路径，并独立检查变更 Python 的语法。有 Python 变更且 Pylint 不可用时，报告 `incomplete` 并退出非零。分层回归 `tools/run_all_tests.py` 默认串行，可用 `--jobs 4` 并行。已选套件全部跳过会失败，未选或缺少可选依赖的层见 `not_run`。
 
+仅检查 Python 时使用 `tools/precheck.py --lint-only`，默认检查工作区改动。检查全部已跟踪 Python 文件用 `--lint-only --all-python`，对比提交用 `--lint-only --diff-base REV`。与 `--all`、`--skills` 或 `--with-tests` 混用会报参数错误并返回 2。
+
+`--layer tl` 或全量回归加 `--include-tl` 会逐项核对五个 TL 测试目录，缺失即失败。独立运行包回归请使用仓库外的 Python 环境，具体要求见[开发验证说明](docs/README.md)。
+
 从仓库根运行文档防漂移检查及其回归：
 
 ```console

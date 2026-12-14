@@ -4,8 +4,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -27,6 +29,31 @@ RUNNER = load('all_suite_runner', ROOT / 'tools/run_all_tests.py')
 
 
 class PrecheckTests(unittest.TestCase):
+    def test_lint_only_rejects_ignored_or_empty_scopes_before_selection(self):
+        """Never turn an unsupported scope into a successful empty lint run."""
+        for flags in (['--all'], ['--skills', 'tl-pptx'], ['--with-tests'], ['--all-python', '--skills', 'et'],
+                      ['--diff-base', 'HEAD', '--all'], ['--diff-base', '  ']):
+            with self.subTest(flags=flags), patch.object(PRECHECK, 'git_changes') as changed, \
+                    patch.object(PRECHECK, 'git_python_files') as tracked, contextlib.redirect_stderr(io.StringIO()) as errors, \
+                    self.assertRaises(SystemExit) as caught:
+                PRECHECK.main(['--lint-only', *flags])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn(flags[-1] if flags[-1].startswith('--') else flags[0], errors.getvalue())
+            changed.assert_not_called()
+            tracked.assert_not_called()
+
+    def test_all_python_lints_tracked_sources_even_in_clean_worktree(self):
+        """Select all tracked Python files independently of the local change list."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            (root / 'tracked.py').write_text('VALUE = 1\n', encoding='utf-8')
+            subprocess.run(['git', 'add', 'tracked.py'], cwd=root, check=True)
+            with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[]), \
+                    patch.object(PRECHECK, 'lint_files', return_value={'status': 'passed'}) as lint, contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(PRECHECK.main(['--lint-only', '--all-python', '--required-only', '--json']), 0)
+            lint.assert_called_once_with(root, ['tracked.py'], required_only=True)
+
     def test_git_status_rename_untracked_and_deleted(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -353,6 +380,51 @@ class ParallelRunnerTests(unittest.TestCase):
                 code = RUNNER.main(['--include-runtime', '--tl-python', str(inside_python)])
             self.assertEqual(code, 2)
             self.assertIn('inside the repository', stderr.getvalue())
+
+    def test_runtime_rejects_symlinked_venv_and_xlsx_override(self):
+        """The venv owns its Python entry even if its final executable is external."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve() / 'repo'
+            entry = root / '.venv/bin/python'
+            entry.parent.mkdir(parents=True)
+            entry.symlink_to(sys.executable)
+            alias = root.parent / 'alias'
+            alias.symlink_to(entry.parent, target_is_directory=True)
+            for interpreter, override in ((entry, ''), (alias / 'python', ''), (sys.executable, str(entry))):
+                with self.subTest(interpreter=interpreter), patch.object(RUNNER, 'ROOT', root), \
+                        patch.dict(os.environ, TLL_XLSX_TEST_PYTHON=override), patch.object(RUNNER, '_run_suite') as run, \
+                        contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(RUNNER.main(['--layer', 'runtime', '--tl-python', str(interpreter)]), 2)
+                    self.assertIn('inside the repository', errors.getvalue())
+                    run.assert_not_called()
+
+    def test_runtime_checks_external_interpreter_active_prefix_and_import_paths(self):
+        """Include the active environment when a launcher lives outside the checkout."""
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, TLL_XLSX_TEST_PYTHON=''):
+            root = Path(directory).resolve()
+            (root / 'tools').mkdir()
+            (root / 'tools/run_skill_tests.py').write_bytes((ROOT / 'tools/run_skill_tests.py').read_bytes())
+            (root / 'tests').mkdir()
+            for filename in RUNNER.RUNTIME_TESTS:
+                (root / 'tests' / filename).write_text(self.PASSING_TEST, encoding='utf-8')
+            with patch.object(RUNNER, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(RUNNER.main(['--layer', 'runtime']), 0)
+            inside = root / 'env'
+            for paths in ([sys.executable, str(inside)], [sys.executable, sys.prefix, str(inside)]):
+                result = subprocess.CompletedProcess([], 0, stdout=json.dumps(paths))
+                with patch.object(RUNNER, 'ROOT', root), patch.object(RUNNER.subprocess, 'run', return_value=result), \
+                        contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.assertEqual(RUNNER.main(['--layer', 'runtime']), 2)
+                    self.assertIn(str(inside), errors.getvalue())
+
+    def test_runtime_probe_failure_stops_before_suites(self):
+        """An unavailable interpreter cannot be treated as verified external."""
+        with tempfile.TemporaryDirectory() as directory, patch.object(RUNNER, '_run_suite') as run, \
+                contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as caught:
+            RUNNER.main(['--layer', 'runtime', '--tl-python', str(Path(directory) / 'missing')])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn('cannot verify runtime interpreter', errors.getvalue())
+        run.assert_not_called()
 
     def test_rejects_python_below_3_10(self):
         """Exit cleanly with code 2 when invoked with Python older than 3.10."""

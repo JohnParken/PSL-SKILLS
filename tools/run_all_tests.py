@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -166,13 +167,26 @@ def _not_run(suite_name: str, layer: str, reason: str, *, emit: bool = True) -> 
 
 
 def _interpreter_inside_repo(python_exe: str, root: Path) -> Path | None:
-    """Return the resolved interpreter path when it resides inside the repository root."""
-    try:
-        resolved = Path(python_exe).resolve()
-        repo_root = root.resolve()
-    except OSError:
-        return None
-    return resolved if resolved.is_relative_to(repo_root) else None
+    """Check the launch path, binary and active environment, including symlinked venvs."""
+    repo_root = root.resolve()
+    launch = Path(shutil.which(python_exe) or python_exe)
+    # Resolving the final symlink alone loses the venv that owns bin/python.
+    for path in (Path(os.path.abspath(launch)), launch.parent.resolve() / launch.name, launch.resolve()):
+        if path.is_relative_to(repo_root):
+            return path
+    # Match the runtime driver's flags. On Python 3.12, -S would hide the venv prefix.
+    probe = subprocess.run(
+        [python_exe, "-I", "-B", "-c", "import json, sys; print(json.dumps([sys.executable, sys.prefix, *sys.path]))"],
+        cwd=root, capture_output=True, text=True, check=True, timeout=20,
+    )
+    paths = json.loads(probe.stdout)
+    if not isinstance(paths, list) or len(paths) < 2 or not all(isinstance(p, str) and p for p in paths):
+        raise ValueError("invalid Python environment probe")
+    for value in paths:
+        path = Path(value).resolve()
+        if path.is_relative_to(repo_root):
+            return path
+    return None
 
 
 def main(argv=None):
@@ -197,15 +211,20 @@ def main(argv=None):
     run_runtime = args.layer in ("all", "runtime")
     include_tl = args.include_tl or args.layer == "tl"
     include_runtime = args.include_runtime or args.layer == "runtime"
-    if include_runtime:
-        inside = _interpreter_inside_repo(args.tl_python, ROOT)
-        if inside is not None:
-            print(
-                f"--include-runtime cannot use an interpreter inside the repository ({inside}); "
-                "isolated runtime audit hooks block repository paths. Pass --tl-python pointing to an external Python installation.",
-                file=sys.stderr,
-            )
-            return 2
+    xlsx_python = os.environ.get("TLL_XLSX_TEST_PYTHON") or args.tl_python
+    if run_runtime and include_runtime:
+        for interpreter in dict.fromkeys((args.tl_python, xlsx_python)):
+            try:
+                inside = _interpreter_inside_repo(interpreter, ROOT)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+                parser.error(f"cannot verify runtime interpreter {interpreter}: {exc}")
+            if inside is not None:
+                print(
+                    f"Runtime interpreter {interpreter} uses a path inside the repository ({inside}). "
+                    "Use external environments for --tl-python and TLL_XLSX_TEST_PYTHON.",
+                    file=sys.stderr,
+                )
+                return 2
     if args.report_dir is not None:
         args.report_dir.mkdir(parents=True, exist_ok=False)
 
@@ -221,7 +240,6 @@ def main(argv=None):
         return _not_run(*positional, emit=executor is None)
 
     skill_dirs = sorted((ROOT / "skills").glob("*/scripts/test"))
-    xlsx_python = os.environ.get("TLL_XLSX_TEST_PYTHON") or args.tl_python
     xlsx_ready = _has_xlsx_runtime(xlsx_python) if run_tl else False
 
     # 1. Stdlib unit suites (-I -S -B)
