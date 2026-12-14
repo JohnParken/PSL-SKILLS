@@ -6,8 +6,9 @@ concurrency:
   group: restricted-host-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Python 3.12.12 has an Ubuntu 24.04 x64 build. Update the image and Python together.
   structure-and-lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +55,7 @@ jobs:
           fi
           exit "$whitespace_status"
   stdlib-regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +68,7 @@ jobs:
       - name: Run repository stdlib regression
         run: python -I -S -B tools/run_all_tests.py --jobs 4 --layer stdlib
   tl-regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +86,7 @@ jobs:
       - name: Run TL dependency and handoff regression
         run: python -I -S -B tools/run_all_tests.py --jobs 4 --layer tl --tl-python "$(command -v python)"
   package-acceptance:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -108,7 +109,7 @@ jobs:
           python -I -S -B tools/package_skills.py --output-dir "$RUNNER_TEMP/psl-packages" --write-release-json
           python -I -B tools/verify_release.py --release-dir "$RUNNER_TEMP/psl-packages"
   restricted-host:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
