@@ -159,6 +159,30 @@ class RuntimePackagerTests(unittest.TestCase):
             PACKAGER.build_package(self.source, self.source / "bad.zip", self.manifest)
         self.assertFalse((self.source / "bad.zip").exists())
 
+    def test_partial_build_protects_all_skill_directories_before_creating_outputs(self):
+        """Reject direct, nested and aliased output paths even for an unselected Skill."""
+        skills = self.work / "skills"
+        other = skills / "other"
+        other.mkdir(parents=True)
+        (other / "SKILL.md").write_text("other", encoding="utf-8")
+        self.source.rename(skills / "sample")
+        alias = self.work / "alias"
+        alias.symlink_to(other, target_is_directory=True)
+        before = set(skills.rglob("*"))
+        with patch.object(PACKAGER, "REPO", self.work), patch.object(PACKAGER, "MANIFESTS", self.work):
+            self.manifest.rename(self.work / "sample.json")
+            for directory in (skills, other, other / "nested", alias, alias / "nested", skills / "sample"):
+                for flags in ([], ["--write-release-json"]):
+                    with self.subTest(directory=directory, flags=flags), redirect_stderr(StringIO()) as errors:
+                        self.assertEqual(PACKAGER.main(["sample", "--output-dir", str(directory), *flags]), 1)
+                        self.assertIn("outside the skills source tree", errors.getvalue())
+                        self.assertEqual(set(skills.rglob("*")), before)
+            with self.assertRaisesRegex(ValueError, "outside the skills source tree"):
+                PACKAGER.build_package(skills / "sample", alias / "bad.zip")
+            self.assertEqual(set(skills.rglob("*")), before)
+            with redirect_stdout(StringIO()):
+                self.assertEqual(PACKAGER.main(["sample", "--output-dir", str(self.work / "release")]), 0)
+
     def test_unsafe_duplicate_and_conflicting_members_are_rejected(self):
         """Reject traversal, repeated names and overlapping manifest declarations."""
         for member in ("../outside.py", "/absolute.py", "scripts/../main.py", "scripts\\bad.py", "SKILL.md", "scripts/test/test_sample.py"):

@@ -148,6 +148,17 @@ def _version(files):
     return match[1].decode("ascii")
 
 
+def _check_output_directory(directory):
+    """Protect the whole source tree, including unselected Skills and directory aliases."""
+    skills = (REPO / "skills").resolve()
+    resolved = directory.resolve()
+    # samefile also recognizes alternate spellings on case-insensitive volumes.
+    if resolved.is_relative_to(skills) or (
+        skills.exists() and any(parent.exists() and parent.samefile(skills) for parent in (resolved, *resolved.parents))
+    ):
+        raise ValueError("Package output must be outside the skills source tree")
+
+
 def _write_new_bytes(target, payload):
     """Create a new regular file without following symlinks or overwriting."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
@@ -173,6 +184,7 @@ def build_package(source, output, manifest=None):
     root, target = Path(source), Path(output)
     if target.suffix.lower() != ".zip":
         raise ValueError("Runtime package output must use .zip")
+    _check_output_directory(target.parent)
     if target.resolve().is_relative_to(root.resolve()):
         raise ValueError("Runtime package output must be outside the source directory")
     files, excluded, provenance = _inventory(root, manifest)
@@ -218,6 +230,7 @@ def main(argv=None):
         names = args.skills or sorted(available)
         if len(names) != len(set(names)) or set(names) - available.keys():
             raise ValueError("Unknown or duplicate Skill name")
+        _check_output_directory(args.output_dir)
         # Preflight every source and destination before publishing any package.
         targets = []
         for name in names:
@@ -228,16 +241,13 @@ def main(argv=None):
                 raise FileExistsError("Refusing to overwrite " + str(target))
             targets.append((source, target))
         release_json = args.output_dir / "release.json" if args.write_release_json else None
-        if release_json is not None:
-            if release_json.exists() or release_json.is_symlink():
-                raise FileExistsError("Refusing to overwrite " + str(release_json))
-            resolved_release = release_json.resolve()
-            if any(resolved_release.is_relative_to(source.resolve()) for source, _ in targets):
-                raise ValueError("Release report output must be outside every Skill source directory")
+        if release_json is not None and (release_json.exists() or release_json.is_symlink()):
+            raise FileExistsError("Refusing to overwrite " + str(release_json))
         args.output_dir.mkdir(parents=True, exist_ok=True)
         reports = [build_package(source, target) for source, target in targets]
         rendered = json.dumps({"status": "packaged", "packages": reports}, ensure_ascii=False, indent=2)
         if release_json is not None:
+            _check_output_directory(release_json.parent)
             _write_new_bytes(release_json, (rendered + "\n").encode("utf-8"))
         print(rendered)
         return 0
