@@ -10,6 +10,9 @@ package = false
 
 [dependency-groups]
 # Optional groups mirror skill runtime dependencies for repository tests.
+lint = [
+    "pylint==4.0.4",
+]
 et = []
 et-xml = ["lxml==6.0.4"]
 tl-docx = [

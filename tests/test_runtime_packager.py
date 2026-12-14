@@ -1,6 +1,8 @@
 """Common packager safety, explicit membership and reproducibility regressions."""
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import importlib.util
+from io import StringIO
 import json
 from pathlib import Path
 import pyexpat
@@ -205,6 +207,49 @@ class RuntimePackagerTests(unittest.TestCase):
             provider_manifest.write_text(json.dumps(provider_data), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'standalone manifest'):
                 self.build('rejected.zip')
+
+    def test_write_release_json_publishes_and_refuses_overwrite(self):
+        """Write release.json alongside ZIPs and refuse overwriting an existing file or symlink."""
+        repo = self.work / 'repo'
+        skill = repo / 'skills' / 'sample'
+        (skill / 'scripts').mkdir(parents=True)
+        (skill / 'SKILL.md').write_text('---\nname: sample\nversion: "20261109.1200.0000"\n---\nBody\n', encoding='utf-8')
+        (skill / 'scripts/main.py').write_text('print("ok")\n', encoding='utf-8')
+        manifests = repo / 'packaging' / 'runtime-manifests'
+        manifests.mkdir(parents=True)
+        (manifests / 'sample.json').write_text(json.dumps(self.data), encoding='utf-8')
+        out_dir = self.work / 'release'
+
+        with patch.object(PACKAGER, 'REPO', repo), patch.object(PACKAGER, 'MANIFESTS', manifests):
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                code = PACKAGER.main(['--output-dir', str(out_dir), '--write-release-json'])
+            self.assertEqual(code, 0)
+            release_json = out_dir / 'release.json'
+            self.assertTrue(release_json.is_file())
+            self.assertEqual(json.loads(release_json.read_text(encoding='utf-8')), json.loads(stdout.getvalue()))
+
+            # Existing release.json must stop preflight before creating any ZIP in a new directory.
+            occupied = self.work / 'occupied'
+            occupied.mkdir()
+            (occupied / 'release.json').write_text('existing\n', encoding='utf-8')
+            stderr = StringIO()
+            with redirect_stderr(stderr):
+                code = PACKAGER.main(['--output-dir', str(occupied), '--write-release-json'])
+            self.assertEqual(code, 1)
+            self.assertIn('Refusing to overwrite', stderr.getvalue())
+            self.assertEqual(list(occupied.glob('*.zip')), [])
+
+            # Broken symlink release.json must also be rejected before creating any ZIP.
+            linked = self.work / 'linked-release'
+            linked.mkdir()
+            (linked / 'release.json').symlink_to(self.work / 'missing-target.json')
+            stderr = StringIO()
+            with redirect_stderr(stderr):
+                code = PACKAGER.main(['--output-dir', str(linked), '--write-release-json'])
+            self.assertEqual(code, 1)
+            self.assertIn('Refusing to overwrite', stderr.getvalue())
+            self.assertEqual(list(linked.glob('*.zip')), [])
 
 
 if __name__ == "__main__":

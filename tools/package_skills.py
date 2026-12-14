@@ -148,6 +148,26 @@ def _version(files):
     return match[1].decode("ascii")
 
 
+def _write_new_bytes(target, payload):
+    """Create a new regular file without following symlinks or overwriting."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(target, flags, 0o644)
+    identity = os.fstat(descriptor)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        try:
+            current = target.lstat()
+            if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
+                target.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def build_package(source, output, manifest=None):
     """Build deterministic ZIP bytes, verify the snapshot and publish a new file."""
     root, target = Path(source), Path(output)
@@ -175,22 +195,7 @@ def build_package(source, output, manifest=None):
         for name, contents in files.items():
             if archive.read(skill + "/" + name) != contents:
                 raise ValueError("Runtime ZIP differs from source snapshot: " + name)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(target, flags, 0o644)
-    identity = os.fstat(descriptor)
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-    except BaseException:
-        try:
-            current = target.lstat()
-            if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
-                target.unlink()
-        except FileNotFoundError:
-            pass
-        raise
+    _write_new_bytes(target, payload)
     return {"status": "packaged", "skill": skill, "version": version, "output": str(target),
             "files": len(files), "uncompressed_bytes": sum(map(len, files.values())),
             "zip_bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
@@ -205,6 +210,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("skills", nargs="*", help="Skill names; default: all current skills")
     parser.add_argument("--output-dir", type=Path, default=REPO / "dist" / "runtime")
+    parser.add_argument("--write-release-json", action="store_true",
+                        help="Also write release.json into --output-dir without overwriting")
     args = parser.parse_args(argv)
     try:
         available = {path.parent.name: path.parent for path in (REPO / "skills").glob("*/SKILL.md")}
@@ -220,9 +227,19 @@ def main(argv=None):
             if target.exists() or target.is_symlink():
                 raise FileExistsError("Refusing to overwrite " + str(target))
             targets.append((source, target))
+        release_json = args.output_dir / "release.json" if args.write_release_json else None
+        if release_json is not None:
+            if release_json.exists() or release_json.is_symlink():
+                raise FileExistsError("Refusing to overwrite " + str(release_json))
+            resolved_release = release_json.resolve()
+            if any(resolved_release.is_relative_to(source.resolve()) for source, _ in targets):
+                raise ValueError("Release report output must be outside every Skill source directory")
         args.output_dir.mkdir(parents=True, exist_ok=True)
         reports = [build_package(source, target) for source, target in targets]
-        print(json.dumps({"status": "packaged", "packages": reports}, ensure_ascii=False, indent=2))
+        rendered = json.dumps({"status": "packaged", "packages": reports}, ensure_ascii=False, indent=2)
+        if release_json is not None:
+            _write_new_bytes(release_json, (rendered + "\n").encode("utf-8"))
+        print(rendered)
         return 0
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print("Runtime packaging failed: " + str(exc), file=sys.stderr)

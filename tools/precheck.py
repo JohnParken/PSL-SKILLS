@@ -97,8 +97,28 @@ def check_python_syntax(root, files):
     return {'name': 'python syntax', 'status': 'failed' if errors else 'passed', 'detail': '\n'.join(errors)}
 
 
-def lint_files(root, files):
-    """Run full Pylint and enforce project E/F and named convention rules."""
+def git_python_files(root, *, diff_base=None):
+    """List existing tracked or diff-selected Python files under root without following links."""
+    command = (['git', 'ls-files', '-z', '--', '*.py'] if diff_base is None
+               else ['git', 'diff', '--name-only', '-z', '--diff-filter=ACMR', diff_base, 'HEAD', '--', '*.py'])
+    result = subprocess.run(command, cwd=root, capture_output=True, check=False)
+    if result.returncode:
+        raise RuntimeError('git file selection failed: ' + os.fsdecode(result.stderr).strip())
+    files = []
+    for entry in result.stdout.split(b'\0'):
+        if not entry:
+            continue
+        name = os.fsdecode(entry).replace(os.sep, '/')
+        relative = PurePosixPath(name)
+        if relative.is_absolute() or '..' in relative.parts:
+            raise ValueError('Unsafe git path: ' + name)
+        if relative.suffix == '.py' and _local_path(root, Path(*relative.parts)).is_file():
+            files.append(name)
+    return sorted(set(files))
+
+
+def lint_files(root, files, *, required_only=False):
+    """Run Pylint and enforce project E/F and named convention rules."""
     if not files:
         return {'name': 'pylint', 'status': 'skipped', 'reason': 'No changed Python files'}
     runner = [sys.executable, '-I', '-B', '-m', 'pylint']
@@ -141,7 +161,8 @@ def lint_files(root, files):
         elif group == 'tests':
             directories[:0] = [root / 'skills/et/scripts/test', root / 'skills/et/scripts']
         hook = 'import sys; sys.path[:0] = ' + repr([str(p) for p in directories if p.is_dir()])
-        command = [*runner, '--persistent=n', '--max-line-length=200',
+        selector = ['--disable=all', '--enable=E,F,C0103,C0301,C0321'] if required_only else []
+        command = [*runner, '--persistent=n', '--max-line-length=200', *selector,
                    '--output-format=json', '--score=n', '--init-hook=' + hook, *paths]
         outcome = run_command('pylint', command, root)
         commands.append({'files': paths, 'exit_code': outcome['exit_code']})
@@ -166,6 +187,11 @@ def lint_files(root, files):
             'version': probe['stdout'].strip()}
 
 
+def _format_pylint_items(items):
+    return '\n'.join(f"{item.get('path', '?')}:{item.get('line', 0)}:{item.get('column', 0)}: "
+                     f"{item.get('message-id', '')}: {item.get('message', '')}" for item in items)
+
+
 def main(argv=None):
     """Select changed Skills and run their checks in a predictable order."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -173,50 +199,76 @@ def main(argv=None):
     selection.add_argument('--skills', nargs='+')
     selection.add_argument('--all', action='store_true')
     parser.add_argument('--with-tests', action='store_true')
+    parser.add_argument('--lint-only', action='store_true',
+                        help='Run only Python syntax and Pylint checks (reusable by CI)')
+    lint_scope = parser.add_mutually_exclusive_group()
+    lint_scope.add_argument('--diff-base', help='Select committed Python changes since this Git revision')
+    lint_scope.add_argument('--all-python', action='store_true', help='Select all tracked Python files')
+    parser.add_argument('--required-only', action='store_true',
+                        help='Ask Pylint to run only required E/F/C0103/C0301/C0321 checks')
     parser.add_argument('--json', action='store_true', help='Write a machine-readable JSON report to stdout')
     args = parser.parse_args(argv)
+    if (args.diff_base or args.all_python) and not args.lint_only:
+        parser.error('--diff-base and --all-python require --lint-only')
     try:
-        skills_dir = _local_path(ROOT, Path('skills'))
-        paths = git_changes(ROOT)
-        skills, files = select_changes(ROOT, paths)
-        if args.all:
-            skills = sorted(p.name for p in skills_dir.iterdir()
-                            if _local_path(ROOT, Path('skills', p.name, 'SKILL.md')).is_file())
-            for name in skills:
-                _skill_entry(ROOT, name)
-        elif args.skills:
-            skills = sorted(set(args.skills))
-            for name in skills:
-                if not _skill_entry(ROOT, name).is_file():
-                    raise ValueError('Unknown Skill: ' + name)
-        test_dirs = {name: _local_path(ROOT, Path('skills', name, 'scripts', 'test'))
-                     for name in skills} if args.with_tests else {}
-        checks = []
-        checker = ROOT / 'skills/skill-development-standards/scripts/check_skill.py'
-        if skills:
-            checks.append(run_command('skill strict', [sys.executable, '-I', '-S', '-B', str(checker),
-                                                        *(str(ROOT / 'skills' / name) for name in skills), '--strict'], ROOT))
-        else:
-            checks.append({'name': 'skill strict', 'status': 'skipped', 'reason': 'No affected Skills'})
-        checks.append(run_command('project docs', [sys.executable, '-I', '-S', '-B', str(ROOT / 'tools/check_project_docs.py')], ROOT))
-        checks.append(run_command('vendored parity', [sys.executable, '-I', '-S', '-B',
-                                                       str(ROOT / 'tools/check_vendored_parity.py'), '--check'], ROOT))
-        checks.append(run_command('git diff', ['git', 'diff', '--check'], ROOT))
-        checks.append(run_command('git staged diff', ['git', 'diff', '--cached', '--check'], ROOT))
-        checks.append(check_python_syntax(ROOT, files))
-        checks.append(lint_files(ROOT, files))
-        for name, directory in test_dirs.items():
-            if checks[0]['status'] == 'failed':
-                checks.append({'name': 'tests: ' + name, 'status': 'incomplete', 'reason': 'Skill structure check failed'})
-            elif directory.is_dir():
-                # TL suites may require installed third-party packages; don't hide them with -S.
-                flags = ['-I', '-B'] if name.startswith('tl-') or name in ('et', 'tll-xlsx') else ['-I', '-S', '-B']
-                checks.append(run_command('tests: ' + name, [sys.executable, *flags, str(ROOT / 'tools/run_skill_tests.py'),
-                                                              str(directory)], ROOT))
+        if args.lint_only:
+            if args.all_python:
+                files = git_python_files(ROOT)
+            elif args.diff_base:
+                files = git_python_files(ROOT, diff_base=args.diff_base)
             else:
-                checks.append({'name': 'tests: ' + name, 'status': 'skipped', 'reason': 'No test directory'})
-        report = {'skills': skills, 'python_files': files, 'checks': checks,
-                  'ok': all(item['status'] in ('passed', 'skipped') for item in checks)}
+                _, files = select_changes(ROOT, git_changes(ROOT))
+            checks = [
+                check_python_syntax(ROOT, files),
+                lint_files(ROOT, files, required_only=args.required_only),
+            ]
+            report = {'skills': [], 'python_files': files, 'checks': checks,
+                      'ok': all(item['status'] in ('passed', 'skipped') for item in checks)}
+        else:
+            skills_dir = _local_path(ROOT, Path('skills'))
+            paths = git_changes(ROOT)
+            skills, files = select_changes(ROOT, paths)
+            if args.all:
+                skills = sorted(p.name for p in skills_dir.iterdir()
+                                if _local_path(ROOT, Path('skills', p.name, 'SKILL.md')).is_file())
+                for name in skills:
+                    _skill_entry(ROOT, name)
+            elif args.skills:
+                skills = sorted(set(args.skills))
+                for name in skills:
+                    if not _skill_entry(ROOT, name).is_file():
+                        raise ValueError('Unknown Skill: ' + name)
+            test_dirs = {name: _local_path(ROOT, Path('skills', name, 'scripts', 'test'))
+                         for name in skills} if args.with_tests else {}
+            checks = []
+            checker = ROOT / 'skills/skill-development-standards/scripts/check_skill.py'
+            if skills:
+                strict_check = run_command('skill strict', [sys.executable, '-I', '-S', '-B', str(checker),
+                                                            *(str(ROOT / 'skills' / name) for name in skills), '--strict'], ROOT)
+                if strict_check['status'] == 'failed' and '.DS_Store' in strict_check.get('stdout', ''):
+                    strict_check['hint'] = 'Detected macOS .DS_Store metadata file(s) under skills/; remove them and re-run precheck.'
+                checks.append(strict_check)
+            else:
+                checks.append({'name': 'skill strict', 'status': 'skipped', 'reason': 'No affected Skills'})
+            checks.append(run_command('project docs', [sys.executable, '-I', '-S', '-B', str(ROOT / 'tools/check_project_docs.py')], ROOT))
+            checks.append(run_command('vendored parity', [sys.executable, '-I', '-S', '-B',
+                                                           str(ROOT / 'tools/check_vendored_parity.py'), '--check'], ROOT))
+            checks.append(run_command('git diff', ['git', 'diff', '--check'], ROOT))
+            checks.append(run_command('git staged diff', ['git', 'diff', '--cached', '--check'], ROOT))
+            checks.append(check_python_syntax(ROOT, files))
+            checks.append(lint_files(ROOT, files, required_only=args.required_only))
+            for name, directory in test_dirs.items():
+                if checks[0]['status'] == 'failed':
+                    checks.append({'name': 'tests: ' + name, 'status': 'incomplete', 'reason': 'Skill structure check failed'})
+                elif directory.is_dir():
+                    # TL suites may require installed third-party packages; don't hide them with -S.
+                    flags = ['-I', '-B'] if name.startswith('tl-') or name in ('et', 'tll-xlsx') else ['-I', '-S', '-B']
+                    checks.append(run_command('tests: ' + name, [sys.executable, *flags, str(ROOT / 'tools/run_skill_tests.py'),
+                                                                  str(directory)], ROOT))
+                else:
+                    checks.append({'name': 'tests: ' + name, 'status': 'skipped', 'reason': 'No test directory'})
+            report = {'skills': skills, 'python_files': files, 'checks': checks,
+                      'ok': all(item['status'] in ('passed', 'skipped') for item in checks)}
     except (OSError, ValueError, RuntimeError) as exc:
         report = {'skills': [], 'python_files': [], 'checks': [{'name': 'selection', 'status': 'failed', 'reason': str(exc)}], 'ok': False}
     if args.json:
@@ -227,7 +279,12 @@ def main(argv=None):
         for item in report['checks']:
             print(f"{item['status'].upper():7} {item['name']} {item.get('reason', '')}")
             if item['status'] == 'failed':
-                print(item.get('detail', '') or item.get('stderr', '') or item.get('stdout', '') or str(item.get('required', '')))
+                detail = (item.get('detail', '') or item.get('stderr', '') or item.get('stdout', '')
+                          or (_format_pylint_items(item['required']) if item.get('required') else ''))
+                if detail:
+                    print(detail)
+                if item.get('hint'):
+                    print('HINT:', item['hint'])
     return 0 if report['ok'] else 1
 
 

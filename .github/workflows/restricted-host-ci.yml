@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12.12'
+          cache: 'pip'
+          cache-dependency-path: |
+            skills/*/requirements.txt
+            pyproject.toml
       - name: Strict structure and project documentation
         run: |
           python -I -S -B skills/skill-development-standards/scripts/check_skill.py skills/*/ --strict
@@ -43,45 +47,11 @@ jobs:
           else
             git diff --check "$CI_BASE" HEAD || whitespace_status=$?
           fi
-          python -I -B - <<'PY'
-          from collections import defaultdict
-          import os
-          from pathlib import Path
-          import subprocess
-          import sys
-
-          root = Path.cwd()
-          if os.environ['CI_SCOPE'] == 'all':
-              raw = subprocess.check_output(['git', 'ls-files', '-z', '--', '*.py'])
-          else:
-              raw = subprocess.check_output(['git', 'diff', '--name-only', '-z', '--diff-filter=ACMR',
-                                             os.environ['CI_BASE'], 'HEAD', '--', '*.py'])
-          groups = defaultdict(list)
-          for entry in raw.split(b'\0'):
-              if not entry:
-                  continue
-              name = os.fsdecode(entry)
-              parts = Path(name).parts
-              if not (root / name).is_file():
-                  continue
-              key = '/'.join(parts[:2]) if parts[0] == 'skills' and len(parts) > 2 else parts[0]
-              groups[key].append(name)
-          if not groups:
-              print('No changed Python files')
-          for group, paths in sorted(groups.items()):
-              directories = [root / 'tests', root / 'tools']
-              if group.startswith('skills/'):
-                  scripts = root / group / 'scripts'
-                  directories[:0] = [scripts, scripts / 'test', scripts / '_engine']
-                  directories.extend(sorted({path.parent for path in scripts.rglob('*.py')}))
-              elif group == 'tests':
-                  directories[:0] = [root / 'skills/et/scripts/test', root / 'skills/et/scripts']
-              hook = 'import sys; sys.path[:0] = ' + repr([str(path) for path in directories if path.is_dir()])
-              command = [sys.executable, '-I', '-B', '-m', 'pylint', '--persistent=n', '--max-line-length=200',
-                         '--disable=all', '--enable=E,F,C0103,C0301,C0321', '--init-hook=' + hook, *sorted(paths)]
-              print('Checking', group, len(paths), 'Python files', flush=True)
-              subprocess.run(command, check=True)
-          PY
+          if [ "$CI_SCOPE" = "all" ]; then
+            python -I -B tools/precheck.py --lint-only --all-python --required-only
+          else
+            python -I -B tools/precheck.py --lint-only --diff-base "$CI_BASE" --required-only
+          fi
           exit "$whitespace_status"
   stdlib-regression:
     runs-on: ubuntu-latest
@@ -94,8 +64,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12.12'
-      - name: Run repository stratified regression
-        run: python -I -S -B tools/run_all_tests.py
+      - name: Run repository stdlib regression
+        run: python -I -S -B tools/run_all_tests.py --jobs 4 --layer stdlib
+  tl-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.12'
+          cache: 'pip'
+          cache-dependency-path: 'skills/*/requirements.txt'
+      - name: Install declared runtime dependencies
+        run: |
+          python -I -B -m pip install -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
+          python -I -B -c "import openpyxl, pandas, docx, pdfplumber, pypdfium2; assert openpyxl.__version__ == '3.0.7' and pandas.__version__ == '2.3.3'"
+      - name: Run TL dependency and handoff regression
+        run: python -I -S -B tools/run_all_tests.py --jobs 4 --layer tl --tl-python "$(command -v python)"
   package-acceptance:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -106,6 +94,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12.12'
+          cache: 'pip'
+          cache-dependency-path: 'skills/*/requirements.txt'
       - name: Install dependencies for synthetic package fixtures
         run: |
           python -I -B -m pip install -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
@@ -115,7 +105,7 @@ jobs:
       - name: Package and independently accept all Skills
         run: |
           mkdir "$RUNNER_TEMP/psl-packages"
-          python -I -S -B tools/package_skills.py --output-dir "$RUNNER_TEMP/psl-packages" > "$RUNNER_TEMP/psl-packages/release.json"
+          python -I -S -B tools/package_skills.py --output-dir "$RUNNER_TEMP/psl-packages" --write-release-json
           python -I -B tools/verify_release.py --release-dir "$RUNNER_TEMP/psl-packages"
   restricted-host:
     runs-on: ubuntu-latest
@@ -127,6 +117,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12.12'
+          cache: 'pip'
+          cache-dependency-path: 'skills/*/requirements.txt'
       - name: Install declared runtime dependencies
         run: |
           python -I -B -m pip install -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt

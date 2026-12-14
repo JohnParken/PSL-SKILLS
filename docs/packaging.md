@@ -33,6 +33,7 @@ OFD 运行包只含读取入口及所需模块和参考资料。生成器、生�
 
 ```console
 python3 -I -S -B tools/package_skills.py
+python3 -I -S -B tools/package_skills.py --output-dir dist/runtime/release-review --write-release-json
 python3 -I -S -B tools/package_skills.py tl-docx tll-xlsx --output-dir dist/runtime/review
 python3 -I -S -B tools/package_skills.py document-navigation
 python3 -I -S -B tools/package_skills.py tl-docx
@@ -41,7 +42,7 @@ python3 -I -S -B tools/package_skills.py tll-xlsx
 python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 ```
 
-输出名为 `<name>-runtime-<Skill version>.zip`，顶层为对应 Skill 名称。目标必须不存在，禁止覆盖旧包；默认统一工具会创建输出目录。兼容OFD命令的输出父目录需已存在。安装时完整解压对应顶层目录，不混入另一个版本或将维护测试复制进去。
+输出名为 `<name>-runtime-<Skill version>.zip`，顶层为对应 Skill 名称。传入 `--write-release-json` 时会以相同的防覆盖、防符号链接方式在 `--output-dir` 写出 `release.json`，便于直接交给 `tools/verify_release.py` 验收。目标必须不存在，禁止覆盖旧包；默认统一工具会创建输出目录。兼容OFD命令的输出父目录需已存在。安装时完整解压对应顶层目录，不混入另一个版本或将维护测试复制进去。
 
 构建拒绝未分类源码、缺失清单成员、路径越界、符号链接运行文件、重复成员和私有字体发布；缓存不进入包。输出固定ZIP元数据、排序和压缩级别，同环境同源码可重现；构建后核对CRC、成员清单及源码快照逐字节一致。ZIP压缩字节可能随Python/zlib版本变化，不把跨环境压缩哈希视为业务差异。
 
@@ -81,7 +82,7 @@ python3 -I -S -B tools/run_skill_tests.py tests -p 'test_*vendored*.py'
 
 自动门禁覆盖与手动探针触发清单见 [CI 门禁与手动探针](maintenance/ci-workflows.md)。
 
-对含 `release.json` 的完整发布目录，使用该批次的源码验证目录和 [发布验证器](../tools/verify_release.py)。发布目录可作为位置参数或通过 `--release-dir` 传入。验证器根据 `packaging/runtime-manifests/*.json` 文件名确定预期包集合，拒绝重名、缺项和额外包，再检查 ZIP 哈希、成员数量和路径，最后启动独立安装验收。合成夹具由源码侧的测试构造器提供，安装目录中的 Skill 文件来自发布 ZIP。历史批次应使用对应的清单、夹具源码和验收环境。
+对含 `release.json` 的完整发布目录（可用 `tools/package_skills.py --output-dir <dir> --write-release-json` 生成），使用该批次的源码验证目录和 [发布验证器](../tools/verify_release.py)。发布目录可作为位置参数或通过 `--release-dir` 传入。验证器根据 `packaging/runtime-manifests/*.json` 文件名确定预期包集合，拒绝重名、缺项和额外包，再检查 ZIP 哈希、成员数量和路径，最后启动独立安装验收。合成夹具由源码侧的测试构造器提供，安装目录中的 Skill 文件来自发布 ZIP。历史批次应使用对应的清单、夹具源码和验收环境。
 
 ```console
 python3 -I -S -B tools/run_all_tests.py --report-dir docs/validation/new-test-run

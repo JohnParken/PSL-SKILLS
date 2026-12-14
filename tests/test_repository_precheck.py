@@ -205,6 +205,53 @@ class PrecheckTests(unittest.TestCase):
             self.assertEqual(commands[-1][0], 'tests: demo')
             self.assertEqual(commands[-1][1][1:4], ['-I', '-S', '-B'])
 
+    def test_ds_store_strict_failure_adds_hint_without_relaxing_status(self):
+        """Attach a macOS .DS_Store cleanup hint without downgrading strict failure."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill = root / 'skills/demo'
+            skill.mkdir(parents=True)
+            (skill / 'SKILL.md').write_text('fixture', encoding='utf-8')
+
+            def fake_run(label, _command, _root):
+                if label == 'skill strict':
+                    return {'name': label, 'status': 'failed', 'exit_code': 1,
+                            'stdout': 'ERROR skills/demo:.DS_Store: [file-name] invalid\n', 'stderr': ''}
+                return {'name': label, 'status': 'passed', 'exit_code': 0}
+
+            with patch.object(PRECHECK, 'ROOT', root), patch.object(PRECHECK, 'git_changes', return_value=[]), \
+                    patch.object(PRECHECK, 'run_command', side_effect=fake_run), \
+                    patch.object(PRECHECK, 'lint_files', return_value={'name': 'pylint', 'status': 'skipped'}), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(PRECHECK.main(['--skills', 'demo', '--json']), 1)
+            report = json.loads(output.getvalue())
+            self.assertFalse(report['ok'])
+            self.assertEqual(report['checks'][0]['status'], 'failed')
+            self.assertIn('.DS_Store', report['checks'][0]['hint'])
+
+    def test_lint_only_required_only_uses_git_scope_and_skips_other_checks(self):
+        """Run only syntax and required-only Pylint when invoked with --lint-only."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sample = root / 'tools/sample.py'
+            sample.parent.mkdir(parents=True)
+            sample.write_text('VALUE = 1\n', encoding='utf-8')
+            probe = {'status': 'passed', 'stdout': 'pylint 4.0.4'}
+            lint = {'exit_code': 0, 'stdout': '[]'}
+            with patch.object(PRECHECK, 'ROOT', root), \
+                    patch.object(PRECHECK, 'git_python_files', return_value=['tools/sample.py']) as selector, \
+                    patch.object(PRECHECK, 'run_command', side_effect=[probe, lint]) as run, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                code = PRECHECK.main(['--lint-only', '--diff-base', 'HEAD~1', '--required-only', '--json'])
+            self.assertEqual(code, 0)
+            selector.assert_called_once_with(root, diff_base='HEAD~1')
+            report = json.loads(output.getvalue())
+            self.assertTrue(report['ok'])
+            self.assertEqual([item['name'] for item in report['checks']], ['python syntax', 'pylint'])
+            command = run.call_args.args[1]
+            self.assertIn('--disable=all', command)
+            self.assertIn('--enable=E,F,C0103,C0301,C0321', command)
+
 
 class ParallelRunnerTests(unittest.TestCase):
     def test_parallel_reports_remain_in_serial_plan_order(self):
@@ -256,6 +303,59 @@ class ParallelRunnerTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             RUNNER.main(['--jobs', '0'])
         self.assertEqual(raised.exception.code, 2)
+
+    def test_include_runtime_rejects_interpreter_inside_repo(self):
+        """Fail fast when --include-runtime uses an interpreter inside the repo root."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inside_python = root / '.uv-python/bin/python'
+            inside_python.parent.mkdir(parents=True)
+            inside_python.write_text('', encoding='utf-8')
+            stderr = io.StringIO()
+            with patch.object(RUNNER, 'ROOT', root), contextlib.redirect_stderr(stderr):
+                code = RUNNER.main(['--include-runtime', '--tl-python', str(inside_python)])
+            self.assertEqual(code, 2)
+            self.assertIn('inside the repository', stderr.getvalue())
+
+    def test_rejects_python_below_3_10(self):
+        """Exit cleanly with code 2 when invoked with Python older than 3.10."""
+        stderr = io.StringIO()
+        with patch.object(RUNNER.sys, 'version_info', (3, 9, 6)), contextlib.redirect_stderr(stderr):
+            code = RUNNER.main([])
+        self.assertEqual(code, 2)
+        self.assertIn('requires Python >=3.10', stderr.getvalue())
+
+    def test_layer_selection_isolates_stdlib_and_tl_suites(self):
+        """Select only stdlib or TL suites when --layer is specified."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'skills/wps/scripts/test').mkdir(parents=True)
+            (root / 'skills/et/scripts/test').mkdir(parents=True)
+            (root / 'tools/artifact_lifecycle/scripts/test').mkdir(parents=True)
+            (root / 'tests/pptx').mkdir(parents=True)
+
+            def fake_run(_python, _isolated, suite_dir, **kwargs):
+                name = kwargs.get('suite_name') or suite_dir.relative_to(root).as_posix()
+                item = {'suite': name, 'layer': kwargs.get('layer', 'stdlib'), 'status': 'passed',
+                        'exit_code': 0, 'tests': 1, 'tests_run': 1, 'tests_executed': 1,
+                        'skipped': 0, 'seconds': 0.0}
+                print(json.dumps(item))
+                return item
+
+            with patch.object(RUNNER, 'ROOT', root), patch.object(RUNNER, '_run_suite', side_effect=fake_run), \
+                    contextlib.redirect_stdout(io.StringIO()) as stdlib_out:
+                self.assertEqual(RUNNER.main(['--layer', 'stdlib']), 0)
+            stdlib_report = json.loads(stdlib_out.getvalue().splitlines()[-1])
+            self.assertEqual({item['layer'] for item in stdlib_report['suites']}, {'stdlib'})
+
+            with patch.object(RUNNER, 'ROOT', root), patch.object(RUNNER, '_run_suite', side_effect=fake_run), \
+                    patch.object(RUNNER, '_has_xlsx_runtime', return_value=False), \
+                    patch.object(RUNNER, '_has_modules', return_value=True), \
+                    contextlib.redirect_stdout(io.StringIO()) as tl_out:
+                self.assertEqual(RUNNER.main(['--layer', 'tl']), 1)
+            tl_report = json.loads(tl_out.getvalue().splitlines()[-1])
+            self.assertEqual({item['layer'] for item in tl_report['suites']}, {'tl'})
+            self.assertEqual(tl_report['not_run'], [])
 
 
 if __name__ == '__main__':

@@ -5,6 +5,8 @@ TL dependency-backed suites run with -I -B (site-packages visible)
 when dependencies are present or --include-tl is specified.
 Independent runtime/ZIP acceptance suites run when --include-runtime is specified.
 """
+from __future__ import annotations
+
 import argparse
 from concurrent.futures import Future, ThreadPoolExecutor
 import json
@@ -163,17 +165,47 @@ def _not_run(suite_name: str, layer: str, reason: str, *, emit: bool = True) -> 
     return item
 
 
+def _interpreter_inside_repo(python_exe: str, root: Path) -> Path | None:
+    """Return the resolved interpreter path when it resides inside the repository root."""
+    try:
+        resolved = Path(python_exe).resolve()
+        repo_root = root.resolve()
+    except OSError:
+        return None
+    return resolved if resolved.is_relative_to(repo_root) else None
+
+
 def main(argv=None):
     """Discover and run the repository's stdlib, dependency, and runtime test layers."""
+    if sys.version_info < (3, 10):
+        version = ".".join(map(str, sys.version_info[:3]))
+        print(f"run_all_tests.py requires Python >=3.10 (current: {version}).", file=sys.stderr)
+        return 2
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument("--jobs", "-j", type=int, default=1, help="Maximum concurrent suites (default: 1).")
     parser.add_argument("--tl-python", default=sys.executable, help="Python interpreter for TL dependency suites (-I -B).")
+    parser.add_argument("--layer", choices=("all", "stdlib", "tl", "runtime"), default="all",
+                        help="Select which test layer to execute (default: all).")
     parser.add_argument("--include-tl", action="store_true", help="Require TL suites selected for this run to have their dependencies.")
     parser.add_argument("--include-runtime", action="store_true", help="Include independent runtime/ZIP acceptance suites.")
     args = parser.parse_args(argv)
     if args.jobs < 1:
         parser.error("--jobs must be a positive integer")
+    run_stdlib = args.layer in ("all", "stdlib")
+    run_tl = args.layer in ("all", "tl")
+    run_runtime = args.layer in ("all", "runtime")
+    include_tl = args.include_tl or args.layer == "tl"
+    include_runtime = args.include_runtime or args.layer == "runtime"
+    if include_runtime:
+        inside = _interpreter_inside_repo(args.tl_python, ROOT)
+        if inside is not None:
+            print(
+                f"--include-runtime cannot use an interpreter inside the repository ({inside}); "
+                "isolated runtime audit hooks block repository paths. Pass --tl-python pointing to an external Python installation.",
+                file=sys.stderr,
+            )
+            return 2
     if args.report_dir is not None:
         args.report_dir.mkdir(parents=True, exist_ok=False)
 
@@ -190,124 +222,127 @@ def main(argv=None):
 
     skill_dirs = sorted((ROOT / "skills").glob("*/scripts/test"))
     xlsx_python = os.environ.get("TLL_XLSX_TEST_PYTHON") or args.tl_python
-    xlsx_ready = _has_xlsx_runtime(xlsx_python)
+    xlsx_ready = _has_xlsx_runtime(xlsx_python) if run_tl else False
 
     # 1. Stdlib unit suites (-I -S -B)
-    for directory in skill_dirs:
-        rel = directory.relative_to(ROOT).as_posix()
-        if rel in TL_REQUIREMENTS:
-            continue
-        reports.append(run_suite(sys.executable, True, directory, layer="stdlib", report_dir=args.report_dir))
+    if run_stdlib:
+        for directory in skill_dirs:
+            rel = directory.relative_to(ROOT).as_posix()
+            if rel in TL_REQUIREMENTS:
+                continue
+            reports.append(run_suite(sys.executable, True, directory, layer="stdlib", report_dir=args.report_dir))
 
-    reports.append(run_suite(sys.executable, True, ROOT / "tools/artifact_lifecycle/scripts/test",
-                              layer="stdlib", report_dir=args.report_dir))
-    reports.append(
-        run_suite(
-            sys.executable,
-            True,
-            ROOT / "tests",
-            excludes=(*RUNTIME_TESTS, *HANDOFF_TESTS, MODEL_DELIVERY_TEST),
-            layer="stdlib",
-            report_dir=args.report_dir,
+        reports.append(run_suite(sys.executable, True, ROOT / "tools/artifact_lifecycle/scripts/test",
+                                  layer="stdlib", report_dir=args.report_dir))
+        reports.append(
+            run_suite(
+                sys.executable,
+                True,
+                ROOT / "tests",
+                excludes=(*RUNTIME_TESTS, *HANDOFF_TESTS, MODEL_DELIVERY_TEST),
+                layer="stdlib",
+                report_dir=args.report_dir,
+            )
         )
-    )
-    reports.append(run_suite(sys.executable, True, ROOT / "tests/pptx", layer="stdlib", report_dir=args.report_dir))
+        reports.append(run_suite(sys.executable, True, ROOT / "tests/pptx", layer="stdlib", report_dir=args.report_dir))
 
     # 2. TL dependency-backed suites (-I -B, site-packages visible)
-    for directory in skill_dirs:
-        rel = directory.relative_to(ROOT).as_posix()
-        if rel not in TL_REQUIREMENTS:
-            continue
-        modules = TL_REQUIREMENTS[rel]
-        if rel == XLSX_SUITE:
-            python_exe, ready, reason = xlsx_python, xlsx_ready, XLSX_RUNTIME_REASON
-        else:
-            python_exe = args.tl_python
-            ready = _has_modules(python_exe, modules)
-            reason = f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"
-        if ready:
-            reports.append(
-                run_suite(python_exe, False, directory, layer="tl", report_dir=args.report_dir)
-            )
-        elif args.include_tl:
-            reports.append({
-                "suite": rel,
-                "layer": "tl",
-                "status": "failed",
-                "exit_code": 1,
-                "tests": 0,
-                "tests_run": 0,
-                "tests_executed": 0,
-                "skipped": 0,
-                "seconds": 0.0,
-                "reason": reason,
-            })
-            if executor is None:
-                print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
-        else:
-            reports.append(not_run(rel, "tl", reason))
+    if run_tl:
+        for directory in skill_dirs:
+            rel = directory.relative_to(ROOT).as_posix()
+            if rel not in TL_REQUIREMENTS:
+                continue
+            modules = TL_REQUIREMENTS[rel]
+            if rel == XLSX_SUITE:
+                python_exe, ready, reason = xlsx_python, xlsx_ready, XLSX_RUNTIME_REASON
+            else:
+                python_exe = args.tl_python
+                ready = _has_modules(python_exe, modules)
+                reason = f"missing TL dependencies ({', '.join(modules)}); pass --tl-python or run via uv --group"
+            if ready:
+                reports.append(
+                    run_suite(python_exe, False, directory, layer="tl", report_dir=args.report_dir)
+                )
+            elif include_tl:
+                reports.append({
+                    "suite": rel,
+                    "layer": "tl",
+                    "status": "failed",
+                    "exit_code": 1,
+                    "tests": 0,
+                    "tests_run": 0,
+                    "tests_executed": 0,
+                    "skipped": 0,
+                    "seconds": 0.0,
+                    "reason": reason,
+                })
+                if executor is None:
+                    print(json.dumps(reports[-1], ensure_ascii=False), flush=True)
+            else:
+                reports.append(not_run(rel, "tl", reason))
 
-    handoff_suite = "tests/et-xlsx-handoff"
-    if xlsx_ready:
-        reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern="test_et_xlsx_workflow_handoff.py",
-                                  suite_name=handoff_suite, layer="tl", report_dir=args.report_dir))
-    elif args.include_tl:
-        report = {"suite": handoff_suite, "layer": "tl", "status": "failed", "exit_code": 1,
-                  "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
-                  "reason": XLSX_RUNTIME_REASON}
-        reports.append(report)
-        if executor is None:
-            print(json.dumps(report, ensure_ascii=False), flush=True)
-    else:
-        reports.append(not_run(handoff_suite, "tl", XLSX_RUNTIME_REASON))
-
-    model_suite = "tests/model-driven-delivery"
-    if xlsx_ready and _has_modules(xlsx_python, MODEL_DELIVERY_MODULES):
-        reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
-                                  suite_name=model_suite, layer="tl", report_dir=args.report_dir))
-    else:
-        reason = XLSX_RUNTIME_REASON + "; also requires python-docx and python-pptx in that interpreter"
-        if args.include_tl:
-            report = {"suite": model_suite, "layer": "tl", "status": "failed", "exit_code": 1,
+        handoff_suite = "tests/et-xlsx-handoff"
+        if xlsx_ready:
+            reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern="test_et_xlsx_workflow_handoff.py",
+                                      suite_name=handoff_suite, layer="tl", report_dir=args.report_dir))
+        elif include_tl:
+            report = {"suite": handoff_suite, "layer": "tl", "status": "failed", "exit_code": 1,
                       "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
-                      "reason": reason}
+                      "reason": XLSX_RUNTIME_REASON}
             reports.append(report)
             if executor is None:
                 print(json.dumps(report, ensure_ascii=False), flush=True)
         else:
-            reports.append(not_run(model_suite, "tl", reason))
+            reports.append(not_run(handoff_suite, "tl", XLSX_RUNTIME_REASON))
 
-    documents_suite = "tests/compute-document-handoff"
-    if xlsx_ready and _has_modules(xlsx_python, ("docx",)):
-        reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern="test_compute_document_handoff.py",
-                                  suite_name=documents_suite, layer="tl", report_dir=args.report_dir))
-    elif args.include_tl:
-        report = {"suite": documents_suite, "layer": "tl", "status": "failed", "exit_code": 1,
-                  "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
-                  "reason": XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"}
-        reports.append(report)
-        if executor is None:
-            print(json.dumps(report, ensure_ascii=False), flush=True)
-    else:
-        reports.append(not_run(documents_suite, "tl", XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"))
+        model_suite = "tests/model-driven-delivery"
+        if xlsx_ready and _has_modules(xlsx_python, MODEL_DELIVERY_MODULES):
+            reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern=MODEL_DELIVERY_TEST,
+                                      suite_name=model_suite, layer="tl", report_dir=args.report_dir))
+        else:
+            reason = XLSX_RUNTIME_REASON + "; also requires python-docx and python-pptx in that interpreter"
+            if include_tl:
+                report = {"suite": model_suite, "layer": "tl", "status": "failed", "exit_code": 1,
+                          "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
+                          "reason": reason}
+                reports.append(report)
+                if executor is None:
+                    print(json.dumps(report, ensure_ascii=False), flush=True)
+            else:
+                reports.append(not_run(model_suite, "tl", reason))
+
+        documents_suite = "tests/compute-document-handoff"
+        if xlsx_ready and _has_modules(xlsx_python, ("docx",)):
+            reports.append(run_suite(xlsx_python, False, ROOT / "tests", pattern="test_compute_document_handoff.py",
+                                      suite_name=documents_suite, layer="tl", report_dir=args.report_dir))
+        elif include_tl:
+            report = {"suite": documents_suite, "layer": "tl", "status": "failed", "exit_code": 1,
+                      "tests": 0, "tests_run": 0, "tests_executed": 0, "skipped": 0, "seconds": 0.0,
+                      "reason": XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"}
+            reports.append(report)
+            if executor is None:
+                print(json.dumps(report, ensure_ascii=False), flush=True)
+        else:
+            reports.append(not_run(documents_suite, "tl", XLSX_RUNTIME_REASON + "; also requires python-docx in that interpreter"))
 
     # 3. Runtime / ZIP acceptance suites
-    for pattern in RUNTIME_TESTS:
-        suite_name = f"tests/{pattern}"
-        if args.include_runtime:
-            reports.append(
-                run_suite(
-                    args.tl_python,
-                    False,
-                    ROOT / "tests",
-                    pattern=pattern,
-                    suite_name=suite_name,
-                    layer="runtime",
-                    report_dir=args.report_dir,
+    if run_runtime:
+        for pattern in RUNTIME_TESTS:
+            suite_name = f"tests/{pattern}"
+            if include_runtime:
+                reports.append(
+                    run_suite(
+                        args.tl_python,
+                        False,
+                        ROOT / "tests",
+                        pattern=pattern,
+                        suite_name=suite_name,
+                        layer="runtime",
+                        report_dir=args.report_dir,
+                    )
                 )
-            )
-        else:
-            reports.append(not_run(suite_name, "runtime", "pass --include-runtime to run isolated ZIP/venv acceptance"))
+            else:
+                reports.append(not_run(suite_name, "runtime", "pass --include-runtime to run isolated ZIP/venv acceptance"))
 
     if executor is not None:
         resolved = []
