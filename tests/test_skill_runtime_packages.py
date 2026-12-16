@@ -223,6 +223,29 @@ class SkillRuntimePackages(unittest.TestCase):
                     interpreter=self.tll_xlsx_python(), site_packages=True)
         return spec
 
+    def test_tll_xlsx_sort_from_readonly_package(self):
+        """Deliver a sorted copy without the source tree or another Skill."""
+        self.workbook()
+        source = (self.work / 'source.xlsx').read_bytes()
+        result = self.invoke('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--sort', 'source.xlsx', '--output', 'sorted.xlsx',
+                             payload={'sheet': 'Data', 'range': 'A1:B3', 'sort': [{'header': '金额'}]},
+                             interpreter=self.tll_xlsx_python(), site_packages=True)
+        receipt = json.loads(result.stdout)
+        self.assertTrue(receipt['business_content_verified'])
+        self.assertTrue(receipt['format_preservation']['verified'])
+        self.assertEqual(receipt['content_summary']['moved_rows'], 2)
+        filtered = self.invoke('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--rows', 'source.xlsx', '--output', 'selected.xlsx',
+                               payload={'sheet': 'Data', 'range': 'A1:B3', 'filters': [{'column': 'B', 'op': 'lt', 'value': 10}]},
+                               interpreter=self.tll_xlsx_python(), site_packages=True)
+        self.assertTrue(json.loads(filtered.stdout)['format_preservation']['verified'])
+        self.assertEqual((self.work / 'selected.xlsx').read_bytes(), (self.work / 'output/package-test/selected.xlsx').read_bytes())
+        self.run_tll_python('from openpyxl import load_workbook\n'
+                           'assert list(load_workbook("selected.xlsx")["Data"].values) == [("机构","金额"),("乙",8)]')
+        self.assertEqual(source, (self.work / 'source.xlsx').read_bytes())
+        self.assertEqual((self.work / 'sorted.xlsx').read_bytes(), (self.work / 'output/package-test/sorted.xlsx').read_bytes())
+        self.run_tll_python('from openpyxl import load_workbook\n'
+                            'assert list(load_workbook("sorted.xlsx")["Data"].values) == [("机构","金额"),("乙",8),("000123",12)]')
+
     def test_presentation_notice_runtime_copies_match(self):
         relative = Path('scripts/pptx_ai_notice.py')
         self.assertEqual((self.installs['pptx'] / relative).read_bytes(),
@@ -1123,6 +1146,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertTrue(applied['archive_verified'])
         self.assertTrue(applied['cleanup_complete'])
         self.assertTrue(applied['same_turn_edit_ready'])
+        self.assertTrue(applied['format_preservation']['verified'])
         for filename in ('filled.xlsx', 'audit.json'):
             self.assertEqual((self.work / filename).read_bytes(), (self.work / 'output' / 'package-test' / filename).read_bytes())
 
@@ -1139,6 +1163,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertTrue(single['cleanup_complete'])
         self.assertTrue(single['archive_verified'])
         self.assertTrue(single['same_turn_edit_ready'])
+        self.assertTrue(single['format_preservation']['verified'])
         self.assertEqual(output.read_bytes(), (self.work / 'output' / 'package-test' / output.name).read_bytes())
 
     def test_tll_xlsx_workflow_applies_and_delivers_with_pinned_dependencies(self):
@@ -1180,6 +1205,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertIs(applied['cleanup_complete'], True)
         self.assertIs(applied['archive_verified'], True)
         self.assertIs(applied['same_turn_edit_ready'], True)
+        self.assertTrue(applied['format_preservation']['verified'])
         for filename in ('filled.xlsx', 'audit.json'):
             self.assertEqual((self.work / filename).read_bytes(),
                              (self.work / 'output' / 'package-test' / filename).read_bytes())
@@ -1195,6 +1221,7 @@ class SkillRuntimePackages(unittest.TestCase):
         self.assertTrue(single['archive_verified'])
         self.assertTrue(single['cleanup_complete'])
         self.assertTrue(single['same_turn_edit_ready'])
+        self.assertTrue(single['format_preservation']['verified'])
         self.assertEqual(output.read_bytes(), (self.work / 'output' / 'package-test' / output.name).read_bytes())
         filled = json.loads(self.invoke('tll-xlsx', 'xlsx_cli.py', 'run', 'read', 'filled.xlsx',
                                         interpreter=tll_python, site_packages=True).stdout)

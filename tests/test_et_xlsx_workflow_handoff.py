@@ -100,6 +100,137 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
             self.assertTrue(item['archive_verified'])
         return receipt
 
+    def _with_missing_auxiliary(self):
+        from openpyxl import load_workbook
+        self._amount_data()
+        with open('amount.et', 'rb') as stream:
+            book = load_workbook(stream)
+            book['S']['D2'] = '=1+1'
+            book.save('scoped.et')
+            book.close()
+
+    def test_scoped_original_never_waives_relevant_gaps_or_full_copy(self):
+        self._with_missing_auxiliary()
+        before = self.digest('scoped.et')
+        args = ['--ai-notice', '--et-plan', 'scoped.et']
+        item = dict(output='selected.xlsx', sheet='S', columns=['Key', 'Amount'])
+        receipt = self._deliver(*args, spec={'outputs': [item]})
+        transfer = receipt['files'][0]['et_transfer']
+        self.assertEqual(transfer['source_status'], 'partial')
+        self.assertEqual(transfer['verified_regions'][0]['required_columns'], ['A', 'B'])
+        cells = Workbook.load('selected.xlsx').cells['S']
+        self.assertEqual([cells[k]['value'] for k in ('A2', 'B2', 'B3', 'B4')], ['0001', 10000, 20000, 0])
+        item.update(output='filtered.xlsx', filters=[dict(column='Quantity', op='>', value=0)])
+        failure = self._deliver(*args, '--accept-metadata-partial', spec={'outputs': [item]}, success=False)
+        self.assertIn('D2', failure)
+        self.assertFalse(Path('filtered.xlsx').exists())
+        self._deliver('--ai-notice', '--from-et', 'scoped.et', 'full.xlsx', '--accept-metadata-partial', success=False)
+        self.assertFalse(Path('full.xlsx').exists())
+        self.assertEqual(self.digest('scoped.et'), before)
+
+    def test_scoped_excel_error_does_not_taint_amount(self):
+        from openpyxl import load_workbook
+        self._amount_data()
+        with open('amount.et', 'rb') as stream:
+            book = load_workbook(stream)
+            book['S']['D2'] = '#DIV/0!'
+            book.save('error.et')
+            book.close()
+        args = ['--ai-notice', '--et-plan', 'error.et']
+        ok = self._deliver(*args, spec={'outputs': [dict(output='sum.xlsx', sheet='S', sum='Amount')]})
+        self.assertEqual(ok['files'][0]['et_transfer']['verified_regions'][0]['required_columns'], ['B'])
+        self.assertEqual(Workbook.load('sum.xlsx').cells['S']['A2']['value'], 30000)
+        self._deliver(*args, '--accept-metadata-partial', spec={'outputs': [dict(output='bad.xlsx', sheet='S', sum='Quantity')]}, success=False)
+        self.assertFalse(Path('bad.xlsx').exists())
+
+    def test_explicit_filter_excludes_missing_measure_before_handoff(self):
+        self._with_missing_auxiliary()
+        item = dict(output='only.xlsx', sheet='S', sum='Quantity', filters=[dict(column='Quarter', op='=', value='Q2')])
+        args = ['--ai-notice', '--et-plan', 'scoped.et']
+        result = self._deliver(*args, spec={'outputs': [item]})
+        self.assertEqual(Workbook.load('only.xlsx').cells['S']['A2']['value'], 3)
+        self.assertEqual(result['files'][0]['et_transfer']['verified_regions'][0]['excluded_rows'], 2)
+        item.update(output='bad.xlsx', filters=[dict(column='Amount', op='=', value=10000)])
+        self._deliver(*args, spec={'outputs': [item]}, success=False)
+        self.assertFalse(Path('bad.xlsx').exists())
+
+    def test_unverified_pivot_axes_cannot_be_exported(self):
+        self._with_missing_auxiliary()
+        for axes in [('Quantity', 'Key'), ('Key', 'Quantity')]:
+            query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                     'sources': {'f': dict(file='scoped.et', sheet='S', range='A1:D4', header_rows=1)},
+                     'pivot': dict(rows=[axes[0]], columns=[axes[1]], metrics=['合计']),
+                     'aggregates': {'合计': dict(op='sum', column='Amount')}}
+            run = subprocess.run([sys.executable, '-I', '-B', str(ET_ROOT / 'scripts/et_cli.py'), 'compute'],
+                                 input=json.dumps(query), text=True, capture_output=True, timeout=60, check=False)
+            self.assertEqual(run.returncode, 3, run.stdout)
+            data = json.loads(run.stdout)
+            self.assertEqual(data['pivot_integrity']['status'], 'unverified')
+            self.assertEqual(data['metric_integrity']['合计']['status'], 'complete')
+            Path('pivot.json').write_text(run.stdout, encoding='utf-8')
+            self._deliver('--ai-notice', '--from-compute', 'pivot.json', '--expected-sha256', self.digest('pivot.json'),
+                          '--pivot-result', '--output', 'risk.xlsx', success=False)
+            self.assertFalse(Path('risk.xlsx').exists())
+
+    def test_scoped_lookup_and_template_sum(self):
+        self._with_missing_auxiliary()
+        lookup = dict(sheet='S', dimension='D', on={'Key': 'Key'}, select={'Area': 'Region'})
+        item = dict(output='group.xlsx', sheet='S', sum='Amount', group_by=['Region'])
+        self._deliver('--ai-notice', '--et-plan', 'scoped.et', spec={'outputs': [item], 'lookups': [lookup]})
+        cells = Workbook.load('group.xlsx').cells['S']
+        self.assertEqual([cells[k]['value'] for k in ('A2', 'B2', 'B3')], ['North', 30000, 0])
+        plan = dict(schema_version='et_sum_fill_v1', unit='元',
+                    target=dict(path='target.xlsx', sheet='Target', range='A1:C3', key='A'),
+                    sources=[dict(path='scoped.et', sheet='S', range='A1:D4', key='A', measure='B', column='B', period='当期')])
+        args = ['--ai-notice-cell', 'Target', 'D1', '--apply-plan']
+        result = self._deliver(*args, 'fill.xlsx', spec=plan)
+        self.assertEqual(result['verified_region_count'], 1)
+        self.assertFalse(result['accepted_metadata_only'])
+        cells = Workbook.load('fill.xlsx').cells['Target']
+        self.assertEqual([cells[k]['value'] for k in ('B2', 'B3')], [0, 30000])
+        plan['sources'][0]['measure'] = 'D'
+        self._deliver(*args, 'denied.xlsx', spec=plan, success=False)
+        self.assertFalse(Path('denied.xlsx').exists())
+
+    def test_verified_compute_scope_and_conflicting_evidence(self):
+        self._with_missing_auxiliary()
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'fact',
+                 'sources': {'fact': dict(file='scoped.et', sheet='S', range='A1:D4', header_rows=1)},
+                 'group_by': ['Key'], 'aggregates': {'Amount': {'op': 'sum', 'column': 'Amount'}}}
+        run = subprocess.run([sys.executable, '-I', '-B', str(ET_ROOT / 'scripts/et_cli.py'), 'compute'],
+                             input=json.dumps(query), text=True, capture_output=True, check=False, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        data = json.loads(run.stdout)
+        Path('scope.json').write_text(run.stdout, encoding='utf-8')
+        args = ['--ai-notice', '--from-compute', 'scope.json', '--expected-sha256']
+        result = self._deliver(*args, self.digest('scope.json'), '--output', 'confirmed.xlsx')
+        self.assertEqual(result['et_transfer']['verified_regions'][0]['required_columns'], ['A', 'B'])
+        data['sources']['fact']['field_integrity']['status'] = 'unverified'
+        Path('scope.json').write_text(json.dumps(data), encoding='utf-8')
+        self._deliver(*args, self.digest('scope.json'), '--output', 'forged.xlsx', success=False)
+        self.assertFalse(Path('forged.xlsx').exists())
+
+    def test_isolated_officeart_and_scoped_template_edit(self):
+        from test_drawing_isolation import drawing_workbook, malformed_shape_drawing, value_record
+        stream = drawing_workbook(malformed_shape_drawing(), value_record(1, 42))
+        Path('shape.et').write_bytes(biff8_cfb({'Workbook': stream}))
+        receipt = self._deliver('--ai-notice', '--from-et', 'shape.et', 'shape.xlsx')
+        self.assertTrue(receipt['et_transfer']['accepted_metadata_only'])
+        self.assertEqual(receipt['et_transfer']['source_status'], 'partial')
+        self.assertEqual(Workbook.load('shape.xlsx').cells['中文表1']['A2']['value'], 42)
+        self._with_missing_auxiliary()
+        args = ['--ai-notice-cell', 'Target', 'D1', '--from-et-edit', 'scoped.et', '--edit', 'target.xlsx', '--output', 'updated.xlsx']
+        from openpyxl import load_workbook
+        book = load_workbook('target.xlsx')
+        book.active['B2'] = 10
+        book.active['B3'] = 20
+        book.save('target.xlsx')
+        book.close()
+        plan = dict(sheet='S', target='Target', key='Key', columns={'Amount': 'Amount'}, mode='group_sum', overwrite='add_values')
+        receipt = self._deliver(*args, spec=plan)
+        self.assertEqual(receipt['et_transfer']['verified_regions'][0]['required_columns'], ['A', 'B'])
+        self.assertEqual(Workbook.load('updated.xlsx').cells['Target']['B3']['value'], 30020)
+
     def test_direct_increment_requires_explicit_grouping(self):
         from openpyxl import load_workbook
         self._amount_data()

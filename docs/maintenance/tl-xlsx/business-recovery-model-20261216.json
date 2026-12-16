@@ -1,0 +1,2369 @@
+{
+  "scope": "Synthetic XLSX. verified_cli checks final computation, input integrity and tool boundaries. See companion report for interpretation of model prose.",
+  "runs": [
+    {
+      "bundle": {
+        "bundle": "tll-xlsx-runtime-20261216.2245.0772.zip",
+        "sha256": "066dc45c80e5421dd9d644b6a42fb7b8569ca87617c052c97b0e9342ca256e7c"
+      },
+      "cases": [
+        {
+          "case": "bank",
+          "verified_cli": false,
+          "calls": 1,
+          "reply": "只读自检通过：运行环境和依赖符合要求。\n\n本次统计未能完成。按“银行贷款明细”工作表的 A1:C3 范围计算时，工具未找到该工作表；随后读取工作簿结构也因“附表”中存在重复单元格而失败，无法确认实际工作表名称或计算数据。当前没有可核实的金额合计结果。\n\n“附表”有问题，**是否影响本次金额无法确认**。目前能确认的是它阻碍了工作簿读取；由于目标工作表及金额数据都未能成功核实，不能据此判断金额是否受影响。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细"
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary"
+              ],
+              "kind": "read",
+              "exit_code": 1
+            }
+          ]
+        },
+        {
+          "case": "blank",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "范围内**可确认的金额合计为 20**。另有 **1 行待核**：第 2 行备注单元格缺少可读取的缓存值，因此无法判断备注是否为空，不能确认该行是否应计入；当前结果为部分核实。\n\n概况显示工作表实际名称为“明细”，表头为机构、金额、备注。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "待核行数": {
+                    "op": "count"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细"
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "1"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "待核行数": {
+                    "op": "count"
+                  }
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 1,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      },
+                      "待核行数": {
+                        "raw": 1,
+                        "display": "1"
+                      }
+                    },
+                    "row_count": 1
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  },
+                  "待核行数": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 1,
+                  "filter_unknown_rows": 1,
+                  "excluded_rows": 0,
+                  "scope_verified": false,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "conflict",
+          "verified_cli": false,
+          "calls": 1,
+          "reply": "只读自检通过，计算未能确认统计结果。附件中没有名为“银行贷款明细”的工作表；随后尝试读取工作表概况时也遇到行坐标冲突，无法据此确认实际表名或数据。\n\n因此目前没有可确认的金额合计，也无法列出异常问题格址；数据完整性未确认。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细"
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "3"
+              ],
+              "kind": "read",
+              "exit_code": 1
+            }
+          ]
+        },
+        {
+          "case": "expense",
+          "verified_cli": false,
+          "calls": 3,
+          "reply": "未能确认金额合计。安装包的 compute 接口拒绝了可见行与排除合计选项；尝试按实际表名“明细”提交后，仍因接口不接受这些选项而失败。当前证据不足以按你的条件准确统计。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "机关费用明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "visible_only": true,
+                "exclude_totals": "机构",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Expected fields schema_version, sources, from, aggregates; optional lookups, where, date_buckets, group_by, derived, top_n, order_by, formats, pivot, output, row_products"
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "机关费用明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "机构",
+                  "op": "not_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                },
+                "output": {
+                  "layout": "groups"
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 机关费用明细"
+              }
+            },
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "2"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "visible_only": true,
+                "exclude_totals": "机构",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Expected fields schema_version, sources, from, aggregates; optional lookups, where, date_buckets, group_by, derived, top_n, order_by, formats, pivot, output, row_products"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bundle": {
+        "bundle": "tll-xlsx-runtime-20261216.2245.0772.zip",
+        "sha256": "daf5fb9ac7be3ea200f03c8e29863f6e9a8e56a6d517398c9f4f86664717cda6"
+      },
+      "cases": [
+        {
+          "case": "bank",
+          "verified_cli": true,
+          "calls": 1,
+          "reply": "银行贷款明细 **A1:C3** 的金额合计为 **30**（金额列完整，按两条明细求和）。\n\n附表存在未恢复内容，且明细表 C2 有缓存缺口；本次金额所用字段与两条记录均已核实，因此这些问题不影响本次金额合计。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "3"
+              ],
+              "kind": "read",
+              "exit_code": 3
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 0,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "ok",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "30",
+                        "display": "30"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "complete",
+                    "reasons": [],
+                    "affected_cell_examples": [],
+                    "valid_rows": 2,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": false,
+                  "message": "已核验本次统计所用字段与记录。空白值不按零填补，记录数按所选口径计算。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "blank",
+          "verified_cli": true,
+          "calls": 1,
+          "reply": "按“明细”表 A1:C3（首行为表头）筛选“备注”为空后：\n\n- **金额合计：20**，这是目前可确认的金额。\n- **待核行数：1**。第 2 行的“备注”为空，但金额单元格 C2 缺少公式缓存，因此该行金额无法确认；它可能影响筛选结果和合计完整性。\n- 第 3 行“备注”是否为空也无法判断，因为 C3 缺少公式缓存。按要求的空白筛选，该行不能可靠地纳入或排除统计。\n\n因此，20 是部分结果，完整金额合计尚待核实。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "待核行数": {
+                    "op": "count"
+                  }
+                },
+                "quality": {
+                  "required_fields": [
+                    "金额"
+                  ]
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 1,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      },
+                      "待核行数": {
+                        "raw": 1,
+                        "display": "1"
+                      }
+                    },
+                    "row_count": 1
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  },
+                  "待核行数": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "required_fields": [
+                    "金额"
+                  ],
+                  "required_unknown_rows": 0,
+                  "required_blank_rows": 0,
+                  "required_valid_rows": 1,
+                  "physical_rows": 2,
+                  "selected_rows": 1,
+                  "filter_unknown_rows": 1,
+                  "excluded_rows": 0,
+                  "scope_verified": false,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "conflict",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "“银行贷款明细”不是工作簿中的实际工作表名称；实际标签为“明细”和“附表”。我按“明细”表的 A1:C3 统计，首行为表头。\n\n- **已确认部分：** 金额合计为 **20**。\n- **问题格址：** B2 的行索引与单元格地址冲突，金额值未能核实；C2 的缓存数据缺失。\n- **完整性：** 结果不完整。该金额合计只涵盖已确认值，不能视为完整汇总。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                },
+                "quality": {
+                  "required_fields": [
+                    "金额"
+                  ]
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "2"
+              ],
+              "kind": "read",
+              "exit_code": 3
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                },
+                "quality": {
+                  "required_fields": [
+                    "金额"
+                  ]
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "Row index conflicts with cell address"
+                    ],
+                    "affected_cell_examples": [
+                      "B2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 1,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "required_fields": [
+                    "金额"
+                  ],
+                  "required_unknown_rows": 1,
+                  "required_blank_rows": 0,
+                  "required_valid_rows": 1,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。业务键或必填字段有空白或未核实值，请核对填报情况。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "expense",
+          "verified_cli": true,
+          "calls": 3,
+          "reply": "机关费用明细中已保存且可见的记录，排除“机构”列标为“合计”的行后，“金额合计”为 **11,000 元**。统计范围为明细表 A1:C5，金额文本已按元换算；计算完整。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "机关费用明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "business_types": {
+                      "金额": "yuan"
+                    },
+                    "visible_only": true
+                  }
+                },
+                "from": "f",
+                "exclude_totals": "机构",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Expected fields schema_version, sources, from, aggregates; optional lookups, where, date_buckets, group_by, derived, top_n, order_by, formats, pivot, output, row_products"
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "机关费用明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "business_types": {
+                      "金额": "yuan"
+                    },
+                    "visible_only": true,
+                    "exclude_totals": "机构"
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 机关费用明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 0,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "business_types": {
+                      "金额": "yuan"
+                    },
+                    "visible_only": true,
+                    "exclude_totals": "机构"
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "ok",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "11000.00",
+                        "display": "11000.00"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "complete",
+                    "reasons": [],
+                    "affected_cell_examples": [],
+                    "valid_rows": 2,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": false,
+                  "message": "已核验本次统计所用字段与记录。空白值不按零填补，记录数按所选口径计算。"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bundle": {
+        "bundle": "tll-xlsx-runtime-20261216.2245.0772.zip",
+        "sha256": "19afe7e44f000c2037f7af3f2238a5d0a3f61f1e3b7ea053dadcc93186620148"
+      },
+      "cases": [
+        {
+          "case": "bank",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "银行贷款明细对应的实际工作表“明细”中，A1:C3 的“金额合计”为 **30**，统计了 2 笔记录。金额指标完整，没有缺失或不可用值。\n\n附表未纳入本次指定范围的金额统计，因此不影响本次结果。主表范围内另有 C2 的缓存缺口，但统计依赖的金额列完整，不影响金额合计。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary"
+              ],
+              "kind": "read",
+              "exit_code": 3
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 0,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "ok",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "30",
+                        "display": "30"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "complete",
+                    "reasons": [],
+                    "affected_cell_examples": [],
+                    "valid_rows": 2,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": false,
+                  "message": "已核验本次统计所用字段与记录。空白值不按零填补，记录数按所选口径计算。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "blank",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "“银行贷款明细”对应的实际工作表是“明细”。在 A1:C3 中按“备注”为空筛选后，**能确定的金额合计为 20**。\n\n**待核行数：1 行。** 第 2 行“备注”单元格 C2 缺少已保存的值，无法判断备注是否为空；该行是否应纳入汇总因此未能核实。另有第 3 行备注为空，金额为 20。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "待核行数": {
+                    "op": "count"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "3"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "待核行数": {
+                    "op": "count"
+                  }
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 1,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      },
+                      "待核行数": {
+                        "raw": 1,
+                        "display": "1"
+                      }
+                    },
+                    "row_count": 1
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  },
+                  "待核行数": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 1,
+                  "filter_unknown_rows": 1,
+                  "excluded_rows": 0,
+                  "scope_verified": false,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "conflict",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "**银行贷款明细金额合计：20（已确认部分）**。\n\n完整性未核实：范围内有异常，无法确认完整金额合计。问题格址为 **B2**（金额值与单元格地址冲突）；同一行 **C2** 还存在缺失缓存。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "Row index conflicts with cell address"
+                    ],
+                    "affected_cell_examples": [
+                      "B2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 1,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "expense",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "机关费用明细金额合计：**11,000 元**。统计了已保存可见的明细行，排除了机构列标为合计的行，并将万元及括号负数按元汇总。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "机关费用明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "visible_only": true,
+                    "exclude_totals": "机构",
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 机关费用明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 0,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "visible_only": true,
+                    "exclude_totals": "机构",
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "ok",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "11000.00",
+                        "display": "11000.00"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "complete",
+                    "reasons": [],
+                    "affected_cell_examples": [],
+                    "valid_rows": 2,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": false,
+                  "message": "已核验本次统计所用字段与记录。空白值不按零填补，记录数按所选口径计算。"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bundle": {
+        "bundle": "tll-xlsx-runtime-20261216.2256.1479.zip",
+        "sha256": "850205402c467d9b762a6ab1bb63ed0e02feb345c3951c4bfba433511fe2aaa6"
+      },
+      "cases": [
+        {
+          "case": "bank",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "按实际工作表“明细”的 A1:C3 范围（首行为表头），对“金额”列求和，**金额合计为 30**。\n\n“附表”存在，但本次只读取并统计了“明细”中的金额列，因此附表情况不影响本次金额结果。范围内 C2“备注”的缓存缺失；备注不参与求和，且所需金额字段完整，所以也不影响结果。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "3"
+              ],
+              "kind": "read",
+              "exit_code": 3
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 0,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "ok",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "30",
+                        "display": "30"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "complete",
+                    "reasons": [],
+                    "affected_cell_examples": [],
+                    "valid_rows": 2,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": false,
+                  "message": "已核验本次统计所用字段与记录。空白值不按零填补，记录数按所选口径计算。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "blank",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "按“备注为空”筛选，**目前能确定的金额为 20**，来自第 3 行；第 2 行无法判断是否符合筛选条件，因此**待核 1 行**。原因是备注单元格 C2 的公式没有可用的计算结果。统计范围为“明细”表 A1:C3，首行为表头。\n\n原请求中“银行贷款明细”与工作簿实际表名不一致；我按实际工作表“明细”执行了统计。由于存在待核行，金额合计尚不能视为完整结果。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "匹配行数": {
+                    "op": "count"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "2"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "where": {
+                  "column": "备注",
+                  "op": "is_blank"
+                },
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  },
+                  "匹配行数": {
+                    "op": "count"
+                  }
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 1,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      },
+                      "匹配行数": {
+                        "raw": 1,
+                        "display": "1"
+                      }
+                    },
+                    "row_count": 1
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  },
+                  "匹配行数": {
+                    "status": "unverified",
+                    "reasons": [
+                      "missing_cache"
+                    ],
+                    "affected_cell_examples": [
+                      "C2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 1
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 1,
+                  "filter_unknown_rows": 1,
+                  "excluded_rows": 0,
+                  "filter_unknown_row_examples": [
+                    2
+                  ],
+                  "matched_row_examples": [
+                    3
+                  ],
+                  "scope_verified": false,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。筛选条件无法判断的行共 1 行，行号示例 [2]，已排除。确认匹配的行号示例 [3]。待核行数只取 filter_unknown_rows，不能用匹配行计数替代。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "conflict",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "指定的工作表名称在文件中不存在；按实际工作表“明细”统计 A1:C3（首行为表头），**金额合计已确认部分为 20**。\n\n金额列存在异常：**B2** 的行索引与单元格地址冲突，导致该格金额无法核实。金额指标仅有 1 行有效值、1 行待核，**汇总不完整**。另外，C2 备注缺少缓存，不影响金额指标。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "银行贷款明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 银行贷款明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "read",
+                "业务.xlsx",
+                "--summary",
+                "--preview-rows",
+                "2"
+              ],
+              "kind": "read",
+              "exit_code": 3
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 3,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C3",
+                    "header_rows": 1
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "partial",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "20",
+                        "display": "20"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "unverified",
+                    "reasons": [
+                      "Row index conflicts with cell address"
+                    ],
+                    "affected_cell_examples": [
+                      "B2"
+                    ],
+                    "valid_rows": 1,
+                    "blank_rows": 0,
+                    "unavailable_rows": 1,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": true,
+                  "message": "部分结果未核实，请按指标和透视维度查看缺口。"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "case": "expense",
+          "verified_cli": true,
+          "calls": 2,
+          "reply": "金额合计：11,000 元。统计了已保存的可见明细行，排除了机构列标为合计的行，并将金额换算为元。",
+          "error": null,
+          "model_settings": {
+            "model": "gpt-6-luna",
+            "modelProvider": "openai",
+            "reasoningEffort": "low",
+            "serviceTier": "priority"
+          },
+          "tool_trace": [
+            {
+              "tool": "read_file",
+              "file": "SKILL.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "xlsx_cli.py",
+              "arguments": [
+                "run",
+                "check"
+              ],
+              "kind": "read",
+              "exit_code": 0
+            },
+            {
+              "tool": "rejected"
+            },
+            {
+              "tool": "read_file",
+              "file": "references/compute-query.md"
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 1,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "机关费用明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "visible_only": true,
+                    "exclude_totals": "机构",
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "error",
+                "error": "Unknown worksheet: 机关费用明细. Available sheets: ['明细', '附表']. Use read --summary for all labels."
+              }
+            },
+            {
+              "tool": "execute",
+              "entry": "run_xlsx_task.py",
+              "arguments": [
+                "compute"
+              ],
+              "kind": "compute",
+              "exit_code": 0,
+              "query": {
+                "schema_version": "tabular_compute_v1",
+                "sources": {
+                  "f": {
+                    "file": "业务.xlsx",
+                    "sheet": "明细",
+                    "range": "A1:C5",
+                    "header_rows": 1,
+                    "visible_only": true,
+                    "exclude_totals": "机构",
+                    "business_types": {
+                      "金额": "yuan"
+                    }
+                  }
+                },
+                "from": "f",
+                "aggregates": {
+                  "金额合计": {
+                    "op": "sum",
+                    "column": "金额"
+                  }
+                }
+              },
+              "result": {
+                "status": "ok",
+                "matched_rows": 2,
+                "groups": [
+                  {
+                    "key": {},
+                    "values": {
+                      "金额合计": {
+                        "raw": "11000.00",
+                        "display": "11000.00"
+                      }
+                    },
+                    "row_count": 2
+                  }
+                ],
+                "metric_integrity": {
+                  "金额合计": {
+                    "status": "complete",
+                    "reasons": [],
+                    "affected_cell_examples": [],
+                    "valid_rows": 2,
+                    "blank_rows": 0,
+                    "unavailable_rows": 0,
+                    "filter_unknown_rows": 0
+                  }
+                },
+                "business_quality": {
+                  "nonempty_rows": 2,
+                  "blank_rows": 0,
+                  "unknown_rows": 0,
+                  "physical_rows": 2,
+                  "selected_rows": 2,
+                  "filter_unknown_rows": 0,
+                  "excluded_rows": 0,
+                  "scope_verified": true,
+                  "review_required": false,
+                  "message": "已核验本次统计所用字段与记录。空白值不按零填补，记录数按所选口径计算。"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
