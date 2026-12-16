@@ -98,7 +98,7 @@ def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
             raise ParseError('invalid_or_unsupported', {'stage': 'OOXML package'}, str(exc)) from exc
         if family == 'spreadsheet':
             raise ParseError('unsupported', {'stage': 'OOXML package'},
-                             'Spreadsheets (.et/.ett) use the et skill; locate its actual SKILL.md and resolve scripts from that skill root.')
+                             'Spreadsheets (.et/.ett) require a spreadsheet skill supporting ET reading, regardless of its name. Locate its actual SKILL.md and resolve scripts from that skill root.')
         return finish(read_ooxml_bytes(data, revisions=revisions or 'accepted', include_related=include_related,
                                        hidden_text=hidden_text, recover_textboxes=maximum, include_body_order=include_body_order))
     if data.lstrip().startswith(b'{\\rtf'):
@@ -160,7 +160,7 @@ def _read_bytes(data, *, source=None, compatibility='data', chart_policy=None,
         return finish(result)
     if workbooks:
         raise ParseError('unsupported', {'stage': 'routing'},
-                         'Spreadsheets (.et/.ett) use the et skill; locate its actual SKILL.md and resolve scripts from that skill root.')
+                         'Spreadsheets (.et/.ett) require a spreadsheet skill supporting ET reading, regardless of its name. Locate its actual SKILL.md and resolve scripts from that skill root.')
     raise ParseError('unsupported', {'stage': 'routing'},
                      'Require WordDocument payload; no supported document found')
 

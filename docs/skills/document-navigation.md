@@ -1,8 +1,10 @@
 # document-navigation：上传文档先导航
 
-Skill 版本：`20261202.2022.4980`。正式入口为 [SKILL.md](../../skills/document-navigation/SKILL.md)。[运行包清单](../../packaging/runtime-manifests/document-navigation.json) 只分发这份指引，没有解析器或调度程序。
+Skill 版本：`20261216.1227.4201`。正式入口为 [SKILL.md](../../skills/document-navigation/SKILL.md)。[运行包清单](../../packaging/runtime-manifests/document-navigation.json) 只分发这份指引，没有解析器或调度程序。
 
 混合格式简报先核对工作表、单位表头和数值坐标、保存原值及报告段落，再压缩成答复。缺少一侧的原文依据时，按实际覆盖报告已核实内容和缺口。
+
+导航按格式、操作和宿主公布的实际入口选择。若宿主固定绑定了导航名称，改名后须由宿主重新发现真实入口。
 
 ## 附件定位与交付核对
 

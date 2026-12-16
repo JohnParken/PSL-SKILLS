@@ -1,6 +1,6 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261216.0558.3479`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261216.1227.4201`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 
 同文档原样复制使用 batch 的 `copy_cell`。例如 `{"operation":"copy_cell","source":{"table_index":0,"row":1,"col":2},"target":{"table_index":0,"row":1,"col":3},"expected_text":"待同步"}`。来源、目标也可直接传各自完整的 `edit_target`。目标原值必填，可放在外层或目标内，两处都有时均须匹配。来源可带原值核对。按编辑前原文快照复制文字，目标保留自身样式处理规则。仅限已确认网格的无合并 RTF 正文表格。禁止自复制、空白来源、重复目标及额外传入 `text`。要保留来源时勿将其列为另一项修改目标。
@@ -34,6 +34,8 @@ CLI默认 `--profile content` 输出 `wps_content_v1`：可用正文、精简表
 同一条用户消息内连续修改 .wps/.rtf 时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿；受控重排默认保留或添加声明。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次读取和重排直接使用该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。后续受控编辑在其 arguments 中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
 
 `same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 WPS 格式或请求受支持编辑，本入口仍只做受控重排副本。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。用户指定另存、源格式须转换或显式有损重排时仍使用独立输出名；新建和导出使用未占用的名称。
+
+ET 格式分流提示按已安装表格读取能力定位实际入口，支持自定义部署名。
 
 ## 功能与格式边界
 
