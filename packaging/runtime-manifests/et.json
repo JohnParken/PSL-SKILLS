@@ -2,6 +2,7 @@
   "schema_version": 1,
   "files": [
     "SKILL.md",
+    "scripts/skill_identity.json",
     "references/accounting-formats.md",
     "references/advanced-spreadsheet-routing.md",
     "references/basic-statistics.md",

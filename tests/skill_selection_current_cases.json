@@ -5,7 +5,7 @@
   "entry_sha256": {
     "document-navigation": "b3d5737572bc0d555e32e634a33d4960acf1b303e3910e27b5c46b74f77a8b2e",
     "dps": "90af05638d1b3cb5d74309162312a2a8a851a73c7dd12d2edd65a8fd43498e96",
-    "et": "0b82bbf6b6f9683185cfe45922e70fd537b88cc1aea63fba8e2d008da208ab0b",
+    "et": "b10c60240f0696c815d8fc2021d819917cb03ed292f0bf4f6a3ec12e2805cc17",
     "general-writing": "e24303510dc147e8a755384a8ba68ff80f1209ec85e9327c7fed6f825e8e0b58",
     "ofd": "df2c5d6a69e4a4c76c2098fd49cc867cf66dafad83d1bd8fd7f32439d72a2960",
     "pptx": "c64f2b5058f4a4d6eaaa7f241e8438394a7456e6858e88dd2173c2a5d3fda475",
@@ -13,7 +13,7 @@
     "tl-docx": "cd98f62858fa2f8de4b00d04b594ed20dc1fd6491e4d0b2a757a5b7cee9847b7",
     "tl-pdf": "2691f72df1f84afdc3fc4b0d5f44f601a43905f3ceb542ed63e005de7ab1f45b",
     "tl-pptx": "9856329868d9a25d8d2f9660201abe147d9752bc027c1251bc8aea9f794b23eb",
-    "tll-xlsx": "e63bd0974edd84d279fdaed17d4a8e77150ce2d440704be4bc771e5b45565f8f",
+    "tll-xlsx": "ab237627e8a5b7eddfd611e2dbcd8c9f8a666987ec915968fb0465d79ba5dbc9",
     "wps": "64c8dc625bb6d596fe887391db6f0ac9a8cc33b03b30b9daa2da131c1b01a06b"
   },
   "cases": [

@@ -16,7 +16,8 @@ import xlsx_lookup as lookup
 import formula_engine as formula
 from xlsx_wps_result import load_result_bytes
 from xlsx_delivery import retry_delivery, validate_delivery_output, verify_delivery_output
-from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, SKILL_NAME
+from xlsx_provider import public_name
+from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED
 from _artifact_runtime.archive_delivery import _archive_digest, archive_receipt, valid_publication_sha256
 
 OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region', 'target_headers', 'resolve_column',
@@ -27,9 +28,10 @@ OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region',
 def capabilities(interface_version=3):
     return {'protocol': PROTOCOL, 'interface_version': interface_version, 'supported_interface_versions': [2, 3],
             'publish_auto_delivery': interface_version == 3, 'publish_requires_notice': interface_version == 3,
-            'delivery_filename_only': True, 'skill': SKILL_NAME,
+            'delivery_filename_only': True, 'skill': public_name(Path(__file__).resolve().parents[1]),
             'business_content_guard': 1, 'et_plan': 2, 'et_transfer_required': 1, 'strict_delivery_default': True,
-            'from_et': 1, 'from_et_edit': 1, 'require_delivery_exit_code': 4,
+            'from_et': 1, 'from_et_edit': 1, 'et_report': 1, 'workflow_et_transfer': 1, 'from_compute': 1,
+            'et_report_ops': 1, 'compute_fill': 1, 'metric_unit': 1, 'pivot_result': 1, 'et_sum_fill': 1, 'et_lookup': 1, 'require_delivery_exit_code': 4,
             'delivery_expected_sha256': True, 'delivery_requires_publication_sha256': True,
             'verify_number_formats': True, 'edit_publish_auto_delivery': True, 'edit_publish_requires_notice': True,
             'operations': list(OPERATIONS),

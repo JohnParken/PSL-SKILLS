@@ -11,6 +11,7 @@ from tabular_result_input import RESULT_SCHEMA, diagnostic_name, encode_key
 MAX_GROUPS = 10000
 MAX_POSITIONS = 400000
 MAX_METRICS = 64
+MAX_ORDER_FIELDS = 16
 ARITHMETIC = {'add': operator.add, 'subtract': operator.sub, 'multiply': operator.mul}
 AGGREGATES = frozenset(('sum', 'count', 'count_distinct', 'min', 'max', 'mean', 'median', 'quantile'))
 PARTITIONED_DERIVED = ('period_change', 'share', 'rank')
@@ -385,7 +386,58 @@ def calculate_derived(rows, specs, groups, buckets, available):
         available.add(name)
 
 
-def top_rows(rows, spec, groups, metrics):
+def order_value(row, spec):
+    """Resolve a validated order field from its declared result namespace."""
+    values = row['group'] if spec['group'] else row['values']
+    return values[spec['field']]
+
+
+def order_category(value):
+    """Return the exact comparable family for a supported scalar value."""
+    if type(value) in (int, Decimal):
+        return 'numeric'
+    if type(value) in (bool, str, date):
+        return type(value)
+    return None
+
+
+def prepare_order_by(specs, rows, groups, metrics):
+    """Resolve order fields and reject ambiguous or incompatible values."""
+    require(isinstance(specs, list) and 1 <= len(specs) <= MAX_ORDER_FIELDS,
+            'order_by must contain 1..16 fields')
+    prepared, names = [], set()
+    for item in specs:
+        fields(item, ('field',), ('descending',))
+        name, descending = item['field'], item.get('descending', False)
+        require(isinstance(name, str) and name, 'order_by field must be a nonblank string')
+        require(type(descending) is bool, 'order_by descending must be a boolean')
+        require(name not in names, 'order_by fields must be unique')
+        names.add(name)
+        is_group, is_metric = name in groups, name in metrics
+        require(is_group or is_metric, 'order_by field must name a group field or metric')
+        require(not (is_group and is_metric), 'Ambiguous order_by field')
+        spec = {'field': name, 'descending': descending, 'group': is_group}
+        categories = {category for row in rows
+                      if (value := order_value(row, spec)) is not None
+                      for category in (order_category(value),)}
+        require(None not in categories, 'order_by values must be sortable scalar values')
+        require(len(categories) <= 1, 'order_by fields may not contain mixed types')
+        prepared.append(spec)
+    return prepared
+
+
+def sort_records(rows, order_by):
+    """Stably sort by each key in turn, keeping blank values at the end."""
+    ordered = list(rows)
+    for spec in reversed(order_by):
+        present = [row for row in ordered if order_value(row, spec) is not None]
+        missing = [row for row in ordered if order_value(row, spec) is None]
+        present.sort(key=lambda row: order_value(row, spec), reverse=spec['descending'])
+        ordered = present + missing
+    return ordered
+
+
+def top_rows(rows, spec, groups, metrics, order_by=None):
     """Apply per-partition TopN after all totals and derived metrics are available."""
     fields(spec, ('metric', 'n'), ('partition_by', 'descending', 'ties'))
     metric, count = spec['metric'], spec['n']
@@ -393,13 +445,17 @@ def top_rows(rows, spec, groups, metrics):
     descending, ties = spec.get('descending', True), spec.get('ties', 'include')
     require(metric in metrics and type(count) is int and 1 <= count <= MAX_GROUPS
             and type(descending) is bool and ties in ('include', 'truncate'), 'Invalid top_n configuration')
+    if order_by:
+        require(metric == order_by[0]['field'] and descending == order_by[0]['descending'],
+                'top_n metric and direction must match the first order_by field')
     partitions = defaultdict(list)
     for row in rows:
         if row['values'][metric] is not None:
             partitions[typed_key(row['group'], names)].append(row)
     selected = []
     for members in partitions.values():
-        ordered = sorted(members, key=lambda row: row['values'][metric], reverse=descending)
+        ordered = (sort_records(members, order_by) if order_by else
+                   sorted(members, key=lambda row: row['values'][metric], reverse=descending))
         boundary = ordered[min(count, len(ordered)) - 1]['values'][metric]
         selected.extend(row for idx, row in enumerate(ordered)
                         if idx < count or ties == 'include' and row['values'][metric] == boundary)
@@ -465,10 +521,28 @@ def render_pivot(rows, spec, columns, metrics, formats):
                                 if row + col in cross else None for col in second]} for row in first]}
 
 
+def _row_products(rows, columns, products):
+    """Evaluate exact row products before aggregation, never multiply two totals."""
+    require(isinstance(products, dict) and len(products) <= 16, 'Expected up to 16 product columns')
+    require(len(rows) * len(products) <= MAX_POSITIONS, 'Product expansion exceeds position budget')
+    for label, fields_used in products.items():
+        require(isinstance(label, str) and label.strip() and label not in columns, 'Expected a new product name')
+        operands = labels(fields_used, columns)
+        require(len(operands) == 2, 'Each product needs two distinct numeric columns')
+        with localcontext(Context(prec=4096)) as context:
+            context.traps[Inexact] = True
+            for row in rows:
+                left, right = (row[field] for field in operands)
+                require(type(left) in (int, Decimal) and type(right) in (int, Decimal), 'Product operands must be numeric')
+                row[label] = decimal_value(left) * decimal_value(right)
+        columns.add(label)
+
+
 def compute(query, load):
     """Evaluate the full declared selection once and retain source diagnostics."""
     fields(query, ('schema_version', 'sources', 'from', 'aggregates'),
-           ('lookups', 'where', 'date_buckets', 'group_by', 'derived', 'top_n', 'formats', 'pivot', 'output'))
+           ('lookups', 'where', 'date_buckets', 'group_by', 'derived', 'top_n', 'order_by',
+            'formats', 'pivot', 'output', 'row_products'))
     require(query['schema_version'] == QUERY_SCHEMA, 'Unsupported calculation query schema')
     sources = query['sources']
     require(isinstance(sources, dict) and 1 <= len(sources) <= 16 and query['from'] in sources,
@@ -488,7 +562,9 @@ def compute(query, load):
     rows, columns, physical_rows = frames[query['from']]
     rows = [row.copy() for row in rows]
     columns = set(columns)
+    source_count = len(rows)
     lookup_evidence = apply_lookup(rows, physical_rows, columns, related, frames)
+    require(len(rows) == source_count, 'Lookup changed fact row count')
     column_types = dict(sources[query['from']].get('types', {}))
     for spec in related:
         dimension_types = sources[spec['source']].get('types', {})
@@ -497,17 +573,32 @@ def compute(query, load):
     if 'where' in query:
         predicate = prepare_condition(query['where'], columns, column_types=column_types)
         rows = [row for row in rows if predicate(row)]
+    _row_products(rows, columns, query.get('row_products', {}))
     groups = labels(query.get('group_by', []), columns)
     metrics = prepare_metrics(query['aggregates'], columns, column_types=column_types)
     records = [{'group': dict(zip(groups, (value for _, value in key))),
                 'values': aggregates(members, metrics), 'row_count': len(members)}
                for key, members in group_rows(rows, groups).items()]
+    require(sum(item['row_count'] for item in records) == len(rows), 'Grouping lost source rows')
+    sums = {name: spec for name, spec in metrics.items() if spec[0] == 'sum'}
+    for name, expected in aggregates(rows, sums).items():
+        values = [item['values'][name] for item in records if item['values'][name] is not None]
+        require((exact_sum(values) if values else None) == expected, 'Grouped totals do not reconcile')
     available = set(metrics)
     calculate_derived(records, query.get('derived', {}), groups, buckets, available)
     formats = query.get('formats', {})
     validate_formats(formats, available)
+    order_by = None
+    if 'order_by' in query:
+        output_spec = query.get('output', {})
+        if isinstance(output_spec, dict):
+            require(output_spec.get('layout', 'groups') != 'keyed',
+                    'order_by is not supported with keyed output')
+        order_by = prepare_order_by(query['order_by'], records, groups, available)
     if 'top_n' in query:
-        records = top_rows(records, query['top_n'], groups, available)
+        records = top_rows(records, query['top_n'], groups, available, order_by)
+    if order_by:
+        records = sort_records(records, order_by)
     partial = any(meta['status'] != 'ok' for meta in diagnostics.values())
     result = {'schema_version': RESULT_SCHEMA, 'status': 'partial' if partial else 'ok',
               'partial': partial, 'sources': diagnostics, 'lookups': lookup_evidence, 'matched_rows': len(rows),
@@ -533,6 +624,12 @@ def compute(query, load):
         require('key_by' not in output, 'key_by requires layout keyed')
         result['groups'] = [{'key': {name: scalar(value) for name, value in row['group'].items()},
                              'values': format_values(row['values'], formats), 'row_count': row['row_count']} for row in records]
+    scales = {field: str(spec['scale']) for field, spec in formats.items() if 'scale' in spec and decimal_value(spec['scale']) != 1}
+    if scales:
+        result['display_scales'] = scales
+    places = {field: spec['decimals'] for field, spec in formats.items() if 'decimals' in spec and not spec.get('percent')}
+    if places:
+        result['display_decimals'] = places
     if 'pivot' in query:
         result['pivot'] = render_pivot(rows, query['pivot'], columns, metrics, formats)
     return result

@@ -273,6 +273,53 @@ class QualityTests(unittest.TestCase):
         archived = Path('output/partial-single-workbook/filled.xlsx')
         self.assertEqual(archived.read_bytes(), Path('filled.xlsx').read_bytes())
 
+    def test_accepted_metadata_only_delivery_is_complete_with_warning(self):
+        cells = {'A1': {'type': 'text', 'value': '机构'}, 'B1': {'type': 'text', 'value': '金额'},
+                 'A2': {'type': 'text', 'value': '甲'}, 'B2': {'type': 'number', 'value': '150'},
+                 'A3': {'type': 'text', 'value': '乙'}, 'B3': {'type': 'number', 'value': '100'}}
+        Path('prior_et.json').write_bytes(fixtures.et_json_fixture(
+            cells, status='partial', schema='biff8_readonly_v1',
+            issues=[{'code': 'non_cell_metadata_not_decoded'}],
+            coverage={'cell_value_coverage': 'complete_within_declared_sheets', 'omissions_affect_cell_values': False,
+                      'issues_truncated': False},
+        ))
+        self.plan['sources']['prior'].update(path='prior_et.json', sha256=self.case.digest('prior_et.json'), accept_partial=True)
+        routing = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'metadata-only'}]})
+        command = [sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'),
+                   '--apply-plan', 'filled.xlsx', '--ai-notice-cell', 'Data', 'F1']
+        result = subprocess.run(command, input=encode(self.plan), text=True, capture_output=True,
+                                env={**os.environ, 'ROUTER_CONFIG_VARIABLES': routing}, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual(receipt['status'], 'partial')
+        for key in ('accepted_metadata_only', 'business_complete', 'delivery_complete', 'archive_verified', 'cleanup_complete'):
+            self.assertTrue(receipt[key], key)
+        self.assertGreater(receipt['warning_count'], 0)
+        self.assertEqual(Path('filled.xlsx').read_bytes(), Path('output/metadata-only/filled.xlsx').read_bytes())
+        command[command.index('filled.xlsx')] = 'unarchived.xlsx'
+        failure = subprocess.run(command, input=encode(self.plan), text=True, capture_output=True,
+                                 env={**os.environ, 'ROUTER_CONFIG_VARIABLES': ''}, timeout=60, check=False)
+        self.assertNotEqual(failure.returncode, 0, failure.stdout + failure.stderr)
+        incomplete = json.loads(failure.stdout)
+        self.assertFalse(incomplete['delivery_complete'])
+        self.assertFalse(incomplete['archive_verified'])
+        self.assertTrue(Path('unarchived.xlsx').exists())
+
+    def test_truncated_or_unknown_source_issue_is_not_complete(self):
+        cells = {'A1': {'type': 'text', 'value': '机构'}, 'B1': {'type': 'text', 'value': '金额'},
+                 'A2': {'type': 'text', 'value': '甲'}, 'B2': {'type': 'number', 'value': '150'},
+                 'A3': {'type': 'text', 'value': '乙'}, 'B3': {'type': 'number', 'value': '100'}}
+        for code, truncated in (('non_cell_metadata_not_decoded', True), ('unknown_issue', False)):
+            with self.subTest(code=code, truncated=truncated):
+                Path('prior_et.json').write_bytes(fixtures.et_json_fixture(
+                    cells, status='partial', schema='biff8_readonly_v1', issues=[{'code': code}],
+                    coverage={'cell_value_coverage': 'complete_within_declared_sheets',
+                              'omissions_affect_cell_values': False, 'issues_truncated': truncated},
+                ))
+                self.plan['sources']['prior'].update(path='prior_et.json', sha256=self.case.digest('prior_et.json'), accept_partial=True)
+                _, report = Workflow(self.api).prepare(self.plan)
+                self.assertFalse(report['accepted_metadata_only'])
+
 
 if __name__ == '__main__':
     unittest.main()

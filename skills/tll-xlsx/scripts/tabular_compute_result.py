@@ -64,11 +64,11 @@ def encode(value, limit):
     return bytes(chunks) + b'\n'
 
 
-def publish_temporary(name, data, result, protected, cleanup):
+def publish_temporary(name, data, result, protected, cleanup, *, extraction=False):
     """Register an unused slot, write exclusively, and seal cleanup ownership."""
     bare_name(name)
     require(name.lower().endswith('.json'), 'Temporary result must have a .json suffix')
-    manifest = 'compute_cleanup_' + secrets.token_hex(12) + '.json'
+    manifest = ('et_read_cleanup_' if extraction else 'compute_cleanup_') + secrets.token_hex(12) + '.json'
     require(name not in protected, 'Temporary result conflicts with a protected input')
     cleanup.plan_cleanup(manifest, files=(name,), protected=protected)
     created = False
@@ -99,6 +99,11 @@ def publish_temporary(name, data, result, protected, cleanup):
             cleanup.seal_cleanup(manifest, outcome='failed', retain={name: 'exclusive creation did not succeed'})
             cleanup.finalize_cleanup(manifest)
         raise
+    if extraction:
+        return {'schema_version': 'et_temporary_read_v1', 'source_schema_version': result['schema_version'],
+                'status': result['status'], 'partial': result['status'] == 'partial', 'result_file': name,
+                'sha256': digest, 'bytes': len(data), 'cleanup_manifest': manifest, 'archive_status': 'not_required',
+                'cell_value_coverage': result.get('cell_value_coverage'), 'omissions_affect_cell_values': result.get('omissions_affect_cell_values')}
     return {'schema_version': 'tabular_compute_receipt_v1', 'result_schema': RESULT_SCHEMA,
             'status': result['status'], 'partial': result['partial'], 'group_count': result['group_count'],
             'result_file': name, 'sha256': digest, 'bytes': len(data), 'cleanup_manifest': manifest,

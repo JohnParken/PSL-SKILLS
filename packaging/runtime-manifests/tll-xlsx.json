@@ -2,6 +2,7 @@
   "schema_version": 1,
   "files": [
     "SKILL.md",
+    "scripts/xlsx_provider.py",
     "assets/calculation_example.json",
     "assets/fictional_customer_config.json",
     "assets/fictional_customer_left.json",
@@ -91,6 +92,7 @@
     "scripts/xlsx_et_create.py",
     "scripts/xlsx_et_edit.py",
     "scripts/xlsx_et_plan.py",
+    "scripts/xlsx_et_units.py",
     "scripts/xlsx_deposit_structure.py",
     "scripts/xlsx_deposits.py",
     "scripts/xlsx_header_candidates.py",

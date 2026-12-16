@@ -434,11 +434,28 @@ def main():
                         help='Full JSON budget in bytes, 1048576..268435456 (default 64 MiB)')
     parser.add_argument('--compact', action='store_true',
                         help='Drop provenance-heavy per-cell fields while keeping saved values and diagnostics')
+    parser.add_argument('--output-temp', help='Register and export full ET JSON for one handoff')
+    parser.add_argument('--cleanup', help='Clean a sealed ET read handoff')
     parser.add_argument('--output', help='Write the complete JSON to a new task-root file; stdout returns a manifest')
     parser.add_argument('--delivery', action='store_true',
                         help='Treat --output as a final user deliverable and archive it; requires Python >=3.10')
     args = parser.parse_args()
 
+    if args.cleanup is not None:
+        import re
+        import controlled_cleanup
+        if sys.argv[1:] != ['--cleanup', args.cleanup] or not re.fullmatch(r'et_read_cleanup_[a-f0-9]{24}[.]json', args.cleanup):
+            parser.error('Use --cleanup with the original ET read cleanup manifest only')
+        try:
+            cleaned = controlled_cleanup.finalize_cleanup(args.cleanup)
+        except (ValueError, RuntimeError, OSError, KeyError, TypeError) as exc:
+            cleaned = {'status': 'failed', 'cleanup_complete': False, 'message': str(exc)[:256]}
+        print(json.dumps(cleaned, ensure_ascii=False))
+        return 0 if cleaned['cleanup_complete'] else 1
+    if args.output_temp is not None:
+        if args.profile != 'full' or args.delivery or args.output is not None or args.compact or not args.output_temp:
+            parser.error('--output-temp requires --profile full without other output options')
+        args.output = args.output_temp
     if args.release_cache is not None:
         if sys.argv[1:] not in (['--release-cache', args.release_cache], ['--release-cache=' + args.release_cache]):
             parser.error('--release-cache TOKEN takes no other arguments')
@@ -524,8 +541,16 @@ def main():
         _emit_read_json(encoded)
         return 1
     try:
-        encoded = _full_output(result, args)
-    except (ParseError, OSError) as exc:
+        if args.output_temp:
+            import controlled_cleanup
+            from tabular_compute_result import publish_temporary, MAX_RESULT_BYTES
+            limit = min(MAX_RESULT_BYTES, _validate_json_budget(args.max_json_bytes))
+            data = _encode_result(result, limit=limit).encode('utf-8')
+            receipt = publish_temporary(args.output_temp, data, result, [args.input], controlled_cleanup, extraction=True)
+            encoded = json.dumps(receipt, ensure_ascii=False)
+        else:
+            encoded = _full_output(result, args)
+    except (ParseError, OSError, ValueError, RuntimeError) as exc:
         result = failure(getattr(exc, 'status', 'resource_limit'),
                          getattr(exc, 'location', {'stage': 'output'}), str(exc))
         encoded = json.dumps(result, ensure_ascii=False)

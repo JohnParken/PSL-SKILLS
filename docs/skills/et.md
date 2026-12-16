@@ -1,8 +1,10 @@
 # ET：WPS 表格只读提取与统计
 
-仅在同一受信任、只读的安装根目录下配对安装 `et` 和 `tll-xlsx`，任务目录与两者分离。tll-xlsx 新建或通过 `--from-et-edit` 回填单表时直接调用 ET 公开内存接口 `ET_TRANSFER_VERSION=1`。复制用 `--from-et`，筛选、分组求和与多文件用 `--et-plan`。新建只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
+ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
-核对日期：2026-12-10。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261216.0412.1514`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+仅在同一受信任、只读的安装根目录下配对安装 `et` 和 `tll-xlsx`，任务目录与两者分离。tll-xlsx 新建或通过 `--from-et-edit` 回填单表时直接调用 ET 公开内存接口 `ET_TRANSFER_VERSION=1`。复制用 `--from-et`，筛选、分组求和与多文件用 `--et-plan`。直接复制和投影只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
+
+核对日期：2026-12-10。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261216.1227.4201`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。实际单元格缺口及已恢复的坏 XML 仍使结果为 partial。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 
@@ -19,6 +21,8 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 宿主返回的 `/large_tool_results/` 是结果引用，仅使用宿主 `read_file` 和实际 schema 补读并核对覆盖；不交给 execute、cat、Shell 或 Python，不猜映射或使用路径掩码。读取工具缺失或结果不完整时报告缺口并停止依赖。普通业务文件和 Skill 资源仍遵循各自路径规则。
 
 新建或导出时使用未占用的文件名。即使在同一轮，也不能用同名的新建操作替换已有主文件。
+
+ET 直接交接提供方通过 scripts/skill_identity.json 声明 psl.spreadsheet.et 与 spreadsheet.et.transfer v1。安装目录和 name 可同步改名，脚本名与协议不变。
 
 ## 功能与适用范围
 
@@ -422,3 +426,7 @@ BIFF 内容路径在解析时免生成一般 opaque payload_hex，Font 暂保留
 ## 2026-11-27 提示与内容投影诊断降噪
 
 在保持底层解析契约（`status=partial`/退出 3、`issues`、`cell_value_coverage`、`omissions_affect_cell_values`、`cache_status`、`--profile full` 与公开协议）不变的前提下，在 `et_content.py` 新增 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），由 `et_content_page.py` 在首屏返回、续页省略；无公式单元格时将 `content_scope.formula_cache_freshness` 标为 `no_formula_cells`。同步调整 `SKILL.md` 与参考说明，避免值完整读出时向用户模板式回显内部解析术语，仅在存在真实影响结论的缺口或涉及公式缓存时按需提示。
+
+## ET 与 XLSX 交接
+
+同一安装根配对后，可按编号保留合法空白、按多键排序、组合汇总与明细，并通过 workflow 的 et_transfer 直接读取 ET 原件。跨表计算的完整 groups 结果可按摘要导入。仅确认无损的元数据提示允许业务完成，来源 partial 仍保留。临时交接使用创建前登记的清单，交付、归档与清理分别核验。

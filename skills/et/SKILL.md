@@ -1,6 +1,6 @@
 ---
 name: et
-version: "20261216.0412.1514"
+version: "20261216.1227.4201"
 description: 只读提取金山 WPS 表格（.et/.ett）及有限兼容旧版 .xls 的文字、保存值、公式缓存和可读图表；支持指定区域预览及多指标条件聚合、日期分桶、透视、维表关联，并按业务键输出文档回填数据。报告覆盖和部分结果，不重算公式或写回工作簿。
 ---
 
@@ -49,7 +49,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 每次调用先核对执行状态、真实退出码与宿主截断，再解析业务 JSON；保留实际可见诊断，不靠截取首尾花括号猜正文。退出码缺失或结果不明时停止依赖操作。
 
 - `status=ok`、退出 0：声明范围内成功，允许空工作表，不等于完整格式认证。
-- `status=partial`、退出 3：保留结果和诊断。值覆盖完整且 `omissions_affect_cell_values=false`（或 `value_read_summary.metadata_only_partial=true`）时继续业务分析，不原样回显内部术语；缺声明表、公式缓存、文字、坐标或任务相关图表等影响结论时，说明实际缺口。
+- `status=partial`、退出 3：保留结果和诊断。值覆盖完整且 `omissions_affect_cell_values=false`（或 `value_read_summary.metadata_only_partial=true`）时，概况省略诊断详情不阻断按保存值汇总或填报。用原件继续，勿把概况当数据，不原样回显内部术语；缺声明表、公式缓存、文字、坐标或任务相关图表等影响结论时，说明实际缺口。
 - 读取失败退出 1、参数错误退出 2，停止依赖操作；无效 JSON、退出码与 status 不一致或来源改变时同样停止。
 
 **解释保存值：** 按 type/value 保留精度和文本前导零，格式解释不替代原值。仅在相关公式结论中说明缓存未重算；按 `cache_status`/cache 判定，缺失或错误不当零并说明；`no_formula_cells` 时不提缓存。
@@ -73,11 +73,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 | 用户明确要求交付文件，或归档/清理遇错 | `<skill-root>/references/result-delivery.md` |
 | 公开 CLI 参数、接口版本与兼容契约 | `<skill-root>/references/cli-contract.md` |
 
-预览/分析先完成本入口自检，再对同一原件和指定矩形操作；不要先遍历读取页。两类跨文件场景分工如下：① **纯 ET/ETT 多文件只读比对与分析**在 `et` 内独立完成（见 `<skill-root>/references/bounded-reading.md#多文件比对按需`）；② 单个 ET/ETT 按唯一编号回填 XLSX 或补齐表头模板时，核对双方配对安装、自检及 tll-xlsx 能力 `from_et_edit=1`，用其 `run_xlsx_task.py --from-et-edit 来源.et` 直接交接，映射按 tll-xlsx 主入口填写，无需临时 JSON。复杂多源模板填报时，通过 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（**不加** `--delivery`，**不用**分页视图 `et_content_page_v1`）导出完整只读 JSON 交由 `tll-xlsx` 消费，任务结束后按临时文件规则清理，ET 本身不写回原件或模板。
+预览/分析先完成本入口自检，再对同一原件和指定矩形操作；不要先遍历读取页。两类跨文件场景分工如下：① **纯 ET/ETT 多文件只读比对与分析**在 本入口内独立完成（见 `<skill-root>/references/bounded-reading.md#多文件比对按需`）；② 单个 ET/ETT 按唯一编号回填 XLSX 或补齐表头模板时，核对双方配对安装、自检及 XLSX 交付入口的能力 `from_et_edit=1`，用其 `run_xlsx_task.py --from-et-edit 来源.et` 直接交接，映射按 XLSX 交付入口填写，无需临时 JSON。复杂多源汇总回填现有模板时，优先由 XLSX 交付入口的 workflow inspect 与计划在每个 ET 来源上指定 `"et_transfer":true` 和原件路径，直接交接，无需临时文件。仅独立传输时用 `et_cli.py run 来源.et --profile full --output-temp 来源.json`（上限 16 MiB），将 result_file、sha256 及 cleanup_manifest 交给消费者。未由消费者清理时，任务结束调用 `et_cli.py run --cleanup 清单名` 并核对 cleanup_complete。
 
 仅拒读或询问兼容性时报告实际容器、阶段与支持边界。
 
-**根据 ET 数据新建 XLSX**　读取双方真实入口并核对配对安装。完成 ET 只读自检和 XLSX 的 `xlsx_cli.py run check --write`。直接用 tll-xlsx 的 `--from-et 原件.et 清单.xlsx` 复制，筛选、指定列、求和或多文件使用 `--et-plan 原件.et`。新建只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
+**根据 ET 数据新建 XLSX**　按描述选择支持 ET 直接交接和正式归档的 XLSX 入口，公开名称可变。　读取双方真实入口，核对配对安装，完成 ET 只读自检和 XLSX 写入自检。原样复制用 `--from-et`，筛选、简单分组求和、多键排序、排名、比率与合计公式、汇总明细同簿用 `--et-plan`，按 XLSX 主入口示例操作。按键补充维表、区域排名、元转万元的普通报表可直接用 XLSX 的 `--et-plan`，不导出 JSON。多份 ET 同单位合计填一张模板优先看 XLSX 主入口的 et_sum_fill_v1。单表同时求多项指标或先逐行相乘再汇总，使用 ET compute 的 aggregates 和 row_products，不传给 --et-plan。复杂分组计算读 `<skill-root>/references/compute-query.md`，用 `et_cli.py compute --output-temp 统计.json` 和完整 groups 或 keyed 交接给 XLSX 的 `--from-compute`。其他自定义报表可按核验后的完整数据使用受控 `--create`，不要用静态值冒充公式。
 
 纯读取 stdout、模型中间 JSON 不归档。`--output` 不自动表示最终交付；只有明确需要文件时才测试写入并选交付分支。业务输出只传新裸文件名；拒绝子目录、绝对/父目录或覆盖。分别核对业务、归档与清理是否完成。
 

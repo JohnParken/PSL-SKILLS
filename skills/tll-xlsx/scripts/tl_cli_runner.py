@@ -499,6 +499,7 @@ def _run_validated(core, args, parser, cache):
                 book = core.Workbook.load(args.input)
             from xlsx_content_guard import options
             book.content_policy = options(args)
+            book.continuing_delivery = bool(getattr(args, 'continue_current', False))
             if args.command == 'create' and book.content_policy.get('allow_clear'):
                 raise ValueError('--allow-clear requires an edit')
             preserve_caches = args.command == 'edit' and args.preserve_caches

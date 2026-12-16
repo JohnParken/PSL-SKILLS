@@ -92,6 +92,10 @@ def delivery_flags(result):
     """Keep business, archive and cleanup outcomes distinct even for legacy exit code 0."""
     written = result.get('output_written') is True
     complete = written and result.get('status') in _ACCEPTED_WRITES - {'partial', 'incomplete'}
+    if (written and result.get('schema_version') == 'table_workflow_receipt_v1'
+            and result.get('status') == 'partial' and result.get('accepted_metadata_only') is True
+            and result.get('business_content_verified') is True):
+        complete = True
     archived = result.get('archive_status') == 'success' and result.get('archive_verified') is True
     action = recovery_action(result)
     result.update(recovery_action=action, retry_allowed_now=False, business_complete=complete, delivery_complete=complete and archived and result.get('cleanup_complete') is True,

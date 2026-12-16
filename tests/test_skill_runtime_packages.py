@@ -983,6 +983,44 @@ class SkillRuntimePackages(unittest.TestCase):
         """Exercise installed DOCX drafting, creation, reading, editing and verification."""
         DOCUMENT_CASES['exercise_docx_package'](self, fingerprints)
 
+    def test_renamed_et_transfer_and_conflicts(self):
+        """Change only the two public names per package. Never search the task for candidates."""
+        self.installs = self.installs.copy()
+        paired = self.root / 'alias-install'
+        for original, alias in [('et', 'data-reader'), ('tll-xlsx', 'office-writer')]:
+            root = shutil.copytree(self.installs[original], paired / alias)
+            marker = root / 'SKILL.md'
+            marker.chmod(0o644)
+            marker.write_bytes(marker.read_bytes().replace(b'name: ' + original.encode(), b'name: ' + alias.encode(), 1))
+            marker.chmod(0o444)
+            self.installs[original] = root
+        paired.chmod(0o555)
+        self.workbook()
+        (self.work / 'input.et').write_bytes((self.work / 'source.xlsx').read_bytes())
+        options = {'interpreter': self.tll_xlsx_python(), 'site_packages': True}
+        caps = json.loads(self.invoke('tll-xlsx', 'xlsx_cli.py', 'capabilities', **options).stdout)
+        self.assertEqual(caps['skill'], 'office-writer')
+        args = ['tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--from-et', 'input.et']
+        receipt = json.loads(self.invoke(*args, 'alias.xlsx', **options).stdout)
+        self.assertTrue(receipt['delivery_complete'])
+        self.assertEqual(receipt['et_transfer']['data_rows'], {'Data': 2})
+        self.assertEqual((self.work / 'alias.xlsx').read_bytes(), (self.work / 'output/package-test/alias.xlsx').read_bytes())
+        paired.chmod(0o755)
+        other = paired / 'another-reader'
+        (other / 'scripts').mkdir(parents=True)
+        declaration = 'scripts/skill_identity.json'
+        shutil.copyfile(self.installs['et'] / declaration, other / declaration)
+        (other / 'SKILL.md').write_text('---\nname: another-reader\n---\n', encoding='utf-8')
+        (other / 'scripts/read_et.py').write_text('raise AssertionError("do not execute")', encoding='utf-8')
+        paired.chmod(0o555)
+        self.assertIn('Ambiguous ET providers', self.invoke(*args, 'conflict.xlsx', expected=1, **options).stdout)
+        self.assertFalse((self.work / 'conflict.xlsx').exists())
+        metadata = json.loads((other / declaration).read_text(encoding='utf-8'))
+        metadata['capabilities']['spreadsheet.et.transfer'] = True
+        (other / declaration).write_text(json.dumps(metadata), encoding='utf-8')
+        self.assertIn('ET transfer v1 required', self.invoke(*args, 'invalid.xlsx', expected=1, **options).stdout)
+        self.assertFalse((self.work / 'invalid.xlsx').exists())
+
     def test_paired_et_in_memory_without_intermediates(self):
         """Only a paired ET installation may supply the in-memory transfer API."""
         interpreter = self.tll_xlsx_python()

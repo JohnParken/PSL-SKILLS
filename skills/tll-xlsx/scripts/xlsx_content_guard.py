@@ -3,7 +3,7 @@
 from collections import Counter
 from xlsx_ai_notice import NOTICE_TEXT
 
-OPTIONS = ('require_data', 'header_rows', 'min_data_rows', 'allow_empty_data', 'allow_clear')
+OPTIONS = ('require_data', 'header_rows', 'min_data_rows', 'expected_data_rows', 'allow_empty_data', 'allow_clear')
 
 
 class ContentError(ValueError):
@@ -19,7 +19,7 @@ class ContentError(ValueError):
 def add_options(parser):
     for name in OPTIONS:
         flag = '--' + name.replace('_', '-')
-        if name in ('header_rows', 'min_data_rows'):
+        if name in ('header_rows', 'min_data_rows', 'expected_data_rows'):
             parser.add_argument(flag, type=int)
         else:
             parser.add_argument(flag, action='store_true')
@@ -33,11 +33,13 @@ def validate(policy):
     if not isinstance(policy, dict) or set(policy) - set(OPTIONS):
         raise ValueError('Invalid business data options')
     for key, value in policy.items():
-        if key in ('header_rows', 'min_data_rows'):
+        if key in ('header_rows', 'min_data_rows', 'expected_data_rows'):
             if type(value) is not int or not int(key == 'min_data_rows') <= value <= 1048576:
                 raise ValueError('Invalid header or minimum data row count')
         elif not isinstance(value, bool):
             raise ValueError('Expected boolean business data option')
+    if 'expected_data_rows' in policy and policy['expected_data_rows'] < policy.get('min_data_rows', 0):
+        raise ValueError('Expected row count below requested minimum')
     if policy.get('allow_empty_data') and (policy.get('require_data') or policy.get('min_data_rows')):
         raise ValueError('Cannot both require data and allow empty data')
 
@@ -50,6 +52,13 @@ def remember(book, sheets, editing):
         book.content_targets = {}
         book.content_before = book.cells if editing else {}
     for sheet in sheets:
+        if editing and hasattr(book, 'content_policy'):
+            originals = book.cells.get(sheet['name'], {})
+            for ref, entry in sheet['cells'].items():
+                original = originals.get(ref.upper(), {})
+                if (entry.get('value') == '' and 'formula' not in entry
+                        and original.get('value') is None and original.get('formula') is None):
+                    entry['value'] = None
         book.content_targets.setdefault(sheet['name'], set()).update(ref.upper() for ref in sheet['cells'])
 
 
@@ -75,7 +84,7 @@ def _row(ref):
 def _headers(entries, policy):
     if 'header_rows' in policy:
         return policy['header_rows']
-    default = int(bool(policy.get('require_data') or policy.get('min_data_rows')))
+    default = int(bool(policy.get('require_data') or policy.get('min_data_rows') or policy.get('expected_data_rows')))
     # Scalar results and text notes are valid. Infer only a multi-column text header.
     first = min((_row(ref) for ref in entries), default=0)
     top = [item for ref, item in entries.items() if _row(ref) == first]
@@ -124,6 +133,13 @@ def verify(book, candidate, policy, *, mapped=False):
         authorized_clear = bool(cleared and policy.get('allow_clear'))
         if cleared and not authorized_clear:
             raise ContentError('unapproved_clear', 'Existing values would be cleared. Check missing inputs or authorize --allow-clear', detail)
+        if (getattr(book, 'continuing_delivery', False) and not mapped and source_rows - rows
+                and not (authorized_clear and policy.get('allow_empty_data'))):
+            raise ContentError('lost_business_rows', 'Removing prior data rows requires explicit clear and empty-data authorization', detail)
+        if 'expected_data_rows' in policy and len(rows) != policy['expected_data_rows']:
+            raise ContentError('row_count_mismatch', 'Unexpected business row count in ' + name, detail)
+        if not mapped and not policy.get('allow_clear') and source_rows - rows:
+            raise ContentError('lost_business_rows', 'Existing business rows disappeared in ' + name, detail)
         if not retained and refs and not authorized_clear and not policy.get('allow_empty_data'):
             raise ContentError('empty_write', 'No populated target cells. Check source rows and mapping', detail)
         if len(rows) < minimum and not policy.get('allow_empty_data'):

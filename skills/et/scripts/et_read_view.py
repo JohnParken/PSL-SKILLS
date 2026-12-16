@@ -66,6 +66,12 @@ def _summarized(result, data, options, summary_meta, view_options, *, compact):
     overview = {'details_omitted': True, 'scope': 'overview_only_not_full_diagnostics',
                 'source_issues_truncated': source.get('issues_truncated'),
                 'retrieve_details': '--profile full (without --summary)', 'fields': {}}
+    values = result.get('value_read_summary')
+    if (compact and result.get('cell_value_coverage') == 'complete_within_declared_sheets'
+            and isinstance(values, dict) and values.get('metadata_only_partial') is True
+            and values.get('error_formula_caches') == values.get('missing_formula_caches') == 0):
+        overview['value_read_summary'] = values
+        overview['next_action'] = '仅元数据有缺口。按全部工作表保存值统计或填报可继续用原件，概况只用于定位，需要列名时去掉 --summary 读取首屏。依赖可见性、图表或重算时另核对。'
     for field in ('issues', 'diagnostics'):
         entries = source.pop(field, [])
         counts = {}

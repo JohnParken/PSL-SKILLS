@@ -91,6 +91,28 @@ class EditTests(unittest.TestCase):
         self.assertEqual(self.invoke()['content_summary']['updated_cells'], 2)
         self.assertEqual(self.values()[0][1], 0)
 
+    def test_missing_source_policies_preserve_target_and_default(self):
+        self.cells.pop('B3')
+        self.assertEqual(self.invoke(code=1)['reason_code'], 'missing_source_value')
+        self.plan['on_missing_source'] = 'keep_blank'
+        receipt = self.invoke()
+        self.assertEqual(receipt['content_summary']['missing_source_cells'], 1)
+        self.assertEqual(self.values()[0][1], None)
+
+    def test_missing_source_keep_blank_refuses_existing_value_and_skip_preserves_it(self):
+        self.cells.pop('B3')
+        self.template([['002', 80], ['001']])
+        self.plan['on_missing_source'] = 'keep_blank'
+        self.assertEqual(self.invoke(code=1)['reason_code'], 'target_not_blank')
+        self.plan['on_missing_source'] = 'skip'
+        self.assertEqual(self.invoke()['content_summary']['missing_source_cells'], 1)
+        self.assertEqual(self.values()[0][1], 80)
+
+    def test_missing_formula_cache_is_not_treated_as_blank(self):
+        self.cells['B3'] = {'type': 'blank', 'value': None, 'formula': {'text': '1+1'}, 'cache_status': 'missing'}
+        self.plan['on_missing_source'] = 'skip'
+        self.assertEqual(self.invoke(code=1)['status'], 'failed')
+
     def test_unmatched_duplicate_formula_and_minimum(self):
         self.template([['001', '=1+2'], ['002']])
         self.plan['overwrite'] = 'replace_values'

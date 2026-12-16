@@ -1,10 +1,14 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX Skill
 
-本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261216.0500.5226`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
+
+本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261216.1227.4201`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
 
 模板填报使用同一 `--apply-plan` 入口。默认交付 XLSX，只有传入 `--audit AUDIT.json` 时才额外交付审计文件。参见 [计划契约](../../skills/tll-xlsx/references/plan-contract.md)。
+
+ET 按键回填默认拒绝缺失源值；业务明确允许时可选择跳过或仅保留原本为空的目标格。模板填报中经接受且确认值完整的非单元格元数据缺口保留 partial 告警，核验、归档和清理成功后单独报告交付完成。
 
 提供工作簿概况、区域预览和创建诊断。主入口包含使用预置解释器的双表创建示例。 [常用入口](../../skills/tll-xlsx/SKILL.md)
 
@@ -17,6 +21,10 @@
 `same_turn_edit_ready=true` 确认本轮台账归属，具体操作仍须符合 XLSX 编辑范围。字段缺失、为 `false`、摘要不符或续改失败时，暂停续改并核对最新回执及工作稿。跨轮首次编辑以 `./` 顶层交接件为输入，保留原件并生成本轮修订副本。
 
 最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。
+
+直接累计支持从单张 ET 按编号汇总一列增量并加到原模板余额，须显式使用 `group_sum` 和 `add_values`。单项求和换算可按来源列名或投影列名指定，始终校验原表头单位。多指标统计走 ET compute 交接。
+
+直接交接只检查同一受信任只读安装根的直属项（上限 256）。通过稳定能力声明发现唯一 ET 提供方，拒绝冲突和不兼容声明。旧版无声明只兼容原名 et。公开名称取自实际入口，内部缓存协议不改。
 
 ## 创建、编辑和模板回填的内容检查
 
@@ -142,3 +150,7 @@ python -I -S -B "<repo-root>/tools/capture_skill_call.py" "<evidence-dir>" -- "<
 ## ET 连续填报与初稿验收
 
 本轮附件名由宿主清单确认。明确先存表头再填明细时使用 `--header-draft --create`，随后使用 `--from-et-edit 来源.et --continue-edit 文件.xlsx 上次发布摘要` 和 fill_rows 映射。只交付空模板仍用 `--allow-empty-data`。普通补丁误传映射返回 `et_edit_source_required`，错误套用任务封装返回 `edit_patch_required`，均不写入。归档和 delivery_complete 描述单次保存。初稿的 requires_continuation 为真且 task_complete 为假，后续以最终回执、预期行数和匹配数验收。
+
+## ET 与 XLSX 交接
+
+同一安装根配对后，可按编号保留合法空白、按多键排序、组合汇总与明细，并通过 workflow 的 et_transfer 直接读取 ET 原件。跨表计算的完整 groups 结果可按摘要导入。仅确认无损的元数据提示允许业务完成，来源 partial 仍保留。临时交接使用创建前登记的清单，交付、归档与清理分别核验。

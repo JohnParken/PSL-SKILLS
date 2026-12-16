@@ -426,6 +426,60 @@ def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False, fo
     return code, result
 
 
+def _source_cleanup_plans(args, sources):
+    """Bind producer receipts to named handoffs before the consumer runs."""
+    if not args.cleanup_manifest:
+        return []
+    if not isinstance(sources, dict) or len(args.cleanup_manifest) > 16:
+        raise ValueError('Expected up to 16 producer manifests')
+    prefix = 'compute_cleanup_' if args.from_compute else 'et_read_cleanup_'
+    plans = []
+    used = set()
+    with TaskFiles() as task:
+        for name in args.cleanup_manifest:
+            if not re.fullmatch(prefix + r'[a-f0-9]{24}[.]json', name):
+                raise ValueError('Expected an original producer cleanup manifest')
+            data = task.load(name)
+            if (not isinstance(data, dict) or data.get('phase') != 'sealed' or data.get('outcome') != 'stopped'
+                    or data.get('task_identity') != task.identity or data.get('manifest') != name or data.get('verified') is not True
+                    or data.get('deliverables') != [] or len(data.get('entries', [])) != 1 or name in sources):
+                raise ValueError('Invalid temporary handoff ownership')
+            entry = data['entries'][0]
+            path = entry['path']
+            if (path in used or path not in sources or Path(path).name != path or not path.lower().endswith('.json')
+                    or entry.get('absent_at_plan') is not True or entry.get('kind') != 'file' or entry.get('retain_reason')
+                    or entry.get('fingerprint') != task.inspect(path, contents=True)
+                    or entry['fingerprint']['sha256'] != sources[path]):
+                raise ValueError('Expected a unique, unchanged temporary source used by this operation')
+            plans.append((name, task.inspect(name, contents=True)))
+            used.add(path)
+    return plans
+
+
+def _finish_sources(result, plans):
+    """Clean only the confirmed input handoffs after verified publication."""
+    from _artifact_runtime.controlled_cleanup import finalize_cleanup
+    if not plans:
+        return
+    pending = [name for name, _ in plans]
+    if ((result.get('status') != 'partial' or result.get('accepted_metadata_only') is True)
+            and result.get('business_content_verified') is True and result.get('archive_verified') is True
+            and result.get('archive_status') == 'success' and result.get('cleanup_complete') is True
+            and result.get('task_status') in ('completed', 'no_intermediates')):
+        for name, expected in plans:
+            try:
+                with TaskFiles() as task:
+                    if task.inspect(name, contents=True) != expected:
+                        continue
+                if finalize_cleanup(name)['cleanup_complete']:
+                    pending.remove(name)
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+                continue
+    result.update(source_cleanup_complete=not pending, pending_source_manifests=pending)
+    if pending:
+        result['cleanup_complete'] = False
+
+
 def _dispatch(args):
     """File handoff never waits for stdin and never reinterprets a plan as cells."""
     from xlsx_content_guard import options, validate
@@ -435,6 +489,23 @@ def _dispatch(args):
         args.allow_empty_data = True
     policy = options(args)
     validate(policy)
+    if args.from_compute is not None:
+        if (args.from_et or args.et_plan or args.create or args.apply_plan or args.continue_edit or not args.output
+                or args.from_et_edit or args.allow_clear or args.allow_empty_data or args.use_cached_values or args.preserve_caches
+                or args.accept_metadata_partial or args.legacy_exit or args.header_rows not in (1, None)):
+            raise ValueError('Calculation export requires complete data, one header and strict delivery')
+        from xlsx_result_export import publish_groups
+        require_delivery_notice(args.output, normalize_options(args.ai_notice, args.ai_notice_cell))
+        if not re.fullmatch('[0-9a-f]{64}', args.expected_sha256 or ''):
+            raise ValueError('Copy the full 64-character sha256 from the original compute receipt into --expected-sha256. No output or cleanup performed.')
+        plans = _source_cleanup_plans(args, {args.from_compute: args.expected_sha256})
+        if args.edit and (not args.result_sheet or args.pivot_result):
+            raise ValueError('Template fill requires --result-sheet for the calculation source and a mapping on stdin')
+        result = publish_groups(args)
+        _finish_sources(result, plans)
+        return 0, result, args.verbose
+    if args.result_sheet is not None or args.metric_scale or args.metric_unit or args.pivot_result:
+        raise ValueError('Result sheet and metric scale require --from-compute')
     if args.from_et_edit is not None:
         from xlsx_et_edit import run_edit
         return run_edit(args)
@@ -445,7 +516,7 @@ def _dispatch(args):
         if args.output is not None or args.preserve_caches or args.legacy_exit:
             raise ValueError('ET delivery refuses legacy or edit options')
         return run_batch(args)
-    if args.expected_sha256 is not None or args.use_cached_values or args.accept_metadata_partial:
+    if args.expected_sha256 is not None or args.use_cached_values or (args.accept_metadata_partial and args.apply_plan is None):
         raise ValueError('ET options require --from-et or --et-plan')
     raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
     if len(raw) > MAX_SPEC_BYTES:
@@ -467,7 +538,20 @@ def _dispatch(args):
                                '. Verify source and latest receipt, keep the same mapping on stdin. No file changed.')
         if 'arguments' in spec and 'configs' in spec:
             raise ContentError('edit_patch_required', 'Send only the sheets patch without arguments/configs. For ET mapping add --from-et-edit SOURCE.et. No file changed.')
+    plans = []
     if args.apply_plan is not None:
+        # Direct plans already validate metadata-only gaps on the ET original.
+        # Never propagate this acknowledgement into a source's accept_partial.
+        if args.accept_metadata_partial:
+            sources = spec.get('sources') if isinstance(spec, dict) else None
+            direct = isinstance(sources, dict) and any(isinstance(item, dict) and item.get('et_transfer') is True for item in sources.values())
+            if not direct and not (isinstance(spec, dict) and spec.get('schema_version') == 'et_sum_fill_v1'):
+                raise ValueError('--accept-metadata-partial requires direct ET sources in --apply-plan')
+        if args.cleanup_manifest:
+            sources = spec.get('sources')
+            if not isinstance(sources, dict) or not all(isinstance(item, dict) for item in sources.values()):
+                raise ValueError('Expected named workflow sources for cleanup')
+            plans = _source_cleanup_plans(args, {item['path']: item['sha256'] for item in sources.values()})
         validate_delivery_output(args.apply_plan)
         if args.audit is not None:
             validate_delivery_output(args.audit)
@@ -525,6 +609,7 @@ def _dispatch(args):
     verbose = args.verbose or (isinstance(spec, dict) and spec.get("verbose") is True)
     code, result = run_task(spec, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell,
                             exact_copy=args.edit is not None, formal_delivery=True)
+    _finish_sources(result, plans)
     return code, result, verbose
 
 
@@ -543,6 +628,11 @@ def main():
                         help='Read sheets and optional appearance or column_widths from stdin')
     mode.add_argument('--from-et', nargs=2, metavar=('SOURCE.et', 'OUTPUT.xlsx'), help='Use the host-installed ET provider in memory')
     parser.add_argument('--from-et-edit', metavar='SOURCE.et', help='Map ET columns into --edit or --continue-edit using a JSON plan on stdin')
+    parser.add_argument('--from-compute', metavar='RESULT.json', help='Publish verified tabular groups using --expected-sha256 and --output')
+    parser.add_argument('--result-sheet', help='Worksheet for --from-compute')
+    parser.add_argument('--metric-unit', nargs=3, action='append', metavar=('METRIC', 'FROM', 'TO'))
+    parser.add_argument('--pivot-result', action='store_true')
+    parser.add_argument('--metric-scale', nargs=2, action='append', metavar=('METRIC', 'FACTOR'))
     mode.add_argument('--et-plan', metavar='SOURCE', help='Read an ET export plan from stdin')
     parser.add_argument('--expected-sha256', help='Optional SHA-256 of the original ET/ETT file')
     parser.add_argument('--accept-metadata-partial', action='store_true', help='Accept ET metadata gaps only with complete cell coverage')
@@ -554,6 +644,7 @@ def main():
     add_options(parser)
     mode.add_argument('--apply-plan', metavar='OUTPUT.xlsx',
                         help='Apply a multi-source workflow plan from stdin to an existing XLSX template')
+    parser.add_argument('--cleanup-manifest', action='append', help='Sealed temporary source manifest, once per consumed file')
     parser.add_argument('--audit', metavar='AUDIT.json',
                         help='Optional audit JSON bare filename with --apply-plan')
     parser.add_argument('--ai-notice', action='store_true',
@@ -565,6 +656,8 @@ def main():
     args = parser.parse_args()
     verbose = args.verbose
     try:
+        if args.cleanup_manifest and (not args.apply_plan and not args.from_compute or args.legacy_exit):
+            raise ValueError('Cleanup requires strict --apply-plan or --from-compute delivery')
         if args.audit is not None and args.apply_plan is None:
             raise ValueError('Outer --audit requires --apply-plan OUTPUT.xlsx')
         code, result, verbose = _dispatch(args)
@@ -646,7 +739,8 @@ def main():
                 receipt.pop('business_content_verified', None)
             if strict:
                 for key in ('output_written', 'business_complete', 'delivery_complete', 'retry_archive_only', 'business_content_verified', 'et_transfer',
-                            'recovery_action', 'retry_allowed_now', 'task_complete', 'requires_continuation', 'content_status', 'next_action'):
+                            'recovery_action', 'retry_allowed_now', 'task_complete', 'requires_continuation', 'content_status',
+                            'accepted_metadata_only', 'source_cleanup_complete', 'pending_source_manifests', 'next_action'):
                     if key in result:
                         receipt[key] = result[key]
             print(json.dumps(receipt, ensure_ascii=False, separators=(',', ':')))

@@ -1,14 +1,14 @@
 # 电子表格结果选择与消费
 
-**根据 ET 数据新建 XLSX**　读取双方真实入口并核对配对安装。完成 ET 只读自检和 XLSX 的 `xlsx_cli.py run check --write`。直接用 tll-xlsx 的 `--from-et 原件.et 清单.xlsx` 复制，筛选、指定列、求和或多文件使用 `--et-plan 原件.et`。新建只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
+**根据 ET 数据新建 XLSX**　按描述选择支持 ET 直接交接和正式归档的 XLSX 入口，公开名称可变。　读取双方真实入口并核对配对安装。完成 ET 只读自检和 XLSX 的 `xlsx_cli.py run check --write`。直接用 XLSX 交付入口的 `--from-et 原件.et 清单.xlsx` 复制，筛选、指定列、求和或多文件使用 `--et-plan 原件.et`。新建只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
 
 ## 先选择所需结果
 
 先完成主入口共同自检和任务路径确认；离线运行，不安装、转换、重算或执行宏/外链。退出0/3分别要求status为ok/partial且JSON完整；退出1/2停止分析，不把失败当空表。partial保留全部可用数据与issues/reading_assessment，不能当作完整格式兼容或最新缓存，但也不自动等同于停止：`cell_value_coverage=complete_within_declared_sheets` 且 `omissions_affect_cell_values=false` 时，普通读取、筛选排序和统计可继续，只需说明格式/元数据缺口；只有值遗漏、未读声明表或缺缓存才限制完整数据结论。
 
 - 只看结构、逐格查看或主正文分页：有界输出（`<skill-root>/references/bounded-reading.md`）；`wps_read_view_v1`是投影，不能交给只接受原schema的XLSX分析器，也不能把所有页拼成伪造的原完整schema。
-- 单个 ET/ETT 按唯一编号回填 XLSX 或补齐表头模板时，核对双方配对安装、自检及 tll-xlsx 能力 `from_et_edit=1`，用其 `run_xlsx_task.py --from-et-edit 来源.et` 直接交接，映射按 tll-xlsx 主入口填写，无需临时 JSON。
-- 程序分析或向 `tll-xlsx` 多源模板填报交接 ET/ETT：使用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）取得完整只读提取 JSON（`biff5_readonly_v1`、`biff8_readonly_v1` 或 `ooxml_spreadsheet_readonly_v1`），任务结束后按临时文件规则清理。内置只读分析使用 `<skill-root>/scripts/et_table_analysis.py` 的 `analyze(result, query)`，查询和输出见 `<skill-root>/references/table-analysis.md`。本入口不读取 XLSX 原件，也不负责模板填报或文件写回；外部消费者须自行声明并校验所需 schema 与 partial 边界。
+- 单个 ET/ETT 按唯一编号回填 XLSX 或补齐表头模板时，核对双方配对安装、自检及 XLSX 交付入口的能力 `from_et_edit=1`，用其 `run_xlsx_task.py --from-et-edit 来源.et` 直接交接，映射按 XLSX 交付入口填写，无需临时 JSON。
+- 程序分析或向 XLSX 交付入口 多源模板填报交接 ET/ETT：使用 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（不加 `--delivery`，不用分页视图 `et_content_page_v1`）取得完整只读提取 JSON（`biff5_readonly_v1`、`biff8_readonly_v1` 或 `ooxml_spreadsheet_readonly_v1`），任务结束后按临时文件规则清理。内置只读分析使用 `<skill-root>/scripts/et_table_analysis.py` 的 `analyze(result, query)`，查询和输出见 `<skill-root>/references/table-analysis.md`。本入口不读取 XLSX 原件，也不负责模板填报或文件写回；外部消费者须自行声明并校验所需 schema 与 partial 边界。
 - 核对 API 异常、`reading_assessment` 覆盖细节或二进制来源时，阅读结果契约（`<skill-root>/references/reading-assessment.md`）。
 - 未知schema、无效JSON、工具结果截断、status/退出码不符，均停止依赖分析。只有JSON完整并不证明全部单元格、缓存或元数据完整。
 

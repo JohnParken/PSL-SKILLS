@@ -2,6 +2,8 @@
 
 维护资源说明：文中 `docs/maintenance/et/` 与 `skills/et/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；运行任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
 
+概况中的 `diagnostic_summary.value_read_summary` 与 `next_action` 仅在确认元数据缺口、声明表值完整且无缺失或错误公式缓存时提示按保存值继续。仍保留 partial 与退出码 3。概况不能直接用于计算。
+
 ## 入口
 
 标准读取与外部编排共用 `<skill-root>/scripts/et_cli.py`；实际解析仍由原read_et实现，旧read_et API保留；run/read_et.py CLI 默认改为有界内容页，完整内容显式使用 --all-content，原输出显式使用 --profile full。先按主入口完成环境自检。
@@ -93,4 +95,6 @@ UTF-8 JSON；进程流每行一个完整报文，不将大数据打印到模型�
 
 ## 配对安装的内存交接接口
 
-受信任只读安装的 `<skill-root>/scripts/read_et.py` 公开 `ET_TRANSFER_VERSION=1` 和 `transfer_values(data, source, limit)`。接收原件 bytes、来源名称及字节上限，返回完整提取 JSON 的 UTF-8 bytes。保留 partial、诊断、类型及缓存语义，解析或资源错误停止。由同一受信任安装根下的 tll-xlsx 组合入口显式调用，禁止从任务目录加载代码。
+受信任只读安装的 `<skill-root>/scripts/read_et.py` 公开 `ET_TRANSFER_VERSION=1` 和 `transfer_values(data, source, limit)`。接收原件 bytes、来源名称及字节上限，返回完整提取 JSON 的 UTF-8 bytes。保留 partial、诊断、类型及缓存语义，解析或资源错误停止。由同一受信任安装根下的 XLSX 交付入口显式调用，禁止从任务目录加载代码。安装时可同步修改目录名和标头 name。随包 `<skill-root>/scripts/skill_identity.json` 声明稳定身份 psl.spreadsheet.et 和 spreadsheet.et.transfer v1。仅供可信只读安装下发现，不是授权凭据。
+
+完整读取临时交接使用 `et_cli.py run 来源.et --profile full --output-temp 来源.json`，返回 et_temporary_read_v1、摘要及 cleanup_manifest。最后一次消费后若尚未清理，执行 `et_cli.py run --cleanup 清单名`。不要将其用作最终文件交付。

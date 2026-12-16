@@ -369,5 +369,191 @@ def main():
         return 1
 
 
-if __name__=='__main__':
+def publish_groups(args):
+    """Publish a digest-bound groups result through the verified native writer."""
+    from decimal import localcontext
+    from types import SimpleNamespace
+    from tabular_result_input import RESULT_SCHEMA, bare_name, unique_object
+    from xlsx_delivery import unused_output
+    from xlsx_et_create import publish_values
+    from xlsx_workflow_runtime import snapshot
+
+    name = bare_name(args.from_compute)
+    output = bare_name(args.output)
+    if not output.lower().endswith('.xlsx') or not name.lower().endswith('.json'):
+        raise ValueError('Use a calculation JSON and a new XLSX filename')
+    unused_output(output, [name])
+    raw, digest = snapshot(name)
+    if digest != args.expected_sha256 or len(raw) > MAX_INPUT_BYTES or Path(name).lstat().st_nlink != 1:
+        raise ValueError('Use the original bounded calculation file and its SHA-256')
+    result = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object, parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Nonfinite input')))
+    if (not isinstance(result, dict) or result.get('schema_version') != RESULT_SCHEMA or result.get('status') != 'ok'
+            or result.get('partial') is not False or result.get('truncated') or result.get('has_more')):
+        raise ValueError('Expected complete calculation data')
+    sources = result.get('sources')
+    if not isinstance(sources, dict) or not sources or any(not isinstance(s, dict) or s.get('status') != 'ok'
+                                                        or s.get('formula_caches_used') for s in sources.values()):
+        raise ValueError('Incomplete calculation sources or unverified formula caches')
+    groups = _result_groups(result, args)
+    if (not isinstance(groups, list) or not groups or type(result.get('group_count')) is not int
+            or (not args.pivot_result and len(groups) != result['group_count']) or not isinstance(groups[0], dict)):
+        raise ValueError('Missing or inconsistent calculation groups')
+    if not isinstance(groups[0].get('key'), dict) or not isinstance(groups[0].get('values'), dict):
+        raise ValueError('Invalid group keys or measures')
+    keys = list(groups[0].get('key', {}))
+    metrics = list(groups[0].get('values', {}))
+    names = keys + metrics
+    if (not metrics or len(names) != len(set(names)) or not all(isinstance(k, str) and k.strip() for k in names)
+            or (len(groups) + 1) * len(names) > MAX_CELLS):
+        raise ValueError('Expected distinct bounded group keys and numeric metrics')
+    scales = {}
+    for field, factor in args.metric_scale or []:
+        if field not in metrics or field in scales or not re.fullmatch(r'0[.]0{0,11}1|10{0,12}', factor):
+            raise ValueError('Use a unique metric and a positive power-of-ten scale')
+        scales[field] = Decimal(factor)
+    from xlsx_et_units import convert_cells, unit_spec
+    units = {}
+    for field, start, end in args.metric_unit or []:
+        if field not in metrics or field in scales or field in units:
+            raise ValueError('Unknown or repeated metric unit')
+        units[field] = dict(from_unit=start, to_unit=end)
+        unit_spec(field, units[field])
+    places = {} if args.pivot_result else result.get('display_decimals', {})
+    if not isinstance(places, dict) or not places.keys() <= set(metrics) or any(type(n) is not int or not 0 <= n <= 20 for n in places.values()):
+        raise ValueError('Invalid metric display precision')
+    display_scales = result.get('display_scales', {})
+    if not isinstance(display_scales, dict) or not display_scales.keys() <= set(metrics):
+        raise ValueError('Invalid display scales')
+    for field, factor in display_scales.items():
+        if field in units:
+            _, numerator, denominator, _ = unit_spec(field, units[field])
+            if (not isinstance(factor, str) or not re.fullmatch(r'[0-9]{1,12}(?:[.][0-9]{1,12})?', factor)
+                    or Decimal(factor) * denominator != numerator):
+                raise ValueError('Metric unit and display scale differ')
+            continue
+        if (not isinstance(factor, str) or not re.fullmatch(r'-?[0-9]{1,30}(?:[.][0-9]{1,30})?', factor)
+                or field not in scales or scales[field] != Decimal(factor)):
+            raise ValueError('Display scale differs from exported raw units. Supply matching --metric-scale FIELD FACTOR and include the unit in the aggregate name.')
+    cells = {column_name(i) + '1': {'type': 'text', 'value': field} for i, field in enumerate(names, 1)}
+    report = Report()
+    seen = set()
+    membership = 0
+    for row, group in enumerate(groups, 2):
+        if (not isinstance(group, dict) or not isinstance(group.get('key'), dict) or not isinstance(group.get('values'), dict)
+                or set(group['key']) != set(keys) or set(group['values']) != set(metrics)
+                or type(group.get('row_count')) is not int or group['row_count'] <= 0):
+            raise ValueError('Inconsistent group dimensions, metrics or membership')
+        membership += group['row_count']
+        identity = json.dumps(group['key'], sort_keys=True)
+        if identity in seen:
+            raise ValueError('Ambiguous duplicate group key')
+        seen.add(identity)
+        for col, field in enumerate(names, 1):
+            ref = column_name(col) + str(row)
+            if field in keys:
+                value = group['key'][field]
+                if value is not None and not isinstance(value, (str, bool, int)):
+                    raise ValueError('Expected scalar group key')
+                if type(value) is int:
+                    value = str(value)
+            else:
+                item = group['values'][field]
+                if not isinstance(item, dict) or set(item) != {'raw', 'display'}:
+                    raise ValueError('Expected numeric raw and display fields')
+                value = item['raw']
+                if value is not None:
+                    if type(value) not in (int, str) or not re.fullmatch(r'-?[0-9]+(?:[.][0-9]+)?', str(value)):
+                        raise ValueError('Invalid raw metric')
+                    with localcontext() as context:
+                        context.prec = len(str(value)) + 16
+                        value = report.number(Decimal(value) * scales.get(field, 1), ref)
+            if value is None:
+                continue
+            kind = 'number' if isinstance(value, Decimal) else 'boolean' if isinstance(value, bool) else 'text'
+            cells[ref] = {'type': kind, 'value': value}
+            if kind == 'number' and -12 <= value.as_tuple().exponent < 0:
+                cells[ref]['custom_format_raw'] = '0.' + '0' * -value.as_tuple().exponent
+        if not any(column_name(col) + str(row) in cells for col in range(1, len(names) + 1)):
+            raise ValueError('Group has no writable values')
+    if 'groups' in result and not args.pivot_result and (type(result.get('matched_rows')) is not int or membership > result['matched_rows']):
+        raise ValueError('Calculation membership exceeds the matched input')
+    if units:
+        convert_cells(cells, units)
+    for field, digits in places.items():
+        col = column_name(names.index(field) + 1)
+        pattern = '0' + ('.' + '0' * digits if digits else '')
+        for row in range(2, len(groups) + 2):
+            cell = cells.get(col + str(row))
+            if cell:
+                cell['custom_format_raw'] = pattern
+    source = SimpleNamespace(cells={args.result_sheet or '统计结果': cells}, date1904=False, wps_input_schema=RESULT_SCHEMA, wps_source_status='ok')
+    if args.edit:
+        from xlsx_et_edit import fill_calculation
+        return fill_calculation(args, source, digest, keys)
+    receipt = publish_values(source, args, name, output, digest)
+    receipt['et_transfer'].update(group_count=len(groups), exact_text_metrics=len(report.warnings), metric_scale=args.metric_scale or [],
+                                  metric_unit=args.metric_unit or [], result_layout='pivot' if args.pivot_result else 'keyed' if 'by_key' in result else 'groups')
+    return receipt
+
+
+def _pivot_groups(result):
+    """Flatten a validated pivot without filling absent intersections with zero."""
+    matrix = result['pivot']
+    if not isinstance(matrix, dict) or result.get('display_scales'):
+        raise ValueError('Use a pivot without display scales')
+    fields, axes, metrics = matrix['row_fields'], matrix['column_fields'], matrix['metrics']
+    columns, rows = matrix['columns'], matrix['rows']
+    if not all(isinstance(seq, list) and seq for seq in (fields, axes, metrics, columns, rows)):
+        raise ValueError('Empty pivot matrix')
+    if (not all(isinstance(label, str) and label.strip() for label in fields + axes + metrics)
+            or len(set(fields + axes)) != len(fields + axes) or len(set(metrics)) != len(metrics)
+            or len(rows) * len(columns) * len(metrics) > 100000):
+        raise ValueError('Invalid pivot dimensions')
+    headers = []
+    for col in columns:
+        if not isinstance(col, list) or len(col) != len(axes) or any(v is None for v in col):
+            raise ValueError('Invalid pivot column')
+        headers.append([' / '.join([*map(str, col), field]) for field in metrics])
+    if len(set(label for block in headers for label in block)) != len(columns) * len(metrics):
+        raise ValueError('Ambiguous pivot headings')
+    groups = []
+    for row in rows:
+        if (not isinstance(row, dict) or not isinstance(row.get('key'), list) or len(row['key']) != len(fields)
+                or not isinstance(row.get('cells'), list) or len(row['cells']) != len(columns)):
+            raise ValueError('Incomplete pivot row')
+        values = {}
+        for names, block in zip(headers, row['cells']):
+            if block is not None and (not isinstance(block, dict) or set(block) != set(metrics)):
+                raise ValueError('Invalid pivot measures')
+            for label, metric in zip(names, metrics):
+                values[label] = {'raw': None, 'display': None} if block is None else block[metric]
+        groups.append(dict(key=dict(zip(fields, row['key'])), values=values, row_count=1))
+    return groups
+
+
+def _result_groups(result, args):
+    """Require explicit pivot selection, or preserve keyed identities exactly."""
+    from tabular_result_input import encode_key
+    if bool(args.pivot_result) != ('pivot' in result):
+        raise ValueError('Only select --pivot-result for a pivot calculation')
+    if args.pivot_result:
+        return _pivot_groups(result)
+    if 'by_key' not in result:
+        return result.get('groups')
+    keys = result.get('key_fields')
+    index = result['by_key']
+    if ('groups' in result or not isinstance(keys, list) or not keys or len(set(keys)) != len(keys)
+            or not isinstance(index, dict) or len(index) > 10000):
+        raise ValueError('Invalid keyed result')
+    groups = []
+    for raw, record in index.items():
+        values = json.loads(raw)
+        if (not isinstance(values, list) or len(values) != len(keys) or encode_key(values) != raw
+                or not all(isinstance(v, str) and v.strip() for v in values) or not isinstance(record, dict)):
+            raise ValueError('Invalid keyed identity')
+        groups.append(dict(key=dict(zip(keys, values)), values=record['values'], row_count=1))
+    return groups
+
+
+if __name__ == '__main__':
     sys.exit(main())

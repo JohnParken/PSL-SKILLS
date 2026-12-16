@@ -13,6 +13,10 @@
 
 ## 入口命令与 ET 完整 JSON 交接
 
+直接使用 ET 原件的计划会自动核验元数据缺口。外层可省略 `--accept-metadata-partial`，显式传入仅作确认，不会改写来源的 `accept_partial`，也不能放行缺失或截断。
+
+同单位、首行表头、单键多期合计使用主入口 et_sum_fill_v1 示例。每个来源指定 path、sheet、range、key、measure、column、period，key 和 measure 是来源列，column 是模板列。target 的 key 为模板键列，范围必须包含表头。可在各文件配置 sha256 锁定用户核实的输入；省略时按本次执行快照校验，跨命令不锁定。decimals 默认为 2。模板有键但某期完全没有该键时默认拒绝；明确要求无记录保留空白可在简化计划顶层指定 missing_target=keep_blank，仅跳过已为空的目标格。每期自动按重复编号合计，展开后复用下述计划检查、试算和交付。多键、不同单位、派生计算用完整计划。
+
 - **只读发现与试算**：使用 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/xlsx_cli.py" run workflow <inspect|names|plan>`：
   - `inspect`：输入 `{"files":[{"path":"当期.xlsx"},{"path":"上期_et.json"},{"path":"模板.xlsx"}]}`，返回有界结构预览（UTF-8 stdout ≤32 KiB）与源 `sha256`；
   - `names`：输入 `{"path":"来源.xlsx","limit":32}`，按 `sha256` 与 `next_offset` 续读全部表名；
@@ -25,7 +29,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 仅交付工作簿时省略 `--audit`。需要逐格审计留痕时在同一命令加 `--audit "填报核验.json"`，将两份文件一起交付。
 
-- **ET 完整只读 JSON 交接**：本引擎不直接启动 `et` 进程或解析 `.et/.ett`。需要把 `.et/.ett` 作为来源时，先由 `et` 技能执行 `et_cli.py run <文件.et> --profile full --output <临时裸文件名.json>`（**不要**加 `--delivery`，**不要**传分页视图 `et_content_page_v1` / `et_content_v1` / `wps_read_view_v1`），将生成的完整只读 JSON（`ooxml_spreadsheet_readonly_v1`、`biff8_readonly_v1` 或 `biff5_readonly_v1`，上限 16 MiB）传入 `sources.<id>.path`（与 `inspect`/`names`）。任务完成后按临时文件规则清理该中间 JSON。
+- 配对安装时对每个 ET 来源显式加 `"et_transfer":true`，inspect、plan、apply 都使用同一原件及其摘要，禁止分页视图。模板必须是原生工作簿。独立模式仍支持完整只读 JSON（16 MiB）；未声明直接交接时不直接解析 ET。
 
 ### 多源工作流的 ET 文件交接示例
 
@@ -33,14 +37,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 假设来源“数据”表 A 列编号、B 列金额，模板“台账”表 A 列编号、C 列待填，D1 已核实为空且可放声明。以下用脚本名简写，执行时按两方入口补齐各自的解释器、隔离参数和脚本路径。每步单独执行并检查回执。
 
-1. 先登记再导出。每个原件都要重复写一次 `--protect`。执行 `xlsx_lifecycle.py plan 清理.json --file 来源.json --protect 来源.et --protect 模板.xlsx --deliverable 结果.xlsx`，成功后用 ET 的 `et_cli.py run 来源.et --profile full --output 来源.json`。不得直接把原件交给 workflow。
-2. 用 `xlsx_cli.py run workflow inspect`，stdin 提交 `{"files":[{"path":"来源.json"},{"path":"模板.xlsx"}]}`。取这两个文件各自的摘要，核对真实表名、范围、单位及期间。需要补看模板时用 `xlsx_cli.py run read 模板.xlsx --sheet 台账 --range A1:D4`。
+1. 读取双方入口，完成双方自检。多源按编号合计用 repeated_keys=aggregate。每个 ET 来源保留自己的 path、sha256、et_transfer、范围、单位及期间。
+2. 用 `xlsx_cli.py run workflow inspect`，stdin 提交 `{"files":[{"path":"来源.et","et_transfer":true},{"path":"模板.xlsx"}]}`。取这两个文件各自的摘要，核对真实表名、范围、单位及期间。需要补看模板时用 `xlsx_cli.py run read 模板.xlsx --sheet 台账 --range A1:D4`。
 3. 用 `xlsx_cli.py run workflow plan`，stdin 直接提交下方对象，外层不加 plan 字段。替换摘要和业务参数，逐项核对试算结果。仅在编号唯一时用此示例，若要覆盖已有金额还须得到用户授权并将 overwrite 改成 replace_values。
 
 ```json
 {
   "schema_version":"table_workflow_plan_v1",
-  "sources":{"src":{"path":"来源.json","sha256":"来源JSON摘要","sheet":"数据","range":"A1:B4","header_rows":"1","keys":["A"],"unit":"元","period":"本期","repeated_keys":"reject"}},
+  "sources":{"src":{"path":"来源.et","et_transfer":true,"sha256":"原件摘要","sheet":"数据","range":"A1:B4","header_rows":"1","keys":["A"],"unit":"元","period":"本期","repeated_keys":"reject"}},
   "metrics":[{"id":"amt","source":"src","operation":"sum","measure":"B","basis":"按编号取唯一金额"}],
   "target":{"path":"模板.xlsx","sha256":"模板摘要","sheet":"台账","range":"A1:D4","header_rows":"1","keys":["A"],"overwrite":"blank_only",
             "columns":[{"column":"C","metric":"amt","unit":"元","period":"本期","decimals":2}]}
@@ -48,7 +52,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 4. 确认应填 3 行时，用 `run_xlsx_task.py --ai-notice-cell 台账 D1 --min-data-rows 3 --apply-plan 结果.xlsx`，stdin 原样重复已通过的计划。核对 3 个目标值、归档与清理状态。
-5. 业务及归档均已核验成功才执行 `xlsx_lifecycle.py seal 清理.json --outcome success --verified --archive-status success`。若业务失败未生成文件，改用 `xlsx_lifecycle.py seal 清理.json --outcome failed`。封存成功后执行 `xlsx_lifecycle.py clean 清理.json`。已写入但归档失败时保留主件，按真实状态封存，参见 `<skill-root>/references/delivery-lifecycle.md`。
+5. 直接读取原件不产生来源 JSON，无需手动清理。归档失败保留主件，只恢复归档。
 
 ## 计划结构
 
@@ -93,7 +97,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - `header_rows` 用物理行号字符串 `1` 或 `2:3`；完整合并表头须落在范围内。`keys` 为 1..8 个相同顺序的列选择器：列字母、`col:B` 或 `{"path":["金额","余额"]}`。
 - `repeated_keys` 为 `reject` 或 `aggregate`。可选 `exclude_rows` 为表头后的物理行号数组。`filters` 以 AND 组合，支持 `eq`/`ne`、`gt`/`ge`/`lt`/`le` 和 `startswith`。排序值用 JSON 数值或合法 `YYYY-MM-DD`，分别匹配数值格或严格日期文本及日期格。例如用 `ge "2026-11-01"` 和 `le "2026-11-30"` 包含月初月末。前缀值须为非空字符串，按原始大小写和空格匹配文本，如 `startswith "2026-11"`。
 - `formulas` 可选 `reject`（默认）、`cached`、`calculate`（仅原生 XLSX/XLSM；ET JSON 不支持 `calculate`）。`unit`/`period` 必填但仅为声明。
-- `accept_partial` 默认 `false`。`true` 仅允许 ET 完整只读 JSON 声明 `complete_within_declared_sheets` 且 `omissions_affect_cell_values=false`，或 `ooxml_spreadsheet_readonly_v1` 仅有 `style_metadata_not_interpreted` 缺口。
+- 来源完整且计数吻合、未截断、仅有已确认的元数据缺口时自动接受，显式 accept_partial=false 仍拒绝。旧结果或其他声明值完整的 partial 需业务确认后显式 accept_partial=true。未知风险不得认定完整。缺表、截断和遗漏记录不允许绕过。
 - 顶层 `lookups`/`checks`、来源 `period_check` 及特殊值策略见 `<skill-root>/references/quality-and-lookups.md`。
 - `metrics` 为 1..64 个指标，必填 `id`、`source`、`operation`（`sum`/`count`/`min`/`max`/`mean`）、`basis`。`missing` 默认 `reject`，可选 `omit` / `blank`；`missing_target` 默认 `reject`，可选 `blank`。可选 `scale` 为正十进制倍率（改变倍率须填 `unit`）。
 
@@ -120,6 +124,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 发布时仅统计目标映射格，`write_count` 包含空值，另核对 `content_summary.nonempty_writes` 和 `populated_target_rows`。全部空值默认停止，覆盖旧值为空还需明确授权 `--allow-clear`。零匹配不能据此改用空模板绕过缺口。
 
 - `run_xlsx_task.py --apply-plan OUTPUT.xlsx` 必须搭配 `--ai-notice-cell` 或 `--ai-notice`。`--ai-notice-cell` 指向的单元格不能是模板表头、键、公式格、隐藏格或本次指标写入格。
+- 来源通过接受策略且值覆盖完整、诊断未截断并仅包含可识别的非单元格元数据缺口时，保留 `status=partial` 与来源告警；内容、归档和清理均核验成功后，`accepted_metadata_only`、`business_complete` 与 `delivery_complete` 为 true，退出 0。其他缺口仍按原 partial 和退出码处理，归档或清理失败不得视为完整交付。
 - 省略 `--audit` 时照常校验、重算和回读工作簿。`audit_written=false`，`final_deliverables` 仅列 XLSX。传入 `--audit AUDIT.json` 时，审计文件写盘并回读后返回 `audit_written=true`，两份文件均列入交付清单。
 - 一次性按回执 `final_deliverables` 归档并写入当前 `questionId` 台账。全部核验且 `same_turn_edit_ready=true` 时，可用原回执摘要和 `--continue-edit "填报结果.xlsx" "<sha256>"` 同轮续改。
-- 若使用 `et_cli.py --profile full --output 临时来源.json` 导出中间 JSON，在创建前通过 `<skill-root>/scripts/xlsx_lifecycle.py` 登记临时路径，并在任务结束后无论成败执行 `seal` 与 `clean`（详见 `<skill-root>/references/delivery-lifecycle.md`）。
+- 独立交接用 `et_cli.py run 来源.et --profile full --output-temp 来源.json`，inspect、plan 中使用 JSON 路径和摘要，不加 et_transfer。最后一次消费时给 --apply-plan 加 `--cleanup-manifest 清单名`（每份分别指定）。若中止或未清理，使用原 ET 入口 `run --cleanup 清单名` 并核对结果。不得认领普通 --output 或附件。

@@ -20,6 +20,10 @@ def source_coverage(result):
     through unchanged; older extraction results need not contain these fields.
     """
     fields = {}
+    if 'issues_truncated' in result:
+        if type(result['issues_truncated']) is not bool:
+            raise ValueError('Invalid WPS issues truncation flag')
+        fields['issues_truncated'] = result['issues_truncated']
     if 'cell_value_coverage' in result:
         coverage = result['cell_value_coverage']
         if coverage not in ('complete_within_declared_sheets', 'missing_formula_caches',
@@ -31,7 +35,7 @@ def source_coverage(result):
         if type(omissions) is not bool:
             raise ValueError('Invalid WPS cell value omissions flag')
         fields['omissions_affect_cell_values'] = omissions
-    if len(fields) == 2 and fields['omissions_affect_cell_values'] != (
+    if {'cell_value_coverage', 'omissions_affect_cell_values'} <= fields.keys() and fields['omissions_affect_cell_values'] != (
             fields['cell_value_coverage'] != 'complete_within_declared_sheets'):
         raise ValueError('Conflicting WPS cell value coverage')
     if fields.get('cell_value_coverage') == 'unverified_due_to_best_effort_salvage' and result.get('status') != 'partial':
@@ -93,7 +97,7 @@ def load_result(path, address):
     return load_result_bytes(raw, address)
 
 
-def load_result_bytes(raw, address, *, for_creation=False):
+def load_result_bytes(raw, address, *, for_creation=False, for_workflow=False):
     """Validate an immutable extraction JSON snapshot with the file API's gates."""
     if not isinstance(raw, bytes) or len(raw) > MAX_RESULT_BYTES:
         raise ValueError('WPS JSON result must be bytes within 16 MiB')
@@ -198,6 +202,7 @@ def load_result_bytes(raw, address, *, for_creation=False):
             if not (1 <= first[0] <= last[0] <= max_row and 1 <= first[1] <= last[1] <= max_col):
                 raise ValueError('WPS merge out of range')
             merges[name].append({'ref': merge['range']})
+    safe = _handoff_quality(result, sheets, cells, count) if for_workflow or for_creation else False
     if for_creation:
         if (result['status'] not in ('ok', 'partial') or result.get('partial') is not (result['status'] == 'partial')
                 or result.get('cell_value_coverage') != 'complete_within_declared_sheets'
@@ -223,5 +228,52 @@ def load_result_bytes(raw, address, *, for_creation=False):
                     or sheet.get('read_status', 'read') != 'read'):
                 raise ValueError('Hidden or unread ET sheets cannot be published as visible data')
     return SimpleNamespace(cells=cells, date1904=result['date_system'] == '1904',
+                           metadata_only=safe, auto_metadata=safe and result.get("cell_count") == count and result.get("partial") is True,
                            wps_merges=merges, wps_input_schema=schema, wps_source_status=result['status'],
                            wps_issues=result.get('issues', []), wps_source_coverage=coverage)
+
+
+def _metadata_issue(issue):
+    """Only classify relationships when every occurrence has specific evidence."""
+    if not isinstance(issue, dict):
+        return False
+    code = issue.get('code')
+    if code in ('non_cell_metadata_not_decoded', 'style_metadata_not_interpreted',
+                'workbook_metadata_not_interpreted', 'worksheet_metadata_not_interpreted'):
+        return True
+    samples = issue.get('samples')
+    if (not isinstance(samples, list) or not samples or type(issue.get('count')) is not int
+            or issue['count'] != len(samples) or not all(isinstance(item, dict) for item in samples)):
+        return False
+    if code in ('unknown_relationship_type_ignored', 'root_relationship_not_followed'):
+        allowed = ('http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties',
+                   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties')
+        return all(item.get('part') == '_rels/.rels' and item.get('relationship_type') in allowed for item in samples)
+    if code == 'workbook_relationship_not_followed':
+        return all(item.get('relationship_kind') == 'theme' for item in samples)
+    if code == 'unrelated_package_part_not_read':
+        return all(item.get('part') in ('docProps/core.xml', 'docProps/app.xml', 'xl/theme/theme1.xml') for item in samples)
+    return False
+
+
+def _handoff_quality(result, sheets, cells, count):
+    """Reject incomplete handoffs even when a producer claims complete values."""
+    status = result.get('sheet_coverage')
+    legacy = result.get('schema_version') == 'biff5_readonly_v1' and result.get('status') == 'partial'
+    readable = ('read', 'partial') if legacy else ('read',)
+    if (result.get('truncated') or result.get('has_more') or result.get('omitted_cell_records')
+            or ('cell_count' in result and (type(result['cell_count']) is not int or result['cell_count'] != count))
+            or ('partial' in result and result['partial'] is not (result['status'] == 'partial'))
+            or (status is not None and (not isinstance(status, dict) or status.get('declared') != len(sheets)
+                                        or status.get('read') != len(sheets) or (status.get('partial') and not legacy) or status.get('not_read')))
+            or any(sheet.get('read_status', 'read') not in readable or sheet.get('truncated') or sheet.get('has_more')
+                   or sheet.get('omitted_cell_records') for sheet in sheets)):
+        raise ValueError('Incomplete ET handoff: check truncation, sheet coverage and cell counts')
+    issues = result.get('issues')
+    return (not legacy and result.get('status') == 'partial' and result.get('issues_truncated') is False
+            and result.get('cell_value_coverage') == 'complete_within_declared_sheets'
+            and result.get('omissions_affect_cell_values') is False
+            and isinstance(issues, list) and bool(issues) and all(_metadata_issue(item) for item in issues)
+            and not any(cell['type'] == 'e' or cell.get('text_truncated')
+                        or ('formula' in cell and (cell['value'] is None or cell.get('cache_status') != 'unverified'))
+                        for sheet in cells.values() for cell in sheet.values()))

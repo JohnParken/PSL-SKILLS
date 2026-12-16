@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261216.0500.5226"
+version: "20261216.1227.4201"
 description: 读取、统计、创建和受控编辑 XLSX/XLSM，并读取 CSV/TSV。支持公式审计、图表、多表条件汇总、透视、维表关联及既有模板填报，可按业务键输出回填数据。保留前导零和十进制精度。可用 ET 原件新建或按编号回填 XLSX。不读取加密、签名、Strict OOXML 或 XLS。
 dependency:
   python:
@@ -29,7 +29,14 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 新建、独立导出、模板填报及指定新名的编辑只使用所填的裸文件名。工作区同名时停止并保留已有文件。只有归属和摘要核验通过的同轮同名编辑或计算才原地更新主文件并同步归档。普通同名编辑遇到上一轮交接件或上传原件时，先保留原件并派生本轮修订名。仅归档有异内容同名件时，保留主文件和旧归档，按 `archive_conflict` 报告。
 
-**先按数据来源选入口。** 附件未点名时先核对宿主提供的本轮附件清单，读取时带实际文件名，来源不明确时先澄清。ET 原样新建用 `--from-et`，筛选汇总新建用 `--et-plan`。ET 回填已有模板用 `--from-et-edit 来源.et --edit 模板.xlsx --output 结果.xlsx`。先存表头再填 ET 时，两次保存都用同一个文件名和声明位置，第二次必须同时传来源和续改参数。先完成双方自检并核对来源表、列名与完整行数。
+**先按完整需求选择入口。** 先核对实际附件、表头和数据行数，ET 与 XLSX 均需完成自检。按业务操作选一次可覆盖全部要求的入口。
+- 单个来源按唯一编号更新模板（包括状态和余额两列）或补齐表头模板，优先用 `--from-et-edit`。源值允许留空加 `"on_missing_source":"keep_blank"`，为空时保留原值用 `"on_missing_source":"skip"`，同一行的其他字段照填。普通编辑写空字符串不能代替保留空格。先保存表头再填报时用同名文件、同一声明位置和续改摘要。
+- 多份 ET 按编号分别求和填回模板，用 `run_xlsx_task.py --ai-notice-cell 汇总 D1 --apply-plan 月报.xlsx`，D1 须为空。先核对各表范围、表头和编号列，再以此为 stdin，按实际来源增减 sources。用户要求某期无记录就保持空白，在顶层加 `"missing_target":"keep_blank"`，原有非空值不会被清除。模板已有编号不用 fill_rows。复杂计划见 `<skill-root>/references/plan-contract.md`。
+  `{"schema_version":"et_sum_fill_v1","unit":"元","target":{"path":"模板.xlsx","sheet":"汇总","range":"A1:C4","key":"A"},"sources":[{"path":"本期.et","sheet":"数据","range":"A1:B5","key":"A","measure":"B","column":"B","period":"本期"},{"path":"上期.et","sheet":"数据","range":"A1:B4","key":"A","measure":"B","column":"C","period":"上期"}]}`
+- 新建原样副本用 `--from-et`。筛选、分组求和、按多列排序、排名、动态比率和合计、汇总与明细同簿优先用 `--et-plan`，下方有示例。
+- 明细关联机构表并汇总换算可一次 `--et-plan 收款.et`。先确认首行表头，例中先按原单位求和，再换算数值和表头，用换算后列名排序。工作表声明必须使用输出的实际 target。只读概况不含明细也能提交完整计划。源列“收入（元）”要换算为万元并四舍五入到两位小数，可在输出表加 `"units":{"收入（元）":{"from_unit":"元","to_unit":"万元","label":"金额（万元）","decimals":2,"rounding":"half_up"}}`。
+  `{"lookups":[{"sheet":"流水","dimension":"机构表","on":{"编号":"编号"},"select":{"区域":"区域"}}],"outputs":[{"output":"汇总.xlsx","sheet":"流水","target":"区域汇总","sum":"金额","group_by":["区域"],"label":"金额","units":{"金额":{"from_unit":"元","to_unit":"万元"}},"order_by":[{"field":"金额（万元）","descending":true},{"field":"区域"}]}]}`
+- 多指标复杂聚合用 ET `compute --output-temp` 后 `--from-compute`。单键按编号回填可配 `--edit`。明确要求按编号把本批多笔金额加到原台账时，直接 `--from-et-edit` 配 `--edit`，映射顶层同时写 `"mode":"group_sum","overwrite":"add_values"`，只映射一个金额列。已用 compute 汇总则只写 overwrite，不重复分组。同时要笔数和金额时用 compute 的 count、sum 两项，金额显示两位用 formats 中该指标的 decimals=2。每张表多项聚合只用 compute，勿把 aggregates、row_products 放进 --et-plan。先逐行相乘再汇总，在 compute 顶层声明 `"row_products":{"销售额":["数量","单价"]}`，再对销售额求和。具体示例见 `<skill-root>/references/et-and-tabular.md`。
 
 1. 用户明确要求分步保存才用 `--header-draft --create 台账.xlsx` 创建表头初稿。核对归档和 `same_turn_edit_ready=true`，记录回执中的 output、sha256。初稿的 `requires_continuation=true`，不能当作填好版交付。用户只要空模板时用 `--allow-empty-data`。
 2. 用实际来源、文件名、上次摘要、空白声明位置和预期行数替换下面的示例。仅表头续填用 fill_rows，已有编号按键匹配时省略 mode。
@@ -68,28 +75,34 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 **先确认交付内容。** 要明细时必须先取得完整明细或使用 ET 直接计划，给正式写入命令加 `--require-data`。默认按首行表头检查，标题加表头用 `--header-rows 2`，无表头用 `--header-rows 0`。已知应有 N 行时加 `--min-data-rows N` 并在回执里核对实际行数。不得先交付一个只有表头的版本冒充成品。用户明确要空模板、仅表头或零行清单时才用 `--allow-empty-data`，此时不加明细要求。用户明确要删除已有值时才可用 `--allow-clear`。不要用这些选项绕过上游缺数、错误匹配或失败诊断。
 
-**用 ET 数据编辑现有 XLSX。** 同一受信任只读安装根配对安装双方，完成 ET 只读自检和 XLSX 写入自检。先确认两表实际名称、首行列名及编号类型。单表按编号回填直接用 `--from-et-edit`，无需环境变量、临时 JSON 或清理清单。例中 D1 为已核实可放声明的空格，来源“数据”和模板“台账”均用“编号”匹配。
+**用 ET 数据编辑现有 XLSX。** 同一受信任只读安装根配对安装双方，完成 ET 只读自检和 XLSX 写入自检。先确认两表实际名称、首行列名及编号类型。多期按编号加总用 `et_sum_fill_v1` 直接交原件，值完整的元数据提示不阻断汇总，无需附加确认参数。单表按编号回填直接用 `--from-et-edit`，无需环境变量、临时 JSON 或清理清单。例中 D1 为已核实可放声明的空格，来源“数据”和模板“台账”均用“编号”匹配。
+
+映射源值为空默认拒绝；业务确认空值有效后，JSON 可加 `"on_missing_source":"keep_blank"`（目标必须已为空）或 `"skip"`（保留目标原值），均不清空已有内容。来源缺失、公式错误和无效缓存仍须停止。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice-cell 台账 D1 --from-et-edit 来源.et --edit 模板.xlsx --output 结果.xlsx <<'JSON'\n{\"sheet\":\"数据\",\"target\":\"台账\",\"key\":\"编号\",\"columns\":{\"金额\":\"金额\"}}\nJSON\n")
 ```
 
-- `columns` 是来源列名到目标列名的映射，不含编号。只填空格，用户明确授权更新旧值才在同一 JSON 顶层加 `"overwrite":"replace_values"`。无匹配、重复编号、缺值均停止。核对 `content_summary.matched_rows`、`output_data_rows` 和归档。多源汇总及复杂表头另用 `--apply-plan`，详见 `<skill-root>/references/plan-contract.md`。
+- `columns` 是来源列名到目标列名的映射，不含编号。默认只填空格。用户明确要求以来源更新已有列时，在同一 JSON 顶层加 `"overwrite":"replace_values"`，来源空值应留空再加 `"on_missing_source":"keep_blank"`。未授权更新时保留旧值并确认。无匹配、重复编号、缺值均停止。核对 `content_summary.matched_rows`、`output_data_rows` 和归档。多源汇总及复杂表头另用 `--apply-plan`，详见 `<skill-root>/references/plan-contract.md`。
 - **只有表头且明确要求补齐明细**，同一 JSON 顶层加 `"mode":"fill_rows"`，自动从第二行填编号和映射列。上轮模板仍用 `--edit 模板.xlsx --output 结果.xlsx`。用户要求本轮先保存表头时，第一步 `--header-draft --create 台账.xlsx`，第二步 `--from-et-edit 来源.et --continue-edit 台账.xlsx 上一笔sha256`，沿用原声明位置并传上述 fill_rows 映射。若续填失败须说明仍是表头版。只要最终新表时直接使用下方新建流程。
 
-**修改交付文件统一走受控入口。** 普通补丁首次编辑用 `run_xlsx_task.py --edit`，同轮续改用 `--continue-edit`，模板填报用 `--apply-plan`。不要用自写 Python、openpyxl、底层保存方法或解包改 XML 直接生成交付件。入口不支持时说明缺口，不绕开校验。每笔写入核对实际 `output`、`sha256`、`archive_status=success` 和 `archive_verified=true`，不能仅凭文件存在、退出 0 或 `completed` 宣布归档成功。
+**修改交付文件统一走受控入口。** 已有模板要写动态公式时，按实际坐标提交补丁，例如 `{"sheets":[{"name":"核算","cells":{"B2":{"value":3},"C2":{"value":5},"D2":{"formula":"=B2*C2"},"D3":{"formula":"=SUM(D2:D2)"}}}]}`，不包 arguments/configs。普通补丁首次编辑用 `run_xlsx_task.py --edit`，同轮续改用 `--continue-edit`，模板填报用 `--apply-plan`。不要用自写 Python、openpyxl、底层保存方法或解包改 XML 直接生成交付件。入口不支持时说明缺口，不绕开校验。每笔写入核对实际 `output`、`sha256`、`archive_status=success` 和 `archive_verified=true`，不能仅凭文件存在、退出 0 或 `completed` 宣布归档成功。
 
 **先定工作表与声明位置，再写文件。** 每次发布 XLSX/XLSM 都要选择以下一种外层运行器参数。创建、第一次编辑附件、同轮续改和跨轮修订都适用。快捷创建、编辑、续改、重算、CSV/TSV 导入、模板填报和专项 XLSX 导出都须传外层声明参数，缺失时在写文件前停止。每次交付都要核验文件内声明。
 - 用户写明“只建某表”“仅含一张表”、列举了唯一允许的表，或要求固定模板结构时，用 `--ai-notice-cell "实际表名" "可见空格"`。仅建用户要求的工作表。先根据新建规格或回读结果确认该格没有业务值或公式，也未被隐藏；已有可复用声明时沿用同一格。例：只建“交接”表，A:C 为业务区且 E1 空白可见，用 `run_xlsx_task.py --ai-notice-cell "交接" E1 --create "交接清单.xlsx"`。没有可安全使用的位置时停止并说明。
 - 允许新增声明页时，用 `--ai-notice`。单表限制优先于下方普通工作簿示例。每次写后确认回执有 `ai_notice.status=applied` 和实际表名、格位，再用 `read --summary` 核对实际表名，并回读该格的完整声明。缺少证据时不能称声明已核验。
 
-**ET/ETT 新建 XLSX**　仅在同一受信任、只读的安装根目录下配对安装 `et` 和 `tll-xlsx`，任务目录与两者分离。根据双方实际读取的 SKILL.md 路径核对配对关系。完成 ET 只读自检和 XLSX 的 `xlsx_cli.py run check --write`，确认 `task_write_check=passed`。以下命令自动调用 ET 的公开内存接口，无需配置 ET 路径。
+**ET/ETT 新建 XLSX**　仅在同一受信任、只读的安装根目录下配对安装 ET 读取入口和 XLSX 交付入口（按描述选择，名称可变），任务目录与两者分离。根据双方实际读取的 SKILL.md 路径核对配对关系。完成 ET 只读自检和 XLSX 的 `xlsx_cli.py run check --write`，确认 `task_write_check=passed`。以下命令自动调用 ET 的公开内存接口，无需配置 ET 路径。
 
 - 仅当目标与源表内容一致时才可原样复制。要求汇总或筛选时禁止用 `--from-et` 代替计划，归档前必须核对计划中的工作表名、列名和运算。原样复制用 `run_xlsx_task.py --ai-notice --require-data --from-et 原件.et 清单.xlsx`，无需 stdin。限定单表时把 `--ai-notice` 换为 `--ai-notice-cell 明细 D1` 等已核实的空格。仅复制空模板时换成 `--allow-empty-data`。
-- 先用 ET 概况确认源表名。sheet 是源表名，target 是目标表名。筛选、求和、指定列和多文件只用 `run_xlsx_task.py --ai-notice --et-plan 原件.et`，不要追加输出名、`--create` 或 `--apply-plan`。文件名写入 stdin，例如 `{"outputs":[{"output":"清单.xlsx","sheet":"明细","filters":[{"column":"金额","op":">","value":100}],"columns":["编号","金额"]}]}`。求和示例为 `{"outputs":[{"output":"合计.xlsx","sheet":"明细","target":"汇总","sum":"金额","label":"总金额"}]}`。多份放在同一个 outputs 数组中。各文件工作表名不同时，允许声明页就统一用 `--ai-notice`。若必须表内声明且位置不同，分开执行并分别指定空格。某项失败时只补未生成项，已生成项按各自回执处理。
+- 先用 ET 概况确认源表名。sheet 是源表名，target 是目标表名。全部要求在计划能力内时，筛选、求和、指定列和多文件使用 `run_xlsx_task.py --ai-notice --et-plan 原件.et`，不要追加输出名、`--create` 或 `--apply-plan`。文件名写入 stdin，例如 `{"outputs":[{"output":"清单.xlsx","sheet":"明细","filters":[{"column":"金额","op":">","value":100}],"columns":["编号","金额"]}]}`。求和示例为 `{"outputs":[{"output":"合计.xlsx","sheet":"明细","target":"汇总","sum":"金额","label":"总金额"}]}`。多份放在同一个 outputs 数组中。各文件工作表名不同时，允许声明页就统一用 `--ai-notice`。若必须表内声明且位置不同，分开执行并分别指定空格。某项失败时只补未生成项，已生成项按各自回执处理。
 - 若筛选为零行，先核实筛选条件。仅当用户明确允许交付空清单时，用外层命令 `run_xlsx_task.py --ai-notice --allow-empty-data --et-plan 原件.et`，stdin 保持原筛选计划。不要把 allow_empty_data 放进 outputs。单表任务仍使用指定声明位置。没有空清单授权则停下并说明。
 - 提示元数据缺口时，按 ET 入口执行 `et_cli.py run 原件.et --profile full --summary`。若已确认值完整、只有与任务无关或用户允许的元数据缺口，给原命令加 `--accept-metadata-partial` 再执行，核对 `unsupported_formats` 并说明缺口。值覆盖不完整时停止。
-- 新建只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。分组、批量及筛选规则见 `<skill-root>/references/et-and-tabular.md`。
+- 排序用输出表头，如 `"order_by":[{"field":"金额","descending":true},{"field":"编号"}]`。数值降序排名加 `"rank_by":"金额"` 追加“排名”。动态比率用 `"ratio":{"numerator":"完成","denominator":"目标","label":"完成率"}`，末行公式合计用 `"total":["完成","目标"]`，首列留给合计标签。
+- 直接计划的每张表可加 `"order_by":[{"field":"等级","custom_order":["高","中","低"]},{"field":"编号"}]`、`"rank":{"field":"金额","partition_by":["区域"],"descending":true,"method":"competition","label":"区域排名"}`、`"formula_columns":[{"label":"差额","op":"subtract","left":"本期","right":"上期"}]`。排名为静态值。合计、跨表公式与限制见 `<skill-root>/references/et-and-tabular.md`。
+- 同一工作簿的汇总、明细必须放在同一 output 的 sheets 中。例如 `{"outputs":[{"output":"经营.xlsx","sheets":[{"sheet":"数据","target":"汇总","sum":"金额","group_by":["机构"],"label":"金额合计"},{"sheet":"数据","target":"明细","columns":["编号","机构","金额"],"order_by":[{"field":"金额","descending":true},{"field":"编号"}]}]}]}`。
+- 跨表计算后使用 `run_xlsx_task.py --ai-notice --from-compute 统计.json --expected-sha256 摘要 --cleanup-manifest 清单名 --result-sheet 汇总 --output 结果.xlsx`。取计算回执的 result_file、sha256、cleanup_manifest，不用 stdin。元转万元用原始聚合名“金额”，加 `--metric-unit 金额 元 万元`，自动得到“金额（万元）”。不要同时使用 metric-scale。仅接收完整且无未验证缓存的结果。
+- 直接复制与计划仅接收 ET/ETT 原件。提供方缺失时停止。完整来源的常规文档属性、主题和样式提示可自动识别，保留来源 partial。正式回执以业务、归档和清理共同判定，accepted_metadata_only=true 且 delivery_complete=true 时无需重复生成或续改。
 
 先加 `--write` 自检，再用 `--create` 提交含 `sheets` 的 stdin JSON。每表用 `name` 命名标签页。普通报表可写入有业务含义的列标题，必要时另写表内标题。乘法表、矩阵等直接排列数据，有明确需要时再增加标题或行列标签。对照上方条件选择声明位置；下例允许额外的声明页。
 

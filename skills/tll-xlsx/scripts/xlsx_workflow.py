@@ -56,6 +56,7 @@ class Workflow:
         self.books = {}
         self.metadata_views = {}
         self.warnings = []
+        self.source_notices = {}
         self.publication = {'output_written': False, 'audit_written': False, 'verification': 'not_run'}
 
     def source_snapshot(self, spec):
@@ -75,8 +76,15 @@ class Workflow:
     def load(self, spec):
         path = spec['path']
         raw, _digest = self.source_snapshot(spec)
+        direct = spec.get('et_transfer', False)
+        require(type(direct) is bool, 'et_transfer must be boolean')
+        if direct:
+            require(Path(path).suffix.lower() in ('.et', '.ett') and Path(path).name == path, 'Expected a bare ET/ETT source')
         if path not in self.books:
-            self.books[path] = self.parse_source(path, raw, self.api.load)
+            loader = self.api.load_et if direct else self.api.load
+            self.books[path] = self.parse_source(path, raw, loader)
+        elif Path(path).suffix.lower() in ('.et', '.ett'):
+            require(direct, 'All references to this ET original need et_transfer=true')
         return self.books[path]
 
     @staticmethod
@@ -140,7 +148,7 @@ class Workflow:
         require(isinstance(request['files'], list) and 1 <= len(request['files']) <= 17, 'Inspect 1..17 explicitly supplied files')
         results = []
         for file_index, spec in enumerate(request['files']):
-            fields(spec, ['path'], ['sheet', 'range'])
+            fields(spec, ['path'], ['sheet', 'range', 'et_transfer'])
             book = self.load(spec)
             sheet_names = list(book.cells)
             if 'sheet' in spec:
@@ -188,6 +196,7 @@ class Workflow:
                 'path': spec['path'],
                 'sha256': self.snapshots[spec['path']][1],
                 'source_status': 'native_loaded' if self.api.is_native(book) else getattr(book, 'wps_source_status', 'ok'),
+                'metadata_only': getattr(book, 'auto_metadata', False),
                 'source_issues': issues[:5],
                 'source_issues_omitted': max(0, len(issues) - 5),
                 'source_coverage': getattr(book, 'wps_source_coverage', {}),
@@ -197,7 +206,7 @@ class Workflow:
         partial_count = sum(file['source_status'] not in ('ok', 'native_loaded') for file in results)
         return {
             'schema_version': 'table_workflow_inspection_v1',
-            'status': 'partial' if partial_count else 'inspected',
+            'status': 'partial' if any(f['source_status'] not in ('ok', 'native_loaded') and not f['metadata_only'] for f in results) else 'inspected',
             'operation': 'inspect',
             'source_partial_count': partial_count,
             'files': results,
@@ -296,8 +305,34 @@ class Workflow:
             outputs.append({**item, 'column': col})
         return book, schema, key_by_row, outputs
 
+    def _sum_fill(self, plan):
+        """Expand an explicit single-key sum into the canonical checked workflow."""
+        fields(plan, ['schema_version', 'target', 'sources', 'unit'], ['decimals', 'missing_target'])
+        require(plan.get('missing_target', 'reject') in ('reject', 'keep_blank'), 'Use reject or keep_blank')
+        fields(plan['target'], ['path', 'sheet', 'range', 'key'], ['sha256', 'overwrite'])
+        require(isinstance(plan['sources'], list) and 1 <= len(plan['sources']) <= 16, 'Expected 1..16 sum sources')
+        target = dict(plan['target'])
+        target.update(keys=[target.pop('key')], header_rows='1', columns=[], sha256=self.source_snapshot(target)[1])
+        sources = {}
+        metrics = []
+        for index, spec in enumerate(plan['sources']):
+            fields(spec, ['path', 'sheet', 'range', 'key', 'measure', 'column', 'period'], ['sha256'])
+            name = f'src{index}'
+            sources[name] = dict(path=spec['path'], sheet=spec['sheet'], range=spec['range'], keys=[spec['key']],
+                                 sha256=self.source_snapshot(spec)[1], et_transfer=True, unit=plan['unit'], period=spec['period'],
+                                 header_rows='1', repeated_keys='aggregate')
+            metric = f'sum{index}'
+            metrics.append(dict(id=metric, source=name, operation='sum', measure=spec['measure'], basis=spec['period'],
+                                missing_target=plan.get('missing_target', 'reject')))
+            target['columns'].append(dict(column=spec['column'], metric=metric, unit=plan['unit'],
+                                          period=spec['period'], decimals=plan.get('decimals', 2)))
+        return dict(schema_version=SCHEMA, sources=sources, metrics=metrics, target=target)
+
     def prepare(self, plan):
+        if isinstance(plan, dict) and plan.get('schema_version') == 'et_sum_fill_v1':
+            plan = self._sum_fill(plan)
         self.warnings = []
+        self.source_notices = {}
         fields(plan, ['schema_version', 'sources', 'target', 'metrics'], ['derived', 'lookups', 'checks', 'unions'])
         require(plan['schema_version'] == SCHEMA, 'Unsupported workflow plan schema')
         require(isinstance(plan['sources'], dict) and 1 <= len(plan['sources']) <= 16, 'Provide 1..16 named source regions')
@@ -324,7 +359,7 @@ class Workflow:
             operation = metric['operation']
             require(operation in ('sum', 'count', 'min', 'max', 'mean'), 'Unsupported aggregation')
             require(metric.get('missing', 'reject') in ('reject', 'omit', 'blank'), 'missing must be reject, omit or blank')
-            require(metric.get('missing_target', 'reject') in ('reject', 'blank'), 'missing_target must be reject or blank')
+            require(metric.get('missing_target', 'reject') in ('reject', 'blank', 'keep_blank'), 'Invalid missing_target policy')
             table, keys = tables[metric['source']]
             require(len(keys) == len(next(iter(target_keys.values()))), 'Source and target key arity differs')
             require(operation == 'count' or 'measure' in metric, 'Numeric aggregation requires a measure')
@@ -363,7 +398,7 @@ class Workflow:
                 self.warnings.append({'metric': name, 'blank_measures_omitted': sum(g['blank_measure'] for g in summary['groups'])})
             target_set = set(target_keys.values())
             missing = target_set - set(index)
-            if missing and metric.get('missing_target') != 'blank':
+            if missing and metric.get('missing_target') not in ('blank', 'keep_blank'):
                 unmatched_rows = [row for row, key in target_keys.items() if key in missing]
                 raise WorkflowError(
                     'Unmatched target keys for metric ' + name + ': ' + str(len(missing)),
@@ -374,13 +409,18 @@ class Workflow:
                         'target_rows_omitted': max(0, len(unmatched_rows) - 10),
                     },
                 )
-            if missing:
+            if missing and metric.get('missing_target') == 'keep_blank':
+                require(operation == 'sum' and not plan.get('derived') and not plan.get('checks'), 'keep_blank requires a direct sum without derived fields or checks')
+                index.update((key, None) for key in missing)
+            elif missing:
                 self.warnings.append({'metric': name, 'unmatched_target_keys': len(missing), 'action': 'blank'})
                 index.update((key, None) for key in missing)
-            blank_groups = sum(value is None for value in index.values())
+            retained_blanks = missing if metric.get('missing_target') == 'keep_blank' else set()
+            blank_groups = sum(value is None and key not in retained_blanks for key, value in index.items())
             if blank_groups:
                 self.warnings.append({'metric': name, 'blank_group_results': blank_groups})
             metrics[name] = {
+                'retained_blanks': retained_blanks,
                 'values': index,
                 'unit': unit,
                 'period': source['period'],
@@ -455,6 +495,9 @@ class Workflow:
                 ref = mapping['column'] + str(row)
                 previous = template.cells[plan['target']['sheet']].get(ref, {})
                 require(previous.get('formula') is None, 'Cannot overwrite a target formula: ' + ref)
+                if key in metric.get('retained_blanks', ()):
+                    require(previous.get('value') is None, 'keep_blank requires an empty target: ' + ref)
+                    continue
                 require(
                     plan['target'].get('overwrite', 'blank_only') == 'replace_values' or previous.get('value') in (None, ''),
                     'Target is nonblank; requires authorized replace_values: ' + ref,
@@ -522,6 +565,9 @@ class Workflow:
             'verification': 'in_memory_passed',
             'business_semantics': 'explicit model/user plan; not independently inferred or certified',
         }
+        report['accepted_metadata_only'] = bool(self.warnings) and all(
+            warning.get('metadata_only') is True for warning in self.warnings
+        ) and all(item['failed_count'] == 0 and item['unassessed_count'] == 0 for item in checks)
         if unions:
             report['unions'] = list(unions.values())
         require(len(encode(report).encode('utf-8')) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB; narrow task')
@@ -685,6 +731,7 @@ class Workflow:
         return {
             'schema_version': 'table_workflow_receipt_v1',
             'status': report['status'],
+            'accepted_metadata_only': report['accepted_metadata_only'],
             'verification': report['verification'],
             'write_count': len(report['writes']),
             'writes_preview': report['writes'][:10],
@@ -758,7 +805,7 @@ def main(argv=None, *, formal_delivery=False):
                 'delivery_batch_status', 'delivery_incomplete', 'cleanup', 'cleanup_complete', 'business_cleanup_complete',
                 'same_turn_edit_ready', 'write_count', *ARCHIVE_RECEIPT_FIELDS, 'warning_count',
                 ARCHIVE_DIAGNOSTIC_FIELD, 'warnings_preview', 'warnings_omitted',
-                'checks_failed', 'checks_unassessed', 'lookup_count', 'check_count',
+                'checks_failed', 'checks_unassessed', 'lookup_count', 'check_count', 'accepted_metadata_only',
             }
             result = {key: value for key, value in result.items() if key in keep}
         if args.command in ('inspect', 'names'):
@@ -770,7 +817,11 @@ def main(argv=None, *, formal_delivery=False):
                 if args.command == 'apply' else encode(bounded),
                 flush=True,
             )
-        if result.get('status') == 'partial' or result.get('cleanup_complete') is False:
+        accepted = result.get('accepted_metadata_only') is True and (
+            args.command == 'plan' or (args.command == 'apply' and result.get('archive_status') == 'success'
+                    and result.get('business_content_verified') is True and result.get('archive_verified') is True
+                    and result.get('cleanup_complete') is True))
+        if (result.get('status') == 'partial' and not accepted) or result.get('cleanup_complete') is False:
             return 3
         if formal_delivery and args.command == 'apply' and not result.get('archive_verified'):
             return 4

@@ -20,7 +20,7 @@ import xlsx_cli as cli_mod
 import xlsx_headers as headers
 import xlsx_lookup as lookup_mod
 import xlsx_match as match_mod
-from xlsx_runtime_profile import SKILL_NAME
+from xlsx_provider import public_name
 import xlsx_wps_result as wps_result
 
 SCHEMA = 'table_workflow_plan_v1'
@@ -298,7 +298,7 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
         'output_written', 'audit_written', 'ai_notice', 'same_turn_edit_ready', 'delivery_incomplete',
         'delivery_batch_status', 'final_deliverables', 'cleanup', 'cleanup_complete',
         *ARCHIVE_RECEIPT_FIELDS, ARCHIVE_DIAGNOSTIC_FIELD,
-        'write_count', 'warning_count', 'source_partial_count',
+        'write_count', 'warning_count', 'source_partial_count', 'accepted_metadata_only', 'business_content_verified',
         'lookup_count', 'check_count', 'checks_failed', 'checks_unassessed',
         'complete_data_for_computation', 'error_type', 'check_kind', 'artifact_validation', 'task_writable',
     )
@@ -370,14 +370,19 @@ class WorkflowBackend:
         self.match = match_mod
         self.math = math_ops
         self.formula = formula
-        self.skill_name = SKILL_NAME
+        self.skill_name = public_name(Path(__file__).resolve().parents[1])
+
+    def load_et(self, path, raw):
+        """Use the paired provider without ever publishing a temporary data file."""
+        from xlsx_et_batch import _extract
+        return self.wps.load_result_bytes(_extract(raw, path), self.xlsx.address, for_workflow=True)
 
     def load(self, path, raw):
         suffix = Path(path).suffix.lower()
         if suffix in ('.xlsx', '.xlsm'):
             return self.xlsx.Workbook.from_bytes(raw, path)
         if suffix == '.json':
-            return self.wps.load_result_bytes(raw, self.xlsx.address)
+            return self.wps.load_result_bytes(raw, self.xlsx.address, for_workflow=True)
         if suffix in ('.et', '.ett'):
             raise WorkflowError(
                 'Direct .et/.ett parsing is not performed in ' + self.skill_name

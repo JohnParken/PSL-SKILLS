@@ -319,6 +319,19 @@ class OutputIntegrityTests(unittest.TestCase):
         self.assertEqual(view['coverage'], 'overview_only_no_values_or_text')
         self.assertEqual(source, original)
 
+    def test_summary_continuation_advice_requires_complete_saved_values(self):
+        source = fixture()
+        source.update(status='partial', omissions_affect_cell_values=False, cell_value_coverage='complete_within_declared_sheets',
+                      issues=[{'code': 'metadata'}])
+        values = dict(metadata_only_partial=True, cell_values_complete=True, missing_formula_caches=0, error_formula_caches=0)
+        for change in ({}, {'missing_formula_caches': 1}, {'error_formula_caches': 1}, {'metadata_only_partial': False}):
+            source['value_read_summary'] = {**values, **change}
+            view = project(source, b'source', {}, summary=True, max_chars=32000, max_bytes=32000)
+            self.assertEqual(view['status'], 'partial')
+            self.assertEqual('next_action' in view['diagnostic_summary'], not change)
+            if not change:
+                self.assertEqual(view['diagnostic_summary']['value_read_summary'], values)
+
     def test_nonblocking_summary_always_compacts_only_diagnostic_whitespace(self):
         source = fixture()
         source['status'] = 'partial'

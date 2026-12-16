@@ -50,7 +50,7 @@ def source_table(self, name, spec):
     fields(
         spec,
         ['path', 'sha256', 'sheet', 'range', 'header_rows', 'keys', 'unit', 'period', 'repeated_keys'],
-        ['formulas', 'exclude_rows', 'filters', 'accept_partial', 'period_check'],
+        ['et_transfer', 'formulas', 'exclude_rows', 'filters', 'accept_partial', 'period_check'],
     )
     for key in ('unit', 'period'):
         text_field(spec[key], key)
@@ -77,19 +77,30 @@ def source_table(self, name, spec):
             and not book.wps_source_coverage.get('omissions_affect_cell_values', False)
             and not book.wps_source_coverage.get('reading_assessment', {}).get('cell_values', {}).get('omissions_affect_cell_values', False)
         )
-        if not spec.get('accept_partial', False) or not (declared_cells or style_only):
+        if not spec.get('accept_partial', getattr(book, 'auto_metadata', False)) or not (declared_cells or style_only):
             raise WorkflowError(
                 'Partial ET source requires explicit acceptance and declared cell coverage or allowlisted style-only omissions',
                 {'source': diagnostic_name(name), 'source_status': 'partial', 'cell_value_coverage_declared': declared_cells},
             )
         diagnostic['accepted_scope'] = 'declared_cells' if declared_cells else 'style_only_issues; global_cell_coverage_not_asserted'
-        self.warnings.append(diagnostic)
+        diagnostic['metadata_only'] = getattr(book, 'metadata_only', False)
+        identity = (spec['path'], spec['sha256'])
+        if identity in self.source_notices:
+            self.source_notices[identity]['sources'].append(name)
+        else:
+            diagnostic['sources'] = [name]
+            self.source_notices[identity] = diagnostic
+            self.warnings.append(diagnostic)
     require_worksheet(book, spec['sheet'], f'sources[{diagnostic_name(name)}].sheet')
     table = require_readable_region(
         self.api.analysis.region_from_book, book, spec['sheet'], spec['range'],
         header_rows=spec['header_rows'], formulas=spec.get('formulas', 'reject'),
     )
     cols, headers, rows, metadata = table
+    if 'source_issues' in metadata:
+        metadata = dict(metadata)
+        metadata.pop('source_issues')
+        metadata['source_diagnostics_ref'] = spec['sha256']
     excluded = exclusions(
         spec.get('exclude_rows', []),
         metadata['header_schema']['data_first_row'],

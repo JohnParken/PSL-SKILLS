@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 """Fill a native workbook from one paired ET snapshot without staging a JSON file."""
+from decimal import Decimal, Inexact, localcontext
 import json
 from pathlib import Path
 import sys
@@ -20,7 +21,7 @@ def _plan():
     if not raw or len(raw) > 65536:
         raise ValueError('Supply a JSON mapping up to 64 KiB: sheet, target, key, columns')
     plan = json.loads(raw, object_pairs_hook=_unique_object)
-    fields = {'sheet', 'target', 'key', 'target_key', 'columns', 'mode', 'overwrite', 'unmatched', 'template_sha256'}
+    fields = {'sheet', 'target', 'key', 'target_key', 'columns', 'mode', 'overwrite', 'unmatched', 'template_sha256', 'on_missing_source'}
     if not isinstance(plan, dict) or set(plan) - fields:
         raise ValueError('Invalid ET edit mapping fields')
     columns = plan.get('columns')
@@ -32,12 +33,16 @@ def _plan():
         raise ValueError('Expected sheet, target, key and nonblank column names')
     if target_key in columns.values() or plan['key'] in columns or len(set(columns.values())) != len(columns):
         raise ValueError('Map distinct non-key columns only')
-    if plan.get('mode', 'match') not in ('match', 'fill_rows') or plan.get('overwrite', 'blank_only') not in ('blank_only', 'replace_values'):
+    if plan.get('mode', 'match') not in ('match', 'fill_rows', 'group_sum') or plan.get('overwrite', 'blank_only') not in ('blank_only', 'replace_values', 'add_values'):
         raise ValueError('Invalid edit mode or overwrite policy')
     if plan.get('unmatched', 'error') not in ('keep', 'error'):
         raise ValueError('Invalid unmatched policy')
+    if plan.get('on_missing_source', 'fail') not in ('fail', 'skip', 'keep_blank'):
+        raise ValueError('Invalid missing source policy')
     if plan.get('mode') == 'fill_rows' and ('overwrite' in plan or 'unmatched' in plan):
         raise ValueError('fill_rows only accepts empty templates')
+    if plan.get('mode') == 'group_sum' and (len(columns) != 1 or plan.get('overwrite') != 'add_values' or plan.get('on_missing_source', 'fail') != 'fail'):
+        raise ValueError('group_sum requires add_values and one complete numeric increment column')
     return plan
 
 
@@ -63,7 +68,7 @@ def _rows(book, sheet, required):
     return headers, rows
 
 
-def _index(rows, key_column):
+def _index(rows, key_column, sum_column=None):
     index = {}
     for row in sorted(rows):
         cell = rows[row].get(key_column, {})
@@ -71,6 +76,20 @@ def _index(rows, key_column):
         if value is None or cell.get('formula') is not None or cell.get('type') == 'e':
             raise ContentError('missing_key', 'Expected a literal identifier at row ' + str(row))
         key = (type(value), value)
+        if sum_column is not None:
+            increment = rows[row].get(sum_column, {})
+            number = increment.get('value')
+            if (not isinstance(number, Decimal) or not number.is_finite() or increment.get('formula') is not None
+                    or increment.get('numeric_interpretation', {}).get('kind') in ('date', 'date_time', 'time', 'fictional_date')):
+                raise ContentError('numeric_add_required', 'Expected a literal numeric increment at row ' + str(row))
+            if key in index:
+                # _rows owns its per-row dictionaries. Replace the projected cell only.
+                first = rows[index[key]]
+                with localcontext() as context:
+                    context.prec = 2048
+                    context.traps[Inexact] = True
+                    first[sum_column] = dict(increment, value=first[sum_column]['value'] + number)
+                continue
         if key in index:
             raise ContentError('duplicate_key', 'Duplicate identifier at row ' + str(row))
         index[key] = row
@@ -83,7 +102,8 @@ def _patch(source, book, plan):
     mapping = plan['columns']
     src, rows = _rows(source, plan['sheet'], {key, *mapping})
     dst, existing = _rows(book, plan['target'], {target_key, *mapping.values()})
-    origins = _index(rows, src[key])
+    grouped = plan.get('mode') == 'group_sum'
+    origins = _index(rows, src[key], src[next(iter(mapping))] if grouped else None)
     filling = plan.get('mode') == 'fill_rows'
     if filling:
         if existing:
@@ -93,28 +113,55 @@ def _patch(source, book, plan):
     else:
         targets = _index(existing, dst[target_key])
     matched = targets.keys() & origins.keys()
-    metrics = dict(source_data_rows=len(origins), matched_rows=len(matched), unmatched_target_rows=len(targets) - len(matched),
+    metrics = dict(source_data_rows=len(rows), matched_rows=len(matched), unmatched_target_rows=len(targets) - len(matched),
                    unused_source_rows=len(origins) - len(matched))
+    if grouped:
+        metrics['source_groups'] = len(origins)
     if not matched:
         raise ContentError('no_matching_rows', 'No matching identifiers. Check key types or use fill_rows for a header-only template', metrics)
     if metrics['unmatched_target_rows'] and plan.get('unmatched') != 'keep':
         raise ContentError('unmatched_target_rows', 'Some target identifiers have no matching source', metrics)
     writes = {}
+    metrics['missing_source_cells'] = 0
     for item, row in targets.items():
         if item not in matched:
             continue
         for name, dest in mapping.items():
             cell = rows[origins[item]].get(src[name])
             if cell is None or cell.get('value') is None:
-                raise ContentError('missing_source_value', 'Missing mapped value in ET row ' + str(origins[item]), metrics)
+                if cell is not None and (cell.get('formula') is not None or cell.get('type') == 'e'):
+                    raise ContentError('missing_source_value', 'Unusable ET value at row ' + str(origins[item]), metrics)
+                policy = plan.get('on_missing_source', 'fail')
+                if policy == 'fail':
+                    raise ContentError('missing_source_value', 'Missing mapped value in ET row ' + str(origins[item]), metrics)
+                ref = column_name(dst[dest]) + str(row)
+                previous = book.cells[plan['target']].get(ref, {})
+                if policy == 'keep_blank' and (previous.get('formula') is not None or previous.get('value') not in (None, '')):
+                    raise ContentError('target_not_blank', 'Expected an empty target at ' + ref, metrics)
+                metrics['missing_source_cells'] += 1
+                continue
             ref = column_name(dst[dest]) + str(row)
             previous = book.cells[plan['target']].get(ref, {})
             if previous.get('value') == NOTICE_TEXT:
                 raise ContentError('protected_notice', 'Cannot overwrite AI notice at ' + ref, metrics)
             if previous.get('formula') is not None:
                 raise ContentError('protected_formula', 'Cannot overwrite target formula at ' + ref, metrics)
+            if plan.get('overwrite') == 'add_values':
+                if (not all(isinstance(v, Decimal) for v in (cell['value'], previous.get('value')))
+                        or previous.get('numeric_interpretation', {}).get('kind') in ('date', 'date_time', 'time', 'fictional_date')):
+                    raise ContentError('numeric_add_required', 'Both amounts must be numeric at ' + ref, metrics)
+                with localcontext() as context:
+                    context.prec = 2048
+                    context.traps[Inexact] = True
+                    amount = previous['value'] + cell['value']
+                    if amount and (len(amount.normalize().as_tuple().digits) > 15 or not -307 <= amount.adjusted() <= 307):
+                        raise ContentError('precision_loss', 'Addition exceeds Excel precision at ' + ref, metrics)
+                    writes[ref] = {'value': amount}
+                continue
             if previous.get('value') not in (None, '') and plan.get('overwrite') != 'replace_values':
-                raise ContentError('target_not_blank', 'Target already populated at ' + ref, metrics)
+                raise ContentError('target_not_blank', 'Target already populated at ' + ref +
+                                   '. Only for a requested update of existing values, add "overwrite":"replace_values" to the match mapping. '
+                                   'Keep the missing-value policy. No file changed.', metrics)
             if source.date1904 != book.date1904 and cell.get('numeric_interpretation', {}).get('kind') in ('date', 'date_time', 'fictional_date'):
                 raise ValueError('Date systems differ; mapped date would change')
             writes[ref] = {'value': cell['value']}
@@ -140,13 +187,39 @@ def run_edit(args):
     validate_input_path(Path(template))
     require_delivery_notice(output, normalize_options(args.ai_notice, args.ai_notice_cell))
     plan = _plan()
+    if plan.get('overwrite') == 'add_values' and plan.get('mode') != 'group_sum':
+        raise ValueError('Only for requested grouped additions, set "mode":"group_sum" with "overwrite":"add_values". Otherwise use compute and --from-compute. No file changed.')
+    if plan.get('mode') == 'group_sum' and args.continue_edit:
+        raise ValueError('Use group_sum on the original template only, to avoid adding the same batch twice')
     source, digest = read_source(args, args.from_et_edit)
+    return publish_mapping(args, source, digest, plan, template, output, expected, args.from_et_edit)
+
+
+def fill_calculation(args, source, digest, keys):
+    '''Validate an explicit one-key mapping before sharing the normal edit pipeline.'''
+    validate_delivery_output(args.edit)
+    validate_input_path(Path(args.edit))
+    unused_output(args.output, [args.edit, args.from_compute])
+    if not args.edit.lower().endswith('.xlsx'):
+        raise ValueError('Only native XLSX templates are supported')
+    plan = _plan()
+    if plan.get('mode') == 'group_sum':
+        raise ValueError('Calculation results are already grouped. Use match with add_values')
+    if keys != [plan['key']] or plan['sheet'] != args.result_sheet:
+        raise ValueError('Match the single calculation key and result sheet exactly')
+    return publish_mapping(args, source, digest, plan, args.edit, args.output, None, args.from_compute)[1]
+
+
+def publish_mapping(args, source, digest, plan, template, output, expected, origin):
+    '''Preserve template identity, non-target values and protected originals.'''
     with editing(template, output, expected):
         raw, prior = snapshot(template)
         if (expected is not None and prior != expected) or plan.get('template_sha256', prior) != prior:
             raise ValueError('Template SHA-256 mismatch')
         book = Workbook.from_bytes(raw, template)
         writes, metrics = _patch(source, book, plan)
+        if plan.get('overwrite') == 'add_values' and metrics['unused_source_rows']:
+            raise ContentError('unused_amounts', 'Cannot omit unmatched increments', metrics)
         book.patch({'sheets': [{'name': plan['target'], 'cells': writes}]})
         book.content_policy = dict(options(args), header_rows=1, require_data=True)
         book.mapped_content = True
@@ -160,7 +233,7 @@ def run_edit(args):
                 value = actual.get('value')
                 if actual.get('formula') is not None or type(value) is not type(entry['value']) or value != entry['value']:
                     raise ContentError('content_mismatch', 'Mapped ET value mismatch at ' + ref, metrics)
-            for name, original in ((args.from_et_edit, digest), (template, prior)):
+            for name, original in ((origin, digest), (template, prior)):
                 if snapshot(name)[1] != original:
                     raise ContentError('input_changed', 'Input changed before publication', metrics)
 
@@ -176,5 +249,5 @@ def run_edit(args):
                         schema=source.wps_input_schema, cached_formulas_unverified=sum('formula' in c for cells in source.cells.values() for c in cells.values()))
         result = dict(book.publication, status=calculation['status'], output=output, sha256=published, task_status='no_intermediates',
                       ai_notice=book.ai_notice_result, et_transfer=transfer)
-        finish_delivery(result, output, [template, args.from_et_edit])
+        finish_delivery(result, output, [template, origin])
         return 0, result, args.verbose

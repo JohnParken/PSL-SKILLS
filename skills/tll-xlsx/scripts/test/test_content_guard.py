@@ -72,6 +72,17 @@ class ContentTests(unittest.TestCase):
             for name in (Path('form.xlsx'), self.archive / 'form.xlsx'):
                 self.assertEqual(hashlib.sha256(name.read_bytes()).hexdigest(), second['sha256'])
 
+    def test_prior_rows_and_blank_semantics(self):
+        first = self.invoke(table(self.rows), '--create', 'retained.xlsx')
+        args = ('--continue-edit', 'retained.xlsx', first['sha256'])
+        receipt = self.invoke(table([[None, None]], 'A3'), *args, '--allow-clear', code=1)
+        self.assertEqual(receipt['reason_code'], 'lost_business_rows')
+        for name in (Path('retained.xlsx'), self.archive / 'retained.xlsx'):
+            self.assertEqual(hashlib.sha256(name.read_bytes()).hexdigest(), first['sha256'])
+        self.invoke(table([['状态'], [''], ['已报']], 'C1'), *args, '--expected-data-rows', '2')
+        self.assertEqual(values('retained.xlsx')[1:], [('001', 10, None), ('002', 20, '已报')])
+        self.assertEqual(Path('retained.xlsx').read_bytes(), (self.archive / 'retained.xlsx').read_bytes())
+
     def test_clear_only_by_explicit_authorization(self):
         spec = table([[None], [None]], 'B2')
         for args in ([], ['--allow-empty-data']):

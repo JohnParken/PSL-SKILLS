@@ -2,9 +2,22 @@
 
 正式写入默认严格交付。业务成功但交付未完成退出 4，保留主文件，不重跑生成。错误、计算不完整和部分完成仍分别检查退出 1、2、3 和回执。核对 `delivery_complete`、`archive_verified` 和 `cleanup_complete`，批量还需逐项核对。按 `recovery_action` 处理，冲突保留双方并停止，宿主配置缺失等恢复后仅用原摘要补归档。禁止原样重复执行。仅旧版非 ET 运行器调用可显式指定 `--legacy-exit` 保留原退出码及精简字段。
 
+## 目录
+
+- 入口与操作
+- 仅元数据与批量类型值
+- 公开工作簿快照
+- 版本与兼容策略
+- 报文编码
+- 维护验证
+- BIFF5/7 原提取结果兼容
+
 ## 入口与操作
 
-先按主入口完成环境自检。`business_content_guard=1` 表示正式 publish 支持可选 `content_policy` 对象，字段为 require_data、header_rows、min_data_rows、allow_empty_data、allow_clear，语义同运行器。能力查询使用 `xlsx_cli.py capabilities`，也兼容 `xlsx_cli.py run capabilities`，两个入口均接受相同的 `--interface-version`。标准业务命令与公开能力协议共用 `<skill-root>/scripts/xlsx_cli.py`，底层直接复用本技能的解析、分析与公式计算实现，不维护第二套逻辑。生产环境使用本技能预置解释器并保留 `-I -B`（不加 `-S`）：
+可选 `--expected-data-rows N` 逐表核对表头以下的实际非空行数（含合计，映射填报仅计写入行）。续改清空原有完整业务行需要明确授权并同时传 --allow-clear 和 --allow-empty-data。正式编辑对原本为空的格子写空字符串时保持真正空白。失败保留前一版主文件与归档。
+
+
+先按主入口完成环境自检。`business_content_guard=1` 表示正式 publish 支持可选 `content_policy` 对象，字段为 require_data、header_rows、min_data_rows、expected_data_rows、allow_empty_data、allow_clear，语义同运行器。能力查询使用 `xlsx_cli.py capabilities`，也兼容 `xlsx_cli.py run capabilities`，两个入口均接受相同的 `--interface-version`。标准业务命令与公开能力协议共用 `<skill-root>/scripts/xlsx_cli.py`，底层直接复用本技能的解析、分析与公式计算实现，不维护第二套逻辑。生产环境使用本技能预置解释器并保留 `-I -B`（不加 `-S`）：
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" capabilities")
@@ -16,7 +29,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 标准 CLI 的原生工作簿写命令须指定 `--ai-notice` 或 `--ai-notice-cell 工作表 单元格`。Skill 最终文件使用 `run_xlsx_task.py` 的声明选项发布。确需无声明的中间工作簿时，可调用 `<skill-root>/scripts/stdlib_xlsx.py` 的底层命令。它们只作用于命令最终保存的 XLSX/XLSM，CSV/TSV、协议内存对象和中间构建不写入声明。固定声明位置、可见性、空格拒绝及重复处理规则见 `<skill-root>/references/write-and-edit.md`。
 
-标准 CLI 的 `run workflow <inspect|names|plan|apply>` 直接复用进程内算法完成多源结构预览、名称续读与计划试算；单表 ET 直接填报核对 `from_et_edit=1`，使用 `run_xlsx_task.py --from-et-edit`，映射见 `<skill-root>/references/et-and-tabular.md`。复杂模板填报交付走 `run_xlsx_task.py --apply-plan`。
+标准 CLI 的 `run workflow <inspect|names|plan|apply>` 直接复用进程内算法完成多源结构预览、名称续读与计划试算；单表 ET 直接填报核对 `from_et_edit=1`，使用 `run_xlsx_task.py --from-et-edit`，映射见 `<skill-root>/references/et-and-tabular.md`。扩展标记 et_report=1、from_compute=1、workflow_et_transfer=1 分别表示支持同簿多表和公式、计算分组交付、workflow 直接读 ET。复杂模板填报交付走 `run_xlsx_task.py --apply-plan`。
 
 标准 CLI 的 `run check-layout 输入.xlsx --sheet 表名` 通过 stdin 接收版式期望，并返回只读结构核验结果。它使用标准命令的输入边界，不开启会话、不改变协议版本。详见 `<skill-root>/references/appearance-and-formats.md#定向版式核验`。
 
