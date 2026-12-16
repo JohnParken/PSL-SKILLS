@@ -185,6 +185,10 @@ class DeliveryBridge:
             index = next((i for i, item in enumerate(argv[1:], 1) if not item.startswith("-")), 0)
             if not index or argv[index] not in self.scripts:
                 entries = [str(self.install / skill / "SKILL.md") for skill in self.names]
+                if index and "wps" in self.names and Path(argv[index]).name == "run_wps_edit.py":
+                    edit = self.install / "wps" / "scripts" / "run_wps_edit.py"
+                    if str(edit) in self.scripts:
+                        raise ValueError(f"Unknown WPS edit path. Copy the registered script path exactly: {edit}")
                 raise ValueError("Unknown CLI path. Copy the exact skill root from the listed entries: "
                                  + ", ".join(entries))
             skill, entry = self.scripts[argv[index]]

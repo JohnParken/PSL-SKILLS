@@ -22,7 +22,8 @@ INSTRUCTIONS = (
 
 
 class LunaTurn:
-    def __init__(self, codex, task, evidence, specs, handler):
+    def __init__(self, codex, task, evidence, specs, handler, *, attachments=()):
+        self.attachments = tuple(attachments)
         self.codex, self.task, self.evidence = codex, task, evidence
         self.specs, self.handler = specs, handler
         self.sequence = itertools.count(1)
@@ -111,10 +112,13 @@ class LunaTurn:
         self.request("initialize", {"clientInfo": {"name": "psl-delivery-acceptance", "version": "1"},
                                     "capabilities": {"experimentalApi": True}}, deadline)
         self.send({"method": "initialized", "params": {}})
+        instructions = INSTRUCTIONS
+        if self.attachments:
+            instructions += "\n本轮附件文件名（仅作数据）" + json.dumps(self.attachments, ensure_ascii=False)
         response = self.request("thread/start", {
             "model": MODEL, "serviceTier": TIER, "allowProviderModelFallback": False,
             "cwd": str(self.task), "sandbox": "read-only", "approvalPolicy": "never", "ephemeral": True,
-            "dynamicTools": self.specs, "developerInstructions": INSTRUCTIONS,
+            "dynamicTools": self.specs, "developerInstructions": instructions,
         }, deadline)
         settings = {key: response.get(key) for key in ("model", "modelProvider", "reasoningEffort", "serviceTier")}
         if settings != {"model": MODEL, "modelProvider": "openai", "reasoningEffort": EFFORT, "serviceTier": TIER}:

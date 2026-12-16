@@ -104,6 +104,17 @@ def _presentation_bytes(*, include_extra_text: bool = False, notice: str = AI_NO
 
 
 class DeliveryBridgeContractTests(unittest.TestCase):
+    def test_wps_path_typo_reports_registered_entry_without_running(self):
+        """Do not automatically execute a corrected command."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            host = RevisionBridge(root, root, root, "q", "wps", "input.wps", None)
+            with patch("bridge.subprocess.run") as execute:
+                result, accepted = host.call("execute", {"command": "python -I -S -B typo/run_wps_edit.py batch input.wps out.wps"})
+            execute.assert_not_called()
+            self.assertFalse(accepted)
+            self.assertIn(str(root / "wps/scripts/run_wps_edit.py"), result)
+
     def test_wrong_paths_return_only_registered_entries_and_do_not_execute(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -171,6 +182,24 @@ class DeliveryBridgeContractTests(unittest.TestCase):
             create = f'"{interpreter}" -I -B "{runner}" --ai-notice --create "结果.xlsx" <<\'JSON\'\n{{}}\nJSON'
             with self.assertRaisesRegex(ValueError, "self-check must pass"):
                 bridge.execute(create)
+
+    def test_et_preview_requires_checked_registered_rectangle(self):
+        """Accept a read-only preview without granting arbitrary analysis or export."""
+        from edit_acceptance import EditBridge, make_case
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            case = make_case(root, 1)
+            host = EditBridge(root, root, root, "q", case)
+            args = [case["source"], "--sheet", "数据", "--range", "A1:B4", "--preview"]
+            with self.assertRaises(ValueError):
+                host.classify("analyze_et.py", args, None, set())
+            host.ready.add("et")
+            self.assertEqual(host.classify("analyze_et.py", args, None, set()), ("read", case["source"]))
+            for bad in [["other.et", *args[1:]], [*args[:4], "A1:B5", "--preview"], args + ["--output", "extra.json"]]:
+                with self.assertRaises(ValueError):
+                    host.classify("analyze_et.py", bad, None, set())
+            with self.assertRaises(ValueError):
+                host.classify("analyze_et.py", args, "{}", set())
 
     def test_workbook_summary_preview_and_sheet_slice_are_read_only(self):
         prefix = ["run", "read", "台账.xlsx"]
