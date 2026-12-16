@@ -40,6 +40,12 @@ substreams. Failed optional drawing/member/ID/Begin-End validation produces issu
 and retains bounded opaque bytes; it does not discard already read worksheet values.
 The outer BIFF record framing, encryption and container safety limits still apply.
 
+`drawing_payload_isolated` covers a malformed inner shape only when a validated drawing group,
+one retained drawing record, a complete outer container and the following value or EOF
+boundary establish ownership. Fragment errors, ambiguous object chains and invalid outer
+lengths retain their value risk. `drawing_metadata_preserved` records verified opaque metadata.
+Neither action establishes visual fidelity or clears independent cell omissions.
+
 `uninterpreted_metadata` retains accepted raw payloads with offsets and IDs within its
 budget. `embedded_charts` describes framed chart spans, hashes and validation issues;
 `charts_decoded=false` means no chart semantics, rendering or caches were evaluated.
@@ -94,8 +100,8 @@ Other author trailing bytes, missing links and out-of-grid coordinates fail the 
 All source payloads remain in `uninterpreted_metadata`. `note_drawings` reports the
 joined drawing SHA-256, fragment/object/record counts and `semantics_validated=false`.
 Unknown OfficeArt atoms or recursively framed containers in this verified chain are
-listed in `unknown_officeart_records`; their meaning and effect on cell values are
-unknown, so coverage is unverified and status remains partial. The linked records,
+listed in `unknown_officeart_records`. Their semantics remain unknown. Status stays
+partial while stored cell coverage is preserved for these bounded extensions. The linked records,
 marker positions, bounds and budgets must still pass their existing checks.
 `note_drawing_retained_opaque` records that note drawings stay as bounded raw evidence;
 decoded comment text and author are returned separately in `sheets[].comments` and are
@@ -129,4 +135,8 @@ NoteSh (`https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/
 
 缓存缺失、稀疏点或异常索引保留明确状态及诊断，不补零。数值缓存保持保存字符串和可用格式码；日期序列/百分比等须结合格式及工作簿 date_system 解释，不把保存数当已渲染标签。共同 XML/ZIP 安全限制不放宽，图表共享最多256个、100000点、100000个系列/标签/缓存等内容记录、2Mi文字预算，安全/资源超限拒绝，普通图表XML损坏可返回单元格及partial。
 
-BIFF图表只保留“未提取语义”的缺口与数量，不冒充可读图表；完整原始二进制仍在 --profile full。独立图表表、chartEx、多级分类、图片内文字、一般绘图文字和图表版式未覆盖。默认图表是保存内容子集，不宣称完整图表格式支持。程序full协议不变；摘要/单元格分页不附图表，须普通内容读取获取。
+BIFF图表只保留“未提取语义”的缺口与数量，不冒充可读图表；完整原始二进制仍在 --profile full。独立图表表、chartEx、多级分类、图片内文字、不支持的绘图文字和图表版式未覆盖。默认图表是保存内容子集，不宣称完整图表格式支持。程序full协议不变；摘要/单元格分页不附图表，须普通内容读取获取。
+
+### 图形中的业务说明
+
+普通内容读取遍历工作表明确引用的 DrawingML 图形和组内图形，提取 `xdr:sp/txBody` 保存文字，保留段落、换行及制表符。组内对象使用所属容器的起始锚点。隐藏或公式链接的形状、动态域不作为普通说明读取。每本最多检查 4,096 个带文本体的图形，总计保留 1,048,576 字符，每框最多 32,767 字符。读取不完整时保留诊断。无图片 OCR、外链取数或公式执行。程序 full 路径不额外遍历 DrawingML。

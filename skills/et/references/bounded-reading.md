@@ -27,6 +27,10 @@
 
 `sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式 blank 数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩 blank 数量；当存在非空单元时附带 `non_blank_range` 便于确定区域。首屏还包含 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），用于区分纯元数据/格式差异与真实内容或公式缓存缺口。首屏 `content_scope` 仅保留 `not_rendered` 及 `formula_cache_freshness`，续页省略。静态范围说明见本节，完整 `content_scope` 与 `output_projection` 仍在 `--all-content`；内容页不再回传英文 `continuation`。续页（`start > 0`）省略首屏 `value_read_summary` 及 `sheets[]` 中零计数键。`scope` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
 
+首屏按需给出 `recovery_summary`，记录恢复、隔离和未解决问题的动作次数、有限位置示例及剩余风险。
+
+首屏 `value_integrity` 按需列出影响保存值的原因和位置。指定工作表及矩形后，`range_integrity` 单独说明该矩形有无已知遗漏。解析器保留工作簿原状态。内容和统计的来源诊断按代码聚合后如超过 8192 UTF-8 字节，省略样例和长消息，标记 `issue_details_omitted=true`，保留全部已返回的代码、计数和影响标记。需要偏移及详情用 `--profile full`。旧游标与当前输出结构不符时，从首屏重读。
+
 记录按工作表原序，各表先 `worksheet` 信息，再图表、合并/批注/链接、blank 区间及按行列排序聚合的单元内容：
 - **默认紧凑行模式（`kind: "row"`，宽行按 64 列切片带 `col_span`）**：`cells` 为 `{列字母: 格编码}`。无额外字段的纯文本直接存字符串（严格保留 `"001"` 前导零），纯布尔直接存 `true/false`；数值、公式、错误或带解释的格存紧凑字典 `{"t","v","f","cache","recalc","ni"}`，同页重复的 `format_code` 抽至页级 `format_codes`（以 `fc` 引用），固定免责/默认项抽至页级 `numeric_interpretation_defaults`。`merges` 与 `blank_ranges` 按每批至多 64 条聚合且去除内部二进制偏移。可用 `--cell-items` 改回逐格 `kind: "cell"`（原 `merge` / `blank_range` / `cell` 结构）。
 - **超长记录**按列拆分宽行。单个记录过大时返回 `record_fragment`，按 `record_id` 和 Unicode 码点 `offset` 拼接 `text` 到 `total_chars`，再解析一次 JSON。
@@ -141,3 +145,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - 核对 `source_sha256`、`start`、`returned_items`、`total_items` 和 `next_cursor`，逐页连续拼接；`source_cell_count` 是全工作簿已读保存格数。完整 `next_cursor` 传入 `--cursor`，保持输入、sheet、page-size 不变，仅输出字节预算可变。游标绑定源字节、独立接口修订与选项，不兼容旧视图游标；损坏/变更/越界明确失败，重新开始。游标不是签名或授权。
 - `page-size` 为1..10000；UTF-8 字节预算为512..67108864，默认1 MiB，计入完整 JSON 和末尾换行。整页及全部源诊断放不下就失败，不悄悄少返回格或截断字段；提高预算，或从头使用更小 page-size。只有 `next_cursor=null` 才取完所选已读格，源遗漏不会因此消失。
 - stdout 为单条 JSON，成功/partial/失败/参数错误分别退出0/3/1/2。每页重扫可能增加累计耗时，不建议全量统计遍历分页。平台与真实格式验收仍须单独核对。
+
+### 文本框与业务说明
+
+内容页的 `kind=text_box` 独立于行、单元格和图表。读取 `data.text`、`data.source` 及可用的 `name`、`anchor_cell`，全文投影见各表 `text_boxes`。长项用同一分页协议拼合，`text_truncated=true` 表示源提取已有缺口，续页无法补足。首屏 `value_read_summary.text_boxes` 统计源对象，搜索仅匹配正文。按区域只纳入锚点确定位于范围内的对象，可见模式按已知隐藏状态及锚点行列过滤。无锚点说明用不带范围的读取核对。旧游标从首屏重读。

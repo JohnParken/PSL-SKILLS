@@ -10,14 +10,18 @@ from wps_sheet_views import ooxml_sheet_views
 
 
 def read_sheet_relations(context, ws_root):
-    """Load worksheet relationships; only comments/VML are read, never followed."""
+    """Load worksheet relationships; referenced drawings are handled by the content reader."""
     report = context.report
     relations = relationships(context.package, context.sheet_part, context.budget,
                               report=report, scope='worksheet', sheet=context.sheet_name)
     context.used_parts.add(rels_path(context.sheet_part))
+    drawing_ids = {v for node in ws_root if is_main(node, 'drawing') for k, v in node.attrib.items()
+                   if split_tag(k)[1] == 'id'} if getattr(context, 'chart_reader', None) else set()
     for relationship, relation in relations.items():
         kind = relation.get('kind')
         if relation.get('external') or kind is None:
+            continue
+        if kind == 'drawing' and relationship in drawing_ids:
             continue
         if kind in ('comments', 'vmlDrawing'):
             if relation.get('path'):

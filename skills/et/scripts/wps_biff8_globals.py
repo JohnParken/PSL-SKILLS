@@ -163,8 +163,17 @@ class GlobalSubstreamMixin:
                 self.issue({'code': 'global_record_validation_failed',
                             'scope': 'globals', 'record_offset': offset,
                             'record_id': hex(kind), 'message': str(exc)})
-                self.salvage_record(record, 'globals',
-                                    code='global_record_validation_failed')
+                if kind == 0x00FC and not seen_sst:
+                    # A second table must never extend this prefix. LabelSst validates each
+                    # reference separately. Continue records still require independent checks.
+                    seen_sst = True
+                    self.value_gaps.note('shared_strings_recovered', count=len(self.strings))
+                    self.salvage_record(record, 'globals', name='SSTOpaque',
+                                        code='sst_prefix_retained', may_affect_cell_values=False,
+                                        message='Completed SST entries retained at their original indices. Unresolved references are diagnosed per cell.')
+                else:
+                    self.salvage_record(record, 'globals',
+                                        code='global_record_validation_failed')
         if global_end is None:
             self.issue({'code': 'globals_eof_missing', 'scope': 'globals',
                         'message': 'Globals substream ended without EOF; '
@@ -760,6 +769,7 @@ class GlobalSubstreamMixin:
             unknown = drawing_frame(payload, 0xF000,
                                     allow_unknown_atoms=True)
         except ValueError as exc:
+            self.salvage_data_uncertain = True
             self.issue({'code': 'drawing_group_invalid',
                         'record_offset': offset,
                         'message': 'Invalid MsoDrawingGroup retained raw: '
@@ -770,13 +780,12 @@ class GlobalSubstreamMixin:
                                 may_affect_cell_values=False)
             return
         if unknown:
-            self.salvage_data_uncertain = True
             self.issue({'code': 'unknown_officeart_atoms', 'scope': 'globals',
                         'record_offset': offset, 'records': unknown[:256],
-                        'cell_value_impact': 'unknown',
+                        'cell_value_impact': 'none_within_stored_values',
                         'message': 'Unknown OfficeArt records retained raw; '
-                                   'object semantics and value impact are '
-                                   'unverified.'})
+                                   'their bounded structure is validated, '
+                                   'but semantics are not interpreted.'})
         self.drawing_group_seen = True
         self.metadata_record(record, {kind: 'MsoDrawingGroupOpaque'},
                              'globals')

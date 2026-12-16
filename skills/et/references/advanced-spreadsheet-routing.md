@@ -41,12 +41,14 @@ Globals 首位空负载 `WriteProtect` 和 Worksheet 首位零保留字段 `Unca
 
 ## 默认读取诊断与容器恢复
 
+优先核对 `recovery_summary` 与 `value_integrity`，区分已隔离的绘图、受损共享字符串、偏移修复和仍需核实的值。仅计算时见 `<skill-root>/references/compute-query.md` 的字段覆盖规则。
+
 - CFB 文件头声明 FAT 数量为 0 时，仅在 DIFAT 列出了 FAT 扇区且全部结构与 BIFF8 校验通过时恢复 FAT 数量并返回 partial（退出 3），保留 `cfb_zero_fat_count_recovered` 诊断；索引缺失导致分配无法建立时仍失败。不足一扇区的尾缀（全零或非零）在完整扇区前缀通过分配链及各流声明长度校验后忽略并附诊断（`cfb_zero_trailing_padding_ignored` 或尾缀保留诊断）。
 - 默认可读取仅带隐藏位或非零保留位的已支持静态 `NAME`，保留原记录与 `defined_name_passive_header_fields_ignored` 诊断，继续提取保存值及公式缓存并返回 partial。其他无法解释的名称（包括带宏标志的名称）仅作为原始元数据保留，名称公式和宏均不执行。
 - 默认保留外部工作簿和加载项的原始 SupBook/XTI 索引，仅将经验证的内部 XTI 用于名称解析。公式使用 Workbook 流中已有的保存缓存，外部缓存只保留为证据。
 - `0x088D` 按 MS-XLS 标准 DXF 结构读取并保留属性；有界 DXF 内未知/无效格式属性保留原始记录并报告 partial，不阻断可靠单元格读取。边界不可分帧时保留原始字节并附 issue，资源超限仍按预算截断或拒绝。
 - 默认另可保留有界 `CondFmt/CF` 条件格式组与异常分页布局。可读出部分常量比较和填充索引，均不应用到保存值。普通静态名称可指向一个内部绝对单元格。图表、条件格式和数据验证仅在完整组边界及必要字节分区通过校验后，才保留有界语义异常并返回 partial；组边界错误降级为 issue。
-- 默认对边界完整的未知绘图原子、嵌套边界均通过校验的未知 OfficeArt 容器及简单 FtCmo/FtEnd 对象保留原始记录、类型与位置，返回 partial 并标明单元格覆盖不确定；不执行对象。已确认的批注分片链也可保留这类未知记录，并在 note_drawings 中列出；无法定界的对象保留原始字节并附 issue。
+- 默认对边界完整的未知绘图原子、嵌套边界均通过校验的未知 OfficeArt 容器及简单 FtCmo/FtEnd 对象保留原始记录、类型与位置，返回 partial。绘图组和分片验证通过、简单对象身份及子记录合法时，仅因这些扩展不会降低保存值覆盖。边界损坏、重复对象标识、不可识别或带执行及链接信息的对象子记录仍保留风险。对象不执行。已确认的批注分片链也可保留这类未知记录，并在 note_drawings 中列出；无法定界的对象保留原始字节并附 issue。
 - 默认可保留受限批注绘图分片链与 `DVal/Dv` 数据验证组，返回 partial；BIFF Note 的批注文字/作者与 HLink/HLinkTooltip 元数据分别返回在 `sheets[].comments` / `sheets[].hyperlinks`，不并入单元格值、不解析目标、不执行或跟随。完整原始记录、对象链接与遗漏诊断保留；除上述有界对象外，未知关联、错误分片边界、截断及资源越界按 issue 或预算处理。其他绘图类型和完整规则语义尚未支持。
 - 容器头 CLSID、minor version、保留字节、未引用分配、不可达目录项、大小写重名及非法流名等非值元数据差异降级为 issue；FAT/MiniFAT 链循环、交叉引用、越界和声明长度不符仍拒绝。
 

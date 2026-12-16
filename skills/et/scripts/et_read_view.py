@@ -6,12 +6,16 @@ from wps_access import ParseError
 from wps_read_view import encoded, project as shared_project
 
 
-def _attach_summary_bounds(view, summary_meta, view_options):
-    if not summary_meta or not isinstance(view.get('sheets'), list):
+def _attach_summary_bounds(view, summary_meta, view_options, result):
+    extra_fields = {key: result[key] for key in ('value_integrity', 'recovery_summary') if key in result}
+    if not view_options.get('summary') or not (summary_meta or extra_fields) or not isinstance(view.get('sheets'), list):
         return view
     max_chars = view_options.get('max_chars', 12000)
     max_bytes = view_options.get('max_bytes')
     enriched = deepcopy(view)
+    if extra_fields:
+        enriched.update(extra_fields)
+        enriched['metadata_omitted'] = [key for key in enriched['metadata_omitted'] if key not in extra_fields]
     for sheet_info in enriched['sheets']:
         extra = summary_meta.get(sheet_info.get('name'))
         if extra:
@@ -40,6 +44,8 @@ def project(result, data, options, **view_options):
         result = dict(result)
         for item in result.get('sheets', []):
             extra = {'non_blank_cells': len(item['cells'])}
+            if item.get('text_boxes'):
+                extra['text_boxes'] = len(item['text_boxes'])
             nb_range = cell_bounds(item['cells'])
             if nb_range is not None:
                 extra['non_blank_range'] = nb_range
@@ -52,7 +58,7 @@ def project(result, data, options, **view_options):
                    and any(result.get(key) for key in ('issues', 'diagnostics', 'reading_assessment')))
     if not (summary and nonblocking):
         try:
-            return _attach_summary_bounds(shared_project(result, data, options, **view_options), summary_meta, view_options)
+            return _attach_summary_bounds(shared_project(result, data, options, **view_options), summary_meta, view_options, result)
         except ParseError as exc:
             if (not summary or exc.status != 'output_view_error'
                     or not str(exc).startswith('Summary/diagnostics exceed output budget')):
@@ -105,4 +111,4 @@ def _summarized(result, data, options, summary_meta, view_options, *, compact):
     source['issues'] = [{'code': 'summary_diagnostics_projected', 'diagnostic_summary': overview}]
     view = shared_project(source, data, options, **view_options)
     view['diagnostic_summary'] = view.pop('issues')[0]['diagnostic_summary']
-    return _attach_summary_bounds(view, summary_meta, view_options)
+    return _attach_summary_bounds(view, summary_meta, view_options, result)

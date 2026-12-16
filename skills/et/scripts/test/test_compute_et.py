@@ -287,7 +287,12 @@ class TestEtCompute(unittest.TestCase):
         source = sheet_bytes(suffix='</sheetData>')
         self.write_book(source)
         strict, output = self.invoke()
-        self.assertEqual(strict, 1, output)
+        self.assertEqual(strict, 0, output)
+        evidence = output['sources']['f']
+        self.assertTrue(evidence['source_partial'])
+        self.assertFalse(evidence['omissions_affect_cell_values'])
+        self.assertEqual(evidence['recovery_summary']['actions'], {'xml_root_closed': 1})
+        self.assertEqual(output['by_key']['["001"]']['values']['合计']['raw'], '0.2')
         recovered, output = self.invoke('--recover-xml')
         self.assertEqual(recovered, 3, output)
         self.assertEqual(output['by_key']['["001"]']['values']['合计']['raw'], '0.2')

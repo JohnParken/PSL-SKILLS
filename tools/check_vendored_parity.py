@@ -28,7 +28,7 @@ LIFECYCLE_PACKAGES = ('tll-xlsx/scripts/_artifact_runtime', 'wps/scripts/_wps_ar
 WRAPPERS = {Path('skills') / skill / 'scripts/archive_delivery.py' for skill in ('tll-xlsx', 'wps')}
 CLI_WITHOUT_DESCRIPTION = {'archive_delivery.py', 'cleanup_task.py'}
 PARSER_CALL = b'argparse.ArgumentParser(description=__doc__)'
-COMPUTE_FILES = ('tabular_compute.py', 'tabular_compute_query.py', 'tabular_compute_result.py')
+COMPUTE_FILES = ('tabular_compute.py', 'tabular_compute_query.py', 'tabular_compute_result.py', 'tabular_quality.py')
 RESULT_INPUT = 'tabular_result_input.py'
 DIFF_LINES = 36
 

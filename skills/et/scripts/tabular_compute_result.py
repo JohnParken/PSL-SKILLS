@@ -110,7 +110,7 @@ def publish_temporary(name, data, result, protected, cleanup, *, extraction=Fals
             'archive_status': 'not_required'}
 
 
-def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
+def main(load, dependencies, cleanup, argv, *, allow_recovery=False, pass_query=False, audit=None):
     """Run a spreadsheet provider's common compute command."""
     parser = argparse.ArgumentParser(prog='compute', description=__doc__)
     parser.add_argument('--query', help='Bare query filename; stdin by default')
@@ -129,13 +129,23 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False):
             result = {'interface_version': 1, 'query_schema': QUERY_SCHEMA, 'result_schema': RESULT_SCHEMA,
                       'supports_temporary_json': True, 'supports_xml_recovery': allow_recovery,
                       **operation_capabilities()}
+            if audit is not None:
+                result.update(metric_integrity_version=1, quality_options=['business_key', 'required_fields'])
         elif args.cleanup:
             require(args.cleanup.startswith('compute_cleanup_'), 'Expected the original compute cleanup receipt')
             result = cleanup.finalize_cleanup(bare_name(args.cleanup))
         else:
             dependencies()
             query = load_query(args.query)
-            result = compute(query, lambda spec: load(spec, recovery))
+            # Providers may use the validated source identity and query to check field coverage.
+            def read_source(spec):
+                return load(spec, recovery, query) if pass_query else load(spec, recovery)
+
+            if audit is not None:
+                audit.configure(query)
+                result = compute(query, read_source, audit=audit)
+            else:
+                result = compute(query, read_source)
             if args.output_temp:
                 protected = {spec['file'] for spec in query['sources'].values()}
                 if args.query:

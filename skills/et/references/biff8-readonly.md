@@ -76,10 +76,13 @@ ET API、读取 CLI、read/metadata 协议和低层 `wps_biff8.read_file` 统一
 - 多个根 `Workbook/Book` 流时，选择首条通过 BIFF8 globals BOF 校验的候选并附 `multiple_workbook_streams`；`WordDocument` 与 Workbook 并存时读取 workbook 并附 issue。
 - 文件头 FAT 数量为零时，若 DIFAT 明确列出扇区且全部分配与 BIFF8 校验通过，恢复数量并附 `cfb_zero_fat_count_recovered`；零或非零短尾缀在完整扇区前缀通过校验后忽略并保留诊断。
 - 未知或未实现的 Global/Worksheet 记录（含紧邻的有界 Continue）保留原始字节、位置与数量，附 issue 并返回 partial，不再中止 Workbook。
+- `BoundSheet8` 指向记录边界前后相差 1 字节时，仅恢复唯一、完整、无嵌套、无重叠和竞争声明的普通工作表，报告原偏移及实际偏移。其他失配仍标为未读。独立闭合的未绑定普通工作表按预算保留原记录，既不推测表名也不并入已声明表。其余不明记录继续影响覆盖。
+- 首个 SST 解析中断时按原索引保留已完成的字符串。引用未读条目的 LabelSst 才标记对应格的缺口，第二张 SST 不得接到已保留的前缀上。无法确认归属的续块仍按未知记录处理。
+- 重复坐标的相同保存值只计一次。冲突保留有界候选和风险位置。公式数值缓存非有限时保留可读公式记录并标记缓存缺失。
 - 单条值承载记录（Number/RK/Blank/LabelSst/Label/BoolErr/Formula/MulRk/MulBlank）结构矛盾时跳过该记录/单元格，其它单元格继续；附 omission 诊断并设置 `omissions_affect_cell_values=true`。未知公式缓存/布尔/错误变体保留稳定占位值与原始字节。
 - 非单元格元数据（Row/ColInfo/视图/合并/公式组/DXF/表样式/条件格式/数据验证/图表/绘图/批注/链接/名称）校验失败时保留有界原始证据与 issue，不中止单元格读取。Row/ColInfo 使用独立的结构化行预算，不与富文本/注音条目池共享。
 - 宏存储只读不加载并附 `macro_storage_present_unloaded`；宏/图表/对话框子表跳过其子流、保留已定位工作表单元与偏移校验，附 issue。缺失 `Date1904` 时 `date_system='unknown'` 并保留数值；缺失 WsBool、未知 CodePage 声明降级为 issue；`0x00EC` 等绘图分片按声明长度拼接。
-- XF 索引无效时回退样式 0 并附 issue，保存值不变；malformed XF 仍保留其样式索引槽，后续 XF 引用不会前移，引用坏槽的单元格保留值、标记 `xf_slot_invalid` 并使用 General 回退。合并范围重叠、公式组成员不匹配降级为 issue。
+- XF 索引越界时保留原编号并回退样式 0，附 issue，保存值不变，不增加 `omitted_cell_records`，不用回退样式猜测数字含义；malformed XF 仍保留其样式索引槽，后续 XF 引用不会前移，引用坏槽的单元格保留值、标记 `xf_slot_invalid` 并使用 General 回退。合并范围重叠、公式组成员不匹配降级为 issue。
 - 诊断条目超过 1000 时截断并设置 `issues_truncated`，不因诊断数量中止。
 
 预算（详见格式边界 `<skill-root>/references/format.md#预算与输出`）：记录 100000、单元格 200000、工作表 1024、合并 65536、共享字符串 200000、XF 4096、原始元数据 8 MiB/65536 条、结构化行 65536、图表 128、公式组 1024、Continue 链 256。单元格**值**文字上限 8 Mi UTF-16 单位；自定义格式、批注和链接等**展示**文字使用独立的 2 Mi 单位预算。格式文本按 number-format id 去重计费，超限时省略受影响单元格的 `custom_format_raw` 和顶层格式文本，设置 `display_text_budget_truncated`、`custom_format_raw_omitted`、`custom_number_formats_omitted` 与 `output_text_budget.display_limited`，继续返回全部保存值；不会因展示格式耗尽值预算而拒绝整本读取。超出结构化 Row 预算时保留已读行并附 issue。完整 JSON 默认 64 MiB；`--max-json-bytes` 接受 1–256 MiB 并在超预算时先自动精简一次；`--compact` 主动精简（省略每格 `custom_format_raw`，保留 `number_format_id_raw` 与顶层 `custom_number_formats` 引用）；`--output <裸文件名>` 写入任务根目录新文件并只在 stdout 返回 `et_output_manifest_v1`，从不输出截断 JSON。
@@ -472,3 +475,9 @@ Primary maintenance references (runtime does not access the network):
 - XFProp: `https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/ff15a3cd-f2fb-4fc6-aa52-55f93c5ba121`
 - LPWideString: `https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/1f77dc80-3fec-4b4b-a55d-3a41292d1dc4`
 - Compound File Header: `https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/05060311-bfce-4b12-874d-71fd4ce63aea`
+
+### 图形与文字的边界
+
+可识别的 Obj 在 `opaque_objects` 附 `shape_kind`。仅对身份唯一、无执行记录、子记录边界和布局可验证的对象判定保存值不受影响，包括限定的分组、图片、滚动条布局。类型 6 文本框要求直接相邻且完整的 Obj、TxO 与 Continue 链，按声明长度解码并保留对象 ID 和记录偏移，无法确认锚点时不推测位置。
+
+连续的 MsoDrawing 分片须与根长度一致，且原始记录保留、子错误仅在形状内、后继值记录或 EOF 边界可核实时，才记录 `drawing_payload_isolated`。损坏的根、身份冲突、外层越界或不明后继记录不享受此放行。原始诊断与 partial 保留。

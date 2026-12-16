@@ -13,6 +13,8 @@ followed, no macro is loaded and no byte is ever written back.
 """
 import struct
 
+from et_duplicates import choose, keep_evidence, signature
+
 from wps_biff8_hyperlinks import (HLINK, HLINK_TOOLTIP, MAX_HYPERLINKS,
                                   parse_hlink, parse_hlink_tooltip)
 from wps_biff8_cells import (_handle_cell_record, _handle_formula_group,
@@ -62,6 +64,7 @@ class SheetState:
         self.visibility = SavedVisibility()
         self.views = []
         self.comments = []
+        self.text_boxes = []
         self.hyperlinks = []
         self.pending = None
         self.chart_pending = None
@@ -72,7 +75,7 @@ class SheetState:
         """Skip one record/cell, count it and mark value coverage as uncertain."""
         reader = self.reader
         reader.omitted_cell_records += 1
-        reader.omissions_affect_cell_values = True
+        reader.value_gaps.mark(self.bound['name'], code, extra.get('cell'))
         key = (code, record[1] if record is not None else None)
         event = reader.grouped_issue(key, {
             'code': code, 'sheet': self.bound['name'],
@@ -92,20 +95,20 @@ class SheetState:
                       row_zero_based=row, column_zero_based=col)
             return None
         if not 0 <= xf < len(reader.styles):
-            self.omit(record, 'xf_index_out_of_range_fallback',
-                      'Cell XF index outside the XF table; style 0 fallback '
-                      'applied and the stored value kept',
-                      xf_index_raw=xf, style_fallback_applied=True)
+            event = reader.grouped_issue(('xf_index_out_of_range_fallback',), {
+                'code': 'xf_index_out_of_range_fallback', 'sheet': self.bound['name'],
+                'cell': column_name(col + 1) + str(row + 1), 'xf_index_raw': xf,
+                'style_fallback_applied': True, 'cell_value_impact': 'none_within_stored_values',
+                'record_offset': record[0], 'record_id': hex(record[1]), 'count': 0,
+                'message': 'Stored value retained with style 0. Original number format unavailable.'})
+            if event is not None:
+                event['count'] += 1
             extra['xf_index_raw'] = xf
             extra['style_fallback_applied'] = True
             xf = 0
         address = column_name(col + 1) + str(row + 1)
-        if address in self.cells:
-            self.omit(record, 'duplicate_cell_omitted',
-                      'Duplicate cell address; later record skipped',
-                      cell=address)
-            return None
-        if reader.cell_count >= reader.limits['max_cells']:
+        previous = self.cells.get(address)
+        if previous is None and reader.cell_count >= reader.limits['max_cells']:
             raise ResourceLimitError('Cell limit exceeded')
         style = reader.styles[xf]
         if style.get('valid', True) is False:
@@ -120,21 +123,42 @@ class SheetState:
             if event is not None:
                 event['count'] += 1
         fmt = style['number_format_id_raw']
-        fmt_text = reader.formats.get(fmt)
+        # A fallback slot may describe a different cell's date or identifier format.
+        fmt_text = None if extra.get('style_fallback_applied') else reader.formats.get(fmt)
         display_ok = True
         if fmt_text is not None:
             display_ok = reader.reserve_display_text(
                 fmt_text, cache_key=('format', fmt))
-        reader.reserve_output_text(value)
+        if kind == 'blank' and record[1] in (0x0201, 0x00BE) and xf and style.get('valid', True):
+            extra['style_only_record'] = True
         if fmt_text is not None and not display_ok:
             extra['custom_format_raw_omitted'] = True
-        self.cells[address] = {
+        candidate = {
             'type': kind, 'value': value, 'xf_index': xf,
             'number_format_id_raw': fmt,
             'custom_format_raw': fmt_text if display_ok else None,
             'record_offset': record[0], 'record_id': hex(record[1]),
             'cache_status': 'not_applicable', **extra}
-        reader.cell_count += 1
+        if previous is not None:
+            action, replace, uncertain = choose(signature(previous), signature(candidate))
+            name = self.bound['name']
+            reader.value_gaps.note(action, name, address)
+            code = 'duplicate_cell_recovered' if replace else 'duplicate_cell_omitted'
+            if uncertain:
+                keep_evidence(previous, candidate, replace)
+                self.omit(record, code, 'Conflicting cell records at one address', cell=address, decision=action)
+            else:
+                event = reader.grouped_issue((code, action), {
+                    'code': code, 'sheet': name, 'cell': address, 'count': 0,
+                    'decision': action, 'cell_value_impact': 'none_within_stored_values'})
+                if event is not None:
+                    event['count'] += 1
+            if not replace:
+                return None
+        reader.reserve_output_text(value)
+        self.cells[address] = candidate
+        if previous is None:
+            reader.cell_count += 1
         return address
 
 
@@ -500,6 +524,7 @@ def _finish_sheet(reader, state, bound, bof_raw, read_status='read'):
             'merges': state.merges,
             'formula_groups': list(state.formula_groups.values()),
             'visibility': visibility, 'views': state.views,
+            'text_boxes': state.text_boxes,
             **({'comments': state.comments} if state.comments else {}),
             **({'hyperlinks': state.hyperlinks} if state.hyperlinks else {}),
             **({'merge_validation_issues': merge_issues} if merge_issues
@@ -526,6 +551,7 @@ def _skeleton_sheet(bound, reason, read_status='not_read'):
                                        'column_count': None, 'records': [],
                                        'conditions_evaluated': False}},
             'views': [], 'substream_skipped': reason,
+            'text_boxes': [],
             'read_status': read_status}
 
 
@@ -544,7 +570,7 @@ def parse_sheet(reader, index, bound):
                       'record_offset': records[index][0],
                       'message': 'Worksheet substream does not start with a '
                                  'valid BIFF8 worksheet BOF: ' + str(exc)})
-        reader.omissions_affect_cell_values = True
+        reader.value_gaps.mark(name, 'worksheet_not_read')
         return (_skeleton_sheet(bound, 'invalid_bof'),
                 _scan_substream_end(records, index + 1))
     index += 1
@@ -572,7 +598,7 @@ def parse_sheet(reader, index, bound):
                      code='worksheet_record_validation_failed')
         if kind == SHEET_EOF:
             return _finish_sheet(reader, state, bound, bof_raw), index
-    reader.omissions_affect_cell_values = True
+    reader.value_gaps.mark(name, 'worksheet_incomplete')
     reader.issue({'code': 'worksheet_eof_missing', 'sheet': name,
                   'record_offset': records[sheet_bof_index][0],
                   'message': 'Worksheet substream ended without EOF; parsed '
@@ -601,6 +627,8 @@ def _dispatch_sheet_record(reader, state, records, index, record, kind, payload,
                                          'formula; value kept blank: '
                                          + str(exc)})
                 reader.missing_formula_cache = True
+                reader.value_gaps.note('formula_without_cache', name, pending)
+                reader.value_gaps.mark(name, 'missing_formula_cache', pending if cell is not None else None)
                 reader.issue({'sheet': name, 'cell': pending,
                               'code': 'missing_formula_string_cache',
                               'expected': 'String after Formula and optional '
@@ -622,6 +650,8 @@ def _dispatch_sheet_record(reader, state, records, index, record, kind, payload,
         if cell is not None:
             cell.update(type='blank', value=None, cache_status='missing')
         reader.missing_formula_cache = True
+        reader.value_gaps.note('formula_without_cache', name, pending)
+        reader.value_gaps.mark(name, 'missing_formula_cache', pending if cell is not None else None)
         reader.issue({'sheet': name, 'cell': pending,
                       'code': 'missing_formula_string_cache',
                       'expected': 'String after Formula and optional group '

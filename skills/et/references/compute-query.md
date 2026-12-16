@@ -79,6 +79,18 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - 预计输出较大或需要直接回填时，在同一调用给 `--output-temp`（上限 16 MiB）。文件预登记并独占创建，回执含 `result_file`、`sha256`、`bytes`、`cleanup_manifest`。将前两个字段交给文档编辑脚本。该文件仅用于任务交接。
 - 未由消费者清理时，消费、停止或失败后调用原提供方的 `compute --cleanup <回执中的清理清单裸文件名>`。要求 `cleanup_complete=true`；文件身份变化报告清理未完成。清单只登记计算中间件，文档的发布和归档仍由文档入口处理。
 
-ET 接受当前解析器支持的 ET/ETT 及有限兼容旧 XLS。BIFF 数字受保存的二进制精度约束。可选 lxml 为已通过安全校验的较大工作表提供流式解析，包含空白命名空间 URI 的工作表走标准库。lxml 在交付首行前拒绝已通过安全校验的 XML 时，自动用标准库重读同一部件。已交付行后发生解析错误时，报告工作表读取缺口。经确认有损坏 XML 需核查时可显式加 `--recover-xml`，恢复仅处理可安全解析的工作表语法错误，结论固定为 `partial`。解析与恢复共用同一资源预算，超限按资源错误返回。
+ET 接受当前解析器支持的 ET/ETT 及有限兼容旧 XLS。BIFF 数字受保存的二进制精度约束。可选 lxml 为已通过安全校验的较大工作表提供流式解析，包含空白命名空间 URI 的工作表走标准库。lxml 在交付首行前拒绝已通过安全校验的 XML 时，自动用标准库重读同一部件。已交付行后发生解析错误时，报告工作表读取缺口。默认用标准库核对 XML 边界，补齐唯一缺失的外层结束标签、隔离可定位的单个损坏值或保留已闭合的记录前缀。前缀恢复仍使该表统计为 `partial`。显式 `--recover-xml` 需 lxml，优先尝试更宽松的工作表语法恢复，一旦使用该恢复结果就按整表未核实处理。解析与恢复共用同一资源预算，超限按资源错误返回。
 
-来源报告保留原 `source_status` 及诊断。若仅有元数据缺口、解析器确认工作簿单元格值覆盖完整，且所选区域没有不可用值或合并问题，计算可返回 `ok`。已保存且可用的公式缓存计入 `formula_caches_used`，时效仍未经核验。缺失或错误缓存、值覆盖缺口及实际修复 XML 后的结果仍为 `partial`。
+`source_status` 和 `source_partial` 保留原件状态。每个来源的 `range_integrity` 覆盖整个声明矩形，`field_integrity` 另外核对全部表头和查询依赖的数据列，`required_columns` 给出物理列。依赖包括分组、筛选、条件聚合、日期分桶、逐行乘积、关联两侧的键及维表取值。透视行、列维度也参与核验。仅计物理行时核验表头、范围与结构，返回 `row_basis=physical_range`，无需取值列。显式类型、所用列公式政策、合并和关联校验继续执行。
+
+例如 A1:C100 中 A 是机构，B 是金额，C 是备注。C2 无公式缓存时，按 A 汇总 B 可返回 `ok`，同时保留 `range_integrity.status=unverified`。若按 C 筛选或分组，该缺口仍影响统计。所有来源的字段均完整且其他检查通过才可交接。已保存的可用公式缓存计入 `formula_caches_used`，时效未经核验。无法定位的风险不得按列排除。
+
+按原件计算后，若 `source_partial=true`，分别核对整本、矩形和实际字段状态。已核实所用字段且计算整体成功时，可按计算回执的 SHA-256 交接原始结果文件，保留来源缺口。表头、关联、筛选、分组、指标任一未核实则不发布。图形说明不作为计算列。
+
+### 筛选、指标与填报质量
+
+查询顶层可选 `"quality":{"business_key":["机构编号","合同号"],"required_fields":["贷款余额"]}`，两组均使用事实表原字段名，各最多 16 项。只报告填报质量，不删除记录或更改数值。通过 `compute --capabilities` 核对 `metric_integrity_version=1`。
+
+- `business_quality` 的 physical_rows、nonempty_rows、blank_rows、unknown_rows 描述声明范围内数据行。selected_rows、excluded_rows、filter_unknown_rows 区分入选、已排除及无法判断。key_valid_rows 是入选行中键完整的行数，不去重。required_valid_rows、required_blank_rows、required_unknown_rows 区分必填项完整、空白及有缺口。去重使用 count_distinct。计数仍含保存时隐藏的物理行。counts_provisional 表示来源有未定位或结构风险。
+- `metric_integrity` 逐项核对基础指标和派生依赖，`group_integrity` 核对公共分组和筛选，`pivot_integrity` 另核验透视轴和选用的指标。明确排除的行不影响其金额列，损坏的条件字段不按空白匹配。联查先于筛选，维表异常、显式类型错误、合并冲突及未定位风险保守处理。
+- 未核实的数字只代表可读取部分。排序或 Top N 受影响时需重新查询。需要交接已核实的部分时，按原始业务条件单独请求相应指标并确认整体 ok。不得手改计算文件。

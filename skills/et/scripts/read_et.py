@@ -16,6 +16,20 @@ from wps_result import (MAX_JSON_OUTPUT_BYTES, MAX_JSON_OUTPUT_BYTES_LIMIT, comp
                         encode_result as _encode_result, write_result_file)
 
 ET_TRANSFER_VERSION = 1
+ET_SELECTION_VERSION = 1
+ET_FILTER_VERSION = 1
+
+
+def transfer_selected_values(data, source, limit, requests):
+    """Optional paired selection v1. Recompute all evidence from the immutable original."""
+    from et_selection import selected_values
+    if type(limit) is not int or not 0 < limit <= MAX_JSON_OUTPUT_BYTES:
+        raise ValueError('Invalid ET transfer byte limit')
+    try:
+        result = selected_values(read_bytes(data, source=source, profile='full'), data, requests)
+        return _encode_result(result, limit=limit).encode('utf-8')
+    except ParseError as exc:
+        raise ValueError('ET selection failed: ' + str(exc)) from exc
 
 
 def transfer_values(data, source, limit):
@@ -139,7 +153,7 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
     return _annotate_legacy_options(normalize_result(result), compatibility, salvage_unknown_metadata)
 
 
-def read_bytes(data, *, profile='full', **options):
+def read_bytes(data, *, profile='full', _for_page=False, **options):
     """Keep the public API full by default; content is an explicit projection."""
     from wps_diagnostics import summarize
     if profile not in ('content', 'full'):
@@ -150,7 +164,10 @@ def read_bytes(data, *, profile='full', **options):
     result = summarize(_read_bytes(data, **options))
     if profile == 'content':
         from et_content import project_content
-        return project_content(result)
+        content = project_content(result)
+        if _for_page and 'value_gap_index' in result:
+            content['value_gap_index'] = result['value_gap_index']
+        return content
     return result
 
 
@@ -326,12 +343,12 @@ def _bounded_read(args, options, content_page, cache):
         existing = None
         binding = None
         if cache is not None:
-            parse_identity = json.dumps([hashlib.sha256(data).hexdigest(), args.input, options],
+            parse_identity = json.dumps([hashlib.sha256(data).hexdigest(), args.input, options, 'drawing_text_integrity_v3'],
                                         sort_keys=True, ensure_ascii=False, separators=(',', ':'))
             binding = hashlib.sha256(parse_identity.encode('utf-8')).hexdigest()
             if args.cache_token is not None:
                 existing = cache.read(args.cache_token, binding=binding)
-        source = existing[1] if existing is not None else read_bytes(data, source=str(args.input), **options)
+        source = existing[1] if existing is not None else read_bytes(data, source=str(args.input), _for_page=content_page, **options)
         if content_page:
             def content_view(token=None):
                 flags = _continuation_arguments(args)

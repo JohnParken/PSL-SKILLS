@@ -2,6 +2,7 @@
   "schema_version": "skill_identity_v1",
   "skill_id": "psl.spreadsheet.et",
   "capabilities": {
-    "spreadsheet.et.transfer": 1
+    "spreadsheet.et.transfer": 1,
+    "spreadsheet.et.selection": 1
   }
 }

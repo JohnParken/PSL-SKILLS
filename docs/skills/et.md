@@ -4,9 +4,11 @@ ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位�
 
 仅在同一受信任、只读的安装根目录下配对安装 `et` 和 `tll-xlsx`，任务目录与两者分离。tll-xlsx 新建或通过 `--from-et-edit` 回填单表时直接调用 ET 公开内存接口 `ET_TRANSFER_VERSION=1`。复制用 `--from-et`，筛选、分组求和与多文件用 `--et-plan`。直接复制和投影只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
 
-核对日期：2026-12-10。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261216.1227.4201`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+ET 与原生 XLSX 共享 tabular_quality 指标证据及未知条件处理，ET 仍独立解析原件。
 
-共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。实际单元格缺口及已恢复的坏 XML 仍使结果为 partial。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
+核对日期：2026-12-16。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261216.2256.1479`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+
+共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。读取仍按整本文件报告缺口。BIFF8 和 OOXML 按工作表、单元格区间独立记录漏读位置，`value_integrity` 提供原因和示例。指定范围读取、预览、分析及计算报告 `range_integrity`。统计另报 `field_integrity`，核对全部表头和实际使用的数据列。未使用的备注列缺缓存不阻断金额合计。相关列缺值、截断工作表或全局风险未排除时不能确认统计完整。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 
 OOXML 公式有文本但缺保存缓存时，`missing_formula_cache` 说明公式已保留、未求值及缓存缺口，单元格仍提供公式文本和缺失状态。参见 [OOXML 读取边界](../../skills/et/references/ooxml-spreadsheet.md)。
 
@@ -23,6 +25,17 @@ Python 模块拆分及文件行数规则见 [行数规范与重构记录](../pyt
 新建或导出时使用未占用的文件名。即使在同一轮，也不能用同名的新建操作替换已有主文件。
 
 ET 直接交接提供方通过 scripts/skill_identity.json 声明 psl.spreadsheet.et 与 spreadsheet.et.transfer v1。安装目录和 name 可同步改名，脚本名与协议不变。
+
+
+## ET 统计范围与结果交接
+
+ET compute 对事实表按原始行号和已编译筛选条件核验各指标。全局与指标条件无法确认时保留风险，透视轴另行判断。物理行数、业务键完整行数、必填项质量分别报告。显式选列可隔离无关错误值，计算文件按摘要和完整性证据交接。复杂筛选优先用 compute。参见[大文件按需读取与流式统计设计](../maintenance/et/streaming-design-20261216.md)。
+
+## ET 保存值与图形说明的交接
+
+ET 与 XLSX 配对支持按原件核实范围。对 BIFF8/OOXML 原件，`--et-plan` 显式选列或汇总须核验完整首行表头、明细行范围、筛选、关联键、维表取值、分组和指标。按表头精确匹配。仅在未选列有值的行或无法排除漏行时拒绝。直接回填 `--from-et-edit` 核验键和映射列。通用模板计划核验声明矩形，`et_sum_fill_v1` 使用首行表头和明确物理列时可核验键与指标。核对 `et_transfer.verified_regions` 或计划回执 `verified_regions`，并说明原件仍有缺口。整本复制、隐式全列和旧版提供方仍需完整值覆盖。禁止用元数据确认选项绕过值缺失、隐藏内容、缓存或截断检查。
+
+ET 内容页独立返回 `text_box`，统计读取保存值。缺口索引按表、原因、列合并，最多 65,536 段，超限保护受影响整表。恢复报告提供中文提示，保留原始风险。配对接口为可选的 `ET_SELECTION_VERSION=1`，原完整交接接口继续有效。见[第二阶段读取与交接验收](../maintenance/et/recovery-handoff-20261216.md)。
 
 ## 功能与适用范围
 
@@ -86,6 +99,8 @@ flowchart TD
 
 概况诊断超过预算时可显式汇总条目数和代码样本，保留源风险与省略说明；逐格分页和完整 read/metadata 协议仍保留诊断。完整文件清单按含换行的实际字节计算 SHA-256，文件上限仍为256 MiB。精简输出用 `output_projection` 明示原始证据缺失。当前验收与限制见 [兼容读取补强记录](../maintenance/et/compatibility-recovery-20261111.md)。
 
+[重复值判定](../../skills/et/scripts/et_duplicates.py)、[BIFF8 边界校验](../../skills/et/scripts/et_biff_recovery.py)及 [XML 分级恢复](../../skills/et/scripts/et_xml_recovery.py)保留能确认的值和位置，独立绘图异常仅影响元数据。读取及计算来源通过 `recovery_summary` 报告动作、样例与剩余风险。[字段依赖](../../skills/et/scripts/et_fields.py)包含条件汇总、关联键和取值列。丢失的公式结果不会重算。
+
 ### 主要模块与入口
 
 | 源码 | 主要职责 |
@@ -129,6 +144,8 @@ flowchart TD
     E -->|"ok 或 partial"| F{"任务需要"}
     F -->|"读取或抽查"| G["默认有界内容页/按需续读，完整结果须显式请求"]
     F -->|"统计"| H["明确工作表、矩形、表头与缓存政策"]
+    H --> L["compute 核对完整表头和实际依赖列"]
+    L --> K
     H --> I["排除指定行、可选文本填充、筛选、去重、排序"]
     I --> J["全体匹配行统计与分组，再按可选字节预算分页"]
     G --> K["核对类型、覆盖、来源与诊断"]
@@ -306,7 +323,7 @@ Edge 扩样中的宁夏资金分配表包含两条 `ShrFmla` 声明 `cUse=0` 但
 
 ### 2026-11-12 元数据损坏与值覆盖分离
 
-继续 cUse=0 的原则，把已知非值元数据损坏与保存单元格值覆盖分开：BIFF8 合并、公式组定义、条件格式/验证组、孤立规则、绘图外 Note、HLink/HLinkTooltip，以及 OOXML 合并数量上限，损坏时只保留 issue 和 partial，不再单独设置值遗漏，`cell_value_coverage` 可保持完整。未知 BIFF 记录、未知 OfficeArt/对象、图表、值承载记录、跳表、缺 EOF 和文字截断仍保守标记不确定，未放宽安全边界。
+继续 cUse=0 的原则，把已知非值元数据损坏与保存单元格值覆盖分开：BIFF8 合并、公式组定义、条件格式/验证组、孤立规则、绘图外 Note、HLink/HLinkTooltip，以及 OOXML 合并数量上限，损坏时只保留 issue 和 partial，不再单独设置值遗漏，`cell_value_coverage` 可保持完整。仅 XF 索引越界时保留原值，不计作漏读。通过结构、身份及边界验证的绘图扩展、简单对象和批注链保留诊断，允许按保存值统计。未知 BIFF 记录、未核实的绘图或图表边界、跳过的值记录、跳表、缺 EOF 和文字截断仍标记覆盖风险。
 
 新增 `test_et_metadata_value_coverage.py` 8 项回归；ET 全量 632 项通过。Edge 8 份公开 ET 重读保存格数全部匹配且 8/8 值覆盖完整，固定 4 份 ET/ETT 的 198 冻结值/33 缓存不变。无专门包含这些元数据损坏的真实 WPS 原件；`complete` 仅表示已读保存值未因元数据失败而缺失，不表示元数据语义已验证。详见 [维护记录](../maintenance/et/metadata-value-coverage-20261112.md)。
 
@@ -403,7 +420,7 @@ BIFF 内容路径在解析时免生成一般 opaque payload_hex，Font 暂保留
 
 当时默认 content 的投影 revision 2 去掉逐格样式/来源/偏移和重复 assessment，只保留类型化保存值、数值/日期含义、公式缓存风险、批注/链接、合并及必要定位。诊断以代码/次数和最多两处表格位置汇总；所有完整诊断与内部结构仍由 --profile full 显式获取，不静默改变程序 full 协议。
 
-新增 OOXML 工作表引用链图表的标题、轴标题、系列名、分类和保存点；隐藏对象/孤立部件/外链不读，工作表隐藏状态保留。缺缓存/稀疏点不补值、不重算。BIFF图表、独立图表表、图片内/一般绘图文字和版式仍明确未覆盖。常规内容含所有已读保存单元格，包括隐藏行/表，不冒充屏幕渲染。该轮旧摘要与单元格分页不附图表；当前默认内容页及 `--content-page` 可续读图表，完整内容使用 `--all-content`。
+新增 OOXML 工作表引用链图表的标题、轴标题、系列名、分类和保存点；隐藏对象/孤立部件/外链不读，工作表隐藏状态保留。缺缓存/稀疏点不补值、不重算。BIFF图表、独立图表表、图片内文字、一般绘图文字和版式在该轮未覆盖。当前版本可另读受支持的文本框。常规内容含所有已读保存单元格，包括隐藏行/表，不冒充屏幕渲染。该轮旧摘要与单元格分页不附图表；当前默认内容页及 `--content-page` 可续读图表，完整内容使用 `--all-content`。
 
 本轮证据与平台边界见 [内容与图表验收](../maintenance/et/visible-content-20261116.md)。
 

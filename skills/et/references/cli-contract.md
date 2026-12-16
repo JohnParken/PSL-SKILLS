@@ -4,6 +4,13 @@
 
 概况中的 `diagnostic_summary.value_read_summary` 与 `next_action` 仅在确认元数据缺口、声明表值完整且无缺失或错误公式缓存时提示按保存值继续。仍保留 partial 与退出码 3。概况不能直接用于计算。
 
+## 目录
+
+- 入口、全量计算入口、内容 profile 与迁移、CLI 连续执行提示
+- read 输入输出、metadata 输入输出、版本与兼容策略
+- 完整读取的输出预算与文件输出、报文编码、维护验证
+- 显式最终文件导出、独立解析期分页接口、配对安装的内存交接接口与可选的按范围交接
+
 ## 入口
 
 标准读取与外部编排共用 `<skill-root>/scripts/et_cli.py`；实际解析仍由原read_et实现，旧read_et API保留；run/read_et.py CLI 默认改为有界内容页，完整内容显式使用 --all-content，原输出显式使用 --profile full。先按主入口完成环境自检。
@@ -22,7 +29,7 @@ capabilities为普通JSON：skill=et、interface_version=1、operations=[read,me
 
 ## 内容 profile 与迁移
 
-`run`/`read_et.py` 默认 `--profile content`，返回 `et_content_page_v1` 有界页；显式 `--all-content` 或 `--output` 才返回/写入完整 `et_content_v1` 和 `source_schema_version`，不冒充原工作簿 schema。投影 revision 3 保留保存值/类型/缓存风险、数字解释、合并、批注/链接文字、OOXML工作表引用图表的标题/系列/保存点和源覆盖。诊断按代码/次数及最多两处表格位置汇总，full 保留原始诊断；内部样式/偏移/重复assessment省略。图表缓存不重算、不填缺点，不读取隐藏图表对象或孤立部件；隐藏工作表状态仍返回。BIFF图表语义、独立图表表、图片/一般绘图文字未提取；完整 content 输出的 `content_scope` 可核对范围。完整证据和旧 CLI 消费者加 `--profile full`；程序 API 与下述 read/metadata 协议仍默认 full，不改变 v1 提供方契约。
+`run`/`read_et.py` 默认 `--profile content`，返回 `et_content_page_v1` 有界页；显式 `--all-content` 或 `--output` 才返回/写入完整 `et_content_v1` 和 `source_schema_version`，不冒充原工作簿 schema。投影 revision 4 保留保存值/类型/缓存风险、数字解释、合并、批注/链接文字、OOXML工作表引用图表的标题/系列/保存点和源覆盖。诊断按代码/次数及最多两处表格位置汇总，full 保留原始诊断；内部样式/偏移/重复assessment省略。图表缓存不重算、不填缺点，不读取隐藏图表对象或孤立部件；隐藏工作表状态仍返回。BIFF图表语义、独立图表表、图片/一般绘图文字未提取；完整 content 输出的 `content_scope` 可核对范围。完整证据和旧 CLI 消费者加 `--profile full`；程序 API 与下述 read/metadata 协议仍默认 full，不改变 v1 提供方契约。
 
 BIFF content 在解析阶段不生成一般元数据 payload_hex，Font 仍供内部富文本校验；预算按原字节计算，安全扫描与诊断不变。它不是完全省去绘图/样式解码；OOXML/文本主要是输出投影，未声明解析峰值内存改进。内容投影不可交给原 schema 消费方。`--all-content --compact` 对 content 无额外改变，full 保留旧精简/预算降级；content 超预算直接失败。`--output` 清单附 `output_projection`，文件可含 content 或 full，按文件 schema 判读。
 
@@ -98,3 +105,9 @@ UTF-8 JSON；进程流每行一个完整报文，不将大数据打印到模型�
 受信任只读安装的 `<skill-root>/scripts/read_et.py` 公开 `ET_TRANSFER_VERSION=1` 和 `transfer_values(data, source, limit)`。接收原件 bytes、来源名称及字节上限，返回完整提取 JSON 的 UTF-8 bytes。保留 partial、诊断、类型及缓存语义，解析或资源错误停止。由同一受信任安装根下的 XLSX 交付入口显式调用，禁止从任务目录加载代码。安装时可同步修改目录名和标头 name。随包 `<skill-root>/scripts/skill_identity.json` 声明稳定身份 psl.spreadsheet.et 和 spreadsheet.et.transfer v1。仅供可信只读安装下发现，不是授权凭据。
 
 完整读取临时交接使用 `et_cli.py run 来源.et --profile full --output-temp 来源.json`，返回 et_temporary_read_v1、摘要及 cleanup_manifest。最后一次消费后若尚未清理，执行 `et_cli.py run --cleanup 清单名`。不要将其用作最终文件交付。
+
+### 可选的按范围交接
+
+`ET_SELECTION_VERSION=1` 提供 `transfer_selected_values(data, source, limit, requests)`。调用方仅允许受信任的同根配对入口。请求为 1 至 16 个不同表的数组，每项使用 `sheet` 和明确的 `headers`，或 `sheet` 和 `range`，首行表头的汇总可再传 `physical` 指定键列和指标列。原件存在可定位值缺口时返回带 `selection_coverage` 的局部结果，包括原件 SHA-256、原请求、已核实列和范围、原件格数与遗漏记录数。保留原件 partial 和缺口摘要。未能核实即拒绝，正常完整来源沿用原协议。外部 JSON、预览页和摘要不能发起局部授权。
+
+可选 `ET_FILTER_VERSION=1` 支持表头请求附带 `filters` 数组。每项为列名、比较符和目标值的三元数组，数值用 `{"decimal":"100"}`，字符串和布尔值保持原类型。仅用于单表单输出且无联查的筛选，完整核验条件列，保留被排除行的条件值。使用方按原条件复核排除行数与排序后的行号摘要。整本复制不适用。

@@ -24,7 +24,7 @@
 | BIFF8 rich SST及Continue | 文字+原始格式run信息，partial | 仅合成；字符编码与run续段分开，不应用字体布局；phonetic ExtRst 另保留原始字节且未解码 |
 | BIFF8共享/数组公式 | 各单元格保存的缓存+组范围/锚点，partial；真实 WPS 的 cUse=0 作为未指定变体保留并诊断 | 合成回归 + 1 份宁夏公开 ET 真实变体；不恢复表达式、不重算，不将锚点缓存广播；组语义/使用次数未认证 |
 | BIFF8 零尾缀/非标准容器头 | 有效扇区前缀与保存值照常读取，尾缀/头差异记 issue | 2 份真实 Excel-97 零尾 BIFF8 原件已 partial 可读；其余生产者未验证 |
-| BIFF8 已知非值元数据损坏 | 合并、公式组、条件格式/验证、HLink、Note 等损坏保留 issue 与原始证据，保存单元格仍读取；不单独设置值遗漏，值覆盖可为完整 | 合成元数据故障回归；未知记录/未知 OfficeArt/值承载记录仍保守标记不确定 |
+| BIFF8 已知非值元数据损坏 | 合并、公式组、条件格式/验证、HLink、Note 等损坏保留 issue 与原始证据，保存单元格仍读取；不单独设置值遗漏，值覆盖可为完整 | 合成元数据故障回归；通过边界验证的绘图扩展与样式回退不单独影响保存值。未知 BIFF 记录、边界不明的绘图及漏读值仍标记不确定 |
 | BIFF8 Note 批注 | `sheets[].comments` 返回已确认链的单元格、作者与纯文字；原始记录与 `note_drawings` 证据保留 | 仅合成 note 链回归；不渲染气泡，显示属性与完整格式未验证 |
 | BIFF8 HLink/HLinkTooltip 超链接 | `sheets[].hyperlinks` 返回 ref、display、target、location、tooltip 等只读元数据，目标不解析/不跟随；OLE moniker 保留有界原始证据 | 仅合成 BIFF8 回归；无真实 WPS 超链接原件对照 |
 | OOXML电子表格及ISO日期类型d | Strict/Transitional保存值、缓存、合并、原始日期字符串 | 仅合成及 5 份真实 xlsx 的读取回归；日期不转serial，复杂样式unknown，扩展关系不读取 |
@@ -40,6 +40,8 @@
 不再提供 strict/legacy 读取策略：所有公开入口默认内容优先容错。CFB 头 CLSID 为零、已观察的 Excel WorksheetClass GUID、其他非零 GUID、任意 minor version、非零保留字节或 v4 填充均不阻止读取，改为记录 `nonstandard_header_clsid`、`cfb_nonstandard_minor_version`、`cfb_nonzero_reserved_header`、`cfb_nonzero_header_padding` 等 issue；major/sector、FAT/MiniFAT 分配链及加密检查不变。旧 `--compatibility` 参数仅作为 no-op 接受并附 `compatibility_option_ignored`。历史 strict/legacy 语义只保留在历史兼容说明 (`<skill-root>/references/biff8-readonly.md#observed-legacy-compatibility`) 中，不代表当前行为。
 
 ## 预算与输出
+
+默认恢复沿用原有安全和资源限制。恢复报告记录处理动作及剩余值风险。原始证据按预算保留，无法解析的内容不补零、不重算，不从未绑定工作表推测业务归属。
 
 统一输入 32MiB，非阻塞普通文件打开，fstat 预算后读取并复核变化。CFB 用户流 32MiB、聚合流 32MiB、目录 4096、深度 32；超预算按已校验前缀截断或拒绝并附 issue，FAT/MiniFAT 链循环、交叉引用与越界仍拒绝。
 

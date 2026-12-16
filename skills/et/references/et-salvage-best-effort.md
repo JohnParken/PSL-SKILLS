@@ -19,7 +19,7 @@
 
 ## 覆盖语义与使用限制
 
-有可靠单元格结果但覆盖不完整时，状态为 `partial`（退出码 3），`cell_value_coverage` 标记为 `unverified_due_to_best_effort_salvage` 或等价保守值，`omissions_affect_cell_values=true`。**不能把这类结果直接用于财务结算、自动对账、交易决策或任何依赖完整单元格范围的程序。** 只做人工初步阅读；重要值应与独立 WPS/Excel 软件或可信原始台账对比。未知记录可能存储尚不认识的单元格值、计算结果或关系，因此即使未报错也可能遗漏数据。
+有可靠单元格结果但覆盖不完整时，状态为 `partial`（退出码 3），`cell_value_coverage` 标记为 `unverified_due_to_best_effort_salvage` 或等价保守值，`omissions_affect_cell_values=true`。**不能把这类结果直接用于财务结算、自动对账、交易决策或任何依赖完整单元格范围的程序。** 全局风险未排除时只做人工初步阅读。局部统计可从原件重新执行 `compute`，仅在所需范围全部核实且计算为 `ok` 时使用该范围结果。重要值应与独立 WPS/Excel 软件或可信原始台账对比。未知记录可能存储尚不认识的单元格值、计算结果或关系，因此即使未报错也可能遗漏数据。
 
 ## 必须保留的不可恢复边界
 

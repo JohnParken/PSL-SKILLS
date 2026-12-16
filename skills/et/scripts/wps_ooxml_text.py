@@ -5,6 +5,7 @@ OOXML ``_xHHHH_`` escapes are decoded exactly once while plain XML text remains
 unchanged. The reader owns the workbook-wide retained-text budget and returns
 the truncated value so callers cannot keep unbudgeted cell text.
 """
+from et_value_integrity import ValueGaps
 from wps_ooxml import split_tag
 from wps_ooxml_escape import decode_ooxml_text
 from wps_rich_text import MAX_SEGMENTS, ooxml_run_font
@@ -34,6 +35,8 @@ class TextReader:
         self.limit = MAX_TEXT
         self.text_limited = False
         self.uncertain = False
+        self.value_gaps = ValueGaps()
+        self.incomplete_strings = set()
         self.display_text = 0
         self.display_limit = MAX_DISPLAY_TEXT
         self.display_limited = False
@@ -80,7 +83,7 @@ class TextReader:
             self.report.add('string_length_limit_reached', kept_chars=MAX_CELL_TEXT,
                             declared_chars=len(raw), cell=ref)
             if value_affects_cells:
-                self.uncertain = True
+                self.value_gaps.mark(sheet, 'string_length_limit_reached', ref)
             raw = raw[:MAX_CELL_TEXT]
         if self.text_limited:
             self.report.add('text_limit_reached', 'Further cell text is not retained',
@@ -105,6 +108,7 @@ class TextReader:
         run_tag = lambda name: '{' + run_namespace + '}' + name
         if (node.text or '').strip():
             self.report.add('string_raw_text_not_interpreted', element=str(node.tag)[:120])
+        incomplete = False
         pieces = []
         raw_parts = []
         sequences = 0
@@ -138,7 +142,7 @@ class TextReader:
                     self.report.add('string_text_container_not_interpreted',
                                     element=str(child.tag)[:120])
                     if value_affects_cells:
-                        self.uncertain = True
+                        incomplete = True
                 text = decoded_text(child.text or '')
                 pieces.append(text)
                 if segments is not None:
@@ -158,7 +162,7 @@ class TextReader:
                             self.report.add('string_text_container_not_interpreted',
                                             element='rich run text')
                             if value_affects_cells:
-                                self.uncertain = True
+                                incomplete = True
                         run_text.append(decoded_text(sub.text or ''))
                     elif sub_name != 'rPr':
                         self.report.add('rich_string_element_not_interpreted',
@@ -175,6 +179,8 @@ class TextReader:
                                 element=str(child.tag)[:120])
         text = ''.join(pieces)
         formatting = {}
+        if incomplete:
+            formatting['incomplete_text'] = True
         if raw_parts:
             raw = ''.join(raw_parts)
             encoding = {

@@ -18,6 +18,7 @@ import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from et_value_integrity import ValueGaps
 from wps_cfb import MAX_STREAM_BYTES, COMPATIBILITY_MODES
 from wps_biff8_charts import CHART_POLICIES
 from wps_biff8_globals import (COMMON_END, PALETTE_COLOR_COUNT,
@@ -133,6 +134,7 @@ class Reader(GlobalSubstreamMixin, ResultAssemblyMixin):
         self.salvage_issues = {}
         self.salvage_data_uncertain = False
         self.omissions_affect_cell_values = False
+        self.value_gaps = ValueGaps()
         self.missing_formula_cache = False
         self.omitted_cell_records = 0
         self.structured_row_count = 0

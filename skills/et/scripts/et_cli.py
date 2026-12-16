@@ -79,6 +79,7 @@ def main():
         parser.error('Unexpected arguments')
     if args.command == 'capabilities':
         print(json.dumps({'protocol': PROTOCOL, 'interface_version': 1, 'skill': 'et',
+                          'et_selection_version': 1, 'et_filter_version': 1, 'text_boxes_in_content': True,
                           'operations': ['read', 'metadata'], 'metadata_schema': 'workbook_metadata_v1', 'result': 'full_original_extraction', 'max_frame_bytes': MAX_FRAME}), flush=True)
         return 0
     identity = None

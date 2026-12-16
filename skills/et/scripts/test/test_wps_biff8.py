@@ -259,7 +259,12 @@ class BiffTests(unittest.TestCase):
                 out=parse_stream(workbook([payload]))
                 self.assertEqual(out['status'],'partial')
                 self.assertIn(code,issue_codes(out))
-                self.assertTrue(out['omissions_affect_cell_values'])
+                if code == 'xf_index_out_of_range_fallback':
+                    self.assertFalse(out['omissions_affect_cell_values'])
+                    self.assertEqual(out['omitted_cell_records'], 0)
+                    self.assertTrue(out['sheets'][0]['cells']['A1']['style_fallback_applied'])
+                else:
+                    self.assertTrue(out['omissions_affect_cell_values'])
         result=parse_stream(workbook(extra_global=rec(0x7777,b'x')))
         self.assertEqual(result['status'],'partial')
         self.assertIn('unknown_biff_record_salvaged',issue_codes(result))

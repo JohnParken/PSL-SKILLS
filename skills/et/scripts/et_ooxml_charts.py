@@ -7,13 +7,10 @@ from decimal import Decimal, InvalidOperation
 
 from wps_ooxml import (fromstring, read_part, relationships, rels_path, split_tag,
                        is_security_error)
+from et_ooxml_shapes import DRAW_NS, TEXT_NS, ShapeContent
 
 CHART_NS = {'http://schemas.openxmlformats.org/drawingml/2006/chart',
             'http://purl.oclc.org/ooxml/drawingml/chart'}
-DRAW_NS = {'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',
-           'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing'}
-TEXT_NS = {'http://schemas.openxmlformats.org/drawingml/2006/main',
-           'http://purl.oclc.org/ooxml/drawingml/main'}
 REL_NS = {'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
           'http://purl.oclc.org/ooxml/officeDocument/relationships'}
 MAX_CHARTS, MAX_POINTS, MAX_TEXT = 256, 100000, 2 * 1024 * 1024
@@ -41,6 +38,8 @@ class ChartContent:
         self.package, self.budget, self.report = package, budget, report
         self.used_parts = used_parts
         self.charts = self.points = self.text = self.records = 0
+        self.shape_content = ShapeContent(report)
+        self.text_boxes = []
 
     def allocate(self):
         self.records += 1
@@ -204,6 +203,7 @@ class ChartContent:
 
     def worksheet(self, root, relations, sheet):
         result = []
+        self.text_boxes = []
         for node in root:
             if split_tag(node.tag)[1] != 'drawing' or split_tag(node.tag)[0] not in {
                     'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
@@ -225,6 +225,7 @@ class ChartContent:
                         'twoCellAnchor', 'oneCellAnchor', 'absoluteAnchor'):
                     self.report.add('chart_anchor_not_read', sheet=sheet)
                     continue
+                self.text_boxes.extend(self.shape_content.anchor(anchor, path, sheet))
                 hidden = any(_is(item, 'cNvPr', DRAW_NS) and item.get('hidden') in ('1', 'true')
                              for item in anchor.iter())
                 for ref in anchor.iter():

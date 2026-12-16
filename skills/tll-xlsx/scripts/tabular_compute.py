@@ -521,7 +521,7 @@ def render_pivot(rows, spec, columns, metrics, formats):
                                 if row + col in cross else None for col in second]} for row in first]}
 
 
-def _row_products(rows, columns, products):
+def _row_products(rows, columns, products, audit=None):
     """Evaluate exact row products before aggregation, never multiply two totals."""
     require(isinstance(products, dict) and len(products) <= 16, 'Expected up to 16 product columns')
     require(len(rows) * len(products) <= MAX_POSITIONS, 'Product expansion exceeds position budget')
@@ -529,16 +529,20 @@ def _row_products(rows, columns, products):
         require(isinstance(label, str) and label.strip() and label not in columns, 'Expected a new product name')
         operands = labels(fields_used, columns)
         require(len(operands) == 2, 'Each product needs two distinct numeric columns')
+        source_fields = audit.product_operands(label, operands) if audit else None
         with localcontext(Context(prec=4096)) as context:
             context.traps[Inexact] = True
             for row in rows:
+                if audit and audit.missing_product(row, source_fields):
+                    row[label] = None
+                    continue
                 left, right = (row[field] for field in operands)
                 require(type(left) in (int, Decimal) and type(right) in (int, Decimal), 'Product operands must be numeric')
                 row[label] = decimal_value(left) * decimal_value(right)
         columns.add(label)
 
 
-def compute(query, load):
+def compute(query, load, *, audit=None):
     """Evaluate the full declared selection once and retain source diagnostics."""
     fields(query, ('schema_version', 'sources', 'from', 'aggregates'),
            ('lookups', 'where', 'date_buckets', 'group_by', 'derived', 'top_n', 'order_by',
@@ -570,12 +574,16 @@ def compute(query, load):
         dimension_types = sources[spec['source']].get('types', {})
         column_types.update({alias: dimension_types[column] for alias, column in spec['select'].items() if column in dimension_types})
     buckets = add_buckets(rows, columns, bucket_specs)
-    if 'where' in query:
-        predicate = prepare_condition(query['where'], columns, column_types=column_types)
+    predicate = prepare_condition(query['where'], columns, column_types=column_types) if 'where' in query else None
+    if audit is not None:
+        rows = audit.select(query, rows, physical_rows, predicate, diagnostics)
+    elif predicate:
         rows = [row for row in rows if predicate(row)]
-    _row_products(rows, columns, query.get('row_products', {}))
+    _row_products(rows, columns, query.get('row_products', {}), audit)
     groups = labels(query.get('group_by', []), columns)
     metrics = prepare_metrics(query['aggregates'], columns, column_types=column_types)
+    if audit is not None:
+        audit.assess(query, rows, metrics, diagnostics, columns)
     records = [{'group': dict(zip(groups, (value for _, value in key))),
                 'values': aggregates(members, metrics), 'row_count': len(members)}
                for key, members in group_rows(rows, groups).items()]
@@ -632,4 +640,6 @@ def compute(query, load):
         result['display_decimals'] = places
     if 'pivot' in query:
         result['pivot'] = render_pivot(rows, query['pivot'], columns, metrics, formats)
+    if audit is not None:
+        audit.finish(query, result)
     return result

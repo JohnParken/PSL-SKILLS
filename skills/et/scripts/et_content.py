@@ -1,14 +1,15 @@
 """Content-first model output; diagnostic/raw contracts remain in --profile full."""
+import json
 import re
 
 A1_REF_RE = re.compile(r'([A-Z]{1,3})([1-9][0-9]{0,6})')
 
 ROOT_KEYS = ('status', 'partial', 'format', 'date_system', 'cell_value_coverage',
-             'omissions_affect_cell_values', 'sheet_coverage', 'cell_count',
+             'omissions_affect_cell_values', 'value_integrity', 'recovery_summary', 'sheet_coverage', 'cell_count',
              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'issues_truncated',
              'encoding', 'encoding_source', 'encoding_declaration_verified')
 SHEET_KEYS = ('name', 'hidden_state', 'read_status', 'substream_type', 'merges',
-              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'charts')
+              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'charts', 'text_boxes')
 CELL_KEYS = ('type', 'value', 'cache_status', 'text_truncated', 'coordinates_verified',
              'coordinate_semantics', 'coordinate_basis', 'coordinate_verified', 'raw_value',
              'display_text', 'formula_text', 'error', 'error_code')
@@ -46,7 +47,8 @@ def _issues(result):
             entry['message'] = str(issue['message'])[:240]
         for key in ('cell_value_impact', 'severity'):
             if key in issue:
-                entry[key] = issue[key]
+                previous = entry.get(key, issue[key])
+                entry[key] = previous if previous == issue[key] else 'mixed'
         samples = [issue, *issue.get('samples', [])]
         for sample in samples:
             if not isinstance(sample, dict):
@@ -57,6 +59,15 @@ def _issues(result):
                 if location not in locations and len(locations) < 2:
                     locations.append(location)
     return list(grouped.values())
+
+
+def _attach_issues(output, source):
+    """Keep every code, count and risk flag when verbose details crowd out the data."""
+    issues = _issues(source)
+    if len(json.dumps(issues, ensure_ascii=False, separators=(',', ':')).encode('utf-8')) > 8192:
+        issues = [_pick(item, ('code', 'count', 'severity', 'cell_value_impact')) for item in issues]
+        output['issue_details_omitted'] = True
+    output['issues'] = issues
 
 
 def _cell(cell):
@@ -157,8 +168,8 @@ def summarize_source_context(source):
     if not isinstance(source, dict):
         return source
     summary = _pick(source, ('status', 'partial', 'schema_version', 'cell_value_coverage',
-                             'omissions_affect_cell_values', 'date_system', 'producer_verified'))
-    summary['issues'] = _issues({'issues': source.get('issues', [])})
+                             'omissions_affect_cell_values', 'value_integrity', 'recovery_summary', 'date_system', 'producer_verified'))
+    _attach_issues(summary, source)
     diagnostics = source.get('diagnostics')
     if isinstance(diagnostics, list) and diagnostics:
         seen = []
@@ -315,6 +326,8 @@ def _value_read_summary(result, projected_sheets, opaque_charts):
         and cell_values_complete
         and chart_gap_count == 0
         and not chart_issue_gaps
+        and not any('drawing_text' in str(issue.get('code')) for issue in result.get('issues', []) if isinstance(issue, dict))
+        and not any(box.get('text_truncated') for sheet in projected_sheets for box in sheet.get('text_boxes', []))
         and non_worksheet_sheets == 0
         and result.get('issues_truncated') is not True
     )
@@ -335,7 +348,7 @@ def project_content(result):
         return result
     output = _pick(result, ROOT_KEYS)
     output.update(schema_version='et_content_v1', source_schema_version=result.get('schema_version'))
-    output['issues'] = _issues(result)
+    _attach_issues(output, result)
     output['sheets'] = []
     for sheet in result.get('sheets', []):
         selected = _pick(sheet, SHEET_KEYS)
@@ -361,9 +374,13 @@ def project_content(result):
         'charts': 'referenced_worksheet_OOXML_chart_titles_series_and_saved_caches',
         'not_rendered': True,
         'formula_cache_freshness': 'unverified' if summary['formula_cells'] > 0 else 'no_formula_cells',
-        'not_extracted': ['image_text', 'drawing_text', 'BIFF_chart_semantics',
+        'not_extracted': ['image_text', 'unsupported_drawing_text', 'BIFF_chart_semantics',
                           'standalone_chart_sheets', 'chart_layout_and_extensions'],
     }
+    box_count = sum(len(sheet.get('text_boxes', [])) for sheet in output['sheets'])
+    if box_count:
+        summary['text_boxes'] = box_count
+        output['content_scope']['text_boxes'] = 'stored_drawing_text_separate_from_cells'
     if opaque_charts:
         output['chart_gaps'] = [{'status': 'not_extracted', 'count': len(opaque_charts),
                                  'reason': 'BIFF chart semantics are not decoded; not absent'}]

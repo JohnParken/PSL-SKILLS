@@ -9,6 +9,8 @@ stable ``biff8_readonly_v1`` result. Nothing is executed or written back.
 from wps_biff8_errors import ResourceLimitError
 from wps_biff8_globals import COMMON_END
 from wps_biff8_sheet import parse_sheet, scan_substream_end, skeleton_sheet
+from et_biff_recovery import (isolated_worksheet_segments,
+                              recover_worksheet_offsets)
 from wps_numeric import interpret_cell_number
 from wps_rich_text import attach_biff_segments
 
@@ -26,11 +28,25 @@ class ResultAssemblyMixin:
                         'message': 'Multiple BoundSheet8 records share one '
                                    'substream offset; later duplicates are '
                                    'represented as skipped sheets.'})
-        physical = sorted(bounds, key=lambda item: item['offset'])
+        recovered_offsets = recover_worksheet_offsets(
+            self.records, bounds, global_end)
+        physical = sorted(
+            bounds,
+            key=lambda item: (recovered_offsets.get(id(item), item['offset']),
+                              item['offset']))
         position = min(global_end, len(self.records))
         sheets = {}
         for bound in physical:
             target = offset_index.get(bound['offset'])
+            recovered_offset = None
+            result_bound = bound
+            if target is None:
+                recovered_offset = recovered_offsets.get(id(bound))
+                if recovered_offset is not None:
+                    target = offset_index.get(recovered_offset)
+                    if target is not None:
+                        result_bound = {**bound,
+                                        'recovered_offset': recovered_offset}
             if target is None:
                 self.issue({'code': 'worksheet_offset_unmatched',
                             'sheet': bound['name'],
@@ -38,7 +54,7 @@ class ResultAssemblyMixin:
                             'message': 'BoundSheet8 offset does not match a '
                                        'framed record boundary; the sheet is '
                                        'represented without cells.'})
-                self.omissions_affect_cell_values = True
+                self.value_gaps.mark(bound['name'], 'worksheet_not_read')
                 sheets[bound['name']] = skeleton_sheet(bound,
                                                        'offset_unmatched')
                 continue
@@ -57,10 +73,20 @@ class ResultAssemblyMixin:
                             'message': 'Worksheet substream offset overlaps an '
                                        'already consumed substream; the sheet '
                                        'is represented without cells.'})
-                self.omissions_affect_cell_values = True
+                self.value_gaps.mark(bound['name'], 'worksheet_not_read')
                 sheets[bound['name']] = skeleton_sheet(bound,
                                                        'offset_overlap')
                 continue
+            if recovered_offset is not None:
+                self.issue({'code': 'worksheet_offset_recovered',
+                            'sheet': bound['name'],
+                            'declared_offset': bound['offset'],
+                            'recovered_offset': recovered_offset,
+                            'message': 'A unique, complete worksheet BOF..EOF '
+                                       'substream was found exactly one byte '
+                                       'from the declared BoundSheet8 offset.'})
+                self.value_gaps.note('worksheet_offset_recovered',
+                                     bound['name'])
             if not hasattr(self, '_used_offsets'):
                 self._used_offsets = set()
             self._used_offsets.add(target)
@@ -74,22 +100,22 @@ class ResultAssemblyMixin:
                      'record_offset': self.records[target][0]
                      if target < len(self.records) else None})
                 self.issue({'code': substream_type + '_substream_skipped',
-                            'sheet': bound['name'],
-                            'sheet_type_raw': bound.get('sheet_type_raw'),
-                            'record_offset': bound['offset'],
+                            'sheet': result_bound['name'],
+                            'sheet_type_raw': result_bound.get('sheet_type_raw'),
+                            'record_offset': result_bound['offset'],
                             'message': 'Non-worksheet BoundSheet8 substream '
                                        'retained raw and skipped; no content '
                                        'is loaded or executed.'})
                 known_non_cell = substream_type in ('macro', 'chart', 'vba')
                 if not known_non_cell:
-                    self.omissions_affect_cell_values = True
+                    self.value_gaps.mark(bound['name'], 'worksheet_not_read')
                 sheets[bound['name']] = skeleton_sheet(
-                    bound, substream_type,
+                    result_bound, substream_type,
                     read_status='not_applicable' if known_non_cell else 'not_read')
                 position = stop
                 continue
             try:
-                sheet, position = parse_sheet(self, target, bound)
+                sheet, position = parse_sheet(self, target, result_bound)
             except ResourceLimitError:
                 raise
             sheets[bound['name']] = sheet
@@ -138,7 +164,33 @@ class ResultAssemblyMixin:
         return sheets
 
     def _retain_unbound(self, records_slice, scope, code, message):
-        for record in records_slice:
+        isolated = isolated_worksheet_segments(records_slice)
+        cursor = 0
+        for start, end in isolated:
+            for record in records_slice[cursor:start]:
+                self.salvage_record(record, scope, code=code,
+                                    message=message)
+            first_offset = records_slice[start][0]
+            last_record = records_slice[end - 1]
+            label = 'UnboundWorksheet@' + str(first_offset)
+            for record in records_slice[start:end]:
+                self.salvage_record(
+                    record, scope, name='UnboundWorksheetOpaque',
+                    code='unbound_worksheet_record_retained',
+                    message='Complete unbound worksheet records retained raw; '
+                            'no declared sheet identity was inferred.',
+                    may_affect_cell_values=False)
+            self.issue({'code': 'unbound_worksheet_isolated',
+                        'sheet': label,
+                        'record_offset': first_offset,
+                        'end_offset': last_record[0] + 4
+                        + len(last_record[2]),
+                        'message': 'A complete ordinary worksheet substream '
+                                   'without a unique declared sheet identity '
+                                   'was isolated and retained raw.'})
+            self.value_gaps.note('unbound_worksheet_isolated', label)
+            cursor = end
+        for record in records_slice[cursor:]:
             self.salvage_record(record, scope, code=code, message=message)
 
     # -- post processing ---------------------------------------------------
@@ -161,7 +213,7 @@ class ResultAssemblyMixin:
         self.rich_fonts = rich_fonts
         for sheet in sheets.values():
             for cell in sheet['cells'].values():
-                if cell['type'] != 'number' or date_system == 'unknown':
+                if cell['type'] != 'number' or date_system == 'unknown' or cell.get('style_fallback_applied'):
                     continue
                 try:
                     style = self.styles[cell['xf_index']]
@@ -184,8 +236,9 @@ class ResultAssemblyMixin:
         # Coverage is explicit parser state, not a projection of the bounded
         # diagnostics list: issue truncation must not hide missing caches or
         # value omissions from the result contract.
-        uncertain = (self.salvage_data_uncertain
-                     or self.omissions_affect_cell_values)
+        global_risk = bool(self.salvage_data_uncertain or self.omissions_affect_cell_values
+                           or (self.missing_formula_cache and not self.value_gaps.caches))
+        uncertain = global_risk or self.value_gaps.other
         missing_cache = self.missing_formula_cache
         status = ('partial' if (self.issues or uncertain or missing_cache)
                   else 'ok')
@@ -213,6 +266,7 @@ class ResultAssemblyMixin:
                 'missing_formula_caches' if missing_cache else
                 'complete_within_declared_sheets'),
             'omissions_affect_cell_values': uncertain or missing_cache,
+            **self.value_gaps.report(global_risk),
             'biff_parsed': True,
             'sheet_coverage': sheet_coverage,
             'chart_policy': self.chart_policy,

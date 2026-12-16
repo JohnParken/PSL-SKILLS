@@ -6,6 +6,7 @@ import json
 import re
 from types import SimpleNamespace
 
+from et_value_integrity import check_selection
 from wps_access import ParseError
 from wps_biff8_headers import address, column_name, reconstruct
 
@@ -38,7 +39,7 @@ def validate_query(query, allowed):
 
 def source_context(result):
     return {name: deepcopy(result[name]) for name in ('status', 'partial', 'schema_version', 'issues', 'diagnostics', 'reading_assessment',
-            'cell_value_coverage', 'omissions_affect_cell_values', 'date_system', 'producer_verified') if name in result}
+            'cell_value_coverage', 'omissions_affect_cell_values', 'value_integrity', 'recovery_summary', 'date_system', 'producer_verified') if name in result}
 
 
 def number(value):
@@ -240,9 +241,11 @@ def extract_table(result, query):
             filled += 1
     rows = [{'source_row': row, 'cells': {col: cells[col + str(row)] for col in columns}}
             for row in range(data_first_row, last_row + 1) if row not in excluded]
-    return {'columns': columns, 'rows': rows, 'header': header, 'merges': merges,
+    integrity = check_selection(result, sheet, (first_row, first_col, last_row, last_col))
+    return {'columns': columns, 'rows': rows, 'header': header, 'merges': merges, 'range_integrity': integrity,
             'merge_issues': merge_issues,
             'data_first_row': data_first_row, 'selected_positions': len(cells),
             'input_rows': last_row - data_first_row + 1, 'excluded_source_rows': sorted(excluded),
+            'header_states': count_states(cells[col + str(row)] for row in range(first_row, data_first_row) for col in columns),
             'state_counts': count_states(cells.values()), 'filled_text_positions': filled,
             'formula_policy': formula_policy, 'merge_policy': merge_policy}

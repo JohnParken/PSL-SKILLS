@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from et_duplicates import signature
 from wps_access import ParseError, read_input
 from wps_cfb import MAX_FILE_BYTES
 from wps_ooxml_sheet import read_bytes as read_sheet_bytes
@@ -23,16 +24,21 @@ class CellWindow(dict):
 
     def __init__(self, window, name):
         super().__init__()
-        self.seen = set()
+        self.signatures = {}
         self.window = window
         self.name = name
         self.total = 0
 
     def __contains__(self, ref):
-        return ref in self.seen
+        return ref in self.signatures
 
     def __setitem__(self, ref, item):
-        self.seen.add(ref)
+        duplicate = ref in self.signatures
+        self.signatures[ref] = signature(item)
+        if duplicate:
+            if dict.__contains__(self, ref):
+                super().__setitem__(ref, item)
+            return
         self.total += 1
         self.window.source_total += 1
         if self.window.sheet is not None and self.name != self.window.sheet:
@@ -83,7 +89,7 @@ def read_page(data, *, sheet=None, page_size=100, cursor=None, max_bytes=1048576
     if sheet is not None and (not isinstance(sheet, str) or not 1 <= len(sheet) <= 31):
         page_error('sheet must be a nonempty exact worksheet name of at most 31 characters')
     digest = hashlib.sha256(data).hexdigest()
-    binding = hashlib.sha256(encoded([SCHEMA, REVISION, sheet, page_size]).encode('utf-8')).hexdigest()
+    binding = hashlib.sha256(encoded([SCHEMA, REVISION, sheet, page_size, 'business_recovery_v1']).encode('utf-8')).hexdigest()
     start = 0
     if cursor is not None:
         try:
@@ -134,7 +140,7 @@ def read_page(data, *, sheet=None, page_size=100, cursor=None, max_bytes=1048576
     if end < total:
         next_cursor = base64.urlsafe_b64encode(encoded([digest, binding, end]).encode('utf-8')).decode('ascii')
     retained = ('status', 'partial', 'issues', 'issues_truncated', 'cell_value_coverage',
-                'omissions_affect_cell_values', 'text_budget', 'date_system', 'conformance',
+                'omissions_affect_cell_values', 'value_integrity', 'recovery_summary', 'text_budget', 'date_system', 'conformance',
                 'formulas_executed', 'external_links_followed', 'producer_verified')
     output = {key: result[key] for key in retained if key in result}
     output.update({

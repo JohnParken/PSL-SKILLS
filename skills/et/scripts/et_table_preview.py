@@ -42,7 +42,7 @@ def preview(result, query):
     partial = result['status'] == 'partial' or bool(table['merge_issues'])
     return {'schema_version': 'et_table_preview_v1', 'status': 'partial' if partial else 'ok', 'partial': partial,
             'preview_issues': table['merge_issues'],
-            'source': source_context(result), 'query': deepcopy(query), 'columns': table['columns'], 'rows': rows,
+            'range_integrity': table['range_integrity'], 'source': source_context(result), 'query': deepcopy(query), 'columns': table['columns'], 'rows': rows,
             'merges': [{**merge, 'anchor_in_page': merge['anchor'] in page_coordinates} for merge in table['merges']],
             'scope': {'sheet': query['sheet'], 'range': query['range'], 'merges_scope': 'entire selected rectangle',
                                                'selected_positions': table['selected_positions'],

@@ -5,6 +5,7 @@ from decimal import Context, Decimal, Inexact, ROUND_HALF_EVEN, localcontext
 
 from et_table_data import count_states, extract_table, need, number, source_context, validate_query
 from et_table_quality import quality_report
+from et_metric_quality import analysis_integrity
 
 MAX_GROUPS = 10000
 MAX_PREVIEW_ROWS = 10000
@@ -249,9 +250,10 @@ def analyze(result, query):
     if unavailable_groups:
         issues.append({'code': 'group_key_unavailable_rows_excluded', 'rows': unavailable_groups})
     source = source_context(result)
+    scopes = analysis_integrity(result, query, table, rows, metrics)
     partial = result['status'] == 'partial' or bool(issues)
     return {'schema_version': 'et_table_analysis_v1', 'status': 'partial' if partial else 'ok', 'partial': partial,
-            'source': source, 'query': deepcopy(query), 'analysis_issues': issues,
+            'metric_integrity': scopes, 'range_integrity': table['range_integrity'], 'source': source, 'query': deepcopy(query), 'analysis_issues': issues,
             'scope': {'sheet': query['sheet'], 'range': query['range'], 'data_first_row': table['data_first_row'],
                       'selected_positions': table['selected_positions'], 'formula_policy': table['formula_policy'],
                       'merge_policy': table['merge_policy'], 'filled_text_positions': table['filled_text_positions'],

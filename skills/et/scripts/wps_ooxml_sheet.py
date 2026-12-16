@@ -11,14 +11,15 @@ import re
 import zipfile
 import zlib
 
+from et_xml_recovery import recover_strings
 from wps_ooxml import (
     IssueLog, XmlBudget, _preflight, check_archive, content_types, fromstring, read_part,
-    relationships, rels_path, split_tag,
+    relationships, rels_path, split_tag, is_security_error,
 )
 from wps_ooxml_text import TextReader
 from wps_ooxml_worksheet import (
     MAIN_NAMESPACES, MAX_SST, STRICT, PackageEnv, SheetContext, WorkbookStyles,
-    coordinate, integer, is_main, load_part_xml, need, note_foreign_attributes,
+    coordinate, integer, is_main, need, note_foreign_attributes,
     read_worksheet, relationship_id,
 )
 
@@ -96,9 +97,21 @@ def _read_shared_strings(package, path, types, namespace, budget, report, text_r
     shared_formatting = []
     shared_encoding = []
     used_parts.add(path)
-    root = load_part_xml(package, path, budget, report, 'shared_strings_part_not_read')
-    if root is None:
+    repair = None
+    try:
+        raw = read_part(package, path)
+    except (ValueError, KeyError) as exc:
+        if is_security_error(exc) or (isinstance(exc, ValueError) and 'limit' in str(exc).lower()):
+            raise
+        report.add('shared_strings_part_not_read', part=path, reason=str(exc)[:120])
         return strings, shared_formatting, shared_encoding
+    try:
+        root = fromstring(raw, budget=budget)
+    except ValueError as exc:
+        root, repair = recover_strings(raw, exc, budget, fromstring)
+        if root is None:
+            report.add('shared_strings_part_not_read', part=path, reason=str(exc)[:120])
+            return strings, shared_formatting, shared_encoding
     root_namespace, root_local = split_tag(root.tag)
     if root_local != 'sst' or root_namespace not in MAIN_NAMESPACES:
         report.add('shared_strings_root_not_interpreted', element=str(root.tag)[:120])
@@ -110,7 +123,7 @@ def _read_shared_strings(package, path, types, namespace, budget, report, text_r
         report.add('shared_strings_content_type_mismatch', part=path,
                    content_type=str(content_type)[:120])
     entries = list(root)
-    for item in entries:
+    for ordinal, item in enumerate(entries):
         if not is_main(item, 'si'):
             report.add('shared_strings_element_not_interpreted',
                        element=str(item.tag)[:120])
@@ -119,12 +132,23 @@ def _read_shared_strings(package, path, types, namespace, budget, report, text_r
             report.add('shared_string_count_limit_reached', kept=MAX_SST,
                        declared=len(entries))
             break
+        if repair and ordinal == repair.lost_string:
+            strings.append(None)
+            shared_encoding.append(None)
+            continue
         text, formatting = text_reader.cell_text(item)
+        if formatting.pop('incomplete_text', False):
+            # Unreferenced SST entries do not represent worksheet cells.
+            text_reader.incomplete_strings.add(len(strings))
         encoding = formatting.pop('text_encoding', None)
         if formatting:
             shared_formatting.append({'sst_index': len(strings), **formatting})
         strings.append(text)
         shared_encoding.append(encoding)
+    if repair:
+        retained = len(strings) - strings.count(None)
+        report.add('shared_strings_recovered_partial', part=path, method=repair.action, retained=retained)
+        text_reader.value_gaps.note('shared_strings_recovered', count=retained)
     return strings, shared_formatting, shared_encoding
 
 
@@ -286,7 +310,7 @@ def _read_declared_worksheets(package, sheet_nodes, book_rels, workbook_styles,
         relationship = relationship_id(sheet)
         if relationship is None:
             report.add('worksheet_relationship_missing', sheet=name)
-            data_uncertain = True
+            text_reader.value_gaps.mark(name, 'worksheet_not_read')
             continue
         if relationship in used_sheet_relationships:
             report.add('duplicate_worksheet_relationship_retained', sheet=name,
@@ -296,17 +320,17 @@ def _read_declared_worksheets(package, sheet_nodes, book_rels, workbook_styles,
         if relation is None:
             report.add('worksheet_relationship_unknown', sheet=name,
                        relationship_id=str(relationship)[:120])
-            data_uncertain = True
+            text_reader.value_gaps.mark(name, 'worksheet_not_read')
             continue
         if relation.get('external') or relation.get('path') is None:
             report.add('worksheet_part_not_followed', sheet=name,
                        relationship_id=str(relationship)[:120])
-            data_uncertain = True
+            text_reader.value_gaps.mark(name, 'worksheet_not_read')
             continue
         if relation.get('kind') != 'worksheet':
             report.add('worksheet_relationship_kind_not_worksheet', sheet=name,
                        relationship_kind=str(relation.get('kind'))[:60])
-            data_uncertain = True
+            text_reader.value_gaps.mark(name, 'worksheet_not_read')
             continue
         sheet_part = relation['path']
         used_parts.add(sheet_part)
@@ -327,12 +351,15 @@ def _read_declared_worksheets(package, sheet_nodes, book_rels, workbook_styles,
             context.cell_window = True
         parsed = read_worksheet(context)
         if parsed is None:
-            data_uncertain = True
+            text_reader.value_gaps.mark(name, 'worksheet_not_read')
             continue
         if parsed['truncated'] or context.uncertain:
-            data_uncertain = True
+            text_reader.value_gaps.mark(name, 'worksheet_incomplete')
         if read_charts:
             record['charts'] = parsed.get('charts', [])
+            if parsed.get('text_boxes'):
+                record['text_boxes'] = parsed['text_boxes']
+                text_reader.value_gaps.note('drawing_text_extracted', name, count=len(parsed['text_boxes']))
         record['cells'] = parsed['cells']
         record['merges'] = parsed['merges']
         record['hyperlinks'] = parsed['hyperlinks']
@@ -366,13 +393,18 @@ def _build_ooxml_workbook_response(package, related, used_sheet_relationships, u
         {'sst_index': index, **evidence}
         for index, evidence in enumerate(shared_string_encoding)
         if evidence and index in referenced_sst]
-    if data_uncertain or text_reader.uncertain:
+    gaps = text_reader.value_gaps
+    global_risk = bool(data_uncertain or text_reader.uncertain or (report.marked('missing_formula_cache') and not gaps.caches))
+    if global_risk or gaps.other:
         coverage = 'unverified_due_to_best_effort_salvage'
     elif report.marked('missing_formula_cache'):
         coverage = 'missing_formula_caches'
     else:
         coverage = 'complete_within_declared_sheets'
     issues = report.issues()
+    for issue in issues:
+        if 'drawing_text' in issue['code']:
+            gaps.note('drawing_text_incomplete', count=issue.get('count', 1))
     return {
         'status': 'partial' if issues else 'ok', 'partial': bool(issues),
         'format': 'ooxml-spreadsheet', 'conformance': conformance,
@@ -398,8 +430,8 @@ def _build_ooxml_workbook_response(package, related, used_sheet_relationships, u
             'display_limited': bool(getattr(text_reader, 'display_limited', False)),
         },
         'cell_value_coverage': coverage,
-        'omissions_affect_cell_values': bool(
-            data_uncertain or text_reader.uncertain or report.marked('missing_formula_cache')),
+        'omissions_affect_cell_values': coverage != 'complete_within_declared_sheets',
+        **gaps.report(global_risk),
         'cell_count': sum(len(sheet['cells']) for sheet in sheets),
         'formulas_executed': False, 'external_links_followed': False, 'producer_verified': False,
     }

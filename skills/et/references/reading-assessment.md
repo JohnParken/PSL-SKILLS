@@ -38,6 +38,15 @@ CFB 尾缀不再要求全零：完整扇区前缀通过分配链、目录及声�
 
 ## 消费电子表格 JSON
 
+### 选区与整本文件分别核对
+
+- 仅样式索引失效、经校验的绘图扩展等可保留 `partial` 与原始证据。按保存值计算可继续，涉及前导零显示、日期样式、批注或绘图语义需另核对。
+- `recovery_summary.actions` 按动作计数，`examples` 最多给出 4 个样例。共享字符串恢复数按保留的条目计，公式缺缓存按遇到的记录计，同一格可能同时发生多种动作。不要把次数相加当成丢失格数。`remaining_value_risk` 表示源保存值仍有风险，`unlocated_risk` 表示风险无法定位到工作表。
+- `compute` 的 `field_integrity` 核对完整表头和实际使用列。只有计算整体为 `ok` 才交接本次结果，仍须保留源状态和查询范围。
+- BIFF8 / OOXML 出现值缺口时看 `value_integrity`。其中 `workbook_risk=true` 表示仍有无法限定范围的风险，`affected_sheets` 和 `examples` 各最多列 4 项，`located_sheet_count` 是实际定位到的工作表数。例子和诊断可能不全，不能用它们排除风险。
+- 读取原件时指定 `--sheet "明细" --range A1:B100`，或用预览、分析、计算入口核对 `range_integrity`。它只说明矩形内保存值是否有已知遗漏，过滤隐藏行或关键词不会缩小判断范围。错误值、缓存时效、合并歧义及业务口径还需分别判断。默认内容页首屏保留缺口概况，续页沿用同一来源。概况预算紧张时优先保留原覆盖标记。
+- 解析器独立记录位置，不从诊断样例反推。工作簿最多保存 65,536 段缺口，按表、原因和列分别合并相邻行，支持多列交错，超限后受影响工作表整体标为未核实。共享字符串表中无法完整解释的嵌套文本按实际引用位置判断，未被引用时只保留诊断。缺失坐标或工作表 XML 恢复可能影响整张表，未知 BIFF 记录、无法定位的文字损失等仍保留全局风险。分页不能修复源数据截断。
+
 消费方代码应按 电子表格消费说明 (`<skill-root>/references/spreadsheet-consumption.md`) 标准交接，保留源 partial 与诊断。
 
 ## 可运行的契约示例
@@ -47,3 +56,11 @@ CFB 尾缀不再要求全零：完整扇区前缀通过分配链、目录及声�
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root>\" <<'PY'\nimport sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(sys.argv[1]) / 'scripts'))\nfrom read_et import read, read_bytes, check_environment\n\n# 环境自检\nassert check_environment() == 0\n\n# 读取示例\nresult = read('sample.et')\nif result['status'] in ('ok', 'partial'):\n    print(f\"提取成功，工作表数量: {len(result.get('sheets', []))}\")\n    if result['status'] == 'partial':\n        print(f\"已知缺口: {len(result.get('issues', []))}\")\nPY\n")
 ```
+
+### 按业务范围解释恢复结果
+
+先读 `recovery_summary.message`，核对动作计数和样例。统计优先使用各来源的 `calculation_message` 与 `field_integrity`。例如“备注列有缺值，本次合计只使用机构和金额，统计范围已核实”。所需金额缺失时指出表名和坐标，提醒检查原件中的保存结果，禁止把缺值补零。图形文字可能影响口径，独立核对。
+
+`value_integrity.interval_count` 为已记录区间数，`whole_sheet_count` 为整表未核实的表数。`location_limit_reached=true` 时仍保护后续受影响的整张表。样例最多 4 项，真实选择判断读取解析器完整索引。位置预算增加不改变单元格、文件大小或选区上限。
+
+单元格声明行与 XML 所在行冲突时，保留声明坐标的原值，标记两个候选位置。后续无法安全推断的隐式坐标保持未核实。compute 不把争议金额归入任一机构。传统 analyze 保留原始整体状态，另看 `metric_integrity` 核对筛选后各项统计。

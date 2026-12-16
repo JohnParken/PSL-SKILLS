@@ -10,9 +10,14 @@ import struct
 
 from wps_biff8_errors import ResourceLimitError
 from wps_biff8_formula_text import formula_text_fields
+from wps_biff8_headers import column_name
 from wps_biff8_records import ERRORS
 from wps_biff8_retain import salvage_metadata, strings
 from wps_biff8_values import number, rk_value, unicode_string
+
+
+def _single_ref(row, col):
+    return column_name(col + 1) + str(row + 1) if col < 256 else None
 
 
 def _handle_cell_record(reader, state, records, index, record, kind, payload):
@@ -32,7 +37,7 @@ def _handle_cell_record(reader, state, records, index, record, kind, payload):
         except ValueError:
             state.omit(record, 'nonfinite_number_omitted',
                        'Non-finite stored number skipped; record is not a '
-                       'usable saved value')
+                       'usable saved value', cell=_single_ref(row, col))
             return index
         state.put(row, col, xf, 'number', value, record,
                   raw_numeric_hex=payload[6:].hex())
@@ -46,7 +51,7 @@ def _handle_cell_record(reader, state, records, index, record, kind, payload):
         except ValueError:
             state.omit(record, 'nonfinite_number_omitted',
                        'Non-finite RK value skipped; record is not a usable '
-                       'saved value')
+                       'saved value', cell=_single_ref(row, col))
             return index
         state.put(row, col, xf, 'number', value, record,
                   raw_numeric_hex=payload[6:].hex())
@@ -63,9 +68,11 @@ def _handle_cell_record(reader, state, records, index, record, kind, payload):
             return index
         string_index = struct.unpack_from('<I', payload, 6)[0]
         if string_index >= len(reader.strings):
+            reader.value_gaps.note('unresolved_shared_string', state.bound['name'], _single_ref(row, col), sst_index=string_index)
             state.omit(record, 'sst_index_out_of_range_omitted',
                        'Shared-string index outside the parsed SST; record '
-                       'skipped', sst_index=string_index)
+                       'skipped', sst_index=string_index,
+                       cell=_single_ref(row, col))
             return index
         state.put(row, col, xf, 'text', reader.strings[string_index], record,
                   sst_index=string_index)
@@ -218,8 +225,8 @@ def _handle_formula(reader, state, records, index, record, payload, row, col,
     except ValueError:
         state.omit(record, 'nonfinite_number_omitted',
                    'Non-finite Formula cache skipped; record is not a usable '
-                   'saved value')
-        return index
+                   'saved value', cell=_single_ref(row, col))
+        value, cell_type, cache_status, error_code, special = None, 'blank', 'missing', None, None
     flags = struct.unpack_from('<H', payload, 14)[0]
     count = struct.unpack_from('<H', payload, 20)[0]
     available = len(payload) - 22
@@ -270,10 +277,13 @@ def _handle_formula(reader, state, records, index, record, payload, row, col,
                       'message': 'Unknown special FormulaValue cache type '
                                  'retained as an unknown error value.'})
     address = state.put(row, col, xf, cell_type, value, record,
-                        formula=formula, error_code=error_code)
+                        formula=formula, error_code=error_code, cache_status=cache_status)
     if address is None:
         return index
-    state.cells[address]['cache_status'] = cache_status
+    if cache_status == 'missing':
+        reader.missing_formula_cache = True
+        reader.value_gaps.note('formula_without_cache', name, address)
+        reader.value_gaps.mark(name, 'missing_formula_cache', address)
     if cache_status == 'pending_string':
         state.pending = address
     state.last_formula = {'row': row, 'column': col, 'address': address,
@@ -411,7 +421,7 @@ def _handle_multi_cell(reader, state, index, record, kind, payload):
             except ValueError:
                 state.omit(record, 'nonfinite_number_omitted',
                            'Non-finite MulRk value skipped; record is not a '
-                           'usable saved value')
+                           'usable saved value', cell=_single_ref(row, col))
                 continue
         else:
             value = None

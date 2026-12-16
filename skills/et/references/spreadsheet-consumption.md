@@ -34,5 +34,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B - \"<skill-root
 
 内置分析保留原读取对象，返回独立 `et_table_analysis_v1`。只读取派生统计不能替代完整工作簿；`row_page`/`group_page` 是有界预览，`profiles`/`totals` 覆盖过滤、去重后的全部匹配行。合并默认保持保存位置；只在明确选择 `merge_policy=fill_text` 时填充普通文本标签，记录来源，数字和公式标签不扩散。所有保存的隐藏/筛选行默认都在显式矩形内参与，不猜测有效可见性。
 
-BIFF `cell_value_coverage=complete_within_declared_sheets` 只表示已声明工作表的受支持单元格/缓存范围；`missing_formula_caches` 和 `omissions_affect_cell_values=true` 指出缓存缺口。它们不取代 `issues`，不证明私有流、有效格式或完整 ET 支持；OOXML 按其自身 schema/诊断解释，不假定具有全部 BIFF 字段。保留顶层 `reading_assessment` 和原始诊断，分析接入另见 表头与输出 (`<skill-root>/references/biff8-readonly.md#headers-and-output`)。
+BIFF `cell_value_coverage=complete_within_declared_sheets` 只表示已声明工作表的受支持单元格/缓存范围；`missing_formula_caches` 指出缓存缺口，`omissions_affect_cell_values=true` 也可能涉及其他值遗漏。预览及分析保留源 `partial`，另报 `range_integrity`。仅需统计时可对原件用 `compute` 核对完整表头和实际使用列，按 `field_integrity` 及计算整体状态判断是否可交接。整本文件的传递仍执行原覆盖检查。它们不取代 `issues`，不证明私有流、有效格式或完整 ET 支持；OOXML 按其自身 schema/诊断解释，不假定具有全部 BIFF 字段。保留顶层 `reading_assessment` 和原始诊断，分析接入另见 表头与输出 (`<skill-root>/references/biff8-readonly.md#headers-and-output`)。
 
+### 局部值缺口的交接
+
+ET 与 XLSX 配对支持按原件核实范围。对 BIFF8/OOXML 原件，`--et-plan` 显式选列或汇总须核验完整首行表头、明细行范围、筛选、关联键、维表取值、分组和指标。按表头精确匹配。仅在未选列有值的行或无法排除漏行时拒绝。直接回填 `--from-et-edit` 核验键和映射列。通用模板计划核验声明矩形，`et_sum_fill_v1` 使用首行表头和明确物理列时可核验键与指标。核对 `et_transfer.verified_regions` 或计划回执 `verified_regions`，并说明原件仍有缺口。整本复制、隐式全列和旧版提供方仍需完整值覆盖。禁止用元数据确认选项绕过值缺失、隐藏内容、缓存或截断检查。

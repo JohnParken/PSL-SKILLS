@@ -7,6 +7,7 @@ import json
 import re
 
 from et_content import cell_bounds
+from et_value_integrity import check_selection
 from wps_biff8_headers import address
 from wps_read_view import encoded, fail, position, validate_bytes
 
@@ -146,6 +147,8 @@ def sheet_overview(sheet, *, compact=False):
         if sheet.get('coordinates_verified') is False:
             result['coordinates_verified'] = False
         charts_cnt = len(sheet.get('charts', []))
+        if sheet.get('text_boxes'):
+            result['text_boxes'] = len(sheet['text_boxes'])
         if charts_cnt:
             result['charts'] = charts_cnt
         if blanks:
@@ -154,6 +157,8 @@ def sheet_overview(sheet, *, compact=False):
     result = {'name': sheet['name'], 'stored_cells': len(sheet['cells']) + blanks,
               'returned_cell_records': len(sheet['cells']), 'stored_blank_cells': blanks,
               'charts': len(sheet.get('charts', []))}
+    if sheet.get('text_boxes'):
+        result['text_boxes'] = len(sheet['text_boxes'])
     if non_blank_range is not None:
         result['non_blank_range'] = non_blank_range
     for key in ('hidden_state', 'read_status', 'coordinates_verified', 'coordinate_basis'):
@@ -381,7 +386,7 @@ def _annotation_in_view(item, area, hidden_rows, hidden_cols):
 
 def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout='rows', root_date_system='1900'):
     needle = search.casefold() if search is not None else None
-    list_keys = ('cells', 'charts', 'merges', 'comments', 'hyperlinks', 'stored_blank_cells')
+    list_keys = ('cells', 'text_boxes', 'charts', 'merges', 'comments', 'hyperlinks', 'stored_blank_cells')
     for sheet in sheets:
         if visible_only and _is_hidden_sheet(sheet):
             continue
@@ -413,6 +418,15 @@ def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout=
             rng for rng in sheet.get('stored_blank_cells', {}).get('ranges', [])
             if _range_overlaps(rng, area)
         ] if needle is None else []
+        boxes = []
+        for index, box in enumerate(sheet.get('text_boxes', [])):
+            anchor = box.get('anchor_cell')
+            if area is not None and (not anchor or not _in_area(anchor, area)):
+                continue
+            if visible_only and (box.get('hidden') or (anchor and not _cell_visible(anchor, hidden_rows, hidden_cols))):
+                continue
+            if needle is None or needle in box['text'].casefold():
+                boxes.append((index, box))
         matched_chart_fragments = []
         for index, chart in charts:
             for path, value in _fragments(chart):
@@ -424,16 +438,18 @@ def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout=
                 sorted_refs = [ref for ref in sorted_refs if _cell_matches(sheet['cells'][ref], needle)]
             else:
                 sorted_refs = [ref for ref in sorted_refs if position(ref)[0] in matched_rows]
-            if not (sorted_refs or matched_chart_fragments or comments or hyperlinks):
+            if not (sorted_refs or boxes or matched_chart_fragments or comments or hyperlinks):
                 continue
         if cell_layout == 'cells':
             metadata = {key: value for key, value in sheet.items() if key not in list_keys}
             metadata['content_counts'] = {key: len(sheet.get(key, [])) for key in ('charts', 'merges', 'comments', 'hyperlinks')}
+            if sheet.get('text_boxes'):
+                metadata['content_counts']['text_boxes'] = len(sheet['text_boxes'])
             metadata['stored_blank_count'] = sheet.get('stored_blank_cells', {}).get('count', 0)
             yield {'kind': 'worksheet', 'sheet': name, 'data': metadata}
         else:
             metadata = {key: value for key, value in sheet.items() if key not in list_keys}
-            counts = {key: len(sheet.get(key, [])) for key in ('charts', 'merges', 'comments', 'hyperlinks') if sheet.get(key)}
+            counts = {key: len(sheet.get(key, [])) for key in ('charts', 'text_boxes', 'merges', 'comments', 'hyperlinks') if sheet.get(key)}
             if counts:
                 metadata['content_counts'] = counts
             blank_cnt = sheet.get('stored_blank_cells', {}).get('count', 0)
@@ -443,6 +459,8 @@ def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout=
             if nb_range is not None:
                 metadata['non_blank_range'] = nb_range
             yield {'kind': 'worksheet', 'sheet': name, 'data': metadata}
+        for index, box in boxes:
+            yield {'kind': 'text_box', 'sheet': name, 'index': index, 'data': box}
         for index, path, value in matched_chart_fragments:
             yield {'kind': 'chart_fragment', 'sheet': name, 'chart_index': index, 'path': path, 'data': value}
         if cell_layout == 'cells':
@@ -613,13 +631,16 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
     if sheet is not None and not any(item['name'] == sheet for item in sheets):
         fail('Unknown worksheet')
     selected = [item for item in sheets if sheet is None or item['name'] == sheet]
+    integrity = check_selection(result, selected[0], area) if area is not None else None
     root_date_system = result.get('date_system', '1900')
     digest = hashlib.sha256(data).hexdigest()
     scope = {'sheet': sheet, 'range': cell_range, 'page_size': page_size,
              'max_output_chars': max_chars, 'max_output_bytes': max_bytes,
              'visible_only': bool(visible_only), 'search': search,
              'cell_layout': cell_layout, 'parse_options': options}
-    binding = hashlib.sha256(encoded(scope).encode('utf-8')).hexdigest()
+    # Guard fragment offsets against changes in the diagnostic envelope of older pages.
+    binding_scope = [scope, 'drawing_text_integrity_v3']
+    binding = hashlib.sha256(encoded(binding_scope).encode('utf-8')).hexdigest()
     start = _read_cursor(cursor, digest, binding)
     rec_kwargs = dict(area=area, visible_only=bool(visible_only), search=search,
                       cell_layout=cell_layout, root_date_system=root_date_system)
@@ -629,9 +650,9 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
 
     def make_view(page_start, total_items):
         is_continuation = page_start > 0
-        omit_keys = {'schema_version', 'sheets', 'source_schema_version', 'content_scope', 'output_projection'}
+        omit_keys = {'schema_version', 'sheets', 'value_gap_index', 'source_schema_version', 'content_scope', 'output_projection'}
         if is_continuation:
-            omit_keys.add('value_read_summary')
+            omit_keys.update(('value_read_summary', 'value_integrity', 'recovery_summary'))
         page = {key: deepcopy(value) for key, value in result.items() if key not in omit_keys}
         page.update(schema_version='et_content_page_v1', source_schema_version='et_content_v1',
                     original_schema_version=result.get('source_schema_version'), source_sha256=digest,
@@ -640,6 +661,8 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
                     sheets=[sheet_overview(item, compact=is_continuation) for item in sheets],
                     coverage='selected_content_records_only_not_full_workbook_or_rendered_view',
                     total_items=total_items, start=page_start, items=[])
+        if integrity is not None:
+            page['range_integrity'] = integrity
         if not is_continuation:
             source_scope = result.get('content_scope', {})
             page['content_scope'] = {key: source_scope[key] for key in ('not_rendered', 'formula_cache_freshness') if key in source_scope}

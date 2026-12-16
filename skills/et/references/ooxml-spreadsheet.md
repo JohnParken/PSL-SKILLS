@@ -10,7 +10,9 @@ OOXML 保存文本中的 `_xHHHH_`（UTF-16 代码单元）转义会在共享字
 
 输出 schema_version 为 ooxml_spreadsheet_readonly_v1，spreadsheet_parsed=true；cells、merges、date_system 和 cache_status 与 BIFF 分析契约对应，不冒称 biff_parsed。默认全部行；保存隐藏行列的原因未知，筛选不执行。工作表可见性使用包内 select_rows 的同一字段契约。元数据未解释会明确诊断。
 
-重复 `sheetData` 与重复行按原顺序继续读取不同坐标；重复坐标保留首个可读值，行元数据保留首条，返回 `duplicate_sheet_data_recovered` / `duplicate_row_cells_recovered` / `duplicate_cell_ignored`。缺失 `sheetData`、数据段或行内未解释元素及上述恢复均标记 `omissions_affect_cell_values=true`，不把缺口当作完整空表。资源预算继续累计，不因新增数据段重置。
+重复 `sheetData` 或重复行按原顺序读取不同坐标，保留首条行元数据并提示整表风险。单个坐标重复时，值和类型一致只计一次，有效纯样式记录让位于实际值。同一完整公式可采用另一条记录已有的缓存。无样式空记录与值并存时保留值并标记歧义。不同实值保留首个可读值，完整记录附最多三个 `duplicate_candidates` 样例，每个文本最多 256 字符。冲突格不视为已核实。数字公式缓存缺失、空或损坏时保留表达式，合法空字符串缓存仍是空字符串。
+
+工作表和共享字符串表 XML 语法异常时，默认按 Expat 确认的记录边界恢复，并用原校验器复核。仅缺最外层结束标签且数据区完整时，保留恢复诊断。单个可定位的损坏文本或值隔离到对应格或共享字符串槽位，后续索引保持不变。若隔离后仍有语法错误，则退回首次损坏前已完整闭合的记录。中途截断仅保留已闭合的记录，未完整读取的工作表仍有整表风险，无法读取的共享字符串按实际引用格报告缺口。安全与资源检查一直有效。
 
 `visibility` 保留可解释的保存行高和列宽，单位及缺失处理见 `<skill-root>/references/saved-visibility.md`。预览可直接返回工作表 XML 中已保存的公式文本，取值仍使用单元格缓存。公式有文本但缺少保存结果时，`missing_formula_cache` 说明公式信息已保留、未求值，且没有保存缓存。此时用 `formula.text` 查看原公式，用 `cache_status=missing` 判断值缺失。无独立表达式的共享公式从属格及有缓存的既有场景继续保留 `formula_expression_not_decoded` 诊断码。
 

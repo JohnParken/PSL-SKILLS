@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 import re
 
+from et_duplicates import store_cell
+from et_xml_recovery import Repair, repair_xml, validate_repair
 from wps_ooxml import (
     TRANSITIONAL_REL, STRICT_REL, fromstring, is_security_error, read_part,
     split_tag,
@@ -203,6 +205,8 @@ class SheetContext:
         self.views = []
         self.cells = {}
         self.total_cells = 0
+        self.missing_caches = {}
+        self.lost_cell = None
         self.uncertain = False
 
     @property
@@ -236,6 +240,8 @@ def parse_cell(context, node, ref, row_number):
                           (inline_strings, 'inline string')):
         if len(bucket) > 1:
             report.add('duplicate_cell_payload_ignored', sheet=sheet, cell=ref, kind=label)
+            if label != 'value' or any(len(entry) or entry.text != bucket[0].text for entry in bucket[1:]):
+                context.text_reader.value_gaps.mark(sheet, 'duplicate_cell_payload_ignored', ref)
     raw_node = values[0] if values else None
     formula = forms[0] if forms else None
     inline_node = inline_strings[0] if inline_strings else None
@@ -244,7 +250,7 @@ def parse_cell(context, node, ref, row_number):
             report.add('nested_cell_payload_not_interpreted', sheet=sheet, cell=ref,
                        kind=label)
             if label == 'value':
-                context.uncertain = True
+                context.text_reader.value_gaps.mark(sheet, 'nested_cell_payload_not_interpreted', ref)
     raw_present = raw_node is not None
     raw = (raw_node.text or '') if raw_node is not None else None
     raw_type = node.get('t', 'n')
@@ -260,9 +266,17 @@ def parse_cell(context, node, ref, row_number):
     sst_index = None
     text_encoding = None
     text_truncated = False
-    if inline_node is not None:
+    if ref == context.lost_cell:
+        if formula is None:
+            return None
+        return _formula_without_value(context, node, ref, formula)
+    if formula is not None and raw_present and inline_node is None and (len(raw_node) or cell_type is None or (not raw and cell_type != 'str')):
+        return _formula_without_value(context, node, ref, formula)
+    elif inline_node is not None:
         kind = 'text'
         value, inline_formatting = context.text_reader.cell_text(inline_node)
+        if inline_formatting.pop('incomplete_text', False):
+            context.text_reader.value_gaps.mark(sheet, 'string_text_container_not_interpreted', ref)
         text_encoding = inline_formatting.pop('text_encoding', None)
         original = value
         value = context.text_reader.budget_text(value, sheet, ref)
@@ -274,6 +288,7 @@ def parse_cell(context, node, ref, row_number):
         if formula is None:
             if raw_present:
                 report.add('cell_value_and_inline_string_conflict', sheet=sheet, cell=ref)
+                context.text_reader.value_gaps.mark(sheet, 'cell_value_and_inline_string_conflict', ref)
         else:
             report.add('cell_formula_with_inline_string', sheet=sheet, cell=ref)
     elif cell_type == 's' and raw_present:
@@ -281,12 +296,17 @@ def parse_cell(context, node, ref, row_number):
             sst_index = integer(raw, MAX_SST)
         except ValueError:
             sst_index = None
-        if sst_index is None or sst_index >= len(context.strings):
-            report.add('shared_string_index_outside_collection', sheet=sheet, cell=ref)
-            context.uncertain = True
-            return None
+        if sst_index is None or sst_index >= len(context.strings) or context.strings[sst_index] is None:
+            report.add('shared_string_index_outside_collection', sheet=sheet, cell=ref, sst_index=sst_index)
+            context.text_reader.value_gaps.mark(sheet, 'shared_string_index_outside_collection', ref)
+            context.text_reader.value_gaps.note('unresolved_shared_string', sheet, ref, sst_index=sst_index)
+            if formula is None:
+                return None
+            return _formula_without_value(context, node, ref, formula, sst_index)
         kind = 'text'
         value = context.strings[sst_index]
+        if sst_index in context.text_reader.incomplete_strings:
+            context.text_reader.value_gaps.mark(sheet, 'string_text_container_not_interpreted', ref)
         original = value
         value = context.text_reader.budget_text(value, sheet, ref)
         text_truncated = value != original
@@ -302,6 +322,8 @@ def parse_cell(context, node, ref, row_number):
         except ValueError as exc:
             report.add('iso_date_value_not_interpreted', sheet=sheet, cell=ref,
                        reason=str(exc)[:120])
+            if formula is not None:
+                return _formula_without_value(context, node, ref, formula)
             iso_date = None
         kind = 'text'
         value, text_encoding, text_truncated = decode_cell_text(
@@ -321,7 +343,9 @@ def parse_cell(context, node, ref, row_number):
         else:
             parsed = parse_typed_value(context, cell_type, raw, ref)
             if parsed is None:
-                context.uncertain = True
+                if formula is not None:
+                    return _formula_without_value(context, node, ref, formula)
+                context.text_reader.value_gaps.mark(sheet, 'cell_value_not_interpreted', ref)
                 return None
             kind, value, out_of_bounds = parsed
             if out_of_bounds:
@@ -329,10 +353,7 @@ def parse_cell(context, node, ref, row_number):
                            cell=ref)
     elif formula is not None:
         status = 'missing'
-        report.mark('missing_formula_cache')
-        report.add('missing_formula_cache',
-                   'Stored formula information was retained without evaluation. No saved formula result is available.',
-                   sheet=sheet, cell=ref)
+        context.text_reader.value_gaps.note('formula_without_cache', sheet, ref)
     elif cell_type is None:
         report.add('unknown_cell_type_without_value', sheet=sheet, cell=ref,
                    cell_type=raw_type[:20])
@@ -356,6 +377,8 @@ def parse_cell(context, node, ref, row_number):
     if iso_date is not None:
         item['iso_date'] = iso_date
     style_valid = apply_cell_style(context, item, node.get('s'), ref)
+    if kind == 'blank' and formula is None and style_valid and node.get('s') is not None and not len(node) and set(node.attrib) <= {'r', 's'}:
+        item['style_only_record'] = True
     if formula is not None:
         formula_text = formula.text or ''
         if len(formula_text) > MAX_CELL_TEXT:
@@ -368,11 +391,31 @@ def parse_cell(context, node, ref, row_number):
             'attributes_raw': dict(formula.attrib), 'expression_evaluated': False,
             'cache_may_be_stale': True,
         }
+        if len(formula.text or '') > MAX_CELL_TEXT:
+            item['formula']['truncated'] = True
         if status != 'missing':
             item['cache_status'] = 'error_unverified' if kind == 'error' else 'unverified'
     if kind == 'number':
         item['raw_numeric_text'] = raw
         interpret_numeric(context, item, style_valid, ref)
+    return item
+
+
+def _formula_without_value(context, node, ref, formula, sst_index=None):
+    """Preserve expression and provenance independently from a malformed cache."""
+    item = {'type': 'blank', 'value': None, 'cache_status': 'missing',
+            'cell_style_explicit': node.get('s') is not None, 'xf_index': 0,
+            'number_format_id_raw': 0, 'custom_format_raw': None,
+            'source': {'part': context.sheet_part, 'cell': ref},
+            'formula': {'encoding': 'stored_ooxml_expression', 'text': (formula.text or '')[:MAX_CELL_TEXT],
+                        'attributes_raw': dict(formula.attrib), 'expression_evaluated': False, 'cache_may_be_stale': True}}
+    if len(formula.text or '') > MAX_CELL_TEXT:
+        item['formula']['truncated'] = True
+        context.report.add('formula_text_length_limit_reached', sheet=context.sheet_name, cell=ref)
+    if sst_index is not None:
+        item['unresolved_sst_index'] = sst_index
+    apply_cell_style(context, item, node.get('s'), ref)
+    context.text_reader.value_gaps.note('formula_without_cache', context.sheet_name, ref)
     return item
 
 
@@ -399,7 +442,7 @@ def parse_typed_value(context, cell_type, raw, ref):
             return None
         value = Decimal(raw)
         if not value.is_finite() or abs(value.adjusted()) > 1000:
-            context.uncertain = True
+            context.text_reader.value_gaps.mark(sheet, 'numeric_value_outside_interpretation_bounds', ref)
             return 'number', value, True
         return 'number', value, False
     report.add('cell_value_not_interpreted', sheet=sheet, cell=ref,
@@ -516,20 +559,27 @@ def parse_row(context, row_node, seen_rows):
                              'source': {'part': context.sheet_part, 'row': row_number},
                              **saved_dimension(row_node.get('ht'), 'height_pt')})
     previous_column = -1
+    inference_allowed = True
     for cell in row_node:
         if not is_main(cell, 'c'):
             report.add('row_element_not_interpreted', sheet=sheet,
                        element=str(cell.tag)[:120])
             context.uncertain = True
+            inference_allowed = False
             continue
         ref = cell.get('r')
         if ref is None:
+            if not inference_allowed:
+                report.add('cell_reference_not_inferred', sheet=sheet, row=row_number)
+                context.uncertain = True
+                continue
             previous_column += 1
             report.add('cell_reference_inferred', sheet=sheet, row=row_number,
                        assigned_column=previous_column + 1)
             if previous_column > 16383:
                 report.add('cell_reference_not_inferred', sheet=sheet, row=row_number)
                 context.uncertain = True
+                inference_allowed = False
                 continue
             ref = column_name(previous_column) + str(row_number)
         try:
@@ -537,14 +587,17 @@ def parse_row(context, row_node, seen_rows):
         except ValueError:
             report.add('cell_reference_not_interpreted', sheet=sheet, raw=str(ref)[:40])
             context.uncertain = True
+            inference_allowed = False
             continue
         if row_index != row_number - 1:
             report.add('cell_row_mismatch', sheet=sheet, cell=ref, row=row_number)
+            expected_ref = column_name(column_index) + str(row_number)
+            context.text_reader.value_gaps.mark(sheet, 'cell_row_mismatch', expected_ref)
+            context.text_reader.value_gaps.mark(sheet, 'cell_row_mismatch', ref)
+            inference_allowed = False
+        else:
+            inference_allowed = True
         previous_column = column_index
-        if ref in context.cells:
-            report.add('duplicate_cell_ignored', sheet=sheet, cell=ref)
-            context.uncertain = True
-            continue
         if context.total_cells >= MAX_CELLS:
             report.add('cell_count_limit_reached', sheet=sheet, kept=MAX_CELLS)
             context.uncertain = True
@@ -553,9 +606,8 @@ def parse_row(context, row_node, seen_rows):
         context.total_cells += 1
         item = parse_cell(context, cell, ref, row_number)
         if item is None:
-            context.uncertain = True
             continue
-        context.cells[ref] = item
+        store_cell(context, ref, item)
 
 
 def read_sheet_views(context, ws_root):
@@ -624,20 +676,22 @@ def read_worksheet(context):
                    'Part was not read after a bounded read failure',
                    part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
         return None
-    recovered = False
+    repair = None
     try:
         parse_rows = prepare_worksheet(raw, budget=context.budget)
     except ValueError as exc:
         if is_security_error(exc) or _is_xml_resource_limit(exc):
             raise
         repaired = recovery_bytes(raw, exc)
-        if repaired is None:
+        repair = Repair(repaired, 'xml_lxml_recovery') if repaired is not None else repair_xml(raw, exc, 'worksheet')
+        if repair is None:
             report.add('worksheet_part_not_read',
                        'Part was not interpreted after a bounded XML failure',
                        part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
             return None
         try:
-            parse_rows = prepare_worksheet(repaired, budget=context.budget)
+            parse_rows, repair = validate_repair(repair, context.budget, prepare_worksheet)
+            context.lost_cell = repair.lost_cell
         except ValueError as repaired_exc:
             if is_security_error(repaired_exc) or _is_xml_resource_limit(repaired_exc):
                 raise
@@ -645,7 +699,6 @@ def read_worksheet(context):
                        'Part was not interpreted after bounded XML recovery',
                        part=context.sheet_part, reason=str(repaired_exc)[:120], sheet=sheet)
             return None
-        recovered = True
     try:
         ws_root = parse_rows(consume)
     except BackendSyntaxError as exc:
@@ -661,9 +714,23 @@ def read_worksheet(context):
         report.add('worksheet_root_not_interpreted', sheet=sheet,
                    element=str(ws_root.tag)[:120])
         return None
-    if recovered:
-        report.add('worksheet_xml_recovered_partial', sheet=sheet, part=context.sheet_part)
-        context.uncertain = True
+    if repair is not None:
+        action = repair.action
+        report.add('worksheet_xml_recovered_partial', sheet=sheet, part=context.sheet_part, method=action)
+        context.text_reader.value_gaps.note(action, sheet, context.lost_cell or None)
+        if action not in ('xml_root_closed', 'xml_scalar_isolated'):
+            context.uncertain = True
+        elif context.lost_cell:
+            try:
+                coordinate(context.lost_cell)
+            except ValueError:
+                context.uncertain = True
+            else:
+                context.text_reader.value_gaps.mark(sheet, action, context.lost_cell)
+    for missing in context.missing_caches:
+        context.text_reader.value_gaps.mark(sheet, 'missing_formula_cache', missing)
+        report.mark('missing_formula_cache')
+        report.add('missing_formula_cache', 'Stored formula information was retained without evaluation. No saved formula result is available.', sheet=sheet, cell=missing)
     if namespace != context.namespace:
         report.add('spreadsheet_conformance_namespace_variance', sheet=sheet)
     worksheet_tag = lambda name: '{' + namespace + '}' + name
@@ -695,7 +762,9 @@ def read_worksheet(context):
         report.add('comment_layout_not_decoded', sheet=sheet, part=context.sheet_part)
     chart_reader = getattr(context, 'chart_reader', None)
     charts = chart_reader.worksheet(ws_root, relations, sheet) if chart_reader else None
+    text_boxes = getattr(chart_reader, 'text_boxes', None) if chart_reader else None
     return {**({'charts': charts} if charts is not None else {}),
+            **({'text_boxes': text_boxes} if text_boxes else {}),
             'cells': context.cells, 'rows': context.rows, 'columns': context.columns,
             'merges': context.merges, 'filters': context.filters,
             'hyperlinks': context.hyperlinks, 'views': context.views,
