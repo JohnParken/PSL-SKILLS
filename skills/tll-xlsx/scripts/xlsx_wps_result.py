@@ -93,7 +93,7 @@ def load_result(path, address):
     return load_result_bytes(raw, address)
 
 
-def load_result_bytes(raw, address):
+def load_result_bytes(raw, address, *, for_creation=False):
     """Validate an immutable extraction JSON snapshot with the file API's gates."""
     if not isinstance(raw, bytes) or len(raw) > MAX_RESULT_BYTES:
         raise ValueError('WPS JSON result must be bytes within 16 MiB')
@@ -198,6 +198,30 @@ def load_result_bytes(raw, address):
             if not (1 <= first[0] <= last[0] <= max_row and 1 <= first[1] <= last[1] <= max_col):
                 raise ValueError('WPS merge out of range')
             merges[name].append({'ref': merge['range']})
+    if for_creation:
+        if (result['status'] not in ('ok', 'partial') or result.get('partial') is not (result['status'] == 'partial')
+                or result.get('cell_value_coverage') != 'complete_within_declared_sheets'
+                or result.get('omissions_affect_cell_values') is not False
+                or result.get('cell_count') != count or result.get('omitted_cell_records')
+                or result.get('truncated') or result.get('has_more')):
+            raise ValueError('ET creation needs complete, untruncated cells and matching cell_count')
+        sheet_status = result.get('sheet_coverage')
+        if sheet_status is not None and (not isinstance(sheet_status, dict)
+                                         or sheet_status.get('declared') != len(sheets)
+                                         or sheet_status.get('read') != len(sheets)
+                                         or sheet_status.get('partial') or sheet_status.get('not_read')):
+            raise ValueError('Incomplete ET sheet coverage')
+        for sheet in sheets:
+            visibility = sheet.get('visibility', {})
+            if not isinstance(visibility, dict):
+                raise ValueError('Invalid ET visibility')
+            for dimension in ('rows', 'columns'):
+                records = visibility.get(dimension, [])
+                if not isinstance(records, list) or any(not isinstance(item, dict) or item.get('hidden_saved') for item in records):
+                    raise ValueError('Hidden ET rows or columns cannot be published as visible data')
+            if (sheet.get('hidden_state', 0) or sheet.get('state', 'visible') != 'visible'
+                    or sheet.get('read_status', 'read') != 'read'):
+                raise ValueError('Hidden or unread ET sheets cannot be published as visible data')
     return SimpleNamespace(cells=cells, date1904=result['date_system'] == '1904',
                            wps_merges=merges, wps_input_schema=schema, wps_source_status=result['status'],
                            wps_issues=result.get('issues', []), wps_source_coverage=coverage)

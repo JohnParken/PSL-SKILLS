@@ -56,6 +56,11 @@ from svg_authoring_view import (
     write_authoring_summary,
 )
 from svg_authoring_contract import normalize_compact_authoring_tree
+from extract_svg_assets_defaults import (
+    DEFAULT_MIN_BYTES,
+    DEFAULT_MIN_DECORATION_BYTES,
+    DEFAULT_MIN_DRAWABLES,
+)
 
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -74,9 +79,6 @@ SEMANTIC_MARKER_ATTRIBUTES = {
     SEMANTIC_OBJECT_ATTRIBUTE,
 }
 DEFINITION_CONTAINERS = {"defs"}
-DEFAULT_MIN_DRAWABLES = 20
-DEFAULT_MIN_BYTES = 3000
-DEFAULT_MIN_DECORATION_BYTES = 3000
 SOURCE_REF_ATTRIBUTE = "data-pptx-source-ref"
 ASSET_ROLE_ATTRIBUTE = "data-pptx-asset-role"
 DECORATION_ASSET_ROLE = "decoration"
@@ -84,7 +86,6 @@ VECTOR_INVENTORY_SCHEMA = "vector_asset_inventory.v2"
 ICON_NAMESPACE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$")
 URL_REF_RE = re.compile(r"url\(\s*(['\"]?)#([^)'\"]\S*?)\1\s*\)")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
-
 
 
 # Stable upstream API facade, split by conversion responsibility.

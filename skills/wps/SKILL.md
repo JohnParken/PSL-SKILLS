@@ -1,6 +1,6 @@
 ---
 name: wps
-version: "20261211.2125.1325"
+version: "20261216.0558.3479"
 description: 用于查阅 .wps、.rtf 和旧版 .doc 的文字、表格及可读图表保存值，支持读取二进制 MS-DOC 的页面、段落和字符格式并按公文预设核稿。可创建或受控重排 RTF 内容的 .wps/.rtf，也可从 .docx 导出兼容副本。读取报告证据缺口。
 ---
 
@@ -22,7 +22,7 @@ description: 用于查阅 .wps、.rtf 和旧版 .doc 的文字、表格及可读
 
 任务工作目录固定为 `./`，不询问、不另建或切换；上传文件与待查交付物仅查 `./` 顶层，不递归、不查子目录，普通中间文件仅在顶层定位，通常不建临时子目录；目标不明先澄清，不猜路径。不得用绝对路径、父目录或符号链接绕过边界；与安装目录冲突时停止写入。
 
-**先判断是新建还是转换。** 同一请求分别列出 DOCX 和 WPS，且给两份文件不同用途或正文时，分别生成。WPS 用下方创建入口直接按所需正文和指定裸文件名发布。只有用户要求把某个 DOCX 转为 WPS，才用导出流程。交付前逐项核对指定文件名、正文与本轮归档清单；额外版本或目标内容不符时，说明缺口，不宣称全部完成。
+**编辑 .wps 文内台账、登记表**　先自检并读实际附件，按下方表格流程保存。安装目录只读不影响任务目录写入，按真实回执判断。新建 DOCX、WPS 各有用途时分别生成，仅明确要求转换时才导出。
 
 首次只自检相关分支（读取用第一条，创建用第二条，编辑两者；本轮先创建再修改也先做这两项；导出先读专项参考），均须退出 0 且输出 `environment-ok`：
 
@@ -33,7 +33,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 只按任务读参考，不递归预读。普通读取、续读及基础创建用本入口；混合任务取必要分支并集。
 
-同一条用户消息内连续修改 .wps/.rtf 时，只使用该消息对应的 `questionId` 和 `./` 顶层工作稿；受控重排每次加 `--ai-notice`。逐文件以最后一次写入回执的 `output` 和原始发布 `sha256` 判断结果；下一次读取和重排直接使用该 `output`，不沿用本轮较早成功状态，也不从归档副本反向读取。刚创建后的首次重排使用创建成功回执的 `output` 和 `sha256`；后续受控编辑在命令行参数中带上上一笔写入回执的摘要：`--expected-input-sha256 <sha256>`。摘要不匹配时停止写入，重读当前工作稿后再按原请求继续。
+同一条用户消息内连续修改只用当前 `questionId` 和 `./` 工作稿。逐文件用最新写入回执的 `output` 和 `sha256`，不读归档副本。创建后首改及后续编辑带 `--expected-input-sha256 <sha256>`，不匹配则停止并重读。
 
 `same_turn_edit_ready=true` 仅表示本轮台账已确认该工作稿的归属；不代表 WPS 格式或请求受支持编辑，本入口仍只做受控重排副本。字段为 false、缺失或证据不足时，不凭同名或摘要相同覆盖；另存为新的裸文件名或报告不能安全续改。跨轮首次编辑保留交接原件并生成修订副本。最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。交付时以纯文本列出逐文件核验后的实际裸文件名。仅当本次每个最终交付文件的归档均核验成功（`archive_status=success` 且 `archive_verified=true`）时，原样输出回执的 `archive_user_notice`：「🎉 文件归档成功，请到云空间查看。 ☁️✨」；否则按逐文件回执如实报告，不输出归档成功提示。用户指定另存、源格式须转换或显式有损重排时仍使用独立输出名；新建和导出使用未占用的名称。
 
@@ -44,21 +44,27 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ## 读取与基础创建（仅本入口）
 
-`read_wps.py` 每条命令只接收一份输入；多份比对逐文件调用和续读。默认 `wps_content_v1` 读正文、表格、对象文字及图表保存值；不填零、不反算、不打开外链，不做 OCR。先核对 `current_view_available` 与 `partial`。结构详查用 `--profile full`，PNG/布局证据用 `--reading-mode maximum`，大纲、概况或定向正文分别用 `--heading-only`、`--summary`、`--paragraph-range`、`--section`（均自动选 standard）；JSON 默认去重并汇总诊断；排障或兼容旧字段用 `--verbose`。
+`read_wps.py` 每条命令只接收一份输入；多份比对逐文件调用和续读。默认 `wps_content_v1` 读正文、表格、对象文字及图表保存值；不填零、不反算、不打开外链，不做 OCR。先核对 `current_view_available` 与 `partial`。结构详查用 `--profile full`，PNG/布局证据用 `--reading-mode maximum`，大纲、概况或定向正文分别用 `--heading-only`、`--summary`、`--paragraph-range`、`--section`（均自动选 standard）；JSON 默认去重并汇总诊断；仅 standard 的摘要、大纲、段落范围或章节 JSON 可加 `--verbose`。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/read_wps.py\" input.wps")
 ```
 
+**表格直接复制**　同一文档内原样复制、照抄、沿用另一格内容或要求两格完全一致，单格和多格均优先用 batch 的 `copy_cell`。两项自检通过后完整复用 edit_argv_prefix 的解释器、隔离参数和脚本路径。按表头、业务编号选来源和目标，直接复用两格 `edit_target` 的零基坐标，`expected_text` 是目标旧值。每格一项，一次提交。不要填 `text`，由编辑器读取原文。以下示例须换成实际读到的坐标和旧值。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" batch \"原件.wps\" \"副本.wps\" <<'JSON'\n{\"operations\":[{\"operation\":\"copy_cell\",\"source\":{\"table_index\":0,\"row\":1,\"col\":2},\"target\":{\"table_index\":0,\"row\":1,\"col\":3},\"expected_text\":\"待同步\"}]}\nJSON")
+```
+
+“复制并保留原意见”指来源不动、目标替换，勿拼接旧值或列名。核对复制结果与来源一致。仅在改写、明确追加或写入新文字时，用目标 `edit_target` 加纯文字 `text` 执行 `update_cell`，勿写入整格对象。原值不符、缺少定位或参数报错时按 `<skill-root>/references/editing.md` 核对，保留 partial 缺口，勿猜写。
+
 每次 stdout 最多 32 KiB。content/maximum 的自动或显式分片默认 `page-size`、`max-output-chars` 和 `max-output-bytes` 均为 32768；standard 主文视图默认仍按 200 条主文项分页，字符和字节预算默认均为 32768。指定更小预算时，逐参数追加 `next_arguments` 至原文件命令，收齐 `payload_fragment` 至数组为 null 并核验完整性。按需分片或缓存读 `<skill-root>/references/maximum-pagination.md`；字段与修订读 `<skill-root>/references/content-reading.md`，普通读取不预读。
 
-核对二进制 MS-DOC .wps/.doc 的页面、段落、字体、列表、表格或页眉横线时，用 `read_wps.py "待核稿.wps" --profile review`。用概况的段号执行 `--profile review-details --paragraph-range START:END` 查看逐段、逐 run 格式和来源。两种模式用上方同一隔离解释器，只读并保留缺口，使用 `next_arguments` 无损续读。结果口径及用法见 `<skill-root>/references/review-reading.md`。
-
-按默认公文预设自动核对时，用 `read_wps.py "待核稿.wps" --profile review --check-preset official`。读取 `preset_check` 的偏离、段号和待核项。空行以主标题或最后一个已确认的副标题为起点。RTF、OOXML 仅核对内容读取器已返回的证据。
+二进制 MS-DOC 格式核稿用 `--profile review`，公文加 `--check-preset official`，按段详查用 `--profile review-details --paragraph-range START:END`，保留缺口并按 `next_arguments` 续读。
 
 **新稿结构。** 依用户要求和稿件内容编排。无章节稿可直接写正文。有章节时用 `title`、`subtitle` 和 `heading` 表达主标题、副标题和各级章节，逐项核对预定标题的文字、顺序和 `level`。正文编号保留其原有角色。禁止把预定的章节标题写成 `paragraph` 后用字号或加粗模拟样式。
 
-**AI 生成声明。** 创建、重排编辑和导出交付文件时加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。受控 RTF 页脚中的说明和页码与声明共存，同轮续改时沿用。交付前核对 `ai_notice_verified=true`。二进制 DOC 的回执核对可读取的页脚存储区，实际分页与字体显示另行检查。
+**AI 生成声明。** 创建、重排编辑和导出的正式命令自动添加并校验声明，仍兼容 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。受控 RTF 页脚中的说明和页码与声明共存，同轮续改时沿用。交付前核对 `ai_notice_verified=true`。二进制 DOC 的回执核对可读取的页脚存储区，实际分页与字体显示另行检查。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_task.py\" create \"通知.wps\" --ai-notice <<'JSON'\n{\"theme\":\"official\",\"blocks\":[\n  {\"type\":\"title\",\"text\":\"工作情况通报\"},\n  {\"type\":\"heading\",\"level\":1,\"text\":\"一、工作进展\"},\n  {\"type\":\"heading\",\"level\":2,\"text\":\"（一）本期完成情况\"},\n  {\"type\":\"paragraph\",\"text\":\"本阶段工作已完成。\"},\n  {\"type\":\"signature\",\"text\":\"综合办公室\"},\n  {\"type\":\"date\",\"text\":\"2026年11月30日\"}\n]}\nJSON\n")
@@ -71,6 +77,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-root>/scripts/run_wps_edit.py\" structure \"通知.wps\" \"通知.wps\" --ai-notice --replace-paragraph 4 --text \"本阶段工作已完成，请各部门按要求落实。\"")
 ```
+
+
 
 ## 按需单跳参考
 

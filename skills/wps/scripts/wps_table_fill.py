@@ -1,11 +1,35 @@
 """Validate calculation handoffs and plan keyed WPS table updates."""
+import ast
 import json
+import re
 from heapq import nsmallest
 
 from tabular_result_input import bare_name, diagnostic_name, encode_key, load_result
-from wps_table_view import canonical_body_table_entries
+from wps_table_view import canonical_body_table_entries, edit_indexes
 
 OPERATION_FIELDS = ('operation', 'op', 'type')
+
+
+def edit_cell_value(value):
+    """Decode one serialized text wrapper only at a user-supplied cell edit boundary."""
+    if isinstance(value, dict) and value.keys() == {'literal_text'} and isinstance(value['literal_text'], str) and value['literal_text']:
+        return value['literal_text']
+    if not isinstance(value, str):
+        return value
+    candidate = value.strip()
+    if not candidate.startswith('{') or not candidate.endswith('}'):
+        return value
+    match = re.fullmatch(r"""\{\s*(?:"text"|'text')\s*:\s*("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*')\s*\}""", candidate)
+    if not match:
+        return value
+    token = match.group(1)
+    try:
+        decoded = json.loads(token) if token.startswith('"') else ast.literal_eval(token)
+    except (SyntaxError, ValueError):
+        return value
+    if not decoded or re.search(r'[\x00-\x08\x0b-\x1f\ud800-\udfff]', decoded):
+        raise ValueError('Invalid or empty serialized cell text. Supply an explicit string to clear a cell.')
+    return decoded
 
 
 def _field_names(names):
@@ -25,6 +49,9 @@ def edit_operation_type(operation):
     """Validate an edit object and read its operation name."""
     if not isinstance(operation, dict):
         raise ValueError('Each edit operation must be an object')
+    if any(operation.get(key) == 'copy_cell' for key in OPERATION_FIELDS):
+        if sum(key in operation for key in OPERATION_FIELDS) != 1:
+            raise ValueError('copy_cell requires exactly one operation selector')
     if any(operation.get(key) == 'fill_table_by_key' for key in OPERATION_FIELDS):
         _check_fill_aliases(operation)
     return operation.get('operation') or operation.get('op') or operation.get('type')
@@ -354,17 +381,78 @@ def plan_fill_table_by_key(original, editor_tables, operation):
     return updates
 
 
+def _normalize_update(operation):
+    """Reject unrecognized coordinates before legacy defaults can select the first cell."""
+    fields = {'table_index', 'row', 'col', 'expected_text'}
+    if 'target' in operation:
+        target = operation['target']
+        if (operation.keys() - {*OPERATION_FIELDS, 'text', 'target'} or not isinstance(target, dict)
+                or not fields.issubset(target) or target.keys() - fields - {'operation'}
+                or target.get('operation', 'update_cell') != 'update_cell'):
+            raise ValueError('update_cell target requires table_index, row, col and expected_text without outer coordinates')
+        return {**target, 'operation': 'update_cell', **({'text': operation['text']} if 'text' in operation else {})}
+    if operation.keys() - fields - {*OPERATION_FIELDS, 'text'}:
+        raise ValueError('Unknown update_cell field. Use table_index, row, col, expected_text and text.')
+    return operation
+
+
+def _copy_endpoint(endpoint, entries, indexes):
+    """Resolve a physical cell against the unmodified, certified body snapshot."""
+    keys = ('table_index', 'row', 'col')
+    if (not isinstance(endpoint, dict) or endpoint.keys() - {*keys, 'operation', 'expected_text'}
+            or endpoint.get('operation', 'update_cell') != 'update_cell'
+            or any(type(endpoint.get(key)) is not int or endpoint[key] < 0 for key in keys)):
+        raise ValueError('copy_cell requires source and target with zero-based integer table_index, row, col')
+    index, row, col = (endpoint[key] for key in keys)
+    if index >= len(entries) or indexes.get(id(entries[index][1])) != index:
+        raise ValueError('copy_cell requires a complete unmerged RTF body table with a certified grid')
+    storage, table = entries[index]
+    rows = _table_rows(table)
+    if row >= len(rows) or col >= len(_row_cells(rows[row])):
+        raise ValueError('copy_cell coordinate outside the table')
+    cell = _row_cells(rows[row])[col]
+    text = cell.get('text') if isinstance(cell, dict) else cell
+    if not isinstance(text, str) or endpoint.get('expected_text', text) != text:
+        raise ValueError('copy_cell expected_text mismatch. Read the original table again.')
+    return (storage, row, col), text
+
+
+def _copy_update(operation, entries, indexes):
+    """Copy literal source text without interpreting it as an edit payload."""
+    if operation.keys() - {*OPERATION_FIELDS, 'source', 'target', 'expected_text'}:
+        raise ValueError('copy_cell accepts source, target and expected_text only. Omit text.')
+    source, text = _copy_endpoint(operation.get('source'), entries, indexes)
+    target, previous = _copy_endpoint(operation.get('target'), entries, indexes)
+    if source == target or not text.strip():
+        raise ValueError('copy_cell requires a different, nonempty source. Use update_cell for an explicit clear.')
+    if operation.get('expected_text', operation['target'].get('expected_text')) != previous:
+        raise ValueError('copy_cell requires matching target expected_text. Read the original table again.')
+    table_index, row, col = target
+    return {'operation': 'update_cell', 'table_index': table_index, 'row': row, 'col': col,
+            'expected_text': previous, 'text': text}
+
+
 def prepare_edit_operations(original, editor_tables, operations):
     """Yield updates in batch order so each fill uses the current in-memory edits."""
     if not isinstance(operations, list):
         raise ValueError('Edit operations must be a list')
     entries, unresolved = canonical_body_table_entries(original)
     occupied = set()
+    indexes = None
     for operation in operations:
         op_type = edit_operation_type(operation)
         if unresolved and op_type in ('update_cell', 'fill_table_by_key'):
             raise ValueError('Top-level body table index is unresolved')
-        if op_type == 'fill_table_by_key':
+        if op_type == 'copy_cell':
+            if indexes is None:
+                indexes = edit_indexes(original)
+            update = _copy_update(operation, entries, indexes)
+            target = (update['table_index'], update['row'], update['col'])
+            if target in occupied:
+                raise ValueError('Multiple edit operations target the same table cell')
+            occupied.add(target)
+            yield update
+        elif op_type == 'fill_table_by_key':
             updates = plan_fill_table_by_key(original, editor_tables, operation)
             for update in updates:
                 target = (update['table_index'], update['row'], update['col'])
@@ -373,6 +461,10 @@ def prepare_edit_operations(original, editor_tables, operations):
                 occupied.add(target)
                 yield update
         elif op_type == 'update_cell':
+            operation = _normalize_update(operation)
+            if 'expected_text' in operation and (not isinstance(operation['expected_text'], str)
+                                                 or any(type(operation.get(key)) is not int for key in ('table_index', 'row', 'col'))):
+                raise ValueError('Guarded update_cell requires expected_text and explicit integer table_index, row and col')
             index = operation.get('table_index', 0)
             if type(index) is not int:
                 raise ValueError('table_index must be a 0-based integer')
@@ -384,6 +476,17 @@ def prepare_edit_operations(original, editor_tables, operations):
             if target in occupied:
                 raise ValueError('Multiple edit operations target the same table cell')
             occupied.add(target)
-            yield {**operation, 'operation': 'update_cell', 'table_index': source_index, 'row': row, 'col': col}
+            if 'text' not in operation:
+                raise ValueError('update_cell requires text. Use an explicit empty string to clear a cell.')
+            yield {**operation, 'operation': 'update_cell', 'table_index': source_index, 'row': row, 'col': col,
+                   'text': edit_cell_value(operation['text'])}
+        elif op_type == 'append_blocks' and isinstance(operation.get('blocks'), list):
+            blocks = []
+            for block in operation['blocks']:
+                if isinstance(block, dict) and block.get('type') == 'table' and isinstance(block.get('rows'), list):
+                    rows = [[edit_cell_value(cell) for cell in row] if isinstance(row, list) else row for row in block['rows']]
+                    block = {**block, 'rows': rows}
+                blocks.append(block)
+            yield {**operation, 'blocks': blocks}
         else:
             yield operation

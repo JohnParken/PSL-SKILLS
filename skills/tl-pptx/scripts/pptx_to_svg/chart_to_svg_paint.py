@@ -7,30 +7,19 @@ payload when the chart XML cache can be mapped to the current chart schema.
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import math
 import re
-from dataclasses import dataclass
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from svg_to_pptx.drawingml.utils import parse_font_family
-from svg_to_pptx.native_objects.chart_data import (
-    validate_chart_payload,
-    validate_data_label_position,
-)
 
-from .chartex_to_svg import UnsupportedChartEx, extract_native_chartex_payload
 from .color_resolver import ColorPalette, find_color_elem, resolve_color
-from .emu_units import NS, Xfrm, ooxml_bool
-from .normalized_chart_svg import SeriesVisualStyle, render_normalized_chart_svg
-from .ooxml_loader import OoxmlPackage, PartRef
-
+from .emu_units import ooxml_bool
+from .normalized_chart_svg import SeriesVisualStyle
 
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from .chart_to_svg import (
+from .chart_to_svg_types import (
     _LinePaint,
     _MarkerPaint,
     _ShapePaint,

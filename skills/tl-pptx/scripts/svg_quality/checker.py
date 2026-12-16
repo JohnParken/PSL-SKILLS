@@ -68,6 +68,9 @@ from svg_to_pptx.canvas_contract import (
     parse_project_svg_root,
     parse_project_viewbox,
 )
+from .checker_defaults import (
+    _BOUNDS_OVERFLOW_TOLERANCE,
+)
 
 try:
     from project_management.project_specs import (
@@ -430,7 +433,6 @@ _NON_VISUAL_SVG_TAGS = frozenset({
 })
 _BOUNDS_ATTR = 'data-pptx-bounds'
 _MORPH_STAGING_ATTR = 'data-pptx-morph-staging'
-_BOUNDS_OVERFLOW_TOLERANCE = 1.0
 _BOUNDS_OVERFLOW_ERROR_RATIO = 0.05
 _ROUNDTRIP_TEXT_CALIBRATION_CAP = 0.10
 _PARAGRAPH_LINE_GAP_MIN_RATIO = 0.9

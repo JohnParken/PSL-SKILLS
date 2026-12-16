@@ -569,7 +569,7 @@ def main():
     convert_parser.add_argument("--soffice", help="Path to custom soffice executable.")
     convert_parser.add_argument("--timeout", type=int, default=120, help="Conversion timeout in seconds.")
     convert_parser.add_argument("--verify-read", action="store_true", help="Perform readback content verification.")
-    convert_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
+    convert_parser.add_argument("--ai-notice", action="store_true", help="Accepted for compatibility. Formal deliveries always include a verified AI footer")
     convert_parser.add_argument("--read-wps-script", help="Optional path to the bundled read_wps.py.")
     convert_parser.add_argument("--verbose", action="store_true", help="Emit full diagnostics and uncompacted write receipt.")
 
@@ -598,7 +598,7 @@ def main():
                 backend=args.backend,
                 custom_soffice=args.soffice,
                 timeout=args.timeout,
-                ai_notice=args.ai_notice,
+                ai_notice=True,
             )
             if not args.verbose and res.get("conversion_issues"):
                 sampled, summary, omitted = _compact_conversion_issues(res["conversion_issues"])

@@ -15,7 +15,7 @@ from .notes import (
     create_notes_master_xml,
 )
 
-from .builder import (
+from .builder_types import (
     _NotesMasterReference,
 )
 

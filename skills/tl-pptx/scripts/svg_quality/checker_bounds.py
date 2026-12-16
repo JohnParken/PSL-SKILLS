@@ -4,11 +4,10 @@ MIT Copyright (c) 2025-2026 Hugo He.
 Upstream 7e0df6705de0cd24345210d31f07fcb5a32b6900.
 """
 from __future__ import annotations
-from pathlib import Path
 from typing import Dict, List, Tuple
 from xml.etree import ElementTree as ET
 
-from .checker import (
+from .checker_defaults import (
     _BOUNDS_OVERFLOW_TOLERANCE,
 )
 

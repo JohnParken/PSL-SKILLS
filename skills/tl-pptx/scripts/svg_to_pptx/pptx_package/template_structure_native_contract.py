@@ -32,7 +32,7 @@ from ..native_objects import (
     native_replacement_kind,
 )
 
-from .template_structure import (
+from .template_structure_types import (
     NativeLayoutSpec,
     NativePlaceholderSpec,
     NativeSlideSpec,

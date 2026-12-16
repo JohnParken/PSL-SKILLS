@@ -86,6 +86,79 @@ class TestWpsEditOperations(unittest.TestCase):
         tbl = parsed.get("tables", [])[0]
         self.assertEqual(tbl["rows"][1][1]["text"], "新主任")
 
+    def test_serialized_cell_edits_and_appended_table(self):
+        """Check actual RTF output, including literal examples and neighboring cells."""
+        output = self.td / 'result.wps'
+        literal = "{'text': '示例'}"
+        original = self.base_file.read_bytes()
+        request = {'operation': 'update_cell', 'row': 1, 'col': 1, 'text': '{"text":"已完成"}'}
+        rows = [['编号', '样例'], ["{'text': '0012'}", {'literal_text': literal}], ['text', '说明 ' + literal]]
+        append = {'operation': 'append_blocks', 'blocks': [{'type': 'paragraph', 'text': '附表'}, {'type': 'table', 'rows': rows}]}
+        task_api(execute_edit_task, self.base_file, output, [request, append])
+        tables = read_bytes(output.read_bytes(), reading_mode='standard')['tables']
+        self.assertEqual([cell['text'] for cell in tables[0]['rows'][1]], ['张三', '已完成'])
+        self.assertEqual([[cell['text'] for cell in row] for row in tables[1]['rows']], [rows[0], ['0012', literal], rows[2]])
+        self.assertEqual(original, self.base_file.read_bytes())
+        self.assertEqual(rows[1][0], "{'text': '0012'}")
+
+    def test_adjacent_table_keeps_physical_rows_without_decoding_originals(self):
+        """Contiguous RTF rows can share one table after reflow."""
+        source = self.td / 'adjacent.wps'
+        output = self.td / 'added.wps'
+        literal = "{'text': '样例'}"
+        first = [['甲', '乙'], ['01', literal]]
+        task_api(create_document, {'blocks': [{'type': 'table', 'rows': first}]}, source)
+        append = {'operation': 'append_blocks', 'blocks': [{'type': 'table', 'rows': [['丙', '丁'], ['02', literal]]}]}
+        task_api(execute_edit_task, source, output, [append])
+        tables = read_bytes(output.read_bytes(), reading_mode='standard')['tables']
+        rows = [[cell['text'] for cell in row] for table in tables for row in table['rows']]
+        self.assertEqual(rows, first + [['丙', '丁'], ['02', '样例']])
+
+    def test_missing_or_wrapped_empty_text_cannot_clear_cell(self):
+        """Require an explicit empty string before clearing a cell."""
+        output = self.td / 'no-output.wps'
+        for fields in ({}, {'text': '{"text":""}'}):
+            with self.assertRaises(ValueError):
+                task_api(execute_edit_task, self.base_file, output, [dict(operation='update_cell', row=1, col=1, **fields)])
+            self.assertFalse(output.exists())
+
+    def test_cell_objects_round_trip_without_field_names(self):
+        """Reuse a read cell directly and preserve literal text in the adjacent cell."""
+        source = self.td / "cells.wps"
+        output = self.td / "updated.wps"
+        literal = "{'text': '示例'}"
+        rows = [["字段", "说明"], [{"text": "0012"}, literal]]
+        task_api(create_document, {"blocks": [{"type": "table", "rows": rows}]}, source)
+        cells = read_bytes(source.read_bytes(), reading_mode="standard")["tables"][0]["rows"][1]
+        self.assertEqual([cell["text"] for cell in cells], ["0012", literal])
+        self.assertEqual(rows[1][0], {"text": "0012"})
+        request = {"operation": "update_cell", "table_index": 0, "row": 1, "col": 1, "text": cells[0]}
+        task_api(execute_edit_task, source, output, [request])
+        updated = read_bytes(output.read_bytes(), reading_mode="standard")["tables"][0]["rows"][1]
+        self.assertEqual([cell["text"] for cell in updated], ["0012", "0012"])
+
+    def test_covered_cells_require_literal_empty_strings(self):
+        """Unwrapping an empty object must not weaken the merge guard."""
+        output = self.td / "covered.wps"
+        block = {"type": "table", "rows": [[{"text": "标题"}, {"text": ""}]], "merges": [[0, 0, 0, 1]]}
+        with self.assertRaisesRegex(ValueError, "Covered merge cells"):
+            task_api(create_document, {"blocks": [block]}, output)
+        self.assertFalse(output.exists())
+
+    def test_reject_ambiguous_cells_before_publication(self):
+        """Never stringify nested data or silently discard unsupported properties."""
+        output = self.td / "invalid.wps"
+        for value in ({"text": "甲", "bold": True}, {"text": {"text": "甲"}}, {}, ["甲"], None):
+            with self.subTest(value=value):
+                spec = {"blocks": [{"type": "table", "rows": [[value]]}]}
+                with self.assertRaisesRegex(ValueError, "rows"):
+                    task_api(create_document, spec, output)
+                self.assertFalse(output.exists())
+                request = {"operation": "update_cell", "row": 1, "col": 1, "text": value}
+                with self.assertRaisesRegex(ValueError, "update_cell"):
+                    task_api(execute_edit_task, self.base_file, output, [request])
+                self.assertFalse(output.exists())
+
     def test_cli_subcommands(self):
         out_text = self.td / "cli_text.wps"
         code = run_main(main, [

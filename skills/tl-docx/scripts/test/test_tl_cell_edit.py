@@ -78,6 +78,36 @@ def changed_source(mutate):
 class CellRunEditTests(unittest.TestCase):
     """New cell-run support must not weaken legacy whole-cell or row restrictions."""
 
+    def test_serialized_cell_payloads_are_decoded_once(self):
+        """Normalize incoming replacements before the XML preservation check."""
+        literal = "{'text': '示例'}"
+        for value, expected in [(json.dumps({'text': '0012'}), '0012'), (literal, '示例'),
+                                ({'literal_text': literal}, literal), ('示例 ' + literal, '示例 ' + literal),
+                                ('text', 'text'), (json.dumps({'text': literal}), literal)]:
+            with self.subTest(value=value):
+                request = operation(text=value)
+                result, _ = edited(fixture(), [request])
+                self.assertEqual(request['text'], value)
+                table = result.document().tables[0]
+                runs = table.cell(0, 0).paragraphs[1].runs
+                self.assertEqual([run.text for run in runs], ['Before', expected, 'After'])
+                self.assertTrue(runs[1].bold)
+                self.assertEqual(table.cell(0, 1).text, 'Neighbour')
+
+    def test_whole_cell_preserves_guard_and_rejects_implicit_clear(self):
+        """Do not interpret a guard as a replacement or clear via a wrapper."""
+        request = {'type': 'replace_cell_text', 'table_index': 0, 'row_index': 0, 'cell_index': 1,
+                   'expected_text': 'Neighbour', 'text': '{"text":"已完成"}'}
+        result, _ = edited(fixture(), [request])
+        self.assertEqual(result.document().tables[0].cell(0, 1).text, '已完成')
+        with self.assertRaisesRegex(ValueError, 'empty serialized'):
+            edited(fixture(), [dict(request, text='{"text":""}')])
+
+    def test_reject_wrapped_replacement_text(self):
+        """A nested object must never become visible text in a Word run."""
+        with self.assertRaisesRegex(ValueError, "Expected Word text"):
+            edited(fixture(), [operation(text={"text": "新文字"})])
+
     def test_text_and_format_preserve_other_runs_paragraphs_and_parts(self):
         """Verify the target result and independently compare all non-target XML."""
         for kind in ('replace_cell_run_text', 'format_cell_run'):

@@ -157,6 +157,10 @@ class Workbook:
         self.parts = parts
         self.infos = infos or {}
         self.changed = set()
+        self._edit_status = None
+        self._creation_status = "success"
+        self.delivery_receipt = None
+        self._source_name = None
         self.documents = {}
         self.sheets = {}
         self.cells = {}
@@ -173,7 +177,9 @@ class Workbook:
         with open(path, "rb") as probe:
             if probe.read(8) == bytes.fromhex("d0cf11e0a1b11ae1"):
                 raise UnsupportedInputError("不支持读取 CFB 二进制内容；它不是原生 XLSX/XLSM，请按实际内容确认文字或表格并分别使用 wps skill 或 et skill；CFB 签名不证明 WPS 来源。")
-        return cls._load_archive(path)
+        book = cls._load_archive(path)
+        book._source_name = Path(path).name
+        return book
 
     @classmethod
     def from_bytes(cls, data, source):
@@ -182,7 +188,9 @@ class Workbook:
             raise ValueError("Read views support only native .xlsx/.xlsm")
         if data[:8] == bytes.fromhex("d0cf11e0a1b11ae1"):
             raise UnsupportedInputError("不支持读取 CFB 二进制内容；它不是原生 XLSX/XLSM，请按实际内容确认文字或表格并分别使用 wps skill 或 et skill；CFB 签名不证明 WPS 来源。")
-        return cls._load_archive(io.BytesIO(data))
+        book = cls._load_archive(io.BytesIO(data))
+        book._source_name = Path(source).name
+        return book
 
     @classmethod
     def _load_archive(cls, source):
@@ -201,7 +209,7 @@ class Workbook:
         return cls(parts, {i.filename: i for i in infos})
 
     @classmethod
-    def create(cls, spec, appearance=None, *, column_widths=None):
+    def create(cls, spec, appearance=None, *, column_widths=None, date1904=False):
         if appearance is not None and column_widths is not None:
             raise ValueError('Set column widths inside appearance when providing appearance settings')
         default_layout = appearance is None or isinstance(appearance, dict) and appearance.get('preset') == 'default'
@@ -223,6 +231,8 @@ class Workbook:
                     raise ValueError("Duplicate template package member: " + package_name)
                 parts[package_name] = path.read_bytes()
         wb = ET.Element(NS + "workbook")
+        if date1904:
+            ET.SubElement(wb, NS + "workbookPr", {"date1904": "1"})
         listing = ET.SubElement(wb, NS + "sheets")
         rels = ET.Element("{" + PKG + "}Relationships")
         types = xml(parts["[Content_Types].xml"])
@@ -461,8 +471,15 @@ class Workbook:
         cell.insertBefore(node, next((n for n in cell.childNodes if n.nodeType == n.ELEMENT_NODE and n.localName == "extLst"), None))
 
     def patch(self, spec, *, allow_shared_formulas=False, preserve_caches=False, _allow_charts=False):
+        # A failed patch can leave partially updated XML. Allow in-memory diagnostics,
+        # but even another successful patch must not publish that instance.
+        tracking_edit = not getattr(self, "_creating_now", False) and self._edit_status != "patch_failed"
+        if tracking_edit:
+            self._edit_status = "patch_failed"
         indexes = {}
         sheets = validate_spec(spec, allow_charts=_allow_charts)
+        from xlsx_content_guard import remember
+        remember(self, sheets, tracking_edit)
         if preserve_caches:
             for item in sheets:
                 cells = self.cells.get(item["name"], {})
@@ -544,12 +561,20 @@ class Workbook:
         ):
             from tl_openpyxl_write import apply_cell_number_formats
             apply_cell_number_formats(self, {"sheets": sheets}, inherited_formats)
+        if tracking_edit:
+            self._edit_status = "edited"
 
     def flush(self):
         for part, doc in self.documents.items():
             self.parts[part] = doc.toxml(encoding="utf-8")
 
     def calculate(self, values_only=False, *, preserve_special_caches=False):
+        # Diagnostics may still inspect a rejected edit, but must not make it publishable.
+        tracking_edit = self._edit_status != "patch_failed" and (self._source_name is not None or self.requires_edit_delivery)
+        if tracking_edit:
+            self._edit_status = "failed"
+        else:
+            self._creation_status = "failed"
         results, active, failures = {}, set(), {}
         canonical = {s.casefold(): s for s in self.sheets}
 
@@ -664,6 +689,10 @@ class Workbook:
             from tl_openpyxl_write import attach_charts_to_created_book
             attach_charts_to_created_book(self, self._pending_charts_spec)
             self._pending_charts_spec = None
+        if tracking_edit:
+            self._edit_status = report["status"]
+        else:
+            self._creation_status = report["status"]
         report["changed_parts"] = sorted(self.changed)
         return report
 
@@ -687,8 +716,57 @@ class Workbook:
         self.parts["[Content_Types].xml"] = types.toxml(encoding="utf-8")
         self.changed.update(removed | {path, "[Content_Types].xml"})
 
+    @property
+    def requires_edit_delivery(self):
+        """An explicit edit or recalculation of an input cannot use the raw save path."""
+        return self._edit_status is not None
+
     def save(self, path, *, ai_notice=False, ai_notice_cell=None):
-        """Save a verified workbook and return its SHA-256 as before."""
+        """Return a digest. Hosted saves require notice and expose delivery_receipt."""
+        if self.requires_edit_delivery:
+            raise ValueError("Edited workbooks require run_xlsx_task.py --edit / --continue-edit or publish_edit()")
+        import os
+        self.delivery_receipt = None
+        if ai_notice is not False or ai_notice_cell is not None or "ROUTER_CONFIG_VARIABLES" in os.environ:
+            return self.publish_delivery(path, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell)["sha256"]
+        return self._save_for_delivery(path)
+
+    def publish_edit(self, path, *, ai_notice=False, ai_notice_cell=None, protected_inputs=()):
+        """Publish a separate edited workbook and return its verified delivery receipt."""
+        if self._edit_status not in ("edited", "calculated_subset", "incomplete"):
+            raise ValueError("Expected a successful edit or recalculation before publication")
+        return self.publish_delivery(path, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell, protected_inputs=protected_inputs)
+
+    def publish_delivery(self, path, *, ai_notice=False, ai_notice_cell=None, protected_inputs=(), verify_content=None):
+        """Write, verify and archive one workbook, including a fresh creation."""
+        from xlsx_ai_notice import normalize_options, require_delivery_notice
+        from _artifact_runtime.archive_delivery import validate_input_path
+        from xlsx_delivery import finish_delivery, unused_output, verify_delivery_output
+
+        self.delivery_receipt = None
+        status = self._edit_status or self._creation_status
+        if status not in ("success", "edited", "calculated_subset", "incomplete"):
+            raise ValueError("Expected a successful edit or calculation before publication")
+        if not isinstance(protected_inputs, (list, tuple)):
+            raise ValueError("protected_inputs must be a list of input filenames")
+        protected = [validate_input_path(Path(item)) for item in protected_inputs]
+        if self._source_name:
+            protected.append(Path(self._source_name))
+        output = unused_output(path, protected)
+        require_delivery_notice(output, normalize_options(ai_notice, ai_notice_cell))
+        digest = self._save_for_delivery(output, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell, verify_content=verify_content)
+        if Workbook.load(output).parts != self.parts:
+            raise ValueError("Written package does not match validated package")
+        verify_delivery_output(output, self.publication)
+        result = dict(self.publication, status=status, output=str(output), sha256=digest,
+                      verification="written_package_passed", ai_notice=self.ai_notice_result)
+        finish_delivery(result, output, protected)
+        result["delivery_required"] = not result["archive_verified"]
+        self.delivery_receipt = result
+        return result
+
+    def _save_for_delivery(self, path, *, ai_notice=False, ai_notice_cell=None, verify_content=None):
+        """Serialize once. The owning CLI, workflow batch or publish_edit must finish delivery."""
         from xlsx_delivery import active_edit, publish_output_bytes, unused_output, validate_delivery_output
         path = validate_delivery_output(path)
         self.publication = {}
@@ -723,7 +801,17 @@ class Workbook:
         serialized = payload.getvalue()
         if notice_receipt is not None:
             verify_serialized_notice(serialized, notice_receipt)
+        content = {}
+        guarded = hasattr(self, 'content_targets') and (notice_options is not None or getattr(self, 'content_policy', None))
+        if guarded or verify_content is not None:
+            candidate = Workbook.from_bytes(serialized, path)
+            if verify_content is not None:
+                verify_content(candidate, notice_receipt)
+            if guarded:
+                from xlsx_content_guard import verify
+                content = verify(self, candidate, getattr(self, 'content_policy', {}), mapped=getattr(self, 'mapped_content', False))
         self.publication = publish_output_bytes(path, serialized, replace_owned=True)
+        self.publication.update(content)
         if notice_receipt is not None:
             self.ai_notice_result = notice_receipt
         elif hasattr(self, "ai_notice_result"):

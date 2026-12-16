@@ -40,7 +40,7 @@ from ..canvas_contract import (
     parse_project_viewbox,
 )
 
-from .template_structure import (
+from .template_structure_types import (
     TemplateElementSpec,
     TemplatePlaceholderBinding,
     TemplateSlideSpec,

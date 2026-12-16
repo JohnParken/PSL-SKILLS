@@ -11,27 +11,28 @@ from .template_structure import (
     TemplateStructureError,
 )
 
-from .builder import (
-    _apply_explicit_layout_structure,
-    _apply_morph_shape_names,
-    _apply_preserved_structure,
-    _convert_page_number_texts_to_fields,
-    _extract_baseline_layout_families,
-    _install_source_themes_by_master,
-    _prepare_flat_structure,
-    _promote_common_chrome_shapes_to_layouts,
-    _promote_common_chrome_shapes_to_masters,
-    _promote_common_slide_backgrounds_to_masters,
-    _prune_unreferenced_definition_payload_parts,
-    _prune_unused_slide_layouts,
-    _remove_trailing_layout_definition_slides,
-    _top_level_shape_name_roster,
-)
 
 from .builder_state import BuildState
 
 def export_structure(state: BuildState) -> None:
     """Execute upstream structure stage with explicit shared state."""
+    from .builder import (
+        _apply_explicit_layout_structure,
+        _apply_morph_shape_names,
+        _apply_preserved_structure,
+        _convert_page_number_texts_to_fields,
+        _extract_baseline_layout_families,
+        _install_source_themes_by_master,
+        _prepare_flat_structure,
+        _promote_common_chrome_shapes_to_layouts,
+        _promote_common_chrome_shapes_to_masters,
+        _promote_common_slide_backgrounds_to_masters,
+        _prune_unreferenced_definition_payload_parts,
+        _prune_unused_slide_layouts,
+        _remove_trailing_layout_definition_slides,
+        _top_level_shape_name_roster,
+    )
+
     if (
         state.use_native_shapes
         and state.pptx_structure == "baseline"

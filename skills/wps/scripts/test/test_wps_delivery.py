@@ -25,7 +25,6 @@ from export_wps import main as export_cli
 from wps_delivery import finish_delivery, format_write_receipt
 from wps_task_paths import TaskTemporaryDirectory, cli_boundary, deferred_cleanup_scope
 from test_wps_ooxml import package
-from test_wps_export import create_mock_cfb_with_word_document
 from _wps_artifact_runtime.controlled_cleanup import finalize_cleanup, finalize_failed_cleanup
 from _wps_artifact_runtime import archive_delivery
 from wps_delivery_cases import DeliveryCasesMixin, NOTICE, SPEC
@@ -91,6 +90,30 @@ class DeliveryTests(DeliveryCasesMixin, unittest.TestCase):
             notice = result['archive_user_notice']
         self.assertEqual((self.root / name).read_bytes(), (self.root / 'output/wps-test' / Path(name).name).read_bytes())
         self.assertIn('云空间', notice)
+
+    def test_formal_commands_default_to_verified_footer(self):
+        """Missing the optional compatibility switch cannot bypass notice verification."""
+        from wps_ai_notice import verify_notice
+        (self.root / 'input.docx').write_bytes(package('<w:p><w:r><w:t>Report</w:t></w:r></w:p>'))
+        commands = [
+            ('run_wps_task.py', ['create', 'first.wps'], 'first.wps', json.dumps(SPEC)),
+            ('run_wps_edit.py', ['text', 'first.wps', 'second.wps', '--find', 'Reliable', '--replace', 'Updated'], 'second.wps', None),
+            ('export_wps.py', ['convert', 'input.docx', '-o', 'copy.rtf'], 'copy.rtf', None),
+        ]
+        for script, args, name, stdin in commands:
+            result = self.cli(script, *args, stdin=stdin)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(result.stdout)
+            self.assertTrue(receipt['ai_notice_verified'])
+            verify_notice((self.root / name).read_bytes())
+            self.archived(receipt, name)
+
+    def test_check_identifies_the_actual_edit_entry(self):
+        """Return reusable argv data, not a guessed interpreter."""
+        result = self.cli('run_wps_task.py', 'check')
+        self.assertEqual(result.returncode, 0)
+        line = next(s for s in result.stdout.splitlines() if s.startswith('edit_argv_prefix='))
+        self.assertEqual(json.loads(line.split('=', 1)[1]), [sys.executable, '-I', '-S', '-B', str(SCRIPTS / 'run_wps_edit.py')])
 
     def test_ai_notice_create_edit_and_rtf_export_are_verified_before_archiving(self):
         from read_wps import read_bytes
@@ -349,7 +372,7 @@ class DeliveryTests(DeliveryCasesMixin, unittest.TestCase):
         def fake_converter(command, **kwargs):
             private = Path(command[command.index('--outdir') + 1])
             workspaces.append(private)
-            (private / 'input.doc').write_bytes(create_mock_cfb_with_word_document())
+            (private / 'input.doc').write_bytes(binary_footer_fixture('Hello 中文\r第二段', NOTICE))
             return MagicMock(returncode=0, stdout='converted', stderr='')
 
         def archive_after_publish(outputs, protected_inputs=(), *, expected_sha256=None):
@@ -373,7 +396,10 @@ class DeliveryTests(DeliveryCasesMixin, unittest.TestCase):
                 export_cli()
             code = exit_status.exception.code
         result = json.loads(stdout.getvalue())
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 3)  # Binary footer storage verified, public reader still reports partial.
+        self.assertEqual(result['status'], 'partial')
+        self.assertTrue(result['ai_notice_verified'])
+        self.assertEqual(result['ai_notice_scope'], 'stored_footer_slots')
         self.assertEqual(result['delivery']['archive_status'], 'success')
         self.assertTrue(result['cleanup_complete'], result)
         self.assertEqual(len(workspaces), 1)
@@ -392,7 +418,7 @@ class DeliveryTests(DeliveryCasesMixin, unittest.TestCase):
         def fake_converter(command, **kwargs):
             private = Path(command[command.index('--outdir') + 1])
             workspaces.append(private)
-            (private / 'input.doc').write_bytes(create_mock_cfb_with_word_document())
+            (private / 'input.doc').write_bytes(binary_footer_fixture('Hello 中文\r第二段', NOTICE))
             return MagicMock(returncode=0, stdout='converted', stderr='')
 
         def deny_workspace_cleanup(path, *args, **kwargs):
@@ -482,7 +508,9 @@ class DeliveryTests(DeliveryCasesMixin, unittest.TestCase):
         self.assertTrue(result['job_cleanup']['cleanup_complete'])
         self.assertEqual((self.root / 'inputs/source.rtf').read_bytes(), source)
         read = self.cli('read_wps.py', 'edited.wps')
-        self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
+        self.assertEqual(read.returncode, 3, read.stdout + read.stderr)
+        self.assertEqual(json.loads(read.stdout)['status'], 'partial')
+        self.assertTrue(result['ai_notice_verified'])
         self.assertIn('Edited text', read.stdout)
         self.assertFalse(list(self.root.glob('wps-job-*')))
 
@@ -522,7 +550,9 @@ class DeliveryTests(DeliveryCasesMixin, unittest.TestCase):
                 code, result = run_job(valid)
                 self.assertEqual(code, 0, result)
                 read = self.cli('read_wps.py', output)
-                self.assertEqual(read.returncode, 0, read.stdout + read.stderr)
+                self.assertEqual(read.returncode, 3, read.stdout + read.stderr)
+                self.assertEqual(json.loads(read.stdout)['status'], 'partial')
+                self.assertTrue(result['ai_notice_verified'])
                 self.assertIn('Edited text', read.stdout)
         self.assertEqual((self.root / 'inputs/source.rtf').read_bytes(), source)
         self.assertFalse((self.root / 'bad.wps').exists())

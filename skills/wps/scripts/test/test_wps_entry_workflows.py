@@ -85,6 +85,7 @@ class EntryWorkflowsTests(unittest.TestCase):
             self.assertEqual(process.returncode, 0, process.stderr)
             self.assertIn("environment-ok", process.stdout)
         compact, _ = self.create()
+        self.assertTrue(compact['ai_notice_verified'])
         archive_fields = {
             'sha256': hashlib.sha256((self.task / "通知.wps").read_bytes()).hexdigest(),
             'archive_verified': False,
@@ -112,9 +113,9 @@ class EntryWorkflowsTests(unittest.TestCase):
         self.assertNotIn("preview_text", receipt)
         for args in ((), ("--summary",), ("--paragraph-range", "1:20")):
             process = self.cli("read_wps.py", "通知.wps", *args)
-            self.assertEqual(process.returncode, 0, process.stderr)
+            self.assertEqual(process.returncode, 3, process.stderr)
             result = json.loads(process.stdout)
-            self.assertEqual(result["status"], "ok")
+            self.assertEqual(result["status"], "partial")
             if "--summary" in args:
                 self.assertEqual(result["coverage"], "overview_only_no_values_or_text")
                 self.assertNotIn("本阶段工作已完成。", process.stdout)
@@ -159,7 +160,8 @@ class EntryWorkflowsTests(unittest.TestCase):
         source = self.task / "通知.wps"
         original = source.read_bytes()
         before = self.cli("read_wps.py", source.name, "--paragraph-range", "1:20")
-        self.assertEqual(before.returncode, 0, before.stderr)
+        self.assertEqual(before.returncode, 3, before.stderr)
+        self.assertEqual(json.loads(before.stdout)['status'], 'partial')
         paragraphs = json.loads(before.stdout)["paragraphs"]
         self.assertEqual([(item['index'], item['text']) for item in paragraphs], [
             (1, '工作情况通报'), (2, '一、工作进展'), (3, '（一）本期完成情况'),
@@ -171,7 +173,8 @@ class EntryWorkflowsTests(unittest.TestCase):
         self.assertEqual(revised.returncode, 0, revised.stderr)
         self.assertTrue(json.loads(revised.stdout)['cleanup_complete'])
         after = self.cli("read_wps.py", "通知修订.wps", "--paragraph-range", "1:20")
-        self.assertEqual(after.returncode, 0, after.stderr)
+        self.assertEqual(after.returncode, 3, after.stderr)
+        self.assertEqual(json.loads(after.stdout)['status'], 'partial')
         paragraphs[3]['text'] = replacement
         self.assertEqual(json.loads(after.stdout)['paragraphs'], paragraphs)
         self.assertEqual(source.read_bytes(), original)

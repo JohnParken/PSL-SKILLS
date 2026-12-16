@@ -1,5 +1,7 @@
 """Edit addressed Word objects and retain unrelated package members verbatim."""
 
+import ast
+import json
 from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
@@ -27,6 +29,28 @@ CELL_RUN_KINDS = {'format_cell_run', 'replace_cell_run_text'}
 STORY_RUN_KINDS = {'format_story_run', 'replace_story_run_text'}
 TABLE_FILL_KINDS = {'fill_table_by_key'}
 GUARDED_KINDS = {'format_run'} | CELL_RUN_KINDS | TABLE_FILL_KINDS
+
+
+def edit_cell_value(value):
+    """Decode one serialized text wrapper only at a user-supplied cell edit boundary."""
+    if isinstance(value, dict) and value.keys() == {'literal_text'} and isinstance(value['literal_text'], str) and value['literal_text']:
+        return value['literal_text']
+    if not isinstance(value, str):
+        return value
+    candidate = value.strip()
+    if not candidate.startswith('{') or not candidate.endswith('}'):
+        return value
+    match = re.fullmatch(r"""\{\s*(?:"text"|'text')\s*:\s*("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*')\s*\}""", candidate)
+    if not match:
+        return value
+    token = match.group(1)
+    try:
+        decoded = json.loads(token) if token.startswith('"') else ast.literal_eval(token)
+    except (SyntaxError, ValueError):
+        return value
+    if not decoded or re.search(r'[\x00-\x08\x0b-\x1f\ud800-\udfff]', decoded):
+        raise ValueError('Invalid or empty serialized cell text. Supply an explicit string to clear a cell.')
+    return decoded
 
 
 def fields(mapping, required, optional=()):
@@ -707,6 +731,8 @@ def edit_document(package, spec, read_image):
     comment_xml = deepcopy(package.xml(comment_name)) if comment_name else None
     for operation_index, operation in enumerate(operations, start=1):
         kind = operation['type']
+        if kind in ('replace_cell_text', 'replace_cell_run_text') and 'text' in operation:
+            operation = {**operation, 'text': edit_cell_value(operation['text'])}
         guard = (deepcopy(doc.element), deepcopy(operation)) if kind in GUARDED_KINDS else None
         table_changes = None
         try:

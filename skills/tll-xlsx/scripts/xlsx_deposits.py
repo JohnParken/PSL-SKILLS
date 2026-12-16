@@ -238,7 +238,7 @@ def export_deposits(result,output,readable=True):
     if appearance:
         appearance['sheets']['Deposits']['category_columns']=['F']
     book=Workbook.create({'sheets':sheets},appearance=appearance)
-    sha256=book.save(output)
+    sha256=book._save_for_delivery(output)
     return {'status':'exported','output':str(output),'sha256':sha256,**book.publication,
             'formulas_created':0,'total_cells':report.count}
 

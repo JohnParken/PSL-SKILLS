@@ -22,7 +22,7 @@ from ..geometry_properties import (
     materialize_inline_geometry_properties,
 )
 
-from .template_structure import (
+from .template_structure_types import (
     TemplateElementSpec,
     TemplateSlideSpec,
 )

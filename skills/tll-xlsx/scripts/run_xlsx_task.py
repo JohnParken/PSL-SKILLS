@@ -426,6 +426,108 @@ def run_task(spec, *, ai_notice=False, ai_notice_cell=None, exact_copy=False, fo
     return code, result
 
 
+def _dispatch(args):
+    """File handoff never waits for stdin and never reinterprets a plan as cells."""
+    from xlsx_content_guard import options, validate
+    if args.header_draft:
+        if args.create is None or args.legacy_exit or args.from_et_edit is not None:
+            raise ValueError('--header-draft requires a strict --create operation')
+        args.allow_empty_data = True
+    policy = options(args)
+    validate(policy)
+    if args.from_et_edit is not None:
+        from xlsx_et_edit import run_edit
+        return run_edit(args)
+    if args.from_et is not None or args.et_plan is not None:
+        if args.allow_clear:
+            raise ValueError('--allow-clear requires an edit')
+        from xlsx_et_batch import run_batch
+        if args.output is not None or args.preserve_caches or args.legacy_exit:
+            raise ValueError('ET delivery refuses legacy or edit options')
+        return run_batch(args)
+    if args.expected_sha256 is not None or args.use_cached_values or args.accept_metadata_partial:
+        raise ValueError('ET options require --from-et or --et-plan')
+    raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
+    if len(raw) > MAX_SPEC_BYTES:
+        raise ValueError('Task specification exceeds 2 MiB')
+    spec = json.loads(raw, object_pairs_hook=_unique_object,
+                      parse_float=Decimal if args.apply_plan is not None else None,
+                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+    if isinstance(spec, dict) and spec.get('script') == 'xlsx_workflow.py' and args.apply_plan is None:
+        spec = json.loads(raw, object_pairs_hook=_unique_object, parse_float=Decimal,
+                          parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+    if (args.output is None) != (args.edit is None):
+        raise ValueError('Specify --edit SOURCE and --output COPY together')
+    if (args.edit is not None or args.continue_edit is not None) and isinstance(spec, dict) and 'sheets' not in spec:
+        from xlsx_content_guard import ContentError
+        if spec.get('mode') == 'fill_rows' or {'sheet', 'target', 'key', 'columns'} <= spec.keys():
+            operation = '--continue-edit FILE SHA256' if args.continue_edit else '--edit TEMPLATE --output COPY'
+            raise ContentError('et_edit_source_required',
+                               'ET mapping requires --from-et-edit SOURCE.et ' + operation +
+                               '. Verify source and latest receipt, keep the same mapping on stdin. No file changed.')
+        if 'arguments' in spec and 'configs' in spec:
+            raise ContentError('edit_patch_required', 'Send only the sheets patch without arguments/configs. For ET mapping add --from-et-edit SOURCE.et. No file changed.')
+    if args.apply_plan is not None:
+        validate_delivery_output(args.apply_plan)
+        if args.audit is not None:
+            validate_delivery_output(args.audit)
+        workflow_arguments = ['apply', '@plan', '--output', args.apply_plan]
+        if args.audit is not None:
+            workflow_arguments.extend(['--audit', args.audit])
+        spec = {
+            'script': 'xlsx_workflow.py',
+            'arguments': workflow_arguments,
+            'output': args.apply_plan,
+            'configs': {'plan': spec},
+        }
+        if args.audit is not None:
+            spec['audit'] = args.audit
+    if args.edit is not None:
+        validate_delivery_output(args.edit)
+        arguments = ['edit', args.edit, '@patch', args.output]
+        if args.preserve_caches:
+            arguments.append('--preserve-caches')
+        spec = {'arguments': arguments, 'configs': {'patch': spec}}
+    if args.preserve_caches and args.continue_edit is None and args.edit is None:
+        raise ValueError('Outer --preserve-caches requires --edit or --continue-edit')
+    if args.continue_edit is not None:
+        name, digest = args.continue_edit
+        validate_delivery_output(name)
+        if not re.fullmatch('[a-f0-9]{64}', digest):
+            raise ValueError('--continue-edit requires the SHA-256 from the previous write receipt')
+        arguments = ['edit', name, '@patch', name, '--continue-current', '--expected-input-sha256', digest]
+        if args.preserve_caches:
+            arguments.append('--preserve-caches')
+        spec = {'arguments': arguments, 'configs': {'patch': spec}}
+    if args.create is not None:
+        if not isinstance(spec, dict) or 'sheets' not in spec or spec.keys() - {'sheets', 'appearance', 'column_widths'}:
+            raise ValueError('--create requires a JSON object with sheets and optional appearance or column_widths. For ET use --from-et or --et-plan with the original file')
+        if 'appearance' in spec and 'column_widths' in spec:
+            raise ValueError('Choose appearance or column_widths, not both')
+        arguments = ['create', '@spec', args.create]
+        configs = {'spec': {'sheets': spec['sheets']}}
+        for field in ('appearance', 'column_widths'):
+            if field in spec:
+                if not isinstance(spec[field], dict):
+                    raise ValueError(field + ' must be a JSON object')
+                arguments.extend(['--' + field.replace('_', '-'), '@' + field])
+                configs[field] = spec[field]
+        spec = {'arguments': arguments, 'configs': configs}
+    if policy:
+        if not isinstance(spec, dict) or spec.get('script', 'stdlib_xlsx.py') not in ('stdlib_xlsx.py', 'xlsx_workflow.py'):
+            raise ValueError('Business data options require a workbook creation, edit or template plan')
+        if not isinstance(spec.get('arguments'), list):
+            raise ValueError('Expected task arguments list')
+        for key, value in policy.items():
+            spec['arguments'].append('--' + key.replace('_', '-'))
+            if value is not True:
+                spec['arguments'].append(str(value))
+    verbose = args.verbose or (isinstance(spec, dict) and spec.get("verbose") is True)
+    code, result = run_task(spec, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell,
+                            exact_copy=args.edit is not None, formal_delivery=True)
+    return code, result, verbose
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == 'compute':
         from xlsx_compute import main as compute_main
@@ -439,6 +541,17 @@ def main():
     parser.add_argument('--preserve-caches', action='store_true', help='Keep saved formula caches with --edit or --continue-edit')
     mode.add_argument('--create', metavar='OUTPUT.xlsx',
                         help='Read sheets and optional appearance or column_widths from stdin')
+    mode.add_argument('--from-et', nargs=2, metavar=('SOURCE.et', 'OUTPUT.xlsx'), help='Use the host-installed ET provider in memory')
+    parser.add_argument('--from-et-edit', metavar='SOURCE.et', help='Map ET columns into --edit or --continue-edit using a JSON plan on stdin')
+    mode.add_argument('--et-plan', metavar='SOURCE', help='Read an ET export plan from stdin')
+    parser.add_argument('--expected-sha256', help='Optional SHA-256 of the original ET/ETT file')
+    parser.add_argument('--accept-metadata-partial', action='store_true', help='Accept ET metadata gaps only with complete cell coverage')
+    parser.add_argument('--use-cached-values', action='store_true', help='Allow unverified saved formula values from ET')
+    delivery_mode = parser.add_mutually_exclusive_group()
+    delivery_mode.add_argument('--require-delivery', action='store_true', help='Strict delivery (default)')
+    delivery_mode.add_argument('--legacy-exit', action='store_true', help='Preserve the old exit and compact receipt for non-ET writes')
+    from xlsx_content_guard import add_options
+    add_options(parser)
     mode.add_argument('--apply-plan', metavar='OUTPUT.xlsx',
                         help='Apply a multi-source workflow plan from stdin to an existing XLSX template')
     parser.add_argument('--audit', metavar='AUDIT.json',
@@ -447,80 +560,38 @@ def main():
                         help='Add the fixed AI notice to the published XLSX/XLSM workbook')
     parser.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'),
                         help='Use an empty visible cell for the AI notice; implies --ai-notice')
+    parser.add_argument('--header-draft', action='store_true', help='Save an intermediate header workbook for subsequent filling with --create')
     parser.add_argument('--verbose', action='store_true', help='Emit full diagnostics and uncompacted write receipt')
     args = parser.parse_args()
     verbose = args.verbose
     try:
         if args.audit is not None and args.apply_plan is None:
             raise ValueError('Outer --audit requires --apply-plan OUTPUT.xlsx')
-        raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
-        if len(raw) > MAX_SPEC_BYTES:
-            raise ValueError('Task specification exceeds 2 MiB')
-        spec = json.loads(raw, object_pairs_hook=_unique_object,
-                          parse_float=Decimal if args.apply_plan is not None else None,
-                          parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
-        if isinstance(spec, dict) and spec.get('script') == 'xlsx_workflow.py' and args.apply_plan is None:
-            spec = json.loads(raw, object_pairs_hook=_unique_object, parse_float=Decimal,
-                              parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
-        if (args.output is None) != (args.edit is None):
-            raise ValueError('Specify --edit SOURCE and --output COPY together')
-        if args.apply_plan is not None:
-            validate_delivery_output(args.apply_plan)
-            if args.audit is not None:
-                validate_delivery_output(args.audit)
-            workflow_arguments = ['apply', '@plan', '--output', args.apply_plan]
-            if args.audit is not None:
-                workflow_arguments.extend(['--audit', args.audit])
-            spec = {
-                'script': 'xlsx_workflow.py',
-                'arguments': workflow_arguments,
-                'output': args.apply_plan,
-                'configs': {'plan': spec},
-            }
-            if args.audit is not None:
-                spec['audit'] = args.audit
-        if args.edit is not None:
-            validate_delivery_output(args.edit)
-            arguments = ['edit', args.edit, '@patch', args.output]
-            if args.preserve_caches:
-                arguments.append('--preserve-caches')
-            spec = {'arguments': arguments, 'configs': {'patch': spec}}
-        if args.preserve_caches and args.continue_edit is None and args.edit is None:
-            raise ValueError('Outer --preserve-caches requires --edit or --continue-edit')
-        if args.continue_edit is not None:
-            name, digest = args.continue_edit
-            validate_delivery_output(name)
-            if not re.fullmatch('[a-f0-9]{64}', digest):
-                raise ValueError('--continue-edit requires the SHA-256 from the previous write receipt')
-            arguments = ['edit', name, '@patch', name, '--continue-current', '--expected-input-sha256', digest]
-            if args.preserve_caches:
-                arguments.append('--preserve-caches')
-            spec = {'arguments': arguments, 'configs': {'patch': spec}}
-        if args.create is not None:
-            if not isinstance(spec, dict) or 'sheets' not in spec or spec.keys() - {'sheets', 'appearance', 'column_widths'}:
-                raise ValueError('--create requires a JSON object with sheets and optional appearance or column_widths')
-            if 'appearance' in spec and 'column_widths' in spec:
-                raise ValueError('Choose appearance or column_widths, not both')
-            arguments = ['create', '@spec', args.create]
-            configs = {'spec': {'sheets': spec['sheets']}}
-            for field in ('appearance', 'column_widths'):
-                if field in spec:
-                    if not isinstance(spec[field], dict):
-                        raise ValueError(field + ' must be a JSON object')
-                    arguments.extend(['--' + field.replace('_', '-'), '@' + field])
-                    configs[field] = spec[field]
-            spec = {'arguments': arguments, 'configs': configs}
-        if isinstance(spec, dict) and spec.get('verbose') is True:
-            verbose = True
-        code, result = run_task(spec, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell,
-                                exact_copy=args.edit is not None, formal_delivery=True)
+        code, result, verbose = _dispatch(args)
     except json.JSONDecodeError as exc:
         code, result = 1, {
             'status': 'failed', 'reason_code': 'invalid_json', 'line': exc.lineno, 'column': exc.colno,
             'message': exc.msg, 'next_action': 'correct_stdin_json',
         }
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError, RecursionError) as exc:
-        code, result = 1, {'status': 'failed', 'message': str(exc)}
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, RecursionError, ImportError, ArithmeticError) as exc:
+        code, result = 1, {'status': 'failed', 'message': str(exc), **getattr(exc, 'receipt', {})}
+    if result.get('schema_version') == 'et_batch_v1':
+        print(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
+        return code
+    from xlsx_delivery import delivery_flags
+    delivery_flags(result)
+    if result['business_complete'] and not args.legacy_exit:
+        summary = result.get('content_summary') or {}
+        result['requires_continuation'] = args.header_draft
+        result['task_complete'] = result['delivery_complete'] and not args.header_draft
+        if summary.get('header_only') and summary.get('output_data_rows') == 0:
+            result['content_status'] = 'header_only'
+            if result['delivery_complete'] and result.get('same_turn_edit_ready'):
+                result['next_action'] = ('Only deliver as-is if an empty template was requested. For ET rows use --from-et-edit SOURCE.et '
+                                         '--continue-edit FILE SHA256 with mode=fill_rows. Verify source, latest receipt and final row count.')
+    strict = not args.legacy_exit
+    if code == 0 and strict and not result['delivery_complete']:
+        code = 4
     if not verbose and isinstance(result, dict):
         if result.get('issues'):
             sampled, summary, omitted = compact_issues(result['issues'])
@@ -565,11 +636,20 @@ def main():
                 )
             except (OSError, ValueError, KeyError, TypeError, RuntimeError):
                 clean_with_issues = False
-        clean_success = (code == 0 and result.get('output_written')
+        clean_success = (code in (0, 4) and result.get('output_written')
                          and result.get('cleanup_complete') is True
                          and result.get('task_status') in ('completed', 'no_intermediates'))
         if clean_success or clean_with_issues:
-            print(json.dumps(compact_write_receipt(result), ensure_ascii=False, separators=(',', ':')))
+            receipt = compact_write_receipt(result)
+            if not strict:
+                receipt.pop('content_summary', None)
+                receipt.pop('business_content_verified', None)
+            if strict:
+                for key in ('output_written', 'business_complete', 'delivery_complete', 'retry_archive_only', 'business_content_verified', 'et_transfer',
+                            'recovery_action', 'retry_allowed_now', 'task_complete', 'requires_continuation', 'content_status', 'next_action'):
+                    if key in result:
+                        receipt[key] = result[key]
+            print(json.dumps(receipt, ensure_ascii=False, separators=(',', ':')))
             return code
     print(json.dumps(result, ensure_ascii=False))
     return code

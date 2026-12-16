@@ -20,7 +20,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/tl_docx.py\" read \"文档.docx\" --tables-only --table-index 0")
 ```
 
-省略 `--table-index` 返回所有正文顶层表格；指定索引从 0 开始，与 `edit` 的 `table_index` 及 `python-docx` 的 `Document.tables` 顺序一致，只能和 `--tables-only` 同用。此视图不包括嵌套表格或页眉页脚表格。每张表记录包含表头范围与状态、网格列标签路径、行数、网格跨度、合并关系和诊断；物理 `row_index`、`cell_index` 和 `grid_column` 均从 0 开始。预览最多显示前三个表头行及一个数据行、前 16 个物理单元格；单元格文字超过 128 个字符时标记 `text_truncated`。未展示范围由 `rows_omitted`、`cells_omitted`、`columns_omitted`、`labels_omitted` 等字段说明。stdout 仍受 32 KiB 分页和 `next_arguments` 续读约束；选中单表时，记录、诊断和覆盖范围仅描述该表。完整表格读取继续用默认内容视图。
+省略 `--table-index` 返回所有正文顶层表格；指定索引从 0 开始，与 `edit` 的 `table_index` 及 `python-docx` 的 `Document.tables` 顺序一致，只能和 `--tables-only` 同用。此视图不包括嵌套表格或页眉页脚表格。每张表记录包含表头范围与状态、网格列标签路径、行数、网格跨度、合并关系和诊断；物理 `row_index`、`cell_index` 和 `grid_column` 均从 0 开始。所有物理行、列及单元格文字均进入分页。row_layout 为 inline 时读表内 rows，为 table_row 时按 table_index 收集后续同行类型记录。表头标签摘要仍可能标注 columns_omitted、labels_omitted 等，完整值见物理行。table_rows_omitted 为投影省略数，不能据此判断续页；按 next_arguments 读至结束，record_fragment 按 source_record_index 和 fragment_index 拼接 json_fragment 后解析。paragraph_count 和 run_count 仅统计直接子段落及文字片段。supported_operations 中的 replace_cell_text 只表示简单结构候选，不能替代正式写入校验。无法对齐时省略提示。旧版本若预览省略目标行，改用不带筛选参数的 read。
 
 默认 JSON 内容视图的 `coverage.body_paragraph_count` 统计全文中按 `--paragraph-range` 同一选择器识别的正文直属段落，不含表格单元格和页眉页脚；原有 `coverage.counts.paragraph` 语义不变。每条正文直属 `paragraph` 记录附带 1-based `paragraph_number`；范围选择和分页保留全文中的原编号，表格单元格及附加故事段落不添加该字段。
 

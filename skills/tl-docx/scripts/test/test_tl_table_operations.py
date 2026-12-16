@@ -124,6 +124,46 @@ class TableReadTests(unittest.TestCase):
         self.assertEqual('tables', response['view'])
         self.assertEqual([0], [item['table_index'] for item in response['records']])
 
+    def test_full_table_rows_and_conservative_edit_hints(self):
+        """A later row must be reachable and a rich cell must not suggest wholesale edits."""
+        doc = Document()
+        table = doc.add_table(rows=4, cols=3)
+        table.cell(1, 0).merge(table.cell(1, 1)).text = 'merged'
+        table.cell(2, 0).text = 'A'
+        table.cell(2, 0).paragraphs[0].add_run('B')
+        table.cell(3, 2).text = '编号0003' + '甲' * 150
+        result = tl_docx.read_result(package_for(doc), tl_docx.arguments(['read', 'x.docx', '--tables-only']))
+        rows = result['records'][0]['rows']
+        self.assertEqual(len(rows), 4)
+        self.assertEqual([], rows[1]['cells'][0]['supported_operations'])
+        self.assertEqual(2, rows[2]['cells'][0]['run_count'])
+        self.assertEqual([], rows[2]['cells'][0]['supported_operations'])
+        last = rows[3]['cells'][2]
+        self.assertEqual((1, 1, ['replace_cell_text']), (last['paragraph_count'], last['run_count'], last['supported_operations']))
+        self.assertEqual(table.cell(3, 2).text, last['text'])
+        self.assertEqual(0, result['table_rows_omitted'])
+
+    def test_table_pages_preserve_all_physical_rows_and_wide_cells(self):
+        """Resume a table by row, including columns beyond the old preview."""
+        doc = Document()
+        table = doc.add_table(rows=20, cols=18)
+        for i, row in enumerate(table.rows):
+            row.cells[-1].text = str(i)
+        package = package_for(doc)
+        args = ['--tables-only', '--table-index', '0', '--max-output-bytes', '8192']
+        restored = []
+        for _ in range(30):
+            page = tl_docx.read_result(package, tl_docx.arguments(['read', 'x.docx', *args]))
+            self.assertLessEqual(len(tl_docx.encode(page)), 8192)
+            for rec in page['records']:
+                if rec['type'] == 'table_row':
+                    restored.append((rec['row_index'], rec['cells'][17]['text']))
+            if not page['has_more']:
+                break
+            args = page['next_arguments']
+        self.assertFalse(page['has_more'])
+        self.assertEqual(restored, [(i, str(i)) for i in range(20)])
+
     def test_cli_bounds_and_legacy_view_options(self):
         args = tl_docx.arguments(['read', 'source.docx', '--tables-only', '--table-index', '1'])
         self.assertTrue(args.tables_only)
@@ -379,6 +419,13 @@ class TemplateRowBatchTests(unittest.TestCase):
     def insert(self, package, operation):
         data, _ = tl_edit.edit_document(package, {'operations': [operation]}, None)
         return Package(data).document().tables[0]
+
+    def test_row_payloads_decode_only_whole_wrappers(self):
+        """Leave adjacent examples and the original row intact."""
+        rows = [['{"text":"001"}', "{'text': '甲'}"], ['text', '示例 {"text":"乙"}']]
+        table = self.insert(self.fixture(), self.operation('after', rows=rows))
+        self.assertEqual([[cell.text for cell in row.cells] for row in table.rows[1:4]],
+                         [['template', 'old'], ['001', '甲'], rows[1]])
 
     def test_multirow_before_and_after_keep_payload_order(self):
         payload = [['first', 'one'], ['second', 'two']]

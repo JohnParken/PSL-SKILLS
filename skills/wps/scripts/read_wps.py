@@ -453,6 +453,13 @@ def main():
         from wps_read_view import encoded as encode_view, print_json_record
         encoded = encode_view(result)
         if len(encoded) + 1 > max_chars or len(encoded.encode('utf-8')) + 1 > max_bytes:
+            # Prefer the original preview over optional editing metadata.
+            for table in result.get('tables', []):
+                for row in table['rows']:
+                    for cell in row['cells']:
+                        cell.pop('edit_target', None)
+            encoded = encode_view(result)
+        if len(encoded) + 1 > max_chars or len(encoded.encode('utf-8')) + 1 > max_bytes:
             result = {
                 'schema_version': 'wps_table_view_v1', 'status': 'output_view_error',
                 'partial': True, 'tables': [], 'table_count': result.get('table_count'),

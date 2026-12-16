@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tabular_result_input import diagnostic_name
+from xlsx_content_guard import ContentError, add_options, options
 from xlsx_delivery import archive_verified_outputs, publish_output_bytes
 from xlsx_workflow_quality import business_checks, period_coverage, ratio_metric
 from xlsx_workflow_sources import (combine_sources, columns_for, exclusions, require_worksheet, selection, source_table)
@@ -531,7 +532,7 @@ class Workflow:
             return self.api.verify_preserved(original, candidate, writes, number_formats=number_formats)
         return self.api.verify_preserved(original, candidate, writes)
 
-    def apply(self, plan, output, audit=None, *, ai_notice=False, ai_notice_cell=None):
+    def apply(self, plan, output, audit=None, *, ai_notice=False, ai_notice_cell=None, content_policy=None):
         output_path = task_path(output, output=True)
         audit_path = task_path(audit, output=True) if audit is not None else None
         require(
@@ -558,6 +559,9 @@ class Workflow:
             cleanup_complete=None,
         )
         candidate, report = self.prepare(plan)
+        candidate.content_policy = dict(content_policy or {})
+        candidate.mapped_content = True
+        candidate.content_policy.setdefault('header_rows', report['target_headers']['data_first_row'] - 1)
         directories = {output_path.parent}
         if audit_path is not None:
             directories.add(audit_path.parent)
@@ -569,8 +573,10 @@ class Workflow:
             report['audit'] = audit_path.as_posix()
         publishing_file = output_path
         try:
-            written_sha256 = candidate.save(output_path, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell)
+            written_sha256 = candidate._save_for_delivery(output_path, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell)
             self.publication['output_written'] = True
+            if 'content_summary' in candidate.publication:
+                report['content_summary'] = candidate.publication['content_summary']
             require(
                 isinstance(written_sha256, str) and re.fullmatch(r'[0-9a-f]{64}', written_sha256) is not None,
                 'Original publication SHA-256 is missing',
@@ -593,6 +599,9 @@ class Workflow:
                 publications[audit_path.as_posix()] = dict(audit_publication, status=report['status'])
                 audit_sha256 = audit_publication['published_sha256']
                 self.publication.update(audit_written=True, verification='written_package_and_inputs_passed')
+        except ContentError:
+            self.publication.update(final_deliverables=[], archive_attempted=False, archive_verified=False)
+            raise
         except Exception as exc:
             publication = getattr(exc, 'publication', {})
             if publishing_file == audit_path and audit_path is not None:
@@ -655,6 +664,9 @@ class Workflow:
             same_turn_edit_ready=bool(delivery.get('same_turn_edit_ready')),
         )
         receipt.update(publication)
+        for key in ('business_content_verified', 'content_summary'):
+            if key in candidate.publication:
+                receipt[key] = candidate.publication[key]
         if 'ai_notice' in report:
             receipt['ai_notice'] = report['ai_notice']
         for key in ARCHIVE_RECEIPT_FIELDS:
@@ -711,6 +723,7 @@ def main(argv=None, *, formal_delivery=False):
     parser.add_argument('--ai-notice', action='store_true', help='Add fixed AI notice to published XLSX')
     parser.add_argument('--ai-notice-cell', nargs=2, metavar=('SHEET', 'CELL'), help='Write AI notice into a visible empty cell')
     parser.add_argument('--verbose', action='store_true', help='Keep full apply archive and cleanup diagnostics')
+    add_options(parser)
     args = parser.parse_args(argv)
     workflow = None
     try:
@@ -735,10 +748,11 @@ def main(argv=None, *, formal_delivery=False):
                 args.output,
                 args.audit,
                 ai_notice=args.ai_notice,
-                ai_notice_cell=args.ai_notice_cell,
+                ai_notice_cell=args.ai_notice_cell, content_policy=options(args),
             )
         if args.command == 'apply' and not args.verbose:
             keep = {
+                'business_content_verified', 'content_summary',
                 'schema_version', 'status', 'verification', 'output', 'sha256', 'audit', 'audit_sha256',
                 'output_written', 'audit_written', 'ai_notice', 'final_deliverables', 'delivery',
                 'delivery_batch_status', 'delivery_incomplete', 'cleanup', 'cleanup_complete', 'business_cleanup_complete',
@@ -758,6 +772,8 @@ def main(argv=None, *, formal_delivery=False):
             )
         if result.get('status') == 'partial' or result.get('cleanup_complete') is False:
             return 3
+        if formal_delivery and args.command == 'apply' and not result.get('archive_verified'):
+            return 4
         return 0
     except Exception as exc:
         diagnostics = dict(getattr(exc, 'diagnostics', {}))
@@ -771,6 +787,7 @@ def main(argv=None, *, formal_delivery=False):
             'output_written': False,
             'audit_written': False,
         }
+        result.update(getattr(exc, 'receipt', {}))
         if workflow is not None:
             result.update(
                 workflow.publication,

@@ -21,7 +21,7 @@ CAPABILITIES = ['read-docx', 'read-dotx', 'source-bound-pages', 'create-docx', '
                 'format-run-preservation-guard', 'cache-output-handoff', 'addressed-cell-run-edit',
                 'addressed-header-footer-run-edit', 'structured-errors', 'complete-read-continuation',
                 'external-format-check', 'guarded-merged-cell-origin-edit', 'bounded-resource-screening',
-                'edit-paragraph-postcondition', 'create-draft', 'tables-only-read', 'fill-table-by-key',
+                'edit-paragraph-postcondition', 'create-draft', 'tables-only-read', 'table-rows-v2', 'fill-table-by-key',
                 'batch-template-row-insert', 'merged-header-row-insert']
 
 
@@ -82,7 +82,7 @@ def draft_arguments(actions):
 
 def table_read_arguments(reader):
     """Register the dedicated bounded body-table read selector."""
-    reader.add_argument('--tables-only', action='store_true', help='show a bounded preview of top-level body tables')
+    reader.add_argument('--tables-only', action='store_true', help='read all physical rows of top-level body tables with bounded pagination')
     reader.add_argument('--table-index', type=int, help='select a zero-based top-level body table with --tables-only')
 
 

@@ -16,7 +16,7 @@
 - [pptx](docs/skills/pptx.md) 使用 Python 标准库创建可编辑的 PPTX，支持内置矢量图示、原生图表与受限 SVG。有界读取可提取页内正文、表格、备注与图表保存值。
 - [tl-pptx](docs/skills/tl-pptx.md) 创建可编辑的 PPTX，支持有界读取、模板、备注和受控动画，可将受支持的已有文稿导入工作区并重建。
 - [tl-pdf](docs/skills/tl-pdf.md) 支持 PDF 目录和关键词定位、正文与表格读取、表单详情、单页视觉复核及有界 OCR 补读。
-- [tll-xlsx](docs/skills/tll-xlsx.md) 是唯一 XLSX/XLSM Skill，固定使用 `openpyxl==3.0.7` 和 `pandas==2.3.3`，支持可见内容分页、统计、创建、受控编辑、图表、公式计算、多源模板填报和归档。
+- [tll-xlsx](docs/skills/tll-xlsx.md) 是唯一 XLSX/XLSM Skill，固定使用 `openpyxl==3.0.7` 和 `pandas==2.3.3`，支持可见内容分页、统计、创建、受控编辑、图表、公式计算、多源模板填报和归档。可通过同一安装根下的 et 公开接口在内存中原样复制、筛选、汇总和批量交付。正式创建与编辑发布前检查明细和清空风险。
 - [文档任务导航](docs/skills/document-navigation.md)：上传文档优先列出本轮附件，再交给格式专用技能；导航不直接读取文档内容。
 - 当前导读以 2026-11-12（UTC）的源码 `fb6cdff0161a137ebb0e64ebc64d09d11534d6d2` 加本轮工作区变更为基线，涵盖 ET 容错读取、文档导航与归档展示契约，Skill 版本以各自 `SKILL.md` 为准。[分批提交核验](docs/maintenance/commit-preparation/validation-20261112.md) 记录本轮实际检查；下文日期化验收记录只代表当时基线，不自动成为当前全量重测。
 - [历史文档核验](docs/skill-docs-validation-20261107.json) 与 [文档防漂移检查](tools/check_project_docs.py) 分别记录实际检查结果和可重复检查入口。
@@ -31,15 +31,15 @@
 | --- | --- | --- | --- |
 | [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261202.2022.4980 | 在 `./` 用 `ls -la` 核对混合格式、未指明名称或需盘点的附件，再按实际格式、操作与可用能力交接。单一明确格式可直接使用具备所需能力的入口。 |
 | [通用与专业写作（general-writing）](skills/general-writing/SKILL.md) | 源自原 `bank-writing` 升级扩展 | 20261202.2306.4000 | 覆盖通用职场、新媒体、商业方案、技术学术、跨语言英文、创意演讲与银行专业材料的起草、改写、去AI味、摘要、仿写和审校，按原文核党建提法与引语。支持长文共创门控、分级占位交付与通用/银行双模月报复盘。默认交付文本，明确需要 DOCX/PPTX 时按需交接 `tl-docx`/`tl-pptx` |
-| [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261211.2123.4856 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别，主标题或最后一个副标题后默认空一行；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。 |
-| [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（`openpyxl==3.0.7`、`pandas==2.3.3`） | 20261211.2128.5083 | 独立提供 XLSX/XLSM 及 CSV/TSV 读取、紧凑分页、二维 `preview`、`pandas-profile`、创建、保留缓存的受控编辑、公式子集、原生图表、多源模板填报（`workflow`）、条件统计（`compute`）、专项分析、AI 声明及自动归档；新建默认黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头。 |
-| [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261211.2125.1325 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别，标题区末尾与主送单位等后续内容之间默认空一行；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选 LibreOffice。支持定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。 支持独立 MS-DOC 格式核稿及 `--check-preset official` 公文预设校验。 |
-| [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261211.2108.3030 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
+| [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261216.0533.2003 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别，主标题或最后一个副标题后默认空一行；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。 |
+| [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（`openpyxl==3.0.7`、`pandas==2.3.3`） | 20261216.0500.5226 | 独立提供 XLSX/XLSM 及 CSV/TSV 读取、紧凑分页、二维 `preview`、`pandas-profile`、创建、保留缓存的受控编辑、公式子集、原生图表、ET 原件按键回填和表头续填、多源模板填报（`workflow`）、条件统计（`compute`）、专项分析、AI 声明及自动归档；新建默认黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头。 |
+| [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261216.0558.3479 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别，标题区末尾与主送单位等后续内容之间默认空一行；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选 LibreOffice。支持定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。 支持独立 MS-DOC 格式核稿及 `--check-preset official` 公文预设校验。 |
+| [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261216.0412.1514 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261203.0802.2220 | CLI 按页提取正文和页码，通过 stdout 返回结果。支持分层筛选、长文本续读及显式结构读取，默认正文可附精简缺口分类。 |
 | [tl-pdf](skills/tl-pdf/SKILL.md) | 独立只读实现，使用 pdfplumber 和 PDFium | 20261206.2056.5782 | 支持目录、关键词、表格及表单详情。默认在受保护的 CLI 进程内读取和渲染单页 PNG。显式本地 OCR 需要预装 Tesseract。 |
 | [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261206.0033.0320 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |
 | [pptx](skills/pptx/SKILL.md) | ppt-master v6.8.0 转换子集与标准库入口 | 20261211.2108.3030 | 受限 SVG 创建原生 PPTX；读取先 `--summary`（标题占位符优先 `heading_preview`）总览与 `--search` 全稿检索，再默认 32 KiB + `--view compact` 分页读取（`--view standard` 保留完整底层字段，`--full` 仅在结果可放入 32 KiB 时返回，超长单页自动分片、`--allow-office-compat` 支持省略本地附件链接及有限 Office 媒体与元数据兼容），提取文字/备注、隐藏页、图注、外链、SmartArt、表格、图表缓存及诊断；内置 16 种 `layout`，含主题表图及可编辑流程、分层、象限、漏斗和对比图示与 `layout_warnings` 溢出预警，支持 `--readback`/`--dry-run`，无任意编辑或视觉验收 |
-| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261212.1456.2958 | 通过 `quick` JSON 创建封面和原生表格、离线 SVG/PPTX 创建、只读有界 `inspect` 提取（可显式省略本地附件链接）、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
+| [tl-pptx](skills/tl-pptx/SKILL.md) | ppt-master main `7e0df6705de0` 核心移植与独立适配 | 20261216.0618.1260 | 通过 `quick` JSON 创建封面和原生表格、离线 SVG/PPTX 创建、只读有界 `inspect` 提取（可显式省略本地附件链接）、批量文本测量与 SVG 预检、完整 builder、结构分析、导入及重建；已验 Style 模板创建/注册/应用与离线 Deck 预览生成；固定七项直接依赖，移除旁白、字幕、视频及联网/外部渲染/旧布尔轮廓残留。 |
 | [skill-development-standards](skills/skill-development-standards/SKILL.md) | 本地规范定义与质量控制工具 | 20261130.1600.4911 | Skill 新建、修改、导入、迁移、审查与发布质量规范；`<skill-root>` 资源路径与文档契约检查器、结构回归测试与环境自检基准 |
 
 ## 目录结构
@@ -139,6 +139,8 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 合成集成回归见 [工作流测试](skills/tll-xlsx/scripts/test/test_xlsx_workflow.py) 与 [ET 交接测试](tests/test_et_xlsx_workflow_handoff.py)；历史拆分阶段验证记录见 [初次验证记录](tests/table_workflow_validation.json)、[针对性复核](tests/table_workflow_review.json) 与 [本轮增强记录](tests/table_workflow_quality_validation.json)。这些历史记录只代表当时 macOS 上的源码与公开 XLSX 样本，不代表 Linux、Windows、WPS/Excel 软件视觉或宿主 token 节省验收。没有修改已有发布ZIP。
 
 ### XLSX
+
+修改交付件使用 `run_xlsx_task.py --edit` 或 `--continue-edit`。程序协议的编辑发布须选择声明位置并会自动归档，调用方应核对 `archive_verified`。迁移说明见 [XLSX 协议](skills/tll-xlsx/references/cli-contract.md#版本与兼容策略)。
 
 唯一工作簿入口 `tll-xlsx` 可处理其支持的 XLSX/XLSM 和 CSV/TSV 操作，使用固定依赖的预置解释器。读取先自检，通过后使用工作目录中的文件名。大表按回执中的 `next_arguments` 续读，公式缓存按原文件保存值解释。
 
@@ -272,6 +274,8 @@ print(version)
 维护中的业务主流程保持各自声明的依赖边界，不将维护工具依赖混入独立包。每次功能或代码优化，必须检查并同步相关 README、docs、架构/流程图、示例和验证记录，核对 description、正文、引用说明、依赖及实际 CLI 行为；无需文档变更时说明已检查及原因，不强制无关改动。结构检查不能替代能力与证据核对。
 
 本地可用 `python3 -I -S -B tools/precheck.py` 检查工作区改动。可选 `--skills <名称...>`、`--all`、`--with-tests` 和 `--json`。预检拒绝链接路径，并独立检查变更 Python 的语法。有 Python 变更且 Pylint 不可用时，报告 `incomplete` 并退出非零。分层回归 `tools/run_all_tests.py` 默认串行，可用 `--jobs 4` 并行。已选套件全部跳过会失败，未选或缺少可选依赖的层见 `not_run`。
+
+仓库全量静态检查可用 `uv sync --locked --all-groups` 准备开发环境，再运行 `.venv/bin/python -I -B tools/precheck.py --lint-only --all-python`。预检按测试实际导入的 ET、WPS、TLL-XLSX 或组合路径分组，避免同名模块互相遮蔽。新增需要不同导入路径的仓库测试时同步 `tools/precheck.py` 的 `TEST_LINT_GROUPS`。可选 `benchmark-tokens` 组提供 `tiktoken`，已包含在 `lint` 组中，仅精确分词统计需要预置离线编码缓存。各 Skill 运行依赖不变。
 
 仅检查 Python 时使用 `tools/precheck.py --lint-only`，默认检查工作区改动。检查全部已跟踪 Python 文件用 `--lint-only --all-python`，对比提交用 `--lint-only --diff-base REV`。与 `--all`、`--skills` 或 `--with-tests` 混用会报参数错误并返回 2。
 

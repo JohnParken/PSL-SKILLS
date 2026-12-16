@@ -3,6 +3,7 @@
 """Comprehensive tests for tll-xlsx compact pagination, objects, preview, audit, and write enhancements."""
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -23,6 +24,7 @@ def _run_cli(cwd, script, *args, isolated_no_site=False):
     return subprocess.run(
         [sys.executable, *flags, str(SCRIPTS / script), *args],
         cwd=cwd,
+        env=dict(os.environ, ROUTER_CONFIG_VARIABLES=json.dumps({'commonParam': [{'name': 'questionId', 'value': 'test'}]})),
         capture_output=True,
         text=True,
         check=False,

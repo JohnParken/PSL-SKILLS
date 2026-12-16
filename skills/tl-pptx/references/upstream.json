@@ -3685,8 +3685,8 @@
     },
     {
       "target": "scripts/extract_svg_assets.py",
-      "sha256": "1948afc9080df8d4d3b48965d5217ca94b9290b5a93686484ff18e3e1e51b470",
-      "bytes": 4395,
+      "sha256": "fd203c80c58e140cd8234ff1ea7bb04e73810a8d9c650e9b7fb1331759b3ffa6",
+      "bytes": 4434,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3706,7 +3706,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -3787,8 +3788,8 @@
     },
     {
       "target": "scripts/extract_svg_assets_directory.py",
-      "sha256": "a1965c823b0ee4d94b3c689aa5e9cd55d3c2ed3182d5e651dd16309aecaabf0c",
-      "bytes": 7477,
+      "sha256": "577406a385d663b28bd5144192bad19284d692adced123ba85b8040f2a0fd543",
+      "bytes": 7077,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -3808,7 +3809,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -5980,8 +5982,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg.py",
-      "sha256": "58f5ce929a2ab2d7aac4122726446eac406263eaeceb084821e20af1256afe7b",
-      "bytes": 4892,
+      "sha256": "f0669432f4c111dfb7645a451da24448ce8f9da73c5a3b4eadbb247e2514a17a",
+      "bytes": 4360,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6001,7 +6003,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6150,8 +6153,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_normalized_styles.py",
-      "sha256": "6af5a3d9efe5e29298247fedf50cab918f3be68dc9415be27ec7d7763aa0a93c",
-      "bytes": 9714,
+      "sha256": "90ffa5c3825329fb1781258da8c8d79c335890553b56453e165c8ae06a6360be",
+      "bytes": 9260,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6171,7 +6174,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6184,8 +6188,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_paint.py",
-      "sha256": "a5e2b9d07695129478cd495729913dcc7a4ebe882aefa3f1a6471ac6a5d79a9e",
-      "bytes": 17878,
+      "sha256": "efe7c5d15383bc237ab6fae0678148ea2e9074fb85dc20bbf9bb72e3d2897214",
+      "bytes": 17480,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6205,7 +6209,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6218,8 +6223,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/chart_to_svg_payload.py",
-      "sha256": "7f5486f772bb31d28e2aab3f42779be384c58bbcd4eaaddbf09ee9d2eb44f3fd",
-      "bytes": 24226,
+      "sha256": "bf73a83d765a4cab6c18fb1f30503abb1290e6028cf26b0db0f1df551597ad2f",
+      "bytes": 24001,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6239,7 +6244,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6382,8 +6388,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter.py",
-      "sha256": "58a25fef9930b916262b4a7be77b5c74f74231ef4b274100c4ba0143c488c3ed",
-      "bytes": 9010,
+      "sha256": "00e7c826f008757c6e88b8bae1d3c1479bf051ded0e9971154bb78dcd710ade3",
+      "bytes": 4625,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6403,7 +6409,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6416,8 +6423,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_artifacts.py",
-      "sha256": "dd836544c99d297b9822954eb412d09a7e8197443b99ba065b285a674dbaf67c",
-      "bytes": 11806,
+      "sha256": "3557fde217943eb9644fefb2f53c2c07797c65a97d388c186fe830f534a1be0e",
+      "bytes": 10288,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6437,7 +6444,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6450,8 +6458,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_contract.py",
-      "sha256": "ec08602c313d90d6c762dbe2feacb1225ae02b5b152454796bd96789f08e7534",
-      "bytes": 12449,
+      "sha256": "3fa24732524fa93b75f4c4197567ad03d551457dd049e544c5f7c049e9799527",
+      "bytes": 10840,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6471,7 +6479,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6484,8 +6493,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_entry.py",
-      "sha256": "25bf9bd41413aad9d956a862f055b635e763908f25fc274e58b9bee6fd82f4cf",
-      "bytes": 10730,
+      "sha256": "5122b09d6e561c744fa3154bdbc38644fdb478f828e6dfe517c54d1bb789ca86",
+      "bytes": 9011,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6505,7 +6514,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6552,8 +6562,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_manifest.py",
-      "sha256": "25c0fd140ae40c3ffa4c49470987a7a2f64551e80c67f800c42197a470eb8559",
-      "bytes": 11818,
+      "sha256": "5f1ee59b296735ea854eca47602f99b43aca5997b9de47a06f714c31481726d8",
+      "bytes": 10197,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6573,7 +6583,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6620,8 +6631,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_reports.py",
-      "sha256": "95040d3f15870615a8f305e6cee8da453024b44c1d4562b0f6a965e70b32686e",
-      "bytes": 7814,
+      "sha256": "8c6a1b206376003a0ddc1dfc950ccc62bbf1265d6f2e5a8faa8d387f5dc7f079",
+      "bytes": 6091,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6641,7 +6652,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6654,8 +6666,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/converter_slides.py",
-      "sha256": "7903247ff1d2d5dfd5de8476c3583b9d30c784e93d8b40ae99e1e285c4fef725",
-      "bytes": 12046,
+      "sha256": "71b4bea262aaa06599d0454dee6ef403d2e9db0825f750aa39e62b87482346f6",
+      "bytes": 10451,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6675,7 +6687,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6954,8 +6967,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg.py",
-      "sha256": "e5723ea56f42ad52eab5858ba5e62463e7cdd5dc90811f17fc404c996af0bcec",
-      "bytes": 2374,
+      "sha256": "61fa31aef407fa2db5bd5b677aeacbc02ff70a9d8f6d7cecb3494cc7920fc2f3",
+      "bytes": 1856,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -6975,7 +6988,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -6988,8 +7002,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_axes.py",
-      "sha256": "f12ad548474414b1ba757e922efb8d852119d9301f485748ac8df3540e47e1cf",
-      "bytes": 10866,
+      "sha256": "fef0225746faf90c0d4fea4455b5eb80ebcccebe0f138873f6c802b70090053f",
+      "bytes": 10747,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7009,7 +7023,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7022,8 +7037,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_labels.py",
-      "sha256": "e0f639ecfe6da1600537e83472a4150ee4d6975278d25b734a2f5e0352faed95",
-      "bytes": 11192,
+      "sha256": "ebd20de1420a5989c870a1a98b5c83d4822971962bd475dd42385aa5b2bcf9f4",
+      "bytes": 11126,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7043,7 +7058,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7056,8 +7072,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_layout.py",
-      "sha256": "ab0c7bcf95f9fa0b1c7c6bbc9c8184cec3d1f93c04f87c284b46eb92d5308dd3",
-      "bytes": 17861,
+      "sha256": "5373cff1e6b08cfc6cbb9338716a8d57ff49d05b380e10cd5382fff1ac9e4c0e",
+      "bytes": 17777,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7077,7 +7093,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7090,8 +7107,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/normalized_chart_svg_plots.py",
-      "sha256": "eb74bbf2705964603c3e5e5843bc6b32c68920feaae38bbf150aee5cea546d30",
-      "bytes": 18017,
+      "sha256": "d0622133d73aa78e8f1fa12f0201d260844cdcf9195f0b43a85190e335604935",
+      "bytes": 17886,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7111,7 +7128,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7423,8 +7441,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg.py",
-      "sha256": "0db359d9c448e577d9b7ff291373fef26e2608cee8961591d1bbaac9c79942ad",
-      "bytes": 7989,
+      "sha256": "1f210a4235d21bed1a57b894de3b6c4ca34751415ba4cc5f2537a422c030ed75",
+      "bytes": 5293,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7444,7 +7462,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7457,8 +7476,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_assembly.py",
-      "sha256": "52830b420869516ac65af1c63aef9de7670ec2218b4d8ad4a8b2feb6c7259a51",
-      "bytes": 13540,
+      "sha256": "9ef0b81fbe90d1fc2a42a859866cf5d32ba2157e4b6547094abd7fc01109b1ce",
+      "bytes": 11665,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7478,7 +7497,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7491,8 +7511,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_geometry.py",
-      "sha256": "540cc5f299ae11ced7216d077d423063fb3241bf9a964b0611e6cd483b9bdcd7",
-      "bytes": 17831,
+      "sha256": "f712baa26745eb0e113eab2f0f1f2ee6fe7c958059be1ca589c1cf3f303a16e0",
+      "bytes": 16326,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7512,7 +7532,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7525,8 +7546,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_groups.py",
-      "sha256": "822b1c0dc2f9c96518399ba1784616259f3faa370516f8e3271dc38b3e0be9c8",
-      "bytes": 13655,
+      "sha256": "9aef69607e28520e932533c88fdc49fb7e29f8aab83ae5f4625b212d2287e761",
+      "bytes": 11783,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7546,7 +7567,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7559,8 +7581,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_images.py",
-      "sha256": "9b899e2f23fda009075be9b42189219a080430a7b034567993a710d95538e2d5",
-      "bytes": 14615,
+      "sha256": "5b26acc57c57d7c108158ff366815e0f06a5b6ddd77d3b0470a84896e21d2747",
+      "bytes": 12868,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7580,7 +7602,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7593,8 +7616,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_inheritance.py",
-      "sha256": "950d2ff711c9151f9c816b2a252b7a12bcfce12d2fad8282b806d45e2351db87",
-      "bytes": 11116,
+      "sha256": "d96809051ff85480a3f6c302f3b64c9148272bb498ba49ea65d35b694610a2d0",
+      "bytes": 9263,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7614,7 +7637,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7627,8 +7651,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_metadata.py",
-      "sha256": "006edb831b9761fdcca831cb455425fee7c4ad8a2f00cd647ad64fe23064b2d4",
-      "bytes": 11070,
+      "sha256": "fcd13570f2d700fb7af199598e1ee564fc1cd961974844136d6fbdb74bbf1c62",
+      "bytes": 9279,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7648,7 +7672,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7661,8 +7686,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_native_objects.py",
-      "sha256": "06d61be9f956e976805ebacbf7e2dec6cb105173f2e32e83f30ade01515e34a8",
-      "bytes": 15663,
+      "sha256": "d79201f61adc0f7826dcdf9c1fd53d8a3b377f64c690f71a1bcbfcb7273f0975",
+      "bytes": 13945,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7682,7 +7707,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7695,8 +7721,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_shapes.py",
-      "sha256": "1c8570cf946152d9d01abc8b2908198596da4805ab30e39939c1ccadd937dad2",
-      "bytes": 17340,
+      "sha256": "96a368adf49702f0802e431a1ecbd67201c8d631a3085e9b9b899a1d8f474548",
+      "bytes": 15678,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7716,7 +7742,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7729,8 +7756,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/slide_to_svg_text.py",
-      "sha256": "187adb54c388d1cb448a7505f65b670c1f0a4d576d6cea419af34ad554dafe6f",
-      "bytes": 16130,
+      "sha256": "099c0762de727009a2757ae951fb13260f5e6e7a481bfbda73d580fc47c3e8f8",
+      "bytes": 14188,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7750,7 +7777,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7763,8 +7791,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg.py",
-      "sha256": "47d1072deed3de7d9fbe6d5d65cec793eabdde25fa9d7aeeea91a62b2403acc7",
-      "bytes": 7951,
+      "sha256": "8bf6b36a1517d12eda7ae86f13cd2da7b70eca2c106419abfb8981dba74e0423",
+      "bytes": 6287,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7784,7 +7812,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7831,8 +7860,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_grid.py",
-      "sha256": "4877cec0b6d000c7d03d36ec9bd2b977af9f4a7b17b553423479d901e130db46",
-      "bytes": 11431,
+      "sha256": "519b5f04a89329437a6894ad981f0d606527a1f3570e775d9a52ed2fd6e98bf0",
+      "bytes": 10863,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7852,7 +7881,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7865,8 +7895,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_layout.py",
-      "sha256": "69375fc7101c8151098c44faa15dbc92f1b9b3cbb5dd25ca64e44488da447234",
-      "bytes": 15922,
+      "sha256": "8602394e3e53f966b4360c61e53a504c9203616b32229673bd0b055abfe228bf",
+      "bytes": 15591,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7886,7 +7916,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7899,8 +7930,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_payload.py",
-      "sha256": "a803e79b4051714b8dcbf9cfde671fac62db0901db51e19ead4d4b95bfe498be",
-      "bytes": 12567,
+      "sha256": "02d45cd66856255941f100fe2081607d6cb97481f824abecac500a0c33d2f45e",
+      "bytes": 12211,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7920,7 +7951,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -7933,8 +7965,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/tbl_to_svg_render.py",
-      "sha256": "f7735d7576f4f4fa401f3602f8950eecc325f8f42f40e8b1915f9563f47698ec",
-      "bytes": 13676,
+      "sha256": "abef5a5777f91f4e522f3c9da44382a4c69bfaf5251bd7f314a07a032bcb3329",
+      "bytes": 13333,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -7954,7 +7986,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -8032,8 +8065,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg.py",
-      "sha256": "82ffb7e75c763fd7b9dd3a16e4842d902b0473db73cbccc129e5a71d3a40d0bc",
-      "bytes": 6290,
+      "sha256": "fce38456d99d1518fb279fbbd7da87c0ed67468570d18d82cb10448e652a6b7a",
+      "bytes": 4360,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8053,7 +8086,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -8066,8 +8100,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_emit.py",
-      "sha256": "887849ef5a199b135f262453a1a212fdeb3f329d92f476fde7f7c1e0edbb4922",
-      "bytes": 10292,
+      "sha256": "c43bc7a2fc2256f4bb2ec644a06cd12d3954bc494ba62d5b6d8633a86ae097cb",
+      "bytes": 9858,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8087,7 +8121,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -8100,8 +8135,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_layout.py",
-      "sha256": "9ec0075cddb87f24038e92d1536428db73d932b71122c116acad27f20f872a0b",
-      "bytes": 12785,
+      "sha256": "9a8fe25fb041ada3819f5a2768e85ae2d3c3bade2ca5ee9af7448aaf0f111e4b",
+      "bytes": 12647,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8121,7 +8156,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -8134,8 +8170,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_metrics.py",
-      "sha256": "c8de7b790d18526d4f8255bc44c395c29c80d461a3a87d625ad712bebca73736",
-      "bytes": 14295,
+      "sha256": "d9c19e0e46c57e3f3efee32f44a3678ee19aafc1800bb49b10912b7b7145a300",
+      "bytes": 13734,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8155,7 +8191,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -8168,8 +8205,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_parse.py",
-      "sha256": "f2a0bd0e7d412ed2db71f232487f97ebb10ce51a6f90c2fe5bc59586a3c13e60",
-      "bytes": 17274,
+      "sha256": "0bd2daa155c42b010aed7aff7cb30275fc936205e5961998a7837e52782e3cf3",
+      "bytes": 16883,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8189,7 +8226,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -8236,8 +8274,8 @@
     },
     {
       "target": "scripts/pptx_to_svg/txbody_to_svg_vertical.py",
-      "sha256": "6b674aec158a39084e59004dee0cd767cf89312f4814e1853f3a23c67769a803",
-      "bytes": 11376,
+      "sha256": "1d5f2676623179e448d037d592ee44048943e098865db10c48726fd5e892e13a",
+      "bytes": 10886,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -8257,7 +8295,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -9716,8 +9755,8 @@
     },
     {
       "target": "scripts/svg_authoring_view.py",
-      "sha256": "5032c2dd30a02fecf916716d82123ad4f63bd1f0f09137469e78522125d3e920",
-      "bytes": 14172,
+      "sha256": "ee450019d06f7efd5a089dacd9b6d081f56654ef6bc2ea38edfc086c5eff8d2d",
+      "bytes": 8950,
       "stage1_record": {
         "target": "scripts/svg_authoring_view.py",
         "sha256": "9d355b3591842cbe858025dbeff523c391e8a160657ac70a84b3e1ba1080ca14",
@@ -9748,7 +9787,8 @@
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
         "Historical mapping note: Retain only export-helper definitions: SEMANTIC_OBJECT_ATTRIBUTE, SEMANTIC_SHAPE_KIND, semantic_shape_text_component",
         "Historical mapping note: Export-only adaptation; see differences",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -9839,8 +9879,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_assets.py",
-      "sha256": "a336a89464565938a94a488a56fe157c27106c675dc1a43cea050acd1c480e54",
-      "bytes": 14392,
+      "sha256": "e8c92fdeb322af7fd18385ad41b108c7cd156bb4ba79fbde6ea4fe2d8ba3d4d3",
+      "bytes": 13103,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9860,7 +9900,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -9873,8 +9914,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_cli.py",
-      "sha256": "a86c547ebc22e320f9de8f98a54fbe61b6bb70fd684ea2faa48f450377b6be3b",
-      "bytes": 10025,
+      "sha256": "2762388b6da4e8fe86b263b334b6f17bd16527819d29dca4b684584d21c38232",
+      "bytes": 9879,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9894,7 +9935,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -9941,8 +9983,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_identity.py",
-      "sha256": "a6e52ca9e4b11a36483fc257a5fdf5f0bb13846a42bc188174be882ae00ffebc",
-      "bytes": 10485,
+      "sha256": "f10fae1fd2c9f408bdcb4f7390aa01e9349cbc86a5db19c311a39739c84ca6a7",
+      "bytes": 9182,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9962,7 +10004,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -9975,8 +10018,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_manifest.py",
-      "sha256": "3138666b9a4dfd2f64243645b1c8f55202a6bac6c981abac724ac016790f3a9a",
-      "bytes": 7782,
+      "sha256": "eb9418d4074aefa5079f1614d32a234dfe6bb7a356f72adc354ec0c5d3f361d5",
+      "bytes": 6412,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -9996,7 +10039,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -10009,8 +10053,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_projection.py",
-      "sha256": "4a56ae4c9cf55aff4981bb8140639aa05f6a337232df19b74a947955bdb81104",
-      "bytes": 13158,
+      "sha256": "ab4668556a06b54049a42ca4643785c41bea641cbb1e2f58f2203618d57f5e86",
+      "bytes": 12182,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10030,7 +10074,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -10043,8 +10088,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_publication.py",
-      "sha256": "c81cf53071f86192a0c512c484915c71ca4954307852179545153ca1eaacc734",
-      "bytes": 13334,
+      "sha256": "dc55a2009efbaeb412b6678009225c3ccd93f708948dd9995b6b8d8b7b4cb586",
+      "bytes": 11942,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10064,7 +10109,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -10077,8 +10123,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_render.py",
-      "sha256": "6b710f5fcee6e9230ae9f812b008df674d0bab64365dfc72597e9c726594389c",
-      "bytes": 10479,
+      "sha256": "dcd7242b68d3182b4ff67253c836575210b54cbbe9fb58c465ee2c3f9d1f6a01",
+      "bytes": 9499,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10098,7 +10144,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -10111,8 +10158,8 @@
     },
     {
       "target": "scripts/svg_authoring_view_semantic_text.py",
-      "sha256": "41fe6ffc1a7a5638c5eb64b6b75b8364067e74b1b6384f8dd0264582e6e18e5d",
-      "bytes": 14858,
+      "sha256": "5b288011e91a5b2bc92627e4337129a23dc57033c10784ce26b739d94d47438a",
+      "bytes": 13465,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10132,7 +10179,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Historical mapping note: Explicit responsibility modules, call-time facade symbol imports; removed standalone __main__ invocation only.",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -10379,8 +10427,8 @@
     },
     {
       "target": "scripts/svg_quality/checker.py",
-      "sha256": "09b2152363337bb4ba74bc2ccd778c09bdff6df50bfa3e46f6284f5a0e219523",
-      "bytes": 22147,
+      "sha256": "e3fa13d063eb6cacb79b2bfc9d83adc0db60ddda31f0e945ccc4ac289b75bac0",
+      "bytes": 22180,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10406,7 +10454,8 @@
         "Historical mapping note: Project specifications split with resource paths moved to assets; catalogs reused via canonical ID-to-TXT map",
         "Historical mapping note: 39 indexed chart/table SVGs and 2 indexes copied unchanged; two schemas and two scaffold texts copied unchanged",
         "Historical mapping note: No PowerPoint execution, user project mutation, commit, or push",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -10471,8 +10520,8 @@
     },
     {
       "target": "scripts/svg_quality/checker_bounds.py",
-      "sha256": "72ab53942f7d58c153a6542ea3204f4506f65a38982fe7f1859a00a958bef4da",
-      "bytes": 16815,
+      "sha256": "1faf8e27dbe2d21656156b69e5682ad7bb432f4c141844a91c051453b9b95a93",
+      "bytes": 16799,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -10497,7 +10546,8 @@
         "Historical mapping note: Project specifications split with resource paths moved to assets; catalogs reused via canonical ID-to-TXT map",
         "Historical mapping note: 39 indexed chart/table SVGs and 2 indexes copied unchanged; two schemas and two scaffold texts copied unchanged",
         "Historical mapping note: No PowerPoint execution, user project mutation, commit, or push",
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -17918,8 +17968,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder.py",
-      "sha256": "9d0e9c03e816c0a0bb2fdecd449bce0bc9225ac37b36a7d57e0c8a7c4370fb4b",
-      "bytes": 17555,
+      "sha256": "f05fb7111f5bba817e19cd904c756da81ac7575287df26a4206910eaca0613c7",
+      "bytes": 15308,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -17940,7 +17990,8 @@
       "changes": [
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
         "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
-        "Remove the unused process-pool path from the compatibility builder."
+        "Remove the unused process-pool path from the compatibility builder.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -17953,8 +18004,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_background_trace.py",
-      "sha256": "38d41c3fcf523f77fc69ee91704bfdc237b76936cf21bb5eb569da27231fa357",
-      "bytes": 9255,
+      "sha256": "f9ae881971558141c64ea21c743fa782335a8d075d7ce0fdb9352c4aaa24d74d",
+      "bytes": 9261,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -17973,7 +18024,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18000,8 +18052,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_baseline_layouts.py",
-      "sha256": "ae7a95fb97999266d9210ff58ea668ffa13c779a0a98d16588e1bf47b239bc9b",
-      "bytes": 12735,
+      "sha256": "7038a77fa3f21d8be86caa89cab1a66c01846cc4351452b64325e366d29e43ac",
+      "bytes": 12741,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18020,7 +18072,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18040,8 +18093,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_explicit_structure.py",
-      "sha256": "427d24ced76bda7ed1aaba0ff3e8f66e26f8c5b81bdb037bcd925b0eda2f25b4",
-      "bytes": 13168,
+      "sha256": "1b4da55525210ebf875bc8080c315fc81e462efba4219f17d5236ac7443cfadb",
+      "bytes": 13174,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18060,7 +18113,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18077,8 +18131,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export.py",
-      "sha256": "e4fc49f942cea14d8a8ca16a33d8f649c5746b9e156d2dfcf36f7e5627a0038c",
-      "bytes": 18789,
+      "sha256": "8919b5b077989d9996bf1ce5536acb495059bc143075fcd89fe2949fe7e85744",
+      "bytes": 18833,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18100,7 +18154,8 @@
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
         "Seven-dependency and native-object release; see current contract and tests.",
-        "Validate the bounded SVG compatibility subset before building."
+        "Validate the bounded SVG compatibility subset before building.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18113,8 +18168,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_base_package.py",
-      "sha256": "bac4cad7fc1143fd05f3f66559cfc64a1396806331075aa1dc0a2b07e4cd98de",
-      "bytes": 8362,
+      "sha256": "85b3fb3d8448e7c30de7978a3c71b087bcddf431dbbedb1245638a47ccd44199",
+      "bytes": 8411,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18136,7 +18191,8 @@
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
         "Removed export state used only by the retired narration writer.",
-        "Prepare compatibility media in the current process."
+        "Prepare compatibility media in the current process.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18149,8 +18205,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_finalize.py",
-      "sha256": "e7b0b4681378f1bdc3a73a935224b5731ceee4096c61c69afd7ec67e52dbda7d",
-      "bytes": 13141,
+      "sha256": "1b42a2984d6ee28eafb973701fd6ad0fbfb4eabbd73465e4c8294d9e45f403c9",
+      "bytes": 13229,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18171,7 +18227,8 @@
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Describe the limited PNG and source-SVG package without claiming compatibility with all Office versions."
+        "Describe the limited PNG and source-SVG package without claiming compatibility with all Office versions.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18184,8 +18241,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_slide_helpers.py",
-      "sha256": "0404c5bf010d4c749e1fd4b0ae3867ad6c96a9417cb965ef3b78095844fe54b5",
-      "bytes": 11754,
+      "sha256": "baf5f21640edeb99605a9418ac40d56929becc55cce5070028ae134bce152d48",
+      "bytes": 11915,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18206,7 +18263,8 @@
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Removed the unreachable narration writer while keeping notes and motion handling."
+        "Removed the unreachable narration writer while keeping notes and motion handling.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18219,8 +18277,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_slides.py",
-      "sha256": "d04a542a9dca84706dd8f9a5bc0657d3f8ec9040b60e2b5c75f363612c2bf199",
-      "bytes": 19839,
+      "sha256": "a3ce68e6c1b3cb179129f7c4d2b82985af36e5232da4a6f5705cdb9d77b6ce3a",
+      "bytes": 20068,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18242,7 +18300,8 @@
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
         "Stopped dispatching to the retired narration writer.",
-        "Use verified compatibility PNGs during slide construction."
+        "Use verified compatibility PNGs during slide construction.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18255,8 +18314,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_export_structure.py",
-      "sha256": "c32e9d1c677a900b071ad13dfabb3c82fd1ff7b7faebb38c91c6e3bf36b9bd71",
-      "bytes": 9333,
+      "sha256": "d40b5a207d24956690eeb232abb5f5098d8a59abf0db0a10feb70fe4ef3a3012",
+      "bytes": 9398,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18277,7 +18336,8 @@
       "changes": [
         "Historical mapping note: Explicit BuildState phase extraction; reversible statement AST; original try/finally and complete function signature retained.",
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Preserve source parts when pruning round-trip payloads without a narration replacement exception."
+        "Preserve source parts when pruning round-trip payloads without a narration replacement exception.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18290,8 +18350,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_flat_package.py",
-      "sha256": "f73c45524826ee099889edb5a22b791594368a7f9146cc29b155e0e582f094c5",
-      "bytes": 12115,
+      "sha256": "addb6f0bb4555429f4238c54686ab37cd7d89e5b5e8560d459342d7ad4d0c2b9",
+      "bytes": 12121,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18311,7 +18371,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution."
+        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18379,8 +18440,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_master_chrome.py",
-      "sha256": "94717c317213f340cde064e288c6a8764e8d1c21d1a989b2fd9d48fa50a51b46",
-      "bytes": 14380,
+      "sha256": "758145e16e0eb0e8579b86f3e58d5d2703abdd45770170cb6d1126078ba2c2b1",
+      "bytes": 14386,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18400,7 +18461,8 @@
       "classification": "upstream_adapted_or_split",
       "changes": [
         "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
-        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution."
+        "Use sandbox-compatible platform reporting or random identifiers without uname during import or execution.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18420,8 +18482,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_master_creation.py",
-      "sha256": "22abf74282528fb7179058954be319397a9bfa6ceac6abb272553f2f4b050388",
-      "bytes": 10089,
+      "sha256": "a65bb47d02ca0fce86a953583c4be997d35490892f7d116093af71a5fd5cc9be",
+      "bytes": 10095,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18440,7 +18502,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18579,8 +18642,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_notes_master.py",
-      "sha256": "e722e223cc0e71637ac16a53844764749f3bcaa895873d622e1425b65dd211a5",
-      "bytes": 9652,
+      "sha256": "2f37d30c383b73559c1a7e3083b57788d9957479bc729f7a818a5112f0b91871",
+      "bytes": 9658,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18599,7 +18662,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18662,8 +18726,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_pruning.py",
-      "sha256": "746e24316a4c72274d8558867486c762a8ceb50a670e6f2a0af206d048fb0352",
-      "bytes": 13526,
+      "sha256": "381d6cdc7d8a5c348e080de55972ab42ab18a3468fe491aa3f387178e8bb3162",
+      "bytes": 13532,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18682,7 +18746,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18706,8 +18771,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_relationships.py",
-      "sha256": "c75c5c566a5c311c3d0dfb581c1a97dfc8bd2874755fcd7c9b1d4b1de9d4e4f4",
-      "bytes": 4691,
+      "sha256": "f449296e7e84f316f1452a283864af1c36c019ce0bfc7f0c5f23b1be8f36c1d7",
+      "bytes": 4697,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18726,7 +18791,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18794,8 +18860,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_roundtrip_notes.py",
-      "sha256": "eb643c1c3e440f3702de32bc3c65ffd916abcc412e04a48ad762f672bba1a835",
-      "bytes": 10493,
+      "sha256": "1ddd7a369731390c051b2ea5a3b6ae410ad0b4dbfe3d613417c486dcfb247b50",
+      "bytes": 10499,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18814,7 +18880,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -18836,8 +18903,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_roundtrip_overlay.py",
-      "sha256": "67c5bd4c0314a00d34d2976714402d4e545171ec1937929712e18a512af49151",
-      "bytes": 16068,
+      "sha256": "7644bd68baabca5ef3e2c75ac58a2d17541a5150abc730859d128e299a1deaa4",
+      "bytes": 16074,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -18856,7 +18923,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19006,8 +19074,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_source_package.py",
-      "sha256": "adb6f271f8ad34c0a74817a358f02b55438d2d0a54c4792e18768c2d4d02a122",
-      "bytes": 12292,
+      "sha256": "4142e22b2452177de459d68fcff7e0c93e7b28f3830aad7f5e21c2fd53619048",
+      "bytes": 12298,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19026,7 +19094,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19082,8 +19151,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_template_frames.py",
-      "sha256": "21cc43fdefa5608189460627576c26b0dd00fa56c027a0cc4229da41d2fc0cf0",
-      "bytes": 13934,
+      "sha256": "4645cc0abbab1a1dfb620a216f35c15355705890cd10a12210d7864e09181e1d",
+      "bytes": 13940,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19102,7 +19171,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19127,8 +19197,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/builder_template_shapes.py",
-      "sha256": "0c8897ee0b738b30b09e9c6e6a9d937a4262dd68e6cec79736c2c62a81ba8620",
-      "bytes": 18320,
+      "sha256": "ad41cd8854b484ba95a69804fec4643352a4a0784fe4f67fe50f07c573e706ab",
+      "bytes": 18326,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19147,7 +19217,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19349,8 +19420,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure.py",
-      "sha256": "4d16870883324f7ff73965ecabba8e252fb36fcade3d4fcc470b4828addeca84",
-      "bytes": 13244,
+      "sha256": "1e7fa316d88cb009a6cb1b2591f42bc457c1bc23512cc2e279c55daf3175164b",
+      "bytes": 7879,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19369,7 +19440,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19382,8 +19454,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_lock_validation.py",
-      "sha256": "58dbda9dcff0145f7edb0a579e83cd59cc649af3804261011ce091e8ddcfd3c6",
-      "bytes": 11069,
+      "sha256": "f1337385800dd22edde95f46622b67e147e1338282f4f5f5cc810e0e9d1b871c",
+      "bytes": 11075,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19402,7 +19474,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19419,8 +19492,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_metadata.py",
-      "sha256": "ebb5356525a003da8363074572fcb60644ae15c8397539bf44b688d5c09128e9",
-      "bytes": 13701,
+      "sha256": "73efd0142626380eb11858a15f6b69dbbf2a2e477b28e632ca377d0df23f83d0",
+      "bytes": 13707,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19439,7 +19512,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19465,8 +19539,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_mirror_comparison.py",
-      "sha256": "92d323531f6ac8852de5e27560b79e6fea63d9f77dff44de2fe3503dc6d2870b",
-      "bytes": 10029,
+      "sha256": "058b09ac4859cc09034a88a374c0c3aefcfba23f880ec74cd63dcefc610130a3",
+      "bytes": 10035,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19485,7 +19559,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19507,8 +19582,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_native_contract.py",
-      "sha256": "e0e8c0f3b05ea462d70f3963f01f1e4eb2b32548ec407066b4d28d8e15c6788c",
-      "bytes": 16133,
+      "sha256": "ffd851f69b9cc2d5613e429d051fd26bc2c1f633cbbaf25f24a6fb152dc2bd13",
+      "bytes": 16139,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19527,7 +19602,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19550,8 +19626,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_native_validation.py",
-      "sha256": "358ca362ce2df1b35ece553779bdbcf6ced0a686298830925451ac0b08462000",
-      "bytes": 8969,
+      "sha256": "1f810294e3c94a337cf71e9fe1c99f204a38f1b321801828ea769c8d04b92d1c",
+      "bytes": 8975,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19570,7 +19646,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19589,8 +19666,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_prototype_validation.py",
-      "sha256": "b14ab7394262e3d377f8c67d8bb77635cbf94f76756ab8013bdcd1f1d35fbed9",
-      "bytes": 14548,
+      "sha256": "7e74121357c51fd4765aeef4c0352b3c65a43ef57722dcbeb404f3fe4cb776d3",
+      "bytes": 14554,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19609,7 +19686,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19672,8 +19750,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_slide_contract.py",
-      "sha256": "9e6ca2b47cd38034ba6e4b60ffd4eb613c609ce8221ff3e7702929ec2bcb3d5a",
-      "bytes": 12125,
+      "sha256": "efe4894729378a28e47294e1951142e16cb3340660f20dfcade5d2460facb33f",
+      "bytes": 12131,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19692,7 +19770,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19713,8 +19792,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_slide_parser.py",
-      "sha256": "dfafae21bf259fd471d9b87cd3d05845c903220fb1fbb579901cabbf01892896",
-      "bytes": 20048,
+      "sha256": "7fca67728884ad66007d1e03dd663ba700aebd500b6d54cda828e9356730d611",
+      "bytes": 20054,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19733,7 +19812,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19749,8 +19829,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_structure_lock.py",
-      "sha256": "000730cffcac5be72ee830aace6e59a279fee6b2cfaed320f25ac00f203ca2f1",
-      "bytes": 21040,
+      "sha256": "bd659cd7a0cd5103edd1b36367e3e58d24d01a5a196115107be448996bb5feb0",
+      "bytes": 21046,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19769,7 +19849,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19785,8 +19866,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_structure_visual_signatures.py",
-      "sha256": "40ea322e831c405888d9fc58e87ab58cb400d394014d6704efcaf61458745b5f",
-      "bytes": 11042,
+      "sha256": "69005d9fce4ba6f13dad0455bda41fe48b5a878e7cbe0c80eb08e85eb9efeca2",
+      "bytes": 11048,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19805,7 +19886,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19825,8 +19907,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_validation.py",
-      "sha256": "509252ee5336fa1b58662c115fbf20319b5520f750e1a61c58b93eb594dad6ab",
-      "bytes": 6691,
+      "sha256": "22f15d2250af2fd8e9933e6d8824be41e23be374d041b7196dbbd3c831a8b534",
+      "bytes": 4045,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19845,7 +19927,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19858,8 +19941,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_validation_package.py",
-      "sha256": "b4517d9bcc08d02461f37717df66c403e710f5b61d3e4f48a6176e8afa66107a",
-      "bytes": 35121,
+      "sha256": "469e9efaf10f5529abaa15474e9ff971fa7ee5d5159da8f852c3c3c4942b11b4",
+      "bytes": 35136,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19878,7 +19961,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19894,8 +19978,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_validation_part_rosters.py",
-      "sha256": "0803601e96b22ea3fbae5782d7dab31ef2c8d79466c8b39ad358605c81de2bb5",
-      "bytes": 8967,
+      "sha256": "cc27d4b7dbfecfd169ac7305e0f0e83b923ad6db20b6c5c0464b4279062e294e",
+      "bytes": 8973,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19914,7 +19998,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19938,8 +20023,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_validation_placeholder_rosters.py",
-      "sha256": "db9db77d439a5598a90ddd349bcb8aa8e1ce62a4766858b7737c73126c9b7c61",
-      "bytes": 10522,
+      "sha256": "e2c0a8f45365a53bb005d6cdcdd5eab42c71d030a9e335aec1dadfc6b3ab3cc4",
+      "bytes": 10528,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -19958,7 +20043,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -19984,8 +20070,8 @@
     },
     {
       "target": "scripts/svg_to_pptx/pptx_package/template_validation_shape_rosters.py",
-      "sha256": "0230c7ed0cc864ea9db29240aaa6ca79692a1a36d7c982f657fec3daea3fb0c9",
-      "bytes": 7259,
+      "sha256": "219adf49cfaf5a7f8c53b27ebeb4b5825acc303d5b67fc482783b478550d232a",
+      "bytes": 7265,
       "sources": [
         {
           "repository": "https://github.com/hugohe3/ppt-master",
@@ -20004,7 +20090,8 @@
       },
       "classification": "upstream_adapted_or_split",
       "changes": [
-        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim."
+        "Current target bytes differ from the pinned source; source/symbol split evidence is preserved below. No blanket byte-equivalence claim.",
+        "Isolate shared definitions for independent imports and remove unused helper imports."
       ],
       "mapping_evidence": [
         {
@@ -20864,6 +20951,315 @@
         }
       ],
       "mapping_evidence_status": "Historical worker records; current classification/hash supersede older unchanged/limited-capability claims."
+    },
+    {
+      "target": "scripts/extract_svg_assets_defaults.py",
+      "sha256": "19b4cda6afdcaef357c36fbbc81a25982fe22bc8f0226db305572f25004fed18",
+      "bytes": 241,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/extract_svg_assets.py",
+          "sha256": "45dfcf1607feefde721a713af144f90509a508246f418a086ce811f8e09f5253",
+          "git_blob": "58706f546df7e37fc50409c5177b4aa37f90ae8a"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/extract_svg_assets.py",
+        "sha256": "45dfcf1607feefde721a713af144f90509a508246f418a086ce811f8e09f5253",
+        "git_blob": "58706f546df7e37fc50409c5177b4aa37f90ae8a"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/extract_svg_assets.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/pptx_to_svg/chart_to_svg_types.py",
+      "sha256": "7e0d8cd68fca63c919da55037ad64524fb8771c703ecabb27d08014b34ffc389",
+      "bytes": 838,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/pptx_to_svg/chart_to_svg.py",
+          "sha256": "21d90cafa8d8b93638a5e85347b83a99a3e23c64a132cc35f9307c5424b5da93",
+          "git_blob": "f5f7263442b6946c1774a99a7a404ee053abfbfa"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/pptx_to_svg/chart_to_svg.py",
+        "sha256": "21d90cafa8d8b93638a5e85347b83a99a3e23c64a132cc35f9307c5424b5da93",
+        "git_blob": "f5f7263442b6946c1774a99a7a404ee053abfbfa"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/pptx_to_svg/chart_to_svg.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/pptx_to_svg/converter_types.py",
+      "sha256": "3d61a373b1f788e83b0df737e98e85e85b364d2912456cba7f873d4a30e39888",
+      "bytes": 4900,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/pptx_to_svg/converter.py",
+          "sha256": "4b89630e5bf2dedf2efc93f03839158ecbd5e462608ad6be2f7d4aa986a0b6fd",
+          "git_blob": "f038402bb2da789b9217a38295b012ee9f78f5e3"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/pptx_to_svg/converter.py",
+        "sha256": "4b89630e5bf2dedf2efc93f03839158ecbd5e462608ad6be2f7d4aa986a0b6fd",
+        "git_blob": "f038402bb2da789b9217a38295b012ee9f78f5e3"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/pptx_to_svg/converter.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/pptx_to_svg/normalized_chart_svg_types.py",
+      "sha256": "c19cb3066f92dce5c1c0144d8f05e06b6ffdd2d0bca264c8c24978f76b973831",
+      "bytes": 783,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/pptx_to_svg/normalized_chart_svg.py",
+          "sha256": "f664a181f2e5118885ec2e209f56f10e67bf365ef519859cfeeb602c010b28fc",
+          "git_blob": "a16d347dc1e53d4fac18b42fa5f902248fef8250"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/pptx_to_svg/normalized_chart_svg.py",
+        "sha256": "f664a181f2e5118885ec2e209f56f10e67bf365ef519859cfeeb602c010b28fc",
+        "git_blob": "a16d347dc1e53d4fac18b42fa5f902248fef8250"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/pptx_to_svg/normalized_chart_svg.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/pptx_to_svg/slide_to_svg_types.py",
+      "sha256": "f9251f0bcb4b323129187ee5043506a9fc9180442f7c6fd7b0732e112cec2d7d",
+      "bytes": 2994,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/pptx_to_svg/slide_to_svg.py",
+          "sha256": "de3e7986ace35541848a5c6670fc7e4215aaa437018c5f4418b7bde370543a44",
+          "git_blob": "b742c1d528a25a9add8cde950303cb94eae41ce2"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/pptx_to_svg/slide_to_svg.py",
+        "sha256": "de3e7986ace35541848a5c6670fc7e4215aaa437018c5f4418b7bde370543a44",
+        "git_blob": "b742c1d528a25a9add8cde950303cb94eae41ce2"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/pptx_to_svg/slide_to_svg.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/pptx_to_svg/tbl_to_svg_types.py",
+      "sha256": "ad5b5c5b9becd70e00dcb91e83f2bba2b11df5ced80ecb4d5841bf456bed8511",
+      "bytes": 2033,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/pptx_to_svg/tbl_to_svg.py",
+          "sha256": "732bde6dbe6353fb0d6233b0f4ec50aa17066fb181dacdd03c768d0a2b11cbf2",
+          "git_blob": "2ee0542b7f4d38ab0fd35162e208cdb55c797a0f"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/pptx_to_svg/tbl_to_svg.py",
+        "sha256": "732bde6dbe6353fb0d6233b0f4ec50aa17066fb181dacdd03c768d0a2b11cbf2",
+        "git_blob": "2ee0542b7f4d38ab0fd35162e208cdb55c797a0f"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/pptx_to_svg/tbl_to_svg.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/pptx_to_svg/txbody_to_svg_types.py",
+      "sha256": "73059f12049d332f18d860443671fd9116c1fa9adeec5ea712ed05ee2794082c",
+      "bytes": 2471,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/pptx_to_svg/txbody_to_svg.py",
+          "sha256": "38e5f9216e0af052364c664f7f59f65e23e8d9bb124dfa239118ab2ef21f338a",
+          "git_blob": "f6a2db97920aedf726a089a838d6d038e530299a"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/pptx_to_svg/txbody_to_svg.py",
+        "sha256": "38e5f9216e0af052364c664f7f59f65e23e8d9bb124dfa239118ab2ef21f338a",
+        "git_blob": "f6a2db97920aedf726a089a838d6d038e530299a"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/pptx_to_svg/txbody_to_svg.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/svg_authoring_view_types.py",
+      "sha256": "fcd9927ca8c24ae774678ab5040943ffb4148a54ffe7c7370c7f07b0b121bc48",
+      "bytes": 5635,
+      "stage1_record": {
+        "target": "scripts/svg_authoring_view.py",
+        "sha256": "9d355b3591842cbe858025dbeff523c391e8a160657ac70a84b3e1ba1080ca14",
+        "origin": {
+          "path": "skills/ppt-master/scripts/svg_authoring_view.py",
+          "sha256": "9991d3d5506f8a978ac0444a957dace0d402b610a6ecf3ed0dd6de327d5580f2",
+          "change": "Export-only adaptation; see differences"
+        }
+      },
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/svg_authoring_view.py",
+          "sha256": "9991d3d5506f8a978ac0444a957dace0d402b610a6ecf3ed0dd6de327d5580f2",
+          "git_blob": "bb9e6e52ba9870821d3cc44b3d1080f8dc372834"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/svg_authoring_view.py",
+        "sha256": "9991d3d5506f8a978ac0444a957dace0d402b610a6ecf3ed0dd6de327d5580f2",
+        "git_blob": "bb9e6e52ba9870821d3cc44b3d1080f8dc372834"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/svg_authoring_view.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/svg_quality/checker_defaults.py",
+      "sha256": "67574f8ce473d173f3a658f90e2f4dc6e88b86ac01964e5ad23ad83b0482022a",
+      "bytes": 175,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/svg_quality/checker.py",
+          "sha256": "58d7f5ba4d738ffd25e796fbdd74626a1f05fe93a6233090c3da1702a7a650f4",
+          "git_blob": "b59e47a382b990531ee09563a0e1bf5752055eb0"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/svg_quality/checker.py",
+        "sha256": "58d7f5ba4d738ffd25e796fbdd74626a1f05fe93a6233090c3da1702a7a650f4",
+        "git_blob": "b59e47a382b990531ee09563a0e1bf5752055eb0"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/svg_quality/checker.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/svg_to_pptx/pptx_package/builder_types.py",
+      "sha256": "35a0b3a6e1fae08038a9951c6ab2197cf2117507abac6d4650b1fd3621b14261",
+      "bytes": 2805,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/svg_to_pptx/pptx_package/builder.py",
+          "sha256": "8f1a61e2a20cd1924c8801072d69ca889e5875ef083fac3f28e95c7f4ea42c80",
+          "git_blob": "95bde42bd5366817a465eb962a806bb4d78405bc"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/svg_to_pptx/pptx_package/builder.py",
+        "sha256": "8f1a61e2a20cd1924c8801072d69ca889e5875ef083fac3f28e95c7f4ea42c80",
+        "git_blob": "95bde42bd5366817a465eb962a806bb4d78405bc"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/svg_to_pptx/pptx_package/builder.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/svg_to_pptx/pptx_package/template_structure_types.py",
+      "sha256": "632a5179f22573811ea896d45c4ee9d36e421b40f00fbfb603709735baf9f19b",
+      "bytes": 5951,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/svg_to_pptx/pptx_package/template_structure.py",
+          "sha256": "64830de0a7a08ecddbc768edaeb6a96cf9b670937048ce9ecb07f1a8a7c945d2",
+          "git_blob": "400b3208ec278f2b190b5714cbc9e9ffd8e3cafd"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/svg_to_pptx/pptx_package/template_structure.py",
+        "sha256": "64830de0a7a08ecddbc768edaeb6a96cf9b670937048ce9ecb07f1a8a7c945d2",
+        "git_blob": "400b3208ec278f2b190b5714cbc9e9ffd8e3cafd"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/svg_to_pptx/pptx_package/template_structure.py to allow independent imports."
+      ]
+    },
+    {
+      "target": "scripts/svg_to_pptx/pptx_package/template_validation_types.py",
+      "sha256": "67f883996dcdca931b5695682973e77bb434f2b4dbd28727b128890093f5fd19",
+      "bytes": 3089,
+      "sources": [
+        {
+          "repository": "https://github.com/hugohe3/ppt-master",
+          "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+          "path": "skills/ppt-master/scripts/svg_to_pptx/pptx_package/template_validation.py",
+          "sha256": "4f7c1cce0a2c061eb65afe5f90ec38c14cf83f8dc4192e12b889e64c80aed176",
+          "git_blob": "052f6cc4d265f5604713cd43e281094ef1bcc649"
+        }
+      ],
+      "origin": {
+        "repository": "https://github.com/hugohe3/ppt-master",
+        "commit": "7e0df6705de0cd24345210d31f07fcb5a32b6900",
+        "path": "skills/ppt-master/scripts/svg_to_pptx/pptx_package/template_validation.py",
+        "sha256": "4f7c1cce0a2c061eb65afe5f90ec38c14cf83f8dc4192e12b889e64c80aed176",
+        "git_blob": "052f6cc4d265f5604713cd43e281094ef1bcc649"
+      },
+      "classification": "upstream_adapted_or_split",
+      "changes": [
+        "Shared definitions extracted from scripts/svg_to_pptx/pptx_package/template_validation.py to allow independent imports."
+      ]
     }
   ],
   "historical_stage1_differences": {
@@ -20893,7 +21289,8 @@
     "New local safety adapters enforce bounded explicit inputs, no-follow reads, owned staging directories, exclusive final publication and JSON receipts; actual service/device/Office execution remains separately constrained.",
     "Console compatibility shim is intentionally changed; original attribution_guard and integrity-gated entry points are retained where migrated. Gate satisfaction is unresolved and must not be inferred from library-level tests.",
     "Stage2 checkpoint frozen after source refresh; original official-distribution gate remains unresolved, not bypassed. Public capabilities and conditional blocked operations are documented separately.",
-    "The redundant four-line importer alias is named tl_import_api.py to avoid a module/package name collision; pptx_to_svg package API and public TL commands remain intact. Generated builder license pointers reference the actual retained reference files."
+    "The redundant four-line importer alias is named tl_import_api.py to avoid a module/package name collision; pptx_to_svg package API and public TL commands remain intact. Generated builder license pointers reference the actual retained reference files.",
+    "Split common types and defaults out of facades; resolve builder operations at call time and prune unused imports in implementation modules."
   ],
   "split_mapping_file": "docs/maintenance/tl-pptx/upstream-splits.json",
   "integrity_gate_status": {
@@ -20903,18 +21300,20 @@
     "verifier": "scripts/tl_release_integrity.py"
   },
   "coverage": {
-    "runtime_resource_license_targets": 519,
+    "runtime_resource_license_targets": 539,
     "unknown_targets": [],
     "classifications": {
-      "upstream_byte_identical": 190,
+      "upstream_byte_identical": 189,
       "new_local_asset_index": 3,
-      "upstream_adapted_or_split": 302,
-      "shared_lifecycle_unchanged": 7,
+      "local_release_provenance": 1,
+      "upstream_adapted_or_split": 316,
+      "shared_lifecycle_unchanged": 8,
       "adapted": 1,
-      "new_local_adapter_or_guard": 19
+      "new_local_adapter_or_guard": 20,
+      "unclassified": 1
     }
   },
-  "skill_version": "20261203.0557.5576",
+  "skill_version": "20261216.0618.1260",
   "removed_from_runtime": [
     {
       "target": "scripts/narration_sync.py",

@@ -32,28 +32,31 @@ from .template_structure import (
 )
 from .template_validation import validate_pptx_template_package
 
-from .builder import (
+from .builder_types import (
     NOTES_SLIDE_REL_TYPE,
     THEME_CONTENT_TYPE,
     _NOTES_MASTER_CONTENT_TYPE,
-    _add_content_type_override,
-    _add_default_content_type,
-    _apply_template_text_language,
-    _content_type_contract,
-    _content_type_for_extension,
-    _find_relationship_target,
-    _presentation_format,
-    _reinject_roundtrip_resources,
-    _relax_output_permissions,
-    _remove_all_notes_parts,
-    _resolve_package_target,
-    _stamp_docprops,
 )
 
 from .builder_state import BuildState
 
 def export_finalize(state: BuildState) -> bool:
     """Execute upstream finalize stage with explicit shared state."""
+    from .builder import (
+        _add_content_type_override,
+        _add_default_content_type,
+        _apply_template_text_language,
+        _content_type_contract,
+        _content_type_for_extension,
+        _find_relationship_target,
+        _presentation_format,
+        _reinject_roundtrip_resources,
+        _relax_output_permissions,
+        _remove_all_notes_parts,
+        _resolve_package_target,
+        _stamp_docprops,
+    )
+
     state.content_types_path = state.extract_dir / '[Content_Types].xml'
     with open(state.content_types_path, 'r', encoding='utf-8') as state.f:
         state.content_types = state.f.read()

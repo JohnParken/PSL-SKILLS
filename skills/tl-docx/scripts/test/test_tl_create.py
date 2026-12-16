@@ -194,6 +194,14 @@ class BuildDocumentTests(unittest.TestCase):
         self.assertEqual(len(reloaded.tables), 2)
         self.assertEqual(reloaded.tables[0].cell(1, 0).text, "左侧")
 
+    def test_cell_text_object_and_literal_are_distinct(self):
+        """Only the object wrapper is removed when creating a table."""
+        literal = "{'text': '示例'}"
+        rows = [[{"text": "0012"}, literal]]
+        parts = package_document({"blocks": [{"type": "table", "rows": rows}]})
+        cells = elements(xml_part(parts, "word/document.xml"), "tc")
+        self.assertEqual(["".join(node.text for node in elements(cell, "t")) for cell in cells], ["0012", literal])
+
     def test_table_header_rows_use_the_first_row_and_reject_headers_alias(self):
         parts = package_document(
             {

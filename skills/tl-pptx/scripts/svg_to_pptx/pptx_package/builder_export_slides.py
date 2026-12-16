@@ -19,15 +19,8 @@ from pptx_transitions import create_transition_xml
 from ..animation_config import animation_group_effect_entries
 from ..drawingml.converter import convert_svg_to_slide_shapes
 from ..drawingml.theme_colors import rewrite_chart_accent_colors
-from .builder import (
+from .builder_types import (
     SLIDE_LAYOUT_REL_TYPE,
-    _build_sequence_targets,
-    _content_type_for_extension,
-    _materialize_animation_sounds,
-    _materialize_transition_sound,
-    _slide_animation_settings,
-    _slide_config,
-    _slide_transition_settings,
 )
 from .builder_export_slide_helpers import (
     apply_post_overlay_and_notes,
@@ -42,6 +35,12 @@ from .template_structure import TemplateStructureError
 
 
 def _resolve_native_slide_settings(state: BuildState) -> None:
+    from .builder import (
+        _slide_animation_settings,
+        _slide_config,
+        _slide_transition_settings,
+    )
+
     state.slide_cfg = (
         {} if state.is_layout_definition else _slide_config(state.animation_config, state.svg_path.stem)
     )
@@ -126,6 +125,12 @@ def _collect_explicit_animation_groups(state: BuildState) -> None:
 
 
 def _apply_morph_targets_and_motion(state: BuildState) -> None:
+    from .builder import (
+        _build_sequence_targets,
+        _materialize_animation_sounds,
+        _materialize_transition_sound,
+    )
+
     state.morph_group_ids = state.morph_group_overrides_by_slide.get(state.svg_path.stem, set())
     if state.morph_group_ids:
         state.target_ids_by_group: dict[str, list[int]] = {}
@@ -184,6 +189,10 @@ def _apply_morph_targets_and_motion(state: BuildState) -> None:
 
 
 def _write_native_slide_parts_and_rels(state: BuildState) -> None:
+    from .builder import (
+        _content_type_for_extension,
+    )
+
     state.slide_xml_path = state.extract_dir / 'ppt' / 'slides' / f'slide{state.slide_num}.xml'
     with open(state.slide_xml_path, 'w', encoding='utf-8') as state.f:
         state.f.write(state.slide_xml)
@@ -276,6 +285,11 @@ def _export_native_slide(state: BuildState) -> None:
 
 
 def _export_legacy_svg_slide(state: BuildState) -> None:
+    from .builder import (
+        _slide_config,
+        _slide_transition_settings,
+    )
+
     state.slide_cfg = _slide_config(state.animation_config, state.svg_path.stem)
     (
         state.slide_transition, state.slide_transition_effect_options,

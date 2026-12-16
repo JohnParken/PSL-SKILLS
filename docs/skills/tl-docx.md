@@ -4,7 +4,7 @@
 
 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。
 
-当前 Skill 版本 `20261211.2123.4856`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
+当前 Skill 版本 `20261216.0533.2003`。项目源码在 [Skill 入口](../../skills/tl-docx/SKILL.md)。Python ≥3.10，所有XML解析要求解释器内置 Expat ≥2.6.0，唯一直接依赖 `python-docx==1.2.0`。使用其文档对象及 XML 验证，标准库处理包边界、原始 XML 结构、续读、模板替换、发布和归档。`lxml`、`typing_extensions` 由上游组件传递安装。 [python-docx 1.2.0 依赖声明](https://github.com/python-openxml/python-docx/blob/v1.2.0/pyproject.toml)
 
 对窄纵向版心、默认按内容分配列宽的 7 列以上密集公文文字表格，未显式指定字号时采用较紧凑的 10.5–12 pt；带正负号的数字与 pp/bp 词段预留宽度。保留各角色的显式字号；固定列宽、合并、含图片表格不自动收紧。
 
@@ -42,6 +42,8 @@
 [本轮验收记录与未验证范围](../maintenance/tl-docx/official-numbering-comments-20261119.md)。
 
 ## 读取、排版与交付边界
+
+新建表格时，普通单元格可写 `"已完成"` 或 `{"text":"已完成"}`。编辑单元格时，替换操作的 `text` 只填字符串。
 
 | 方向 | 本入口的支持范围 |
 | --- | --- |
@@ -116,3 +118,7 @@
 ## 中文双引号与东亚字体提示
 
 创建默认样式与显式东亚字体设置 `w:hint="eastAsia"`，并在默认样式语言及 `settings.xml` 东亚主题语言标记中写入 `zh-CN`；创建含中文内容的文档时，可见文本（包含 `official_signature` 展开段落、跨纯文本 run、列表、表格及页眉页脚）中的成对英文双引号 `"` 会自动规范化为中文双引号 `“”`，跳过纯非 CJK 文档、JSON 键值、XML/CLI 属性、英寸标记、转义 `\"`、空 `""` 与未闭合引号，不自动转换单引号 `'`。实际客户端渲染仍待 Microsoft Word / WPS Office 实机视觉验收。
+
+表格编辑只对用户提交的新单元格文字识别单层序列化 text 对象。普通文字、原表内容、定位条件及按键计算结果不做替换。需展示对象原文时使用 literal_text。
+
+表格专用视图 table-rows-v2 按预算分页全部物理行，按 row_layout 读取内嵌 rows 或后续 table_row。按 next_arguments 续读，并按分片契约还原超长记录。段落数、文字片段数及整格替换建议只用于定位，写入仍执行原文和结构检查。

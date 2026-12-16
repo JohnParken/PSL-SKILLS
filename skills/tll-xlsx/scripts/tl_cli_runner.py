@@ -335,6 +335,9 @@ def build_parser(doc):
         if name != 'calculate':
             sub.add_argument('spec', help='JSON sheet/cell specification')
         sub.add_argument('output')
+        if name in ('create', 'edit'):
+            from xlsx_content_guard import add_options
+            add_options(sub)
         if name == 'create':
             sub.add_argument('--appearance', help='Default or readable appearance JSON; new workbooks only')
             sub.add_argument('--column-widths', help='Per-sheet column width JSON for the default report layout')
@@ -359,6 +362,7 @@ def build_parser(doc):
 def run_cli(core, *, formal_delivery=False):
     parser = build_parser(core.__doc__)
     args = parser.parse_args()
+    args.strict_delivery = formal_delivery
     if args.command == 'workflow':
         from xlsx_workflow import main as workflow_main
         return workflow_main(args.workflow_args, formal_delivery=formal_delivery)
@@ -493,6 +497,10 @@ def _run_validated(core, args, parser, cache):
                 book = core.Workbook.from_bytes(source_bytes, args.input)
             else:
                 book = core.Workbook.load(args.input)
+            from xlsx_content_guard import options
+            book.content_policy = options(args)
+            if args.command == 'create' and book.content_policy.get('allow_clear'):
+                raise ValueError('--allow-clear requires an edit')
             preserve_caches = args.command == 'edit' and args.preserve_caches
             preserve_special_caches = args.command == 'edit' and args.allow_shared_formulas
             if args.command == 'edit':
@@ -509,8 +517,8 @@ def _run_validated(core, args, parser, cache):
             if getattr(book, 'appearance_report', None) is not None:
                 result['appearance'] = book.appearance_report
             if result['status'] != 'failed':
-                result['sha256'] = book.save(args.output, ai_notice=args.ai_notice,
-                                             ai_notice_cell=args.ai_notice_cell)
+                result['sha256'] = book._save_for_delivery(
+                    args.output, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell)
                 result.update(book.publication)
                 if getattr(book, 'ai_notice_result', None) is not None:
                     result['ai_notice'] = book.ai_notice_result
@@ -552,6 +560,8 @@ def _run_validated(core, args, parser, cache):
             return 2
         if status == 'partial' or result.get('business_cleanup_complete') is False:
             return 3
+        if args.strict_delivery and args.command in ('create', 'edit', 'calculate') and not result.get('delivery_complete'):
+            return 4
         return 0
     except WorksheetSelectionError as exc:
         if args.command == 'read':
@@ -576,6 +586,7 @@ def _run_validated(core, args, parser, cache):
     except (ValueError, csv.Error, LookupError, OSError, struct.error, OverflowError, InvalidOperation, zipfile.BadZipFile, ET.ParseError) as exc:
         status = 'unsupported' if type(exc).__name__ == 'UnsupportedInputError' else 'failed'
         result = {'status': status, 'output_written': False, 'message': str(exc)}
+        result.update(getattr(exc, 'receipt', {}))
         publication = getattr(exc, 'publication', None)
         if publication is not None and args.command in ('create', 'edit', 'calculate'):
             result.update(publication)

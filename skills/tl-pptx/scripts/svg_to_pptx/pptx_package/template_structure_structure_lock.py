@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .template_structure import (
+from .template_structure_types import (
     PptxLayoutDefinition,
     PptxLayoutReference,
     PptxMasterReference,

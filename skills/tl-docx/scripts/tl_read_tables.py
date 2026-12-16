@@ -1,6 +1,7 @@
 """Enrich report tables with explicit header and merged-cell coordinates."""
 
 from collections import defaultdict
+import json
 import re
 
 from docx.oxml.ns import qn
@@ -221,6 +222,24 @@ def _preview_text(value):
             'text_characters_omitted': len(value) - TABLE_PREVIEW_TEXT}
 
 
+def _edit_hint(cell, visible):
+    """Only recommend simple replacements matching the editor and visible text."""
+    from tl_edit import cell_run, plain_run
+    paragraphs = cell.findall(qn('w:p'))
+    info = {'paragraph_count': len(paragraphs), 'run_count': sum(len(p.findall(qn('w:r'))) for p in paragraphs),
+            'supported_operations': []}
+    if any(n.tag in (qn('w:hMerge'), qn('w:cellIns'), qn('w:cellDel'), qn('w:cellMerge')) for n in cell.iter()):
+        return info
+    try:
+        run = cell_run(cell, None)
+        plain_run(run)
+    except ValueError:
+        return info
+    if run.text == visible:
+        info['supported_operations'].append('replace_cell_text')
+    return info
+
+
 def tables_only_projection(package, records, issues, selected_index=None):
     """Project top-level body tables with editor-compatible zero-based indices."""
     root = package.xml(package.main)
@@ -253,24 +272,15 @@ def tables_only_projection(package, records, issues, selected_index=None):
 
     projected = []
     projected_issues = []
-    total_rows = previewed_rows = omitted_rows = 0
+    total_rows = 0
     for editor_index, table in indexed_tables:
         table_id = table['table_index']
         rows = sorted(rows_by_table[table_id], key=lambda item: item['row_index'])
         total_rows += len(rows)
         header = table.get('header', {})
         header_rows = [value - 1 for value in header.get('rows', [])]
-        row_preview = header_rows[:TABLE_PREVIEW_ROWS - 1]
-        if header_rows:
-            first_data = next((row['row_index'] - 1 for row in rows
-                               if row['row_index'] - 1 not in header_rows), None)
-            if first_data is not None and len(row_preview) < TABLE_PREVIEW_ROWS:
-                row_preview.append(first_data)
-        else:
-            row_preview = [row['row_index'] - 1 for row in rows[:2]]
-        row_preview = sorted(set(row_preview))
-        previewed_rows += len(row_preview)
-        omitted_rows += max(0, len(rows) - len(row_preview))
+        physical_rows = nodes[editor_index].findall(qn('w:tr'))
+        aligned = len(physical_rows) == len(rows)
         merged_spans = {}
         for row in rows:
             for cell in row.get('cells', []):
@@ -284,12 +294,14 @@ def tables_only_projection(package, records, issues, selected_index=None):
         shown_rows = []
         for row in rows:
             physical_row = row['row_index'] - 1
-            if physical_row not in row_preview:
-                continue
+            physical_cells = physical_rows[physical_row].findall(qn('w:tc')) if aligned and 0 <= physical_row < len(physical_rows) else []
+            direct = len(physical_cells) == len(row.get('cells', []))
             cells = []
-            for cell_index, cell in enumerate(row.get('cells', [])[:TABLE_PREVIEW_CELLS]):
+            for cell_index, cell in enumerate(row.get('cells', [])):
                 item = {'cell_index': cell_index, 'grid_column': cell['column'] - 1,
-                        'grid_column_span': cell['colspan'], **_preview_text(cell['text'])}
+                        'grid_column_span': cell['colspan'], 'text': cell['text']}
+                if direct:
+                    item.update(_edit_hint(physical_cells[cell_index], cell['text']))
                 if cell.get('vmerge') is not None or cell.get('origin') is not None or cell['colspan'] > 1:
                     merge = {'column_span': cell['colspan']}
                     if cell.get('vmerge') is not None:
@@ -305,8 +317,6 @@ def tables_only_projection(package, records, issues, selected_index=None):
             row_result = {'row_index': physical_row, 'grid_before': row.get('grid_before'),
                           'grid_after': row.get('grid_after'), 'repeat_header': row.get('repeat_header', False),
                           'cells': cells}
-            if len(row.get('cells', [])) > TABLE_PREVIEW_CELLS:
-                row_result['cells_omitted'] = len(row['cells']) - TABLE_PREVIEW_CELLS
             shown_rows.append(row_result)
         columns = header.get('columns', [])
         shown_columns = []
@@ -332,10 +342,17 @@ def tables_only_projection(package, records, issues, selected_index=None):
         header_result['diagnostics'] = header.get('diagnostics', [])
         table_issues = issues_by_table[table_id]
         diagnostics = sorted({item['code'] for item in table_issues} | set(header_result['diagnostics']))
+        # Keep the familiar nested form for small tables. Larger ones page by
+        # physical row, leaving only oversized individual rows to the fragmenter.
+        inline = len(shown_rows) <= 16 and sum(len(row['cells']) for row in shown_rows) <= 64
+        if inline:
+            inline = len(json.dumps(shown_rows, ensure_ascii=False).encode('utf-8')) <= 12288
         projected.append({'type': 'table', 'table_index': editor_index, 'row_count': len(rows),
                           'column_count': table.get('column_count', 0), 'header': header_result,
-                          'rows': shown_rows, 'rows_omitted': max(0, len(rows) - len(shown_rows)),
-                          'diagnostics': diagnostics})
+                          'rows': shown_rows if inline else [], 'rows_omitted': 0,
+                          'row_layout': 'inline' if inline else 'table_row', 'diagnostics': diagnostics})
+        if not inline:
+            projected.extend({'type': 'table_row', 'table_index': editor_index, **row} for row in shown_rows)
         for issue in table_issues:
             item = {'code': issue['code'], 'table_index': editor_index}
             if 'row' in issue:
@@ -343,10 +360,9 @@ def tables_only_projection(package, records, issues, selected_index=None):
             if 'column' in issue:
                 item['grid_column'] = issue['column'] - 1
             projected_issues.append(item)
-    selected_rows = [row for table in projected for row in table['rows']]
-    coverage = {'tables': {'selected_count': len(projected), 'index_base': 0,
+    coverage = {'tables': {'selected_count': len(indexed_tables), 'index_base': 0,
                            'selected_indices': [index for index, _ in indexed_tables],
-                           'physical_rows': total_rows, 'previewed_rows': previewed_rows,
-                           'omitted_rows': omitted_rows},
-                'counts': {'table': len(projected), 'table_row_preview': len(selected_rows)}}
+                           'physical_rows': total_rows, 'previewed_rows': total_rows,
+                           'omitted_rows': 0},
+                'counts': {'table': len(indexed_tables), 'table_row_preview': total_rows}}
     return projected, projected_issues, coverage

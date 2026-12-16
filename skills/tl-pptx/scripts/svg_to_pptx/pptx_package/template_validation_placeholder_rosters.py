@@ -24,7 +24,7 @@ from .template_structure import (
     TemplatePlaceholderBinding,
 )
 
-from .template_validation import (
+from .template_validation_types import (
     _PackageReader,
     _Placeholder,
     _Relationship,

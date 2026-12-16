@@ -66,7 +66,9 @@ class LoadingBenchmarkTests(unittest.TestCase):
         entry = BENCH.read_resource('tll-xlsx/SKILL.md').decode('utf-8')
         self.assertIn('read --summary', entry)
         self.assertIn('区域统计与表间匹配用', entry)
-        self.assertIn('ET 提取 JSON', entry)
+        self.assertIn('--from-et', entry)
+        self.assertIn('完整提取 JSON', entry)
+        self.assertIn('references/et-and-tabular.md', entry)
         self.assertEqual(BENCH.PROFILES['xlsx-summary'][1], ['tll-xlsx/SKILL.md'])
         self.assertEqual(BENCH.PROFILES['xlsx-static-create'][1], ['tll-xlsx/SKILL.md'])
         self.assertEqual(BENCH.PROFILES['docx-simple'][1],

@@ -192,6 +192,9 @@ class SkillRuntimePackages(unittest.TestCase):
         allowed = {name}
         if name == 'skill-development-standards':
             allowed.update(NAMES)
+        if name == 'tll-xlsx' and script == 'run_xlsx_task.py' and ('--from-et' in args or '--et-plan' in args or '--from-et-edit' in args):
+            if self.installs['et'].parent == self.installs[name].parent:
+                allowed.add('et')
         denied = [str(ROOT.resolve())] + [str(path.resolve()) for key, path in self.installs.items() if key not in allowed]
         allowed_paths = []
         selected_interpreter = interpreter or sys.executable
@@ -980,6 +983,56 @@ class SkillRuntimePackages(unittest.TestCase):
         """Exercise installed DOCX drafting, creation, reading, editing and verification."""
         DOCUMENT_CASES['exercise_docx_package'](self, fingerprints)
 
+    def test_paired_et_in_memory_without_intermediates(self):
+        """Only a paired ET installation may supply the in-memory transfer API."""
+        interpreter = self.tll_xlsx_python()
+        self.workbook()
+        (self.work / 'input.et').write_bytes((self.work / 'source.xlsx').read_bytes())
+        before = set(self.work.iterdir())
+        args = ['tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--accept-metadata-partial', '--from-et', 'input.et', 'direct.xlsx']
+        options = {'interpreter': interpreter, 'site_packages': True}
+        self.assertIn('provider unavailable', self.invoke(*args, expected=1, **options).stdout)
+        edit = ['tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--accept-metadata-partial', '--from-et-edit', 'input.et',
+                '--edit', 'source.xlsx', '--output', 'edited.xlsx']
+        mapping = {'sheet': 'Data', 'target': 'Data', 'key': '机构', 'columns': {'金额': '金额'}, 'overwrite': 'replace_values'}
+        self.assertIn('provider unavailable', self.invoke(*edit, expected=1, payload=mapping, **options).stdout)
+        self.env['PSL_ET_SKILL_ROOT'] = str(self.installs['et'])
+        self.assertIn('provider unavailable', self.invoke(*args, expected=1, **options).stdout)
+        self.assertEqual(before, set(self.work.iterdir()))
+        self.env.pop('PSL_ET_SKILL_ROOT')
+        self.installs = self.installs.copy()
+        paired = self.root / 'paired-install'
+        for name in ('et', 'tll-xlsx'):
+            self.installs[name] = shutil.copytree(self.installs[name], paired / name)
+        paired.chmod(0o555)
+        caps = json.loads(self.invoke('tll-xlsx', 'xlsx_cli.py', 'capabilities', **options).stdout)
+        self.assertEqual((caps['from_et'], caps['et_plan'], caps['et_transfer_required']), (1, 2, 1))
+        self.assertNotIn('create_from_et_result', caps)
+        self.assertNotIn('et_provider_configured', caps)
+        receipt = json.loads(self.invoke(*args, **options).stdout)
+        self.assertTrue(receipt['delivery_complete'])
+        self.assertEqual(receipt['et_transfer']['nonempty_rows'], 3)
+        self.assertEqual(receipt['et_transfer']['header_rows'], 1)
+        self.assertEqual(receipt['et_transfer']['data_rows'], {'Data': 2})
+        self.assertEqual(receipt['content_summary']['source_data_rows'], 2)
+        self.assertEqual(receipt['content_summary']['output_data_rows'], 2)
+        self.assertEqual(set(self.work.iterdir()) - before, {self.work / 'direct.xlsx'})
+        self.assertEqual((self.work / 'direct.xlsx').read_bytes(), (self.work / 'output/package-test/direct.xlsx').read_bytes())
+
+        self.assertEqual(caps['from_et_edit'], 1)
+        self.write_json('target.json', {'sheets': [{'name': 'Data', 'rows': [['机构', '金额'], ['乙'], ['000123']]}]})
+        self.invoke('tll-xlsx', 'stdlib_xlsx.py', 'create', 'target.json', 'target.xlsx', **options)
+        edit[edit.index('source.xlsx')] = 'target.xlsx'
+        mapping.pop('overwrite')
+        before = set(self.work.iterdir())
+        receipt = json.loads(self.invoke(*edit, payload=mapping, **options).stdout)
+        self.assertTrue(receipt['delivery_complete'])
+        self.assertEqual(receipt['content_summary']['matched_rows'], 2)
+        self.assertEqual(set(self.work.iterdir()) - before, {self.work / 'edited.xlsx'})
+        self.assertEqual((self.work / 'edited.xlsx').read_bytes(), (self.work / 'output/package-test/edited.xlsx').read_bytes())
+        read = self.invoke('tll-xlsx', 'xlsx_cli.py', 'run', 'read', 'edited.xlsx', '--sheet', 'Data', '--range', 'A1:B3', **options)
+        self.assertIn('000123', read.stdout)
+
     def test_et_full_json_handoff_to_tll_xlsx_workflow_in_readonly_packages(self):
         """Export full ET JSON from et and consume it via TLL-XLSX in isolated packages."""
         tll_python = self.tll_xlsx_python()
@@ -990,6 +1043,12 @@ class SkillRuntimePackages(unittest.TestCase):
         ).stdout)
         self.assertEqual(manifest['schema_version'], 'et_output_manifest_v1')
         self.assertEqual(manifest['source_schema_version'], 'ooxml_spreadsheet_readonly_v1')
+        options = {'interpreter': tll_python, 'site_packages': True}
+        self.invoke('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--create-from-et-result',
+                    'synthetic.json', 'copied.xlsx', expected=2, **options)
+        self.invoke('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--et-plan', 'synthetic.json',
+                    '--expected-sha256', manifest['output']['sha256'], payload={'outputs': [{'output': 'copied.xlsx'}]}, expected=1, **options)
+        self.assertFalse((self.work / 'copied.xlsx').exists())
         inspect_res = json.loads(self.invoke(
             'tll-xlsx', 'xlsx_cli.py', 'run', 'workflow', 'inspect',
             payload={'files': [{'path': 'synthetic.json'}]}, interpreter=tll_python,

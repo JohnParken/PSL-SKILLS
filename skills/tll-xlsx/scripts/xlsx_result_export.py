@@ -345,7 +345,7 @@ def export_result(result,output,readable=True):
             if 'institution' in row_dimensions:
                 preset['sheets']['Wide']['category_columns']=[column_name(row_dimensions.index('institution')+1)]
     book=Workbook.create({'sheets':sheets},appearance=preset)
-    sha256=book.save(output)
+    sha256=book._save_for_delivery(output)
     return {'status':'exported','source_status':result['status'],**book.publication,'output':str(output),
             'sha256':sha256,'data_rows':len(data)-1,'warning_count':len(report.warnings),'total_cells':report.count,
             'appearance':book.appearance_report,'formulas_created':0}

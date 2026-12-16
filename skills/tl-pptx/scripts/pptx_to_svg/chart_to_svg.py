@@ -26,6 +26,12 @@ from .color_resolver import ColorPalette, find_color_elem, resolve_color
 from .emu_units import NS, Xfrm, ooxml_bool
 from .normalized_chart_svg import SeriesVisualStyle, render_normalized_chart_svg
 from .ooxml_loader import OoxmlPackage, PartRef
+from .chart_to_svg_types import (
+    ChartResult,
+    _LinePaint,
+    _MarkerPaint,
+    _ShapePaint,
+)
 
 
 CHART_URI = "http://schemas.openxmlformats.org/drawingml/2006/chart"
@@ -38,46 +44,12 @@ C_NS = {
 }
 
 
-@dataclass
-class ChartResult:
-    """Native chart marker payload or a transparent unsupported status."""
-
-    native_payload: dict[str, Any] | None = None
-    native_status: str | None = None
-    normalized_svg: str | None = None
-
-
 class _UnsupportedChart(RuntimeError):
     """Raised when a chart should keep its visual fallback only."""
 
     def __init__(self, status: str) -> None:
         super().__init__(status)
         self.status = status
-
-
-@dataclass(frozen=True)
-class _LinePaint:
-    color: str | None
-    opacity: float
-    width: float
-    cap: str
-    visible: bool
-    automatic: bool
-
-
-@dataclass(frozen=True)
-class _ShapePaint:
-    fill: str | None
-    fill_opacity: float
-    fill_explicit: bool
-    line: _LinePaint | None
-
-
-@dataclass(frozen=True)
-class _MarkerPaint:
-    symbol: str | None
-    size: float
-    shape: _ShapePaint
 
 
 _FALLBACK_CHART_COLORS = (
@@ -99,7 +71,6 @@ _DATA_LABEL_POSITION_ALIASES = {
     "outEnd": "outside_end",
     "t": "above",
 }
-
 
 
 # Stable upstream API facade, split by conversion responsibility.

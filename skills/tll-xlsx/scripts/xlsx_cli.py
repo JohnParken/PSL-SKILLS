@@ -15,7 +15,6 @@ import xlsx_match as matching
 import xlsx_lookup as lookup
 import formula_engine as formula
 from xlsx_wps_result import load_result_bytes
-from _artifact_runtime.archive_delivery import validate_output_path
 from xlsx_delivery import retry_delivery, validate_delivery_output, verify_delivery_output
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, SKILL_NAME
 from _artifact_runtime.archive_delivery import _archive_digest, archive_receipt, valid_publication_sha256
@@ -25,10 +24,14 @@ OPERATIONS = ('open', 'open_metadata', 'create', 'extract', 'release', 'region',
               'summarize', 'lookup', 'evaluate', 'evaluate_many', 'select_rows', 'patch', 'calculate', 'verify', 'publish', 'delivery')
 
 
-def capabilities():
-    return {'protocol': PROTOCOL, 'interface_version': 2, 'delivery_filename_only': True, 'skill': SKILL_NAME,
+def capabilities(interface_version=3):
+    return {'protocol': PROTOCOL, 'interface_version': interface_version, 'supported_interface_versions': [2, 3],
+            'publish_auto_delivery': interface_version == 3, 'publish_requires_notice': interface_version == 3,
+            'delivery_filename_only': True, 'skill': SKILL_NAME,
+            'business_content_guard': 1, 'et_plan': 2, 'et_transfer_required': 1, 'strict_delivery_default': True,
+            'from_et': 1, 'from_et_edit': 1, 'require_delivery_exit_code': 4,
             'delivery_expected_sha256': True, 'delivery_requires_publication_sha256': True,
-            'verify_number_formats': True,
+            'verify_number_formats': True, 'edit_publish_auto_delivery': True, 'edit_publish_requires_notice': True,
             'operations': list(OPERATIONS),
             'extraction_schemas': ['biff5_readonly_v1', 'biff8_readonly_v1', 'ooxml_spreadsheet_readonly_v1'],
             'content_page_schema': 'tl_xlsx_content_page_v1',
@@ -78,7 +81,9 @@ def verify(original, candidate, writes, number_formats=None):
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, interface_version=3):
+        require(interface_version in (2, 3), 'Unsupported interface version')
+        self.interface_version = interface_version
         self.books = {}
         self.next_handle = 0
         self.snapshot_bytes = 0
@@ -201,8 +206,20 @@ class Session:
             return True
         if operation == 'publish':
             book = self.book(p['handle'])
+            require(isinstance(book, core.Workbook), 'Only native workbooks can be published')
+            if self.interface_version == 3 or book.requires_edit_delivery:
+                require(p.get('ai_notice') is True or p.get('ai_notice_cell') is not None,
+                        'Publish requires ai_notice=true or ai_notice_cell=[sheet, cell]; use run_xlsx_task.py for file edits')
+                require(set(p) <= {'handle', 'output', 'ai_notice', 'ai_notice_cell', 'protected_inputs', 'content_policy'},
+                        'Unexpected publication option')
+                from xlsx_content_guard import validate
+                validate(p.get('content_policy', {}))
+                book.content_policy = p.get('content_policy', {})
+                return book.publish_delivery(p['output'], ai_notice=p.get('ai_notice', False),
+                                             ai_notice_cell=p.get('ai_notice_cell'), protected_inputs=p.get('protected_inputs', []))
+            require(set(p) == {'handle', 'output'}, 'Use interface v3 for notice and automatic delivery')
             output = validate_delivery_output(p['output'], protected_inputs=[])
-            digest = book.save(output)
+            digest = book._save_for_delivery(output)
             require(core.Workbook.load(output).parts == book.parts and _archive_digest(output) == digest,
                     'Written package does not match validated package')
             verify_delivery_output(output, book.publication)
@@ -215,12 +232,14 @@ class Session:
             require(valid_publication_sha256(digest), 'Delivery requires the original publication SHA-256')
             result = {'output': str(output)}
             retry_delivery(result, str(output), p['protected_inputs'], expected_sha256=digest)
+            result['delivery_required'] = not result['archive_verified']
+            result['delivery_complete'] = result['archive_verified'] and result['cleanup_complete'] is True
             return result
         raise ValueError('Capability not implemented')
 
 
-def serve(single=False):
-    session = Session()
+def serve(single=False, interface_version=3):
+    session = Session(interface_version)
     for_count = 0
     while True:
         raw = sys.stdin.buffer.readline(MAX_FRAME + 2)
@@ -263,18 +282,22 @@ def serve(single=False):
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == 'run':
+    arguments = sys.argv[1:]
+    if arguments[:2] == ['run', 'capabilities']:
+        arguments = arguments[1:]
+    elif arguments[:1] == ['run']:
         sys.argv = [str(Path(__file__).with_name('stdlib_xlsx.py')), *sys.argv[2:]]
         return core.main(formal_delivery=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=('capabilities', 'serve', 'call', 'run'))
-    args, remaining = parser.parse_known_args()
+    parser.add_argument('--interface-version', type=int, choices=(2, 3), default=3)
+    args, remaining = parser.parse_known_args(arguments)
     if remaining:
         parser.error('Unexpected arguments')
     if args.command == 'capabilities':
-        print(json.dumps(capabilities()), flush=True)
+        print(json.dumps(capabilities(args.interface_version)), flush=True)
         return 0
-    return serve(single=args.command == 'call')
+    return serve(single=args.command == 'call', interface_version=args.interface_version)
 
 
 if __name__ == '__main__':

@@ -130,7 +130,7 @@ class AiNoticeTests(unittest.TestCase):
 
     def test_runner_calculate_marks_a_previously_unmarked_workbook(self):
         """Mark the verified result of recalculation without replacing the source."""
-        Workbook.create(book_spec({'A1': {'formula': '2*3'}})).save('input.xlsx')
+        Workbook.create(book_spec({'A1': {'formula': '2*3'}}))._save_for_delivery('input.xlsx')
         original = Path('input.xlsx').read_bytes()
         result = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py'), '--ai-notice'],
                                 input=json.dumps({'arguments': ['calculate', 'input.xlsx', 'result.xlsx']}),
@@ -146,7 +146,7 @@ class AiNoticeTests(unittest.TestCase):
 
     def test_runner_exports_csv_without_workbook_notice(self):
         """The native workbook requirement leaves the CSV export contract intact."""
-        Workbook.create(book_spec()).save('input.xlsx')
+        Workbook.create(book_spec())._save_for_delivery('input.xlsx')
         result = subprocess.run([sys.executable, '-I', '-B', str(SCRIPTS / 'run_xlsx_task.py')],
                                 input=json.dumps({'script': 'xlsx_tabular.py',
                                                   'arguments': ['export', 'input.xlsx', 'output.csv', '--sheet', 'Data'],
@@ -230,7 +230,7 @@ class AiNoticeTests(unittest.TestCase):
         book.calculate()
         book.parts['custom/opaque.bin'] = b'unchanged-source-part\x00\x01'
         set_active_tab(book, 1)
-        book.save('template.xlsx')
+        book._save_for_delivery('template.xlsx')
         self.assertEqual(load_workbook('template.xlsx').active.title, 'Summary')
         source = Workbook.load('template.xlsx')
         original_parts = dict(source.parts)
@@ -353,11 +353,11 @@ class AiNoticeTests(unittest.TestCase):
         })
         with context:
             temporary = Workbook.create(book_spec())
-            temporary.save('temporary.xlsx')
+            temporary._save_for_delivery('temporary.xlsx')
             self.assertFalse(hasattr(temporary, 'ai_notice_result'))
             self.assertEqual(list(Workbook.load('temporary.xlsx').sheets), ['Data'])
             final = Workbook.create(book_spec())
-            final.save('final.xlsx')
+            final._save_for_delivery('final.xlsx')
         self.assertEqual(Workbook.load('final.xlsx').cells[NOTICE_SHEET]['A1']['value'], NOTICE_TEXT)
 
     def test_runner_rejects_notice_for_fixed_text_before_starting_child(self):

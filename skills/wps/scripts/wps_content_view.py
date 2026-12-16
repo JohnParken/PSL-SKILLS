@@ -1,5 +1,6 @@
 """Content-focused CLI projection; original read/read_bytes machine schema stays intact."""
 from collections import Counter
+from wps_table_view import add_edit_target, edit_indexes
 from wps_chart_presentation import display_number
 
 
@@ -40,7 +41,7 @@ def _body(story):
     return [{'text': block['text']} if block['type'] == 'paragraph' else {'table': numbers[block['table_id']]}
             for block in story['body_blocks']]
 
-def _tables(story):
+def _tables(story, indexes=None):
     output = []
     tables = _owned_tables(story)
     if not tables and story.get('binary_table_structure', {}).get('rows'):
@@ -75,6 +76,8 @@ def _tables(story):
                     value['content'] = [{'text': cell['paragraphs'][block['paragraph_index']]['text']}
                                         if block['kind'] == 'paragraph' else {'table': ids[block['table_id']]}
                                         for block in cell.get('blocks', [])]
+                if indexes:
+                    add_edit_target(value, indexes.get(id(table)), len(item['rows']), len(output_row))
                 output_row.append(value)
             item['rows'].append(output_row)
         output.append(item)
@@ -190,7 +193,7 @@ def project_content(result):
     output = {'schema_version': 'wps_content_v1', 'profile': 'content', 'status': result['status'],
               'reading_mode': result.get('reading_mode', 'content'), 'partial': result.get('partial', False)}
     output.update(_pick(result, ('format', 'content_view', 'current_view_available', 'text')))
-    tables = _tables(result)
+    tables = _tables(result, edit_indexes(result))
     if tables:
         output['tables'] = tables
     body = _body(result)

@@ -119,6 +119,28 @@ def _grid_status(table):
     return 'explicit_complete' if table.get('grid_complete') is True else 'partial'
 
 
+def edit_indexes(result):
+    """Map certified RTF body tables by identity to the editor's canonical order."""
+    if (result.get('format') != 'rtf' or result.get('status') != 'ok' or result.get('partial')
+            or result.get('current_view_available') is False or not isinstance(result.get('blocks'), list)):
+        return {}
+    entries, unresolved = canonical_body_table_entries(result)
+    if unresolved:
+        return {}
+    return {id(table): index for index, (_, table) in enumerate(entries)
+            if table.get('merge_geometry_status') == 'explicit_grid_recovered'
+            and _grid_status(table) == 'explicit_complete' and not table.get('merges')
+            and all(len(_cells(row)) == _grid_columns(table) for row in _rows(table))}
+
+
+def add_edit_target(cell, index, row, column):
+    """Offer a guarded batch operation only for short, complete physical values."""
+    text = cell.get('text')
+    if index is not None and isinstance(text, str) and len(text) <= 128 and not cell.get('text_truncated'):
+        cell['edit_target'] = {'operation': 'update_cell', 'table_index': index,
+                               'row': row, 'col': column, 'expected_text': text}
+
+
 def _selected_rows(row_count, header_rows, row_limit):
     known = [index for index in header_rows if type(index) is int and 0 <= index < row_count]
     priority = known[:row_limit]
@@ -401,6 +423,12 @@ def project_tables(result, table_index=None):
     partial = status == 'partial' or any(table['status'] != 'ok' or table['grid_status'] != 'explicit_complete'
                                           for table in projected)
     omitted_tables = 0 if table_index is not None else count - len(projected)
+    if not partial and not omitted_tables and not any(item.get('preview_truncated') for item in projected):
+        indexes = edit_indexes(result)
+        for view, (_, table) in zip(projected, preview_entries):
+            for row in view['rows']:
+                for cell in row['cells']:
+                    add_edit_target(cell, indexes.get(id(table)), row['row_index'], cell['physical_column'])
     partial = partial or omitted_tables > 0 or any(table.get('preview_truncated') for table in projected)
     if status == 'partial':
         codes = []

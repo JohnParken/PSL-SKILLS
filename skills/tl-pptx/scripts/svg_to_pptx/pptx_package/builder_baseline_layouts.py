@@ -13,7 +13,7 @@ from ..semantic_markers import (
     page_layout_name_from_svg,
 )
 
-from .builder import (
+from .builder_types import (
     PptxStructureContext,
 )
 

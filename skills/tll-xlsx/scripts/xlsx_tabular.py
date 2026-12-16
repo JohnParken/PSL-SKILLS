@@ -84,7 +84,7 @@ def import_table(source, output, sheet='Sheet1', encoding='utf-8-sig', numeric_c
         appearance = deepcopy(appearance)
         appearance['sheets'][sheet].setdefault('header_rows', None if header_rows==0 else '1:'+str(min(header_rows,rows)))
     book = Workbook.create({'sheets': [{'name': sheet, 'cells': cells}]}, appearance=appearance)
-    sha256 = book.save(output)
+    sha256 = book._save_for_delivery(output)
     return {'status': 'imported', 'rows': rows, 'columns': width, **book.publication,
             'sha256': sha256,
             'numeric_columns': sorted(columns), 'formulas_created': 0,

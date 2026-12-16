@@ -44,7 +44,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         entry = (cls.skill / 'SKILL.md').read_text(encoding='utf-8')
         calls = re.findall(r'(?m)^\s*(execute\(command=.*\))\s*$', entry)
         commands = [ast.literal_eval(ast.parse(call, mode='eval').body.keywords[0].value) for call in calls]
-        command = next((item for item in commands if 'run_xlsx_task.py' in item and "<<'JSON'" in item), '')
+        command = next((item for item in commands if 'run_xlsx_task.py' in item and '--create' in item and "<<'JSON'" in item), '')
         match = re.search(r"<<'JSON'\n(.*?)\nJSON", command, re.S)
         if match is None:
             raise AssertionError('The entry must contain the runnable stdin example')
@@ -76,7 +76,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         )
 
     def create(self, spec=None, *, verbose=True, output=None):
-        args = ['--ai-notice', '--create', output or self.output_name]
+        args = ['--legacy-exit', '--ai-notice', '--create', output or self.output_name]
         if verbose:
             args.append('--verbose')
         child = self.command('run_xlsx_task.py', *args, stdin=self.spec_text if spec is None else json.dumps(spec, ensure_ascii=False))
@@ -152,7 +152,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         )
         receipts = []
         for request in requests:
-            child = self.command('run_xlsx_task.py', '--ai-notice', stdin=json.dumps(request, ensure_ascii=False))
+            child = self.command('run_xlsx_task.py', '--legacy-exit', '--ai-notice', stdin=json.dumps(request, ensure_ascii=False))
             self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
             receipt = json.loads(child.stdout)
             self.assertEqual(receipt['status'], 'calculated_subset')
@@ -182,7 +182,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         }}], 'appearance': {'preset': 'readable', 'sheets': {
             'Data': {'header_rows': '1:2', 'merges': ['A1:B1']},
         }}}
-        child = self.command('run_xlsx_task.py', '--ai-notice', '--create', 'appearance.xlsx', stdin=json.dumps(payload))
+        child = self.command('run_xlsx_task.py', '--legacy-exit', '--ai-notice', '--create', 'appearance.xlsx', stdin=json.dumps(payload))
         self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
         receipt = json.loads(child.stdout)
         self.assertTrue(receipt['cleanup_complete'])

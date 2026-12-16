@@ -22,22 +22,12 @@ back to paragraph/list defaults, endParaRPr, or spec-default values.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Callable
-from unicodedata import east_asian_width
 from xml.etree import ElementTree as ET
 
-from hyperlink_contract import SOURCE_HREF_ATTR
-from svg_to_pptx.drawingml.text_baseline import drawingml_text_baseline_offset
-from svg_to_pptx.drawingml.utils import detect_text_lang, is_cjk_char
 
 from .color_resolver import ColorPalette, find_color_elem, resolve_color
-from .emu_units import (
-    NS, Xfrm, fmt_num, emu_to_px, format_ooxml_alpha,
-    hundredths_pt_to_px, ooxml_bool,
-)
+from .emu_units import NS, emu_to_px, hundredths_pt_to_px, ooxml_bool
 from .fill_to_svg import resolve_fill
-from .formula_import import FormulaImport
 
 
 # ---------------------------------------------------------------------------
@@ -47,7 +37,7 @@ from .formula_import import FormulaImport
 # Default body insets when bodyPr omits them: 0.1 inch left/right, 0.05 top/bot.
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from .txbody_to_svg import (
+from .txbody_to_svg_types import (
     DEFAULT_FILL_HEX,
     DEFAULT_FONT_SIZE_PX,
     HyperlinkResolver,

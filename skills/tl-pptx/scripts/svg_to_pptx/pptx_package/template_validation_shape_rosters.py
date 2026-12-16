@@ -22,7 +22,7 @@ from .template_structure import (
     OOXML_UINT32_MAX,
 )
 
-from .template_validation import (
+from .template_validation_types import (
     _PackageReader,
 )
 

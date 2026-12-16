@@ -17,7 +17,7 @@ Dependencies:
 
 from __future__ import annotations
 
-from .template_structure import (
+from .template_structure_types import (
     PptxStructureLock,
     TemplateSlideSpec,
 )

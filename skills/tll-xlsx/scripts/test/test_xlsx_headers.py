@@ -154,13 +154,13 @@ class HeaderTests(unittest.TestCase):
         book.patch({'sheets':[{'name':'报表','cells':{'A3':{'formula':'"金额"'}}}]})
         with TaskDirectory() as directory:
             original=Path(directory)/'uncached.xlsx'
-            book.save(original)
+            book.publish_edit(original, ai_notice=True)
             for policy in ('reject','cached'):
                 with self.assertRaises(ValueError):
                     profile(original,'报表',header_rows='3',formulas=policy)
             book.calculate()
             cached=Path(directory)/'cached.xlsx'
-            book.save(cached)
+            book.publish_edit(cached, ai_notice=True)
             result=profile(cached,'报表',header_rows='3',formulas='cached',include_spanning_headings=True)
             self.assertEqual(result['unverified_formula_caches'],1)
             self.assertEqual(result['header_schema']['columns'][1]['path'][0]['value'],'金额')

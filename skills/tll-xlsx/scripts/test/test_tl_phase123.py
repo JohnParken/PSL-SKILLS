@@ -4,6 +4,7 @@
 from decimal import Decimal
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -22,6 +23,7 @@ def _run_cli(cwd, script, *args):
     return subprocess.run(
         [sys.executable, '-I', '-B', str(SCRIPTS / script), *args],
         cwd=cwd,
+        env=dict(os.environ, ROUTER_CONFIG_VARIABLES=json.dumps({'commonParam': [{'name': 'questionId', 'value': 'test'}]})),
         capture_output=True,
         text=True,
         check=False,

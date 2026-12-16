@@ -13,6 +13,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from wps_rtf_builder import build_document_from_spec
+from wps_rtf_doc_builder import table_cell_text
 from wps_rtf_edit_support import (
     RTF_ALIGNMENTS as _RTF_ALIGNMENTS,
     prepare_rtf_cell_styles as _rtf_cell_styles,
@@ -160,7 +161,7 @@ def apply_edit_operations(
         elif op_type == "update_cell":
             t_idx = int(op.get("table_index", 0))
             r_idx, c_idx = edit_cell_coordinates(op)
-            new_val = str(op.get("text", ""))
+            new_val = table_cell_text(op.get("text", ""), f"update_cell[{t_idx}][{r_idx}][{c_idx}].text")
             if not 0 <= t_idx < len(tables):
                 raise IndexError(f"Table index {t_idx} out of range (0..{len(tables) - 1})")
             tbl = tables[t_idx]
@@ -169,6 +170,8 @@ def apply_edit_operations(
             row = tbl[r_idx]
             if not 0 <= c_idx < len(row):
                 raise IndexError(f"Column index {c_idx} out of range (0..{len(row) - 1})")
+            if 'expected_text' in op and row[c_idx] != op['expected_text']:
+                raise ValueError('update_cell expected_text mismatch. Read the original table again before editing.')
             row[c_idx] = new_val
             if table_cell_styles is not None:
                 _replace_cell_style_text(table_cell_styles[t_idx][r_idx][c_idx], None, None, new_val)
@@ -780,7 +783,7 @@ def main(argv=None) -> int:
     tbl_parser.add_argument("--theme", choices=("official", "business", "general"), default="official")
 
     # batch subcommand
-    batch_parser = subparsers.add_parser("batch", help="run arbitrary operations from JSON specification")
+    batch_parser = subparsers.add_parser("batch", help="run JSON operations including copy_cell (source, target, expected_text) and update_cell")
     batch_parser.add_argument("input", help="source .wps file")
     batch_parser.add_argument("output", help="bare .wps filename in task cwd")
     batch_parser.add_argument("--spec", help="inline JSON specification or file path")
@@ -791,7 +794,7 @@ def main(argv=None) -> int:
         command_parser.add_argument("--compact-receipt", action="store_true", help="output concise JSON receipt (default)")
         command_parser.add_argument("--verbose", action="store_true", help="output full JSON receipt and diagnostics")
         command_parser.add_argument("--expected-input-sha256", help="Require the input digest from the previous write receipt")
-        command_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
+        command_parser.add_argument("--ai-notice", action="store_true", help="Accepted for compatibility. Formal deliveries always include a verified AI footer")
     args = parser.parse_args(argv)
 
     if not args.command:
@@ -886,7 +889,7 @@ def _run_edit(args, parser):
         from wps_task_paths import deferred_cleanup_scope
         with deferred_cleanup_scope() as cleanup:
             res = execute_edit_task(input_file, output_file, operations, theme=theme,
-                                    allow_lossy_reflow=args.allow_lossy_reflow, ai_notice=args.ai_notice)
+                                    allow_lossy_reflow=args.allow_lossy_reflow, ai_notice=True)
             inputs = [input_file, *keyed_result_files(operations)]
             if args.command == 'batch' and args.spec and Path(args.spec).is_file():
                 inputs.append(args.spec)

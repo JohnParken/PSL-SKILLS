@@ -1,6 +1,6 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX Skill
 
-本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261211.2128.5083`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261216.0500.5226`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
 
@@ -18,7 +18,23 @@
 
 最新工作稿已发布但归档失败时，明确告知归档未完成，并按原回执的 `output` 与 `sha256` 单独补归档；重试使用当前消息的 `questionId`，不回填旧轮。`cleanup_complete=false` 时只处理本轮明确归属的残留，不重做生成。
 
+## 创建、编辑和模板回填的内容检查
+
+正式写入在候选工作簿序列化后、提交工作区或替换同轮归档前，重新解析并检查目标工作表的业务值、公式与非目标区域。ET 原件默认首行表头，派生计划固定一行表头。普通表自动识别多列文本表头及其前置单行标题。单列、无表头或复杂标题需要明确给出表头范围。按列回填只统计映射格，模板已有编号不算填入的值。
+
+`--require-data`、`--header-rows`、`--min-data-rows` 可用于创建、编辑、续改、ET 计划和模板填报。空补丁拒绝。仅用户明确允许空模板或零行结果时使用 `--allow-empty-data`，明确授权清除已有值时使用 `--allow-clear`。核对 `content_summary`、目标值和交付回执，行数不能证明业务选择正确。详见[写入契约](../../skills/tll-xlsx/references/write-and-edit.md)。
+
+## ET 原件转写及批量交付
+
+仅在同一受信任、只读的安装根目录下配对安装 `et` 和 `tll-xlsx`，任务目录与两者分离。调用 `--from-et`、`--from-et-edit` 或 `--et-plan` 时，以运行器所属安装根定位 et 的公开 `read_et.py`，校验 v1 接口并直接读取原件。无需环境变量、临时文件或子进程。旧的提取 JSON 新建入口已移除，计划接口升至 v2，调用方改传原件，可选摘要对应原件。单表按编号直接填报和表头模板续填见[编辑映射](../../skills/tll-xlsx/references/et-and-tabular.md)。用 `--from-et-edit` 配合 `--edit` 或 `--continue-edit`，核对匹配数、未命中数、非空写入和归档。复杂多源模板填报和分析仍支持完整提取 JSON。
+
+- 工作表保存值复制支持常用补零、百分比、固定小数、千分位及日期时间掩码。检查 `unsupported_formats`，复杂格式不保证显示等价。明细任务使用 `--require-data` 或指定标题行和最低数据行数。
+- [计划示例](../../skills/tll-xlsx/references/et-and-tabular.md) 支持一次读取、指定列、类型匹配的多条件筛选、十进制求和与分组，按文件逐一核验。上限 12 份输出、64 KiB 计划、16 MiB 提取 JSON、20 万单元格。方案减少模型数据转写，不提供超限流式解析。
+- 单个归档冲突不会覆盖旧归档或阻止后续项。检查每份文件和最终计数。已有归档冲突保留双方，缺少路由先恢复宿主配置，文件身份变化需重新核对，禁止重跑已成功创建的文件。
+
 ## 适用范围与公开接口
+
+编辑后直接调用 `Workbook.save()` 会在写入前停止。正式修改使用受控运行器。协议调用方执行 `patch` 或重算已打开的工作簿后，`publish` 必须指定声明位置，写出副本并核验后自动归档。归档成功无需重复交付，失败时使用原回执单独补归档。正式运行器默认严格交付，写出成功但交付未完成时退出 4，核对 `recovery_action` 后只处理未完成事项。原有非 ET 调用可显式选择 `--legacy-exit`。默认协议 v3 新建时同样要求声明并自动归档。仅显式选择 v2 的未编辑发布保留两步交付。详见 [编辑发布与兼容策略](../../skills/tll-xlsx/references/cli-contract.md#版本与兼容策略)。
 
 - 支持 XLSX/XLSM 的读取、创建、受控编辑与交付，以及 CSV/TSV 数据交换。可直接读取单个工作簿、分组汇总或新建汇总表。运行时使用本包声明的组件版本。
 - 公开能力接口使用 `psl_capabilities_v1` 与 `interface_version=2`，以 `skill: "tll-xlsx"` 标识自身。内容分页使用 `tl_xlsx_content_page_v1`。公式审计回报缺缓存总数、有界的工作表与单元格坐标及省略数。
@@ -122,3 +138,7 @@ python -I -S -B "<repo-root>/tools/capture_skill_call.py" "<evidence-dir>" -- "<
 首次编辑附件或上一轮交接件可用 `run_xlsx_task.py --edit 原件.xlsx --output 修订件.xlsx`，从标准输入提交补丁并选择声明位置。目标须为未占用的裸文件名，冲突时保留原件和已有交付。
 
 正式原生新建、编辑和同名续改均须选择外层声明参数。普通模式复用唯一可见的完整声明，显式改位置或原有多处声明时保留原文件并停止。
+
+## ET 连续填报与初稿验收
+
+本轮附件名由宿主清单确认。明确先存表头再填明细时使用 `--header-draft --create`，随后使用 `--from-et-edit 来源.et --continue-edit 文件.xlsx 上次发布摘要` 和 fill_rows 映射。只交付空模板仍用 `--allow-empty-data`。普通补丁误传映射返回 `et_edit_source_required`，错误套用任务封装返回 `edit_patch_required`，均不写入。归档和 delivery_complete 描述单次保存。初稿的 requires_continuation 为真且 task_complete 为假，后续以最终回执、预期行数和匹配数验收。

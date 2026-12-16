@@ -24,23 +24,24 @@ from .template_structure import (
     TemplateStructureError,
 )
 
-from .builder import (
-    _as_dict,
-    _clear_preserved_slide_collections,
-    _content_type_overrides,
-    _create_preserved_base_pptx,
-    _install_source_embedded_fonts,
-    _install_source_theme_xml,
-    _prerender_legacy_pngs,
-    _read_slide_layout_targets,
-    _roundtrip_resource_payloads,
-    _set_slide_size_type,
-)
 
 from .builder_state import BuildState
 
 def export_base_package(state: BuildState) -> None:
     """Execute upstream base package stage with explicit shared state."""
+    from .builder import (
+        _as_dict,
+        _clear_preserved_slide_collections,
+        _content_type_overrides,
+        _create_preserved_base_pptx,
+        _install_source_embedded_fonts,
+        _install_source_theme_xml,
+        _prerender_legacy_pngs,
+        _read_slide_layout_targets,
+        _roundtrip_resource_payloads,
+        _set_slide_size_type,
+    )
+
     state.base_pptx = state.temp_dir / 'base.pptx'
     state.preserved_source_slides = False
     state.page_plan_package_overrides = (

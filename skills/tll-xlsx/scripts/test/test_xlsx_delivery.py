@@ -177,7 +177,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_runner_accepts_dot_prefixed_inputs_with_owned_config(self):
         Path('inputs').mkdir()
-        Workbook.create(SPEC).save('source.xlsx')
+        Workbook.create(SPEC)._save_for_delivery('source.xlsx')
         Path('source.xlsx').rename('inputs/source.xlsx')
         original = Path('inputs/source.xlsx').read_bytes()
         patch_spec = {'sheets': [{'name': 'Data', 'cells': {'B1': {'value': 99}}}]}
@@ -204,7 +204,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_runner_checks_auto_inputs_in_both_config_modes(self):
         Path('inputs').mkdir()
-        Workbook.create(SPEC).save('source.xlsx')
+        Workbook.create(SPEC)._save_for_delivery('source.xlsx')
         Path('source.xlsx').rename('inputs/source.xlsx')
         original = Path('inputs/source.xlsx').read_bytes()
         patch_spec = {'sheets': [{'name': 'Data', 'cells': {'B1': {'value': 101}}}]}
@@ -243,7 +243,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse(list(Path('.').glob('xlsx-task-*')))
 
     def test_runner_does_not_overwrite_dot_prefixed_input(self):
-        Workbook.create(SPEC).save('source.xlsx')
+        Workbook.create(SPEC)._save_for_delivery('source.xlsx')
         original = Path('source.xlsx').read_bytes()
         for configs in ({}, {'spec': SPEC}):
             spec_arg = '@spec' if configs else 'source.xlsx'
@@ -358,7 +358,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse(Path('output').exists())
 
     def test_read_stdout_does_not_create_lifecycle_files(self):
-        Workbook.create(SPEC).save('source.xlsx')
+        Workbook.create(SPEC)._save_for_delivery('source.xlsx')
         before = set(Path('.').iterdir())
         code, result = self.cli('stdlib_xlsx.py', 'read', 'source.xlsx')
         self.assertEqual(code, 0)
@@ -425,7 +425,7 @@ class DeliveryTests(unittest.TestCase):
             reopened.close()
 
     def test_no_config_task_does_not_create_cleanup_manifest(self):
-        Workbook.create(SPEC).save('source.xlsx')
+        Workbook.create(SPEC)._save_for_delivery('source.xlsx')
         source_bytes = Path('source.xlsx').read_bytes()
         request = {'arguments': ['calculate', 'source.xlsx', 'calculated.xlsx']}
         code, result = run_task(request)
@@ -514,7 +514,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(list(Path('.').glob('*.tsv')), [Path('table.tsv')])
 
     def test_csv_publication_digest_rejects_valid_replacement_before_archive(self):
-        Workbook.create(SPEC).save('source.xlsx')
+        Workbook.create(SPEC)._save_for_delivery('source.xlsx')
         exported = export_table('source.xlsx', 'report.csv', 'Data')
         publication_sha = hashlib.sha256(Path('report.csv').read_bytes()).hexdigest()
         self.assertEqual(exported['sha256'], publication_sha)
@@ -562,7 +562,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(result['final_deliverables'], ['report.xlsx'])
 
     def test_wide_dashboard_and_generic_result_exports(self):
-        Workbook.create(spec_for(fictional_facts())).save('facts.xlsx')
+        Workbook.create(spec_for(fictional_facts()))._save_for_delivery('facts.xlsx')
         Path('query.json').write_text(json.dumps(config_example()), encoding='utf-8')
         code, result = self.cli('xlsx_management.py', 'facts.xlsx', '--sheet', 'Facts', '--query', 'query.json', '--xlsx', 'wide.xlsx')
         self.assertEqual(code, 0)
@@ -596,7 +596,7 @@ class DeliveryTests(unittest.TestCase):
         Path('output/test').mkdir(parents=True)
         os.link('source.json', 'output/test/report.xlsx')
         book = Workbook.create(SPEC)
-        book.save('report.xlsx')
+        book._save_for_delivery('report.xlsx')
         result = finish_delivery({'status': 'exported', **book.publication}, 'report.xlsx', ['source.json'])
         self.assertEqual(result['delivery']['archive_status'], 'failed')
         self.assertTrue(result['archive_attempted'])
@@ -642,7 +642,7 @@ class DeliveryTests(unittest.TestCase):
             b'application/vnd.ms-excel.sheet.macroEnabled.main+xml',
         )
         book.parts['xl/vbaProject.bin'] = b'opaque-macro-sentinel'
-        book.save('source.xlsm')
+        book._save_for_delivery('source.xlsm')
         code, result = self.cli('stdlib_xlsx.py', 'calculate', 'source.xlsm', 'result.xlsm')
         self.assertEqual(code, 0)
         self.assert_archived(result, 'result.xlsm')
@@ -651,7 +651,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_incomplete_calculation_keeps_exit_and_source_status(self):
         book = Workbook.create({'sheets': [{'name': 'Data', 'cells': {'A1': {'formula': 'UNKNOWN(1)'}}}]})
-        book.save('source.xlsx')
+        book._save_for_delivery('source.xlsx')
         code, result = self.cli('stdlib_xlsx.py', 'calculate', 'source.xlsx', 'partial.xlsx')
         self.assertEqual(code, 2)
         self.assertEqual(result['status'], 'incomplete')
@@ -691,15 +691,15 @@ class DeliveryTests(unittest.TestCase):
         def write(name, value):
             Path(name).write_text(json.dumps(value, default=str), encoding='utf-8')
         left, right = rows_example()
-        Workbook.create(snapshot_spec(left)).save('before.xlsx')
-        Workbook.create(snapshot_spec(right)).save('after.xlsx')
+        Workbook.create(snapshot_spec(left))._save_for_delivery('before.xlsx')
+        Workbook.create(snapshot_spec(right))._save_for_delivery('after.xlsx')
         write('deposit-query.json', deposit_config())
         write('structure-query.json', structure_config())
         cases = [('xlsx_deposits.py', ['before.xlsx', 'after.xlsx', '--query', 'deposit-query.json'], 'deposit.xlsx'),
                  ('xlsx_deposit_structure.py', ['after.xlsx', '--query', 'structure-query.json'], 'structure.xlsx')]
         left, right = records()
-        Workbook.create(customer_spec(left)).save('customers-left.xlsx')
-        Workbook.create(customer_spec(right)).save('customers-right.xlsx')
+        Workbook.create(customer_spec(left))._save_for_delivery('customers-left.xlsx')
+        Workbook.create(customer_spec(right))._save_for_delivery('customers-right.xlsx')
         write('customer-query.json', customer_config())
         cases.append(('xlsx_customers.py', ['customers-left.xlsx', 'customers-right.xlsx', '--query', 'customer-query.json'], 'customers.xlsx'))
         config = config_with_tree()
@@ -712,13 +712,13 @@ class DeliveryTests(unittest.TestCase):
             facts = [row for row in facts if row[6] == 'balance']
             all_facts.extend(facts)
             name = 'period%d.xlsx' % index
-            Workbook.create(spec_for(facts)).save(name)
+            Workbook.create(spec_for(facts))._save_for_delivery(name)
             write('period%d.json' % index, build(name, 'Facts', config))
         reconciliation = reconcile_query()
         reconciliation['tolerance'] = 0.01
         write('reconcile-query.json', reconciliation)
         cases.append(('xlsx_reconcile.py', ['period0.json', 'period1.json', '--query', 'reconcile-query.json'], 'reconcile.xlsx'))
-        Workbook.create(spec_for(all_facts)).save('all-periods.xlsx')
+        Workbook.create(spec_for(all_facts))._save_for_delivery('all-periods.xlsx')
         write('policy-source.json', build('all-periods.xlsx', 'Facts', config))
         write('policy-query.json', policy_config())
         cases.append(('xlsx_management_policy.py', ['policy-source.json', '--query', 'policy-query.json'], 'policy.xlsx'))

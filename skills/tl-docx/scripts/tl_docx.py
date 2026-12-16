@@ -220,6 +220,7 @@ def read_result(package, args, raw_report=None, cache_meta=None):
     elif enhanced and not getattr(args, 'content', False):
         meta['view'] = 'tables' if getattr(args, 'tables_only', False) else 'compact' if args.compact_json and args.tables != 'rows' else 'report'
     if getattr(args, 'tables_only', False):
+        binding_fields.append('table-rows-v2')
         meta['table_rows_omitted'] = coverage['tables']['omitted_rows']
     elif args.compact_json and args.tables != 'rows':
         meta['table_rows_omitted'] = sum(item['row_count'] for item in records if item['type'] == 'table') - counts.get('table_row', 0)

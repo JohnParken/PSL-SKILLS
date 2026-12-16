@@ -159,7 +159,11 @@ def format_write_receipt(result, *, output, verbose=False):
         receipt['fallback_used'] = True
     warnings = list(delivery.get('warnings') or []) + list(result.get('spec_warnings') or [])
     if warnings:
-        receipt['warnings'] = warnings
+        receipt['warnings'] = [
+            '当前 questionId 缺失或无效，未归档。'
+            if warning == 'Current host questionId is unavailable or invalid; archive not performed' else warning
+            for warning in warnings
+        ]
     if result.get('conversion_issues_summary'):
         receipt['issues_summary'] = result['conversion_issues_summary']
     elif result.get('conversion_issues') or result.get('issues'):

@@ -1,6 +1,10 @@
 # 修改副本
 
+replace_cell_text、replace_cell_run_text 的 text 及 insert_row 的 cells/rows 支持识别单层字符串包装。整格为 `{"text":"已完成"}` 或 `{'text': '已完成'}` 形式的字符串时只写入“已完成”。普通正文和带前后说明的示例不变。需要原样展示时将该值写成 `{"literal_text":"{'text': '已完成'}"}`。清空请直接传空字符串。
+
 ## 先定位，再编辑
+
+表格专用视图将所有物理行纳入分页。小表从 rows 取值，大表还要按 table_index 收集 table_row 并跟随 next_arguments。单元格的 supported_operations 仅推荐安全的整格候选。索引、expected_text 和实际结构仍由编辑器核验。
 
 先读取目标段落及其 run 细节，再把读取结果用于编辑请求。已知目标原句、段号未知时，短文直接使用下例。长文先用 `--headings` 确认相关章节，再按实际标题缩小读取范围。只有掌握有效段号才添加 `--paragraph-range`。读取范围从 1 开始，编辑索引 `paragraph_index`、`run_index` 从 0 开始。
 

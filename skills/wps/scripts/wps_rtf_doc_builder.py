@@ -70,14 +70,26 @@ def _warn_unknown(doc: RtfDocument, value: dict, supported: set, path: str) -> N
                 doc.spec_warnings.append({"code": "unsupported_option_ignored", "path": path + str(key)})
 
 
-def _validate_spec(spec: Dict[str, Any]) -> None:
+def table_cell_text(value: Any, path: str) -> str:
+    """Unwrap plain text cells without printing metadata or parsing literal strings."""
+    if isinstance(value, dict) and value.keys() == {"text"} and isinstance(value["text"], str):
+        return value["text"]
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f'{path}: expected a scalar text value or an object containing only a string "text"')
+
+
+def _validate_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(spec, dict) or not isinstance(spec.get("blocks"), list) or not spec["blocks"]:
         raise ValueError("A nonempty blocks array is required")
     if spec.get("theme", "official") not in ("official", "business", "general"):
         raise ValueError("Unsupported theme")
     if "page_numbering" in spec and type(spec["page_numbering"]) is not bool:
         raise ValueError("page_numbering must be boolean")
-    for block in spec["blocks"]:
+    blocks = list(spec["blocks"])
+    for block_index, block in enumerate(blocks):
         if not isinstance(block, dict) or block.get("type") not in _BLOCK_OPTIONS:
             raise ValueError("Unsupported block")
         if "text" in block and not isinstance(block["text"], str):
@@ -88,6 +100,15 @@ def _validate_spec(spec: Dict[str, Any]) -> None:
                     or not all(isinstance(row, list) and row for row in rows)
                     or len({len(row) for row in rows}) != 1):
                 raise ValueError("Tables require nonempty rectangular rows")
+            if block.get("merges") and any(isinstance(cell, dict) for row in rows for cell in row):
+                # Covered positions must be explicit empty strings in the original input.
+                normalized_merges(rows, block["merges"], False)
+            rows = [
+                [table_cell_text(value, f"blocks[{block_index}].rows[{r_idx}][{c_idx}]")
+                 for c_idx, value in enumerate(row)]
+                for r_idx, row in enumerate(rows)
+            ]
+            blocks[block_index] = {**block, "rows": rows}
             cell_styles = block.get("cell_styles")
             if cell_styles is not None:
                 if (not isinstance(cell_styles, list) or len(cell_styles) != len(rows)
@@ -126,7 +147,7 @@ def _validate_spec(spec: Dict[str, Any]) -> None:
                             "".join(run["text"] for run in paragraph.get("runs", []))
                             for paragraph in paragraphs
                         )
-                        if styled_text != str(rows[row_index][column_index]):
+                        if styled_text != rows[row_index][column_index]:
                             raise ValueError("Styled table text does not match its cell value")
             if block.get('type') == 'table':
                 header_rows = block.get("header_rows", [])
@@ -169,6 +190,7 @@ def _validate_spec(spec: Dict[str, Any]) -> None:
                 raise ValueError("Invalid paragraph measurement")
             if key in block and key not in ("indent_chars", "first_line_indent_pt") and block[key] < 0:
                 raise ValueError("Spacing must be nonnegative")
+    return {**spec, "blocks": blocks}
 
 
 def _create_themed_document(spec: Dict[str, Any]):
@@ -364,7 +386,7 @@ def _content_table_widths(rows: list[list], available: int, size_pt: float, has_
             if horizontal == "first":
                 # The anchor spans multiple physical columns; its title should not widen just one.
                 continue
-            cell = str(value).strip()
+            cell = value.strip()
             if cell in _COMPACT_TABLE_BLANKS:
                 continue
             visual_width = _visual_line_width(cell, serif_latin)
@@ -481,10 +503,10 @@ def _append_table_block(doc: RtfDocument, block: dict, style: dict) -> None:
                 paragraph = RtfParagraph(align="center" if is_hdr else col_alignments[c_idx], first_line_indent_chars=0,
                                          line_spacing_exact_pt=style.get("table_line_spacing_exact", style["line_spacing_exact"]),
                                          widow_control=None)
-                paragraph.add_text(str(val), font=style["body_font"], size_pt=style["body_size"], bold=is_hdr, latin_font=latin_font)
+                paragraph.add_text(val, font=style["body_font"], size_pt=style["body_size"], bold=is_hdr, latin_font=latin_font)
                 cell.paragraphs.append(paragraph)
             else:
-                cell.add_text(str(val), font=FONT_SIMHEI if is_hdr else FONT_SIMSUN, size_pt=10.5,
+                cell.add_text(val, font=FONT_SIMHEI if is_hdr else FONT_SIMSUN, size_pt=10.5,
                               align="center" if is_hdr else col_alignments[c_idx], bold=is_hdr)
             row.add_cell(cell)
         table.add_row(row)
@@ -772,7 +794,7 @@ def _official_signoff_can_stay_together(doc: RtfDocument, signature: dict, date:
 def build_document_from_spec(spec: Dict[str, Any], *, normalize_quotes: bool = True,
                              named_roles: bool = True) -> RtfDocument:
     """Build an RtfDocument instance from a declarative document specification."""
-    _validate_spec(spec)
+    spec = _validate_spec(spec)
     if normalize_quotes:
         spec = _normalize_spec_quotes(spec)
     doc, style = _create_themed_document(spec)

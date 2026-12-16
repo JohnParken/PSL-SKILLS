@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261211.2123.4856"
+version: "20261216.0533.2003"
 description: 读取与校验 DOCX/DOTX，提取正文、合并表格、修订和图表保存值。可创建 DOCX 公文、报告、通知及申报书，并受控修改 DOCX 副本。支持多级编号、分节版式、模板填充与线程批注。不支持 DOCX/DOTX 互转、页面渲染、图片 OCR 或旧版 .doc、.rtf、.wps 文件。
 dependency:
   python:
@@ -54,7 +54,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 **AI 生成声明。** `create`、`edit`、`replace`、`comments` 写入和 `repack` 交付 Word 文件时加 `--ai-notice`。每页页脚用五号（10.5 pt）楷体_GB2312 居中显示「本内容由AI生成，仅供参考。」。入口覆盖各节实际启用的首页、奇数页和偶数页页脚，保留原有页脚文字和页码。已有合规声明时复用，正文按原稿及编辑请求处理。核对回执 `ai_notice_verified=true`，以及用户要求的实际版式。
 
-普通阅读、正文摘要和问答首批直接用 `read`，采用默认 32 KiB 预算。只查看正文顶层表格时用 `--tables-only`，可加零基 `--table-index` 精确选择，与编辑器表格索引一致；详细字段和预览上限见 `<skill-root>/references/read-basic.md`。查大纲用 `--headings`。已知目标原句、段号未知时，先用 `read` 的 `--details` 定位，按返回的 `next_arguments` 续读。只需长文中的一部分时，先按标题缩小范围。确认正文段号再用 `--paragraph-range START:END --details`。多份交付逐件核对实际文件、回执和收尾。
+普通阅读、正文摘要和问答首批直接用 `read`，采用默认 32 KiB 预算。只查看正文顶层表格时用 `--tables-only`，可加零基 `--table-index` 精确选择，与编辑器表格索引一致；逐页读取所有物理行，详细字段见 `<skill-root>/references/read-basic.md`。查大纲用 `--headings`。已知目标原句、段号未知时，先用 `read` 的 `--details` 定位，按返回的 `next_arguments` 续读。只需长文中的一部分时，先按标题缩小范围。确认正文段号再用 `--paragraph-range START:END --details`。多份交付逐件核对实际文件、回执和收尾。
+
+**读取后填表**　用 `read 文件.docx --tables-only`，不要混用 `--full`、`--details` 或 `--tables rows`。小表直接看 rows，大表按 table_index 取后续 table_row 记录；有 next_arguments 就原样续读，超长记录先按分片规则拼回。按零基 row_index、cell_index 定位。supported_operations 含 replace_cell_text 且目标原文已核实时，直接用该操作替换整格，expected_text 取该格原文。用户已指定照抄时按来源值填写，无需因新旧值不同再次确认。空列表只表示无法推荐整格替换，按 `<skill-root>/references/edit-copy.md` 检查单个文字片段的编辑条件。
+
+**表格写入**　复用读取结果时，取目标单元格的 `text` 值，例如 `"已完成"`。不要把整个单元格对象转成字符串写入。编辑单元格时会解开一层仅含 text 字符串的序列化对象。确需展示对象示例时在编辑 JSON 中用 `{"literal_text":"原样内容"}`。
 
 替换正文时按原 run 逐段拼出预期结果。有明确整段目标时，在该段最后一次 `replace_run_text` 声明 `expected_paragraph_after`，用发布前校验防止漏字或重字。新建来源对照表用短标签和页码作表格内容，完整文件名放在表后来源清单。
 

@@ -42,7 +42,7 @@ class TllWorkflowCompatTests(unittest.TestCase):
             'A1': {'value': '机构'}, 'B1': {'value': '金额'},
             'A2': {'value': '000123'}, 'B2': {'value': 12},
             'A3': {'value': '乙'}, 'B3': {'value': 8},
-        }}]}).save('source.xlsx')
+        }}]})._save_for_delivery('source.xlsx')
 
         # Build a template with explicit cell style on B2 and a summary formula in B4.
         CheckedWorkbook.create({'sheets': [{'name': 'Data', 'cells': {
@@ -50,7 +50,7 @@ class TllWorkflowCompatTests(unittest.TestCase):
             'A2': {'value': '000123'}, 'B2': {'value': None, 'style': 4},
             'A3': {'value': '乙'},
             'A4': {'value': '合计'}, 'B4': {'formula': 'SUM(B2:B3)'},
-        }}]}).save('target.xlsx')
+        }}]})._save_for_delivery('target.xlsx')
 
         plan = {
             'schema_version': 'table_workflow_plan_v1',
@@ -127,13 +127,13 @@ class TllWorkflowCompatTests(unittest.TestCase):
             'A1': {'value': '机构'}, 'B1': {'value': '金额'},
             'A2': {'value': '000123'}, 'B2': {'value': 12},
             'A3': {'value': '乙'}, 'B3': {'value': 8},
-        }}]}).save('single_source.xlsx')
+        }}]})._save_for_delivery('single_source.xlsx')
         CheckedWorkbook.create({'sheets': [{'name': 'Data', 'cells': {
             'A1': {'value': '机构'}, 'B1': {'value': '余额'},
             'A2': {'value': '000123'}, 'B2': {'value': None, 'style': 4},
             'A3': {'value': '乙'},
             'A4': {'value': '合计'}, 'B4': {'formula': 'SUM(B2:B3)'},
-        }}]}).save('single_target.xlsx')
+        }}]})._save_for_delivery('single_target.xlsx')
         before = {
             name: Path(name).read_bytes()
             for name in ('single_source.xlsx', 'single_target.xlsx')

@@ -238,7 +238,10 @@ class OfficialDefaultsTests(unittest.TestCase):
                 self.assertEqual(receipt['content_validation']['status'], 'verified_within_scope')
                 self.assertEqual(receipt['layout_verification'], 'not_run')
                 self.assertFalse(receipt['native_wps'])
-                self.assertEqual(receipt['partial'], bool(extra))
+                self.assertTrue(receipt['ai_notice_verified'])
+                self.assertFalse(receipt['partial'])  # The writer verified the complete footer, including PAGE.
+                from wps_ai_notice import verify_notice
+                verify_notice((root / name).read_bytes())
                 artifact = (root / name).read_bytes()
                 self.assertEqual([p['text'] for p in read_bytes(artifact, reading_mode='standard')['paragraphs']],
                                  [*(t['text'] for t in titles), addressee, TEXT])

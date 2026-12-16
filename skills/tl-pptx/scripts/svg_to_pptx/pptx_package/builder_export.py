@@ -55,9 +55,8 @@ from .template_structure import (
     parse_template_slides,
 )
 
-from .builder import (
+from .builder_types import (
     RoundtripSlidePatch,
-    _create_writable_work_dir,
 )
 
 from .builder_state import BuildState
@@ -395,6 +394,10 @@ def create_pptx_with_native_svg(
     **legacy_options: Any,
 ) -> bool:
     """Create a PPTX file with native DrawingML shapes from bundled build options."""
+    from .builder import (
+        _create_writable_work_dir,
+    )
+
     opts = options if options is not None else NativeBuildOptions(**legacy_options)
     state = _init_build_state(svg_files, output_path, resource_root, opts)
     _configure_roundtrip_state(state)

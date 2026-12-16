@@ -15,6 +15,20 @@ from wps_access import DEFAULT_FILE_COMPATIBILITY, ParseError, read_input, load_
 from wps_result import (MAX_JSON_OUTPUT_BYTES, MAX_JSON_OUTPUT_BYTES_LIMIT, compact_result,
                         encode_result as _encode_result, write_result_file)
 
+ET_TRANSFER_VERSION = 1
+
+
+def transfer_values(data, source, limit):
+    """Public in-memory full extraction. The caller owns the immutable source snapshot."""
+    if type(limit) is not int or not 0 < limit <= MAX_JSON_OUTPUT_BYTES:
+        raise ValueError('Invalid ET transfer byte limit')
+    try:
+        result = read_bytes(data, source=source, profile='full')
+        return _encode_result(result, limit=limit).encode('utf-8')
+    except ParseError as exc:
+        raise ValueError('ET transfer failed: ' + str(exc)) from exc
+
+
 KNOWN_COMPATIBILITY = ('data', 'strict', 'legacy_excel_clsid')
 
 

@@ -254,7 +254,7 @@ class ManagementTests(unittest.TestCase):
         book=Workbook.load(self.source)
         book.patch({'sheets':[{'name':'Facts','cells':{'H2':{'formula':'50+50'}}}]})
         formula=self.source.with_name('formula.xlsx')
-        book.save(formula)
+        book.publish_edit(formula, ai_notice=True)
         with self.assertRaises(ValueError):
             build(formula,'Facts',self.config)
 

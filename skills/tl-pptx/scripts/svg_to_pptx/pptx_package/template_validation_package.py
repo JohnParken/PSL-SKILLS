@@ -31,7 +31,9 @@ from .template_structure import (
     is_proxy_placeholder,
     template_placeholder_bindings,
 )
-from .template_validation import _Placeholder
+from .template_validation_types import (
+    _Placeholder,
+)
 
 
 @dataclass(frozen=True)

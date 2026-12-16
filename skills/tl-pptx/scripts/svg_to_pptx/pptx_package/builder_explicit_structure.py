@@ -20,7 +20,7 @@ from .template_structure import (
     template_placeholder_bindings,
 )
 
-from .builder import (
+from .builder_types import (
     PptxStructureContext,
     _TemplateRuntimeSlide,
 )

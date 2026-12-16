@@ -49,7 +49,7 @@ class ReviewTests(unittest.TestCase):
         part = book.sheets['Data']
         book.parts[part] = book.parts[part].replace(b'<f>120+80</f>', b'<f>120+80</f><v>999</v>')
         Path('current.xlsx').unlink()
-        book.save('current.xlsx')
+        book._save_for_delivery('current.xlsx')
         self.plan['sources']['current'].update(sha256=self.case.digest('current.xlsx'), range='A1:B3')
 
     def test_formula_modes_are_isolated_and_order_independent(self):

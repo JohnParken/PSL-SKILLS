@@ -10,16 +10,11 @@ from __future__ import annotations
 
 import html
 import math
-import re
-from dataclasses import dataclass
-from datetime import date, timedelta
-from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 
-
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from .normalized_chart_svg import (
+from .normalized_chart_svg_types import (
     SeriesVisualStyle,
     _Rect,
 )

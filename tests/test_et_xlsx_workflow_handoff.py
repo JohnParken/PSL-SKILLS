@@ -17,6 +17,7 @@ XLSX_SCRIPTS = ROOT / 'skills' / 'tll-xlsx' / 'scripts'
 sys.path[:0] = [str(ET_ROOT / 'scripts' / 'test'), str(XLSX_SCRIPTS)]
 
 from stdlib_xlsx import Workbook
+from xlsx_cli_protocol import PROTOCOL, dumps, loads
 from test_wps_biff5 import formula, label, number, synthetic_cfb as biff5_cfb, workbook as biff5_workbook
 from test_wps_biff8 import cell as biff8_cell, rec as biff8_rec, workbook as biff8_workbook
 from test_wps_cfb import synthetic_cfb as biff8_cfb
@@ -142,6 +143,53 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         self.assertTrue(Path('biff5.et').is_file())
         self.assertTrue(Path('filled.xlsx').is_file())
 
+    def _verify_new_delivery(self):
+        raw = Path('biff8.json').read_bytes()
+        sheet = json.loads(raw)['sheets'][0]
+        cells = sheet['cells']
+        spec = {'sheets': [{'name': sheet['name'], 'cells': {
+            'A2': {'value': cells['A2']['value']}, 'B2': {'value': Decimal(cells['B2']['value'])}}}]}
+        name = '新建报表.xlsx'
+        requests = [('extract', {'raw': raw}), ('create', {'spec': spec}), ('calculate', {'handle': 1}),
+                    ('publish', {'handle': 1, 'output': name, 'ai_notice_cell': ['S', 'D1'],
+                                 'protected_inputs': ['biff8.ett', 'biff8.json']})]
+        frames = b''.join(dumps({'protocol': PROTOCOL, 'id': index, 'operation': op, 'parameters': params}) + b'\n'
+                          for index, (op, params) in enumerate(requests))
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'created'}]})
+        child = self.run_tll_xlsx('xlsx_cli.py', 'serve', stdin=frames.decode(),
+                                  env=dict(os.environ, ROUTER_CONFIG_VARIABLES=config))
+        self.assertEqual(child.returncode, 0, child.stderr)
+        replies = [loads(line) for line in child.stdout.encode().splitlines()]
+        self.assertEqual(len(replies), len(requests))
+        self.assertTrue(all(reply['ok'] for reply in replies), replies[-1])
+        receipt = replies[-1]['result']
+        self.assertTrue(receipt['delivery_complete'])
+        self.assertTrue(receipt['archive_verified'])
+        self.assertFalse(receipt['delivery_required'])
+        self.assertEqual(receipt['final_deliverables'], [name])
+        archive = Path('output/created')
+        self.assertEqual(list(archive.iterdir()), [archive / name])
+        self.assertEqual(self.digest(name), receipt['sha256'])
+        self.assertEqual(self.digest(archive / name), receipt['sha256'])
+        self.assertEqual(Path('biff8.json').read_bytes(), raw)
+        # This fixture amount (99.5) is exactly representable as a JSON number.
+        spec['sheets'][0]['cells']['B2']['value'] = float(cells['B2']['value'])
+        runner = self.run_tll_xlsx('run_xlsx_task.py', '--ai-notice', '--create', 'report.xlsx',
+                                   stdin=json.dumps(spec), env=dict(os.environ, ROUTER_CONFIG_VARIABLES=config))
+        self.assertEqual(runner.returncode, 0, runner.stdout + runner.stderr)
+        self.assertTrue(json.loads(runner.stdout)['archive_verified'])
+        self.assertEqual(self.digest('report.xlsx'), self.digest(archive / 'report.xlsx'))
+        self.assertEqual(Workbook.load(archive / 'report.xlsx').cells['AI生成声明']['A1']['value'], '本内容由AI生成，仅供参考。')
+        from openpyxl import load_workbook
+        book = load_workbook(archive / name, read_only=True)
+        try:
+            self.assertEqual(book.sheetnames, ['S'])
+            self.assertEqual(book['S']['A2'].value, '0001')
+            self.assertEqual(book['S']['B2'].value, 99.5)
+            self.assertEqual(book['S']['D1'].value, '本内容由AI生成，仅供参考。')
+        finally:
+            book.close()
+
     def test_et_biff8_and_content_page_rejection(self):
         self._create_target()
         records = b''.join([
@@ -153,8 +201,28 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         Path('biff8.ett').write_bytes(biff8_cfb({'Workbook': biff8_workbook([records], strings=['Key', 'Amount', '0001'], names=['S'])}))
 
         # Full JSON export succeeds and is accepted by the sole XLSX workflow provider.
+        original = self.digest('biff8.ett')
         exp = self.run_et('run', 'biff8.ett', '--profile', 'full', '--output', 'biff8.json')
         self.assertEqual(exp.returncode, 0, exp.stdout + exp.stderr)
+        digest = json.loads(exp.stdout)['output']['sha256']
+        args = ['--ai-notice-cell', 'S', 'D1', '--from-et', 'biff8.ett', 'direct.xlsx', '--expected-sha256']
+        rejected = self.run_tll_xlsx('run_xlsx_task.py', *args, '0' * 64)
+        self.assertEqual(rejected.returncode, 1)
+        self.assertFalse(Path('direct.xlsx').exists())
+        config = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'direct'}]})
+        direct = self.run_tll_xlsx('run_xlsx_task.py', *args, original, env=dict(os.environ, ROUTER_CONFIG_VARIABLES=config))
+        self.assertEqual(direct.returncode, 0, direct.stdout + direct.stderr)
+        receipt = json.loads(direct.stdout)
+        self.assertTrue(receipt['business_content_verified'])
+        self.assertTrue(receipt['delivery_complete'])
+        self.assertEqual(receipt['et_transfer']['values'], 4)
+        self.assertEqual(self.digest('direct.xlsx'), self.digest('output/direct/direct.xlsx'))
+        copied = Workbook.load('output/direct/direct.xlsx').cells['S']
+        self.assertEqual(copied['A2']['value'], '0001')
+        self.assertEqual(copied['B2']['value'], Decimal('99.5'))
+        self.assertEqual(self.digest('biff8.json'), digest)
+        self._verify_new_delivery()
+        self.assertEqual(self.digest('biff8.ett'), original)
         plan = {
             'schema_version': 'table_workflow_plan_v1',
             'sources': {'b8': {

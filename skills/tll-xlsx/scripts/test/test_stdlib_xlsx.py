@@ -182,7 +182,7 @@ class WorkbookTests(unittest.TestCase):
             edit = Workbook.load(original)
             edit.patch(spec({'A1': {'value': 4}}))
             report = edit.calculate()
-            edit.save(output)
+            edit.publish_edit(output, ai_notice_cell=["Sales", "C1"])
             self.assertEqual(original.read_bytes(), before)
             loaded = Workbook.load(output)
             self.assertEqual(loaded.cells['Sales']['B1']['value'], Decimal(12))
@@ -191,7 +191,7 @@ class WorkbookTests(unittest.TestCase):
                     if member not in report['changed_parts']:
                         self.assertEqual(left.read(member), right.read(member), member)
             with self.assertRaises(ValueError):
-                edit.save(original)
+                edit.publish_edit(original, ai_notice_cell=["Sales", "C1"])
 
     def test_shared_formula_sheet_edit_refused_and_calc_unverified(self):
         book = Workbook.create(spec({'A1': {'formula': '1+1'}}))
@@ -273,7 +273,7 @@ class WorkbookTests(unittest.TestCase):
             edited.patch(spec({'A1': {'value': 4}}))
             edited.calculate()
             output = Path(directory) / 'edited.xlsm'
-            edited.save(output)
+            edited.publish_edit(output, ai_notice=True)
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(archive.read('xl/vbaProject.bin'), b'opaque-vba-preservation-sentinel')
 

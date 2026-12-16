@@ -22,7 +22,7 @@ from native_payloads import (
     NativePayloadError,
 )
 
-from .template_structure import (
+from .template_structure_types import (
     PptxStructureLock,
     TemplateSlideSpec,
 )

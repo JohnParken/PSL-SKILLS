@@ -25,7 +25,7 @@ from ..canvas_contract import (
     CanvasContractError,
 )
 
-from .template_structure import (
+from .template_structure_types import (
     NativeLayoutSpec,
     NativePlaceholderSpec,
     NativeStructureContract,

@@ -6,7 +6,7 @@ from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
 from tl_contract import EditGuardMismatch
-from tl_edit import cell_run, fields, index, plain_run, text
+from tl_edit import cell_run, edit_cell_value, fields, index, plain_run, text
 
 def _cell_plain_text(cell):
     """Read ordinary cell text and reject content that a keyed fill could erase."""
@@ -258,7 +258,7 @@ def insert_template_rows(table, operation):
     for values in requested_rows:
         if not isinstance(values, list) or len(values) != len(physical_cells):
             raise ValueError('Each inserted row must match the physical template width')
-        prepared.append([text(value, multiline=True) for value in values])
+        prepared.append([text(edit_cell_value(value), multiline=True) for value in values])
     new_rows = []
     for values in prepared:
         new_row = deepcopy(template)

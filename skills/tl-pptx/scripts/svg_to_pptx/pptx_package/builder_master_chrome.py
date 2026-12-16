@@ -9,7 +9,7 @@ from pathlib import (
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from .builder import (
+from .builder_types import (
     PptxStructureContext,
 )
 

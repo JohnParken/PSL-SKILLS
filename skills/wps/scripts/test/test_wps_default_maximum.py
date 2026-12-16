@@ -48,7 +48,10 @@ class DefaultMaximumTests(unittest.TestCase):
                     self.assertEqual(result['status'], 'ok')
                     self.assertTrue(result['current_view_available'])
                     self.assertEqual(result['body'], [{'text': 'Quarterly report'}, {'table': 1}, {'text': 'End of report'}])
-                    self.assertEqual(result['tables'][0]['rows'], [[{'text': 'Item'}, {'text': 'Amount'}]])
+                    expected = [{'text': text, 'edit_target': {'operation': 'update_cell', 'table_index': 0,
+                                                               'row': 0, 'col': col, 'expected_text': text}}
+                                for col, text in enumerate(('Item', 'Amount'))]
+                    self.assertEqual(result['tables'][0]['rows'], [expected])
 
     def test_unknown_layout_control_retains_stored_text_only_for_default_policy(self):
         data = br'{\rtf1\ansi\ansicpg1252 Before {\deleted Old}{\revised New}\wpsfuturelayout1\par After\par}'

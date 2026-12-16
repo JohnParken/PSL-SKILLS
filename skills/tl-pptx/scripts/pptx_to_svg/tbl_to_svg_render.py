@@ -37,38 +37,18 @@ Cell painting order:
 from __future__ import annotations
 
 import copy
-import json
 import math
-from dataclasses import dataclass
-from typing import Any
 from xml.etree import ElementTree as ET
 
-from pptx_effects import txbody_has_run_effects
-from semantic_table import compact_semantic_table_payload
 
 from .color_resolver import ColorPalette, find_color_elem, resolve_color
-from .emu_units import (
-    NS,
-    Xfrm,
-    emu_to_px,
-    fmt_num,
-    hundredths_pt_to_px,
-    ooxml_bool,
-)
-from .fill_to_svg import FillResult, resolve_fill
+from .emu_units import NS, Xfrm, fmt_num
 from .ln_to_svg import resolve_stroke
-from .txbody_to_svg import (
-    HyperlinkResolver,
-    TextDiagnosticSink,
-    TextImportError,
-    _resolve_theme_typeface,
-    convert_txbody,
-)
-
+from .txbody_to_svg import HyperlinkResolver, TextDiagnosticSink, TextImportError, convert_txbody
 
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from .tbl_to_svg import (
+from .tbl_to_svg_types import (
     _TableStyleContext,
 )
 

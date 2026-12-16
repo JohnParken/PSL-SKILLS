@@ -229,6 +229,7 @@ class QuickCasesMixin(unittest.TestCase):
         self.assertEqual(rows[2]['C'], '=SUM(B2:B2)')
         self.assertIs(rows[2]['D'], True)
     def test_formula_like_literal_warnings_are_bounded_and_preserved(self):
+        self.env['ROUTER_CONFIG_VARIABLES'] = json.dumps({'commonParam': [{'name': 'questionId', 'value': 'literal'}]})
         literal_values = [f'=LITERAL_{index}_MUST_NOT_LEAK' for index in range(6)]
         spec = {'sheets': [{
             'name': 'Data',

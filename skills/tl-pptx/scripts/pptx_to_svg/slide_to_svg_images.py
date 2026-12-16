@@ -22,30 +22,8 @@ animation anchor.
 
 from __future__ import annotations
 
-import base64
-import copy
-import hashlib
-import json
-import posixpath
-from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
 
-from pptx_shapes import (
-    CONNECTOR_PRESET_TYPES,
-    NATIVE_FALLBACK_SHA256_ATTR,
-    has_relationship_attributes,
-    svg_native_fallback_markup_fingerprint,
-    svg_text_fingerprint,
-)
-from pptx_effects import (
-    EFFECT_REASON_ATTR,
-    EFFECT_STATUS_ATTR,
-    NATIVE_EFFECT_ATTR,
-    NATIVE_EFFECT_SHA256_ATTR,
-    txbody_has_run_effects,
-    unsupported_effect_metadata,
-)
-from hyperlink_contract import SHAPE_HYPERLINK_ATTR, SOURCE_HREF_ATTR
 from svg_to_pptx.drawingml.paths import (
     PathCommand,
     normalize_path_commands,
@@ -55,56 +33,11 @@ from svg_to_pptx.drawingml.paths import (
     transform_path_commands,
 )
 
-from .color_resolver import ColorPalette, find_color_elem, resolve_color
-from .chart_to_svg import CHART_URI, CHARTEX_URI, extract_native_chart_payload
-from .custgeom_to_svg import convert_custom_geom
-from .effect_to_svg import (
-    EffectResult,
-    convert_effects,
-    unsupported_target_effect_metadata,
-)
-from .emu_units import NS, Xfrm, fmt_num, format_canvas_px_from_emu, parse_xfrm
-from .fill_to_svg import FillResult, resolve_fill
-from .formula_import import (
-    A14_NS,
-    FormulaImport,
-    FormulaImportError,
-    import_formula,
-    opaque_formula_preview,
-)
-from .import_diagnostics import (
-    ImportDiagnostic,
-    append_diagnostic,
-)
-from .hyperlinks import resolve_click_hyperlink
-from .ln_to_svg import StrokeResult, resolve_stroke
-from .ooxml_loader import (
-    OoxmlPackage,
-    PartRef,
-    SlideRef,
-    inherited_shape_visibility,
-)
-from .pic_to_svg import (
-    LinkedImageResolutionError,
-    MediaResolutionError,
-    PictureResult,
-    convert_blip_fill,
-    convert_picture,
-)
-from .prstgeom_to_svg import GeomResult, convert_prst_geom
-from .preset_svg_markup import serialize_preset_layers
-from .shape_walker import (
-    CONNECTOR, GRAPHIC, GROUP, PICTURE, SHAPE,
-    ShapeNode, get_background, walk_sp_tree,
-)
-from .tbl_to_svg import convert_tbl
-from .txbody_to_svg import (
-    TextResult,
-    convert_txbody,
-    convert_vertical_txbody,
-    is_vertical_txbody,
-    DEFAULT_FONT_SIZE_PX,
-)
+from .effect_to_svg import convert_effects
+from .emu_units import NS, fmt_num
+from .pic_to_svg import LinkedImageResolutionError, MediaResolutionError, convert_picture
+from .prstgeom_to_svg import GeomResult
+from .shape_walker import ShapeNode
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +46,7 @@ from .txbody_to_svg import (
 
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from .slide_to_svg import (
+from .slide_to_svg_types import (
     AssemblyContext,
 )
 

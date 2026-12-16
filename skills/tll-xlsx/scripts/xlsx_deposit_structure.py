@@ -133,7 +133,7 @@ def export_structure(result,output,readable=True):
     sheets.append(report.sheet('Warnings',[['Location','Issue','Original']]+[['quality',flag,None] for flag in result['quality_flags']]+report.warnings))
     appearance=None if not readable else {'preset':'readable','sheets':{sheet['name']:{'header_rows':'1','column_widths':{'A':24}} for sheet in sheets}}
     book=Workbook.create({'sheets':sheets},appearance=appearance)
-    sha256=book.save(output)
+    sha256=book._save_for_delivery(output)
     return {'status':'exported','output':str(output),'sha256':sha256,**book.publication,
             'formulas_created':0,'total_cells':report.count}
 

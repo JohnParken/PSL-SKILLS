@@ -33,34 +33,15 @@ See workflows/create-template.md and svg_finalize/embed_icons.py.
 
 from __future__ import annotations
 
-import argparse
-import copy
-import hashlib
 import json
-import os
-import re
-import sys
 from pathlib import Path
-from typing import Optional
-from urllib.parse import urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
-from console_encoding import configure_utf8_stdio
-from pptx_shapes import (
-    NATIVE_FALLBACK_SHA256_ATTR,
-    svg_native_fallback_fingerprint,
-)
-from svg_authoring_view import (
-    AUTHORING_MANIFEST_NAME,
-    SEMANTIC_OBJECT_ATTRIBUTE,
-    write_authoring_summary,
-)
-from svg_authoring_contract import normalize_compact_authoring_tree
-
+from svg_authoring_view import AUTHORING_MANIFEST_NAME, write_authoring_summary
 
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from extract_svg_assets import (
+from extract_svg_assets_defaults import (
     DEFAULT_MIN_BYTES,
     DEFAULT_MIN_DECORATION_BYTES,
     DEFAULT_MIN_DRAWABLES,

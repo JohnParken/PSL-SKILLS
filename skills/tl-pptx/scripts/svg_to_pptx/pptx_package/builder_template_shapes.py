@@ -14,7 +14,7 @@ from .template_structure import (
     TemplateStructureError,
 )
 
-from .builder import (
+from .builder_types import (
     _TemplateRuntimeSlide,
 )
 

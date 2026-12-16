@@ -90,3 +90,7 @@ UTF-8 JSON；进程流每行一个完整报文，不将大数据打印到模型�
 `<skill-root>/scripts/et_parse_page.py` 的 `--capabilities` 声明 `et_parse_page_v1` 与 revision 1；它不是 `psl_capabilities_v1` 的新增 operation，不改变原 read/metadata/run 协议。输入为任务相对文件，输出单条 UTF-8 JSON；无输出文件或缓存。完整扫描源诊断，存储顺序分页，行/列继承样式自动全量回退并通过 parse_mode 报告。完整输入/输出/游标/预算/遗漏规则见 `<skill-root>/references/bounded-reading.md#可选-ooxml-解析期分页独立接口`。独立 schema 不可直接交给原完整提取消费方。
 
 默认内容中的无公式纯 blank 格以 `stored_blank_cells.count/ranges` 无损合并坐标区间，保留已读显式空白与未读/缺失的区别；非空保存值、空文本、缺缓存公式和合并范围不改。不能把区间外未返回坐标推成空白；如需逐格原结构使用 full。
+
+## 配对安装的内存交接接口
+
+受信任只读安装的 `<skill-root>/scripts/read_et.py` 公开 `ET_TRANSFER_VERSION=1` 和 `transfer_values(data, source, limit)`。接收原件 bytes、来源名称及字节上限，返回完整提取 JSON 的 UTF-8 bytes。保留 partial、诊断、类型及缓存语义，解析或资源错误停止。由同一受信任安装根下的 tll-xlsx 组合入口显式调用，禁止从任务目录加载代码。

@@ -13,88 +13,25 @@ loads the package and reports basic per-slide structure to verify wiring.
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import json
-import os
-import posixpath
-import re
-import shutil
-import tempfile
-import zipfile
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
-from html import unescape
-from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlsplit, urlunsplit
-from xml.etree import ElementTree as ET
+from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
-from extract_svg_assets import extract_directory
-from pptx_embedded_fonts import (
-    FONT_BUNDLE_DIR,
-    EmbeddedFontBundle,
-    EmbeddedFontError,
-    capture_embedded_fonts,
-    write_embedded_font_bundle,
-)
-from pptx_workspace import (
-    AUTHORING_SVG_DIR,
-    AUTHORING_SVG_FLAT_DIR,
-    CONVERSION_REPORT_PATH,
-    NATIVE_STRUCTURE_PATH,
-    ROUNDTRIP_FLAT_SVG_DIR,
-    ROUNDTRIP_LAYERED_SVG_DIR,
-    ROUNDTRIP_MANIFEST_PATH,
-    SOURCE_PPTX_PATH,
-    PackageResourceInventory,
-    conversion_report_path,
-    inventory_package_resources,
-    reject_removed_workspace_layout,
-    slide_animation_config_sha256,
-    write_workspace_resources,
-)
-from svg_authoring_view import project_svg_batch
-from svg_to_pptx.animation_config import (
-    validate_animation_config_errors,
-    validate_transition_config,
-)
-from svg_to_pptx.pptx_package.narration import narration_audio_parts
 from template_import.manifest import (
     count_drawable_shapes,
     extract_placeholders,
     part_display_name,
 )
-from template_import.native_structure import (
-    CONTRACT_NAME as NATIVE_STRUCTURE_NAME,
-    SOURCE_TEMPLATE_NAME,
-    build_native_structure,
-)
+from template_import.native_structure import build_native_structure
 
-from .animation_import import (
-    AnimationImportError,
-    import_slide_animation,
-)
 from .color_resolver import ColorPalette
 from .emu_units import NS
 from .import_diagnostics import ImportDiagnostic, append_diagnostic
-from .ooxml_loader import (
-    OoxmlPackage,
-    PartRef,
-    SlideRef,
-    part_show_master_sp,
-)
-from .notes_import import ImportedSpeakerNote, import_speaker_notes
-from .slide_to_svg import assemble_part_solo, assemble_slide
-from .transition_import import (
-    TransitionImportError,
-    import_slide_transition,
-)
-
+from .ooxml_loader import OoxmlPackage, PartRef, part_show_master_sp
 
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from .converter import (
+from .converter_types import (
     ConvertOptions,
     ConvertResult,
     SlideArtifact,

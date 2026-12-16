@@ -34,6 +34,11 @@ def check_task_environment() -> int:
         print(f"environment-failed: {exc}", file=sys.stderr, flush=True)
         return 2 if sys.version_info < (3, 10) else 1
     print("check_kind=environment artifact_validation=not_run")
+    # Keep the actual interpreter spelling, including the installation's venv.
+    edit_script = Path(__file__).absolute().with_name('run_wps_edit.py')
+    if edit_script.is_file():
+        prefix = [sys.executable, '-I', '-S', '-B', str(edit_script)]
+        print('edit_argv_prefix=' + json.dumps(prefix, ensure_ascii=False))
     print("environment-ok", flush=True)
     return 0
 
@@ -189,7 +194,7 @@ def main(argv=None) -> int:
     create_parser.add_argument("--compact-receipt", action="store_true", help="output concise JSON receipt")
     create_parser.add_argument("--verbose", action="store_true", help="output full JSON receipt and diagnostics")
     create_parser.add_argument("--theme", choices=("official", "business", "general"), help="override theme")
-    create_parser.add_argument("--ai-notice", action="store_true", help="Ensure the deliverable has a visible AI generation notice")
+    create_parser.add_argument("--ai-notice", action="store_true", help="Accepted for compatibility. Formal deliveries always include a verified AI footer")
 
     args = parser.parse_args(argv)
 
@@ -251,7 +256,7 @@ def main(argv=None) -> int:
                     output_path=output_file,
                     compact_receipt=args.compact_receipt,
                     theme_override=args.theme,
-                    ai_notice=args.ai_notice,
+                    ai_notice=True,
                 )
                 inputs = [args.spec] if args.spec and Path(args.spec).is_file() else []
                 finish_delivery(result, output_file, inputs)

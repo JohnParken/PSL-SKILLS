@@ -62,7 +62,7 @@ class WorkflowTests(unittest.TestCase):
         }
         cells.update(extra or {})
         book = self.api.xlsx.Workbook.create({'sheets': [{'name': 'Data', 'cells': cells}]})
-        book.save(path)
+        book._save_for_delivery(path)
         return book
 
     @staticmethod
@@ -543,6 +543,25 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unmatched target'):
             self.prepare()
 
+    def test_unmatched_blank_does_not_count_existing_keys_or_clear_template(self):
+        self.plan['sources'].pop('prior')
+        self.plan['metrics'] = self.plan['metrics'][:1]
+        self.plan['metrics'][0]['missing_target'] = 'blank'
+        self.plan['derived'] = []
+        target = self.plan['target']
+        target['columns'] = target['columns'][:1]
+        target['overwrite'] = 'replace_values'
+        self.replace_source([['机构', '金额'], ['丙', 100]])
+        self.book('filled.xlsx', [['机构', '余额', '增量', '增幅'], ['甲', 10], ['乙', 20]])
+        for name, reason in [('target.xlsx', 'empty_write'), ('filled.xlsx', 'unapproved_clear')]:
+            target.update(path=name, sha256=self.digest(name))
+            with self.assertRaises(ValueError) as error:
+                Workflow(self.api).apply(self.plan, 'copy.xlsx', 'audit.json', ai_notice=True)
+            self.assertEqual(error.exception.receipt['reason_code'], reason)
+            self.assertEqual(self.digest(name), target['sha256'])
+            self.assertFalse(Path('copy.xlsx').exists())
+            self.assertFalse(Path('audit.json').exists())
+
     def test_unit_period_scale_and_blank_policies(self):
         for field, value in [('unit', '万元'), ('period', '2026-09')]:
             plan = copy.deepcopy(self.plan)
@@ -592,7 +611,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn(str(Path.cwd()), str(caught.exception))
         book.calculate()
         Path('current.xlsx').unlink()
-        book.save('current.xlsx')
+        book._save_for_delivery('current.xlsx')
         self.plan['sources']['current']['sha256'] = self.digest('current.xlsx')
         _, audit = self.prepare()
         self.assertEqual(audit['status'], 'partial')

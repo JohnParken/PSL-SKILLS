@@ -25,7 +25,7 @@ from ..drawingml.theme_fonts import (
     apply_master_text_style_spec,
 )
 
-from .builder import (
+from .builder_types import (
     PptxStructureContext,
 )
 

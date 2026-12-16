@@ -69,6 +69,36 @@ def is_written_partial_edit(result):
             and result.get('retained_special_formulas_unverified') is True)
 
 
+def recovery_action(result):
+    """Return an action, never authorize an unconditional replay of the write."""
+    if result.get('archive_verified') is True:
+        return 'none' if result.get('cleanup_complete') is True else 'inspect_cleanup'
+    if not result.get('output_written'):
+        if result.get('business_content_verified') is False:
+            return 'inspect_source_and_mapping'
+        return 'inspect_business_failure'
+    codes = {item.get('reason_code') for item in result.get('archive_diagnostics') or [] if isinstance(item, dict)}
+    codes.update((result.get('reason_code'), result.get('fallback_reason')))
+    if 'archive_conflict' in codes:
+        return 'resolve_archive_conflict'
+    if codes & {'current_question_id_unavailable', 'missing_router_config', 'invalid_question_id'}:
+        return 'restore_host_config'
+    if codes & {'archive_digest_mismatch', 'publication_file_verification_failed'}:
+        return 'verify_file_identity'
+    return 'inspect_archive_failure'
+
+
+def delivery_flags(result):
+    """Keep business, archive and cleanup outcomes distinct even for legacy exit code 0."""
+    written = result.get('output_written') is True
+    complete = written and result.get('status') in _ACCEPTED_WRITES - {'partial', 'incomplete'}
+    archived = result.get('archive_status') == 'success' and result.get('archive_verified') is True
+    action = recovery_action(result)
+    result.update(recovery_action=action, retry_allowed_now=False, business_complete=complete, delivery_complete=complete and archived and result.get('cleanup_complete') is True,
+                  retry_archive_only=written and not archived and action != 'verify_file_identity' and result.get('archive_attempted') is True
+                  and bool(result.get('final_deliverables')) and valid_publication_sha256(result.get('sha256')))
+
+
 def compact_write_receipt(result):
     """Return a concise receipt for clean writes and safely completed partial writes."""
     delivery = result.get('delivery') if isinstance(result.get('delivery'), dict) else {}
@@ -84,6 +114,11 @@ def compact_write_receipt(result):
     if not valid_publication_sha256(published_sha256):
         published_sha256 = None
     receipt = {'status': result.get('status'), 'output': result.get('output')}
+    for key in ('content_summary', 'business_content_verified'):
+        if key in result:
+            receipt[key] = result[key]
+    if result.get('status') in ('incomplete', 'partial') and 'content_summary' in receipt:
+        receipt['content_summary'] = {key: receipt['content_summary'][key] for key in ('output_data_rows', 'cleared_cells')}
     notice = result.get('ai_notice')
     if (isinstance(notice, dict) and notice.get('status') == 'applied'
             and isinstance(notice.get('sheet'), str) and isinstance(notice.get('cell'), str)):
@@ -408,6 +443,7 @@ def finish_delivery(result, output, protected_inputs=(), *, publication=None):
     business_complete = publication.get('cleanup_complete') is not False
     result.update(fields, delivery=delivery, business_cleanup_complete=business_complete,
                   cleanup_complete=business_complete and delivery.get('cleanup_complete') is True)
+    delivery_flags(result)
     return result
 
 

@@ -12,15 +12,6 @@ from pptx_transitions import (
     validate_generated_transition_xml,
 )
 
-from .builder import (
-    _apply_roundtrip_slide_overlay,
-    _apply_roundtrip_transition_overlay,
-    _apply_slide_notes,
-    _roundtrip_morph_shape_ids,
-    _slide_animation_settings,
-    _slide_config,
-    _slide_transition_settings,
-)
 from .builder_state import BuildState
 from .template_structure import TemplateStructureError
 
@@ -36,6 +27,11 @@ def _record_notes_master(state: BuildState) -> None:
 
 def try_roundtrip_shortcut(state: BuildState) -> bool:
     """Handle passthrough, motion-only overlay, or notes/identity overlay slides."""
+    from .builder import (
+        _apply_slide_notes,
+        _roundtrip_morph_shape_ids,
+    )
+
     if state.slide_num in state.passthrough_slides:
         if state.is_layout_definition:
             raise TemplateStructureError(
@@ -85,6 +81,14 @@ def try_roundtrip_shortcut(state: BuildState) -> bool:
 
 
 def _try_motion_overlay(state: BuildState) -> bool:
+    from .builder import (
+        _apply_roundtrip_transition_overlay,
+        _apply_slide_notes,
+        _slide_animation_settings,
+        _slide_config,
+        _slide_transition_settings,
+    )
+
     state.overlay_slide_cfg = _slide_config(state.animation_config, state.svg_path.stem)
     state.overlay_groups = state.overlay_slide_cfg.get("groups", {})
     if not isinstance(state.overlay_groups, dict):
@@ -152,6 +156,11 @@ def _try_motion_overlay(state: BuildState) -> bool:
 
 def apply_post_overlay_and_notes(state: BuildState) -> None:
     """Apply round-trip visual overlays, preserved transition timings, and notes."""
+    from .builder import (
+        _apply_roundtrip_slide_overlay,
+        _apply_slide_notes,
+    )
+
     if state.slide_patch is not None:
         if state.source_slide_bytes is None or state.source_rels_bytes is None:
             raise TemplateStructureError(f"Round-trip slide {state.slide_num} source snapshot is missing")

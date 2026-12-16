@@ -13,7 +13,7 @@ from pptx_opc_validation import (
     resolve_internal_opc_target as _resolve_internal_opc_target,
 )
 
-from .builder import (
+from .builder_types import (
     PptxStructureContext,
 )
 

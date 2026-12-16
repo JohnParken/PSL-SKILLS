@@ -33,64 +33,17 @@ destination set unchanged.
 
 from __future__ import annotations
 
-import argparse
-import copy
 import hashlib
-import json
-import math
-import os
-import re
-import shutil
-import sys
-import tempfile
-from collections import Counter
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Optional
-from urllib.parse import urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
-from compact_svg_coordinates import compact_svg_tree
-from console_encoding import configure_utf8_stdio
-from hyperlink_contract import ADOPTED_SOURCE_LINK_ATTR, SOURCE_HREF_ATTR
-from native_payloads import (
-    CUSTOM_GEOMETRY_ATTRIBUTE,
-    CUSTOM_GEOMETRY_REF_ATTRIBUTE,
-    NATIVE_RECORD_REF_ATTRIBUTE,
-    SHAPE_STYLE_ATTRIBUTE,
-    SHAPE_STYLE_REF_ATTRIBUTE,
-    TXBODY_REF_ATTRIBUTE,
-)
 from pptx_shapes import (
     NATIVE_FALLBACK_SHA256_ATTR,
     svg_native_fallback_fingerprint,
 )
-from pptx_gradients import (
-    NATIVE_GRADIENT_ATTR,
-    NATIVE_GRADIENT_PREVIEW_SHA256_ATTR,
-    NATIVE_GRADIENT_SHA256_ATTR,
-)
-from svg_compatibility import normalize_single_child_group_filters
-from svg_authoring_contract import (
-    canonical_authoring_errors,
-    normalize_compact_authoring_tree,
-)
-from svg_to_pptx.drawingml.context import ConvertContext, IDENTITY_MATRIX
-from svg_to_pptx.drawingml.utils import (
-    INHERITABLE_ATTRS,
-    is_stroked_zero_axis_shape,
-    matrix_multiply,
-    parse_inline_style,
-    parse_opacity,
-    parse_transform_matrix,
-    project_definition_index,
-    project_gradient_errors,
-)
-
 
 
 # Upstream MIT, Hugo He 2025-2026; algorithms retained during module split.
-from svg_authoring_view import (
+from svg_authoring_view_types import (
     SourceReference,
 )
 
