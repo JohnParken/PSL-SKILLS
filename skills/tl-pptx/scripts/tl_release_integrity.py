@@ -8,9 +8,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 
-PIN = "9fad16aba1c088392e56f06d78fbbff4e04af4784f36eeaccc48d0efbfbf9483"
+PIN = "cea1e7b2c7d7b31c4580586854512b3053b65abbb3112010bf5d3b7774dbf9d3"
 INDEX = "references/tl-release-integrity.json"
 SELF = "scripts/tl_release_integrity.py"
 
@@ -51,6 +52,13 @@ def verify(root):
         return False
     for name in sorted(inventory - {INDEX}):
         data = (root / name).read_bytes()
+        if name == "SKILL.md":
+            # Only the plain deployment name is variable. Pin every other byte,
+            # including delimiters, whitespace, line endings and the full body.
+            header = re.match(rb"---\nname: ([a-z][a-z0-9-]*)\n", data)
+            if not header or header[1].endswith(b"-") or header[1].decode("ascii") != root.name:
+                return False
+            data = data[:header.start(1)] + b"tl-pptx" + data[header.end(1):]
         if name == SELF:
             marker = ('PIN = "' + PIN + '"').encode()
             if data.count(marker) != 1:

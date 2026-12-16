@@ -317,8 +317,15 @@ class BankWritingReferenceContractTests(unittest.TestCase):
         self.assertIn('name: general-writing', entry)
         self.assertIn('长文分阶段共创门控', entry)
         self.assertIn('分级占位符交付策略', entry)
-        self.assertIn('tl-pptx', entry)
-        self.assertIn('## 二、PPTX 演示文稿交接（`tl-pptx`）', reference('docx-handoff.md'))
+        self.assertIn('<skill-root>/references/docx-handoff.md', entry)
+        handoff = reference('docx-handoff.md')
+        self.assertIn('## 二、PPTX 演示文稿交接', handoff)
+        for file_format in ('DOCX', 'PPTX'):
+            with self.subTest(file_format=file_format):
+                capability = f'{file_format} 创建与交付入口'
+                self.assertIn(capability, entry)
+                self.assertRegex(handoff, rf'由宿主定位并读取[^\n]*{capability}[^\n]*真实 `SKILL.md`')
+                self.assertNotIn(f'tl-{file_format.lower()}', entry + handoff)
 
         manifest_path = Path(__file__).resolve().parents[1] / 'packaging' / 'runtime-manifests' / 'general-writing.json'
         manifest = json.loads(manifest_path.read_text(encoding='utf-8'))

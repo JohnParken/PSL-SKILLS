@@ -423,6 +423,22 @@ class TlPptxRuntimeAcceptance(unittest.TestCase):
             self.assertIsNone(package.testzip())
             self.assertIn('ppt/slides/slide1.xml', package.namelist())
 
+    def test_public_name_is_the_only_mutable_header_value(self):
+        """Deployment aliases cannot change the release contract or executable files."""
+        with zipfile.ZipFile(self.archive) as bundle:
+            bundle.extractall(self.task)
+        root = (self.task / 'tl-pptx').rename(self.task / 'gh-slides')
+        marker = root / 'SKILL.md'
+        original = marker.read_bytes()
+        alias = original.replace(b'name: tl-pptx', b'name: gh-slides', 1)
+        command = [str(self.interpreter), '-I', '-B', str(root / 'scripts/attribution_guard.py')]
+        for data, expected in [(alias, 0), (original, 78), (alias + b' ', 78),
+                               (alias.replace(b'name:', b'name: gh-slides\nname:', 1), 78),
+                               (alias.replace(b'version:', b'version: 1 #', 1), 78),
+                               (alias.replace(b'description:', b'description: altered', 1), 78)]:
+            marker.write_bytes(data)
+            self.assertEqual(subprocess.run(command, capture_output=True, check=False).returncode, expected)
+
     def test_tampered_release_fails_closed(self):
         """An extra script, modified license, missing runtime or edited index rejects a copied install."""
         with zipfile.ZipFile(self.archive) as bundle:

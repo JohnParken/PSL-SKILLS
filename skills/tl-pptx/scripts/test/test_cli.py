@@ -313,7 +313,7 @@ class CliRegressionTests(unittest.TestCase):
     def test_attribution_guard_supports_isolated_python(self):
         """The gate accepts a clean install and rejects bytecode in its scripts."""
         with task_directory() as workspace:
-            install_root = workspace / 'installed-skill'
+            install_root = workspace / SCRIPT_ROOT.parent.name
             shutil.copytree(
                 SCRIPT_ROOT.parent, install_root,
                 ignore=shutil.ignore_patterns('__pycache__', 'test', '.venv'),

@@ -1,6 +1,6 @@
 # TL PPTX：完整原生能力迁移与安全入口
 
-Skill 版本：`20261216.0618.1260`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
+Skill 版本：`20261216.1227.4201`。第二阶段离线精简版，已改为独立发行完整性核验；纯离线本地运行、无无头浏览器/视觉渲染预览，开放轻量只读 `inspect`、离线批量 `text-measure`/`svg-check` 预检并清理了未启用的旧 `skia-pathops`/`uharfbuzz` 布尔/轮廓脚本、`sound_sync.py` 及空 `tts_backends/` 目录。本页以仓库根目录为维护基准；运行请读 [SKILL.md](../../skills/tl-pptx/SKILL.md)。
 
 原生编辑可用 `workspace-read` 按预算读取导入 ZIP 内的指定 SVG，用 `workspace-copy` 复制已登记的临时编辑副本，再由 `rebuild` 完成重建和交付。工作区 ZIP、分析 JSON 可作为已登记的临时结果，仅归档最终演示文稿。 [原生编辑入口](../../skills/tl-pptx/references/usage.md)
 
@@ -9,6 +9,8 @@ Skill 版本：`20261216.0618.1260`。第二阶段离线精简版，已改为独
 新建或导出时使用未占用的文件名。即使在同一轮，也不能用同名的新建操作替换已有主文件。
 
 导入、重建与 SVG 校验模块共享类型和默认值，原有模块继续导出这些名称。独立导入回归见 [模块加载测试](../../skills/tl-pptx/scripts/test/test_split_imports.py)。
+
+运行包解压后同步修改目录和标头 name（如 gh-slides）。校验器只将该名称值规范化，目录名须吻合，标头其余字节、正文、来源和代码保持受校验。请保留 LF 换行。
 
 ## 目标和当前能力
 
