@@ -74,6 +74,8 @@ def recovery_action(result):
     if result.get('archive_verified') is True:
         return 'none' if result.get('cleanup_complete') is True else 'inspect_cleanup'
     if not result.get('output_written'):
+        if result.get('reason_code') == 'format_mismatch':
+            return 'inspect_original_format'
         if result.get('business_content_verified') is False:
             return 'inspect_source_and_mapping'
         return 'inspect_business_failure'
@@ -118,9 +120,12 @@ def compact_write_receipt(result):
     if not valid_publication_sha256(published_sha256):
         published_sha256 = None
     receipt = {'status': result.get('status'), 'output': result.get('output')}
-    for key in ('content_summary', 'business_content_verified'):
+    for key in ('content_summary', 'business_content_verified', 'format_preservation'):
         if key in result:
             receipt[key] = result[key]
+    if result.get('status') == 'incomplete' and receipt.get('format_preservation', {}).get('verified'):
+        receipt.pop('format_preservation')
+        receipt['format_verified'] = True
     if result.get('status') in ('incomplete', 'partial') and 'content_summary' in receipt:
         receipt['content_summary'] = {key: receipt['content_summary'][key] for key in ('output_data_rows', 'cleared_cells')}
     notice = result.get('ai_notice')
@@ -468,7 +473,7 @@ def retry_delivery(result, output, protected_inputs, *, expected_sha256):
 
 def write_failure(exc, output):
     """Preserve the stage, publication and cleanup evidence if the publisher raised."""
-    result = {'status': 'failed', 'output_written': False, 'message': str(exc)}
+    result = {'status': 'failed', 'output_written': False, 'message': str(exc), **getattr(exc, 'receipt', {})}
     publication = getattr(exc, 'publication', None)
     if publication is not None:
         result.update(publication)

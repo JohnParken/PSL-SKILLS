@@ -9,6 +9,8 @@ import stat
 from pathlib import Path
 from types import SimpleNamespace
 
+from xlsx_et_selection import verify_selection
+
 MAX_RESULT_BYTES = 16 * 1024 * 1024
 
 
@@ -74,6 +76,15 @@ def source_coverage(result):
             if key in cell_values and original_key in fields and cell_values[key] != fields[original_key]:
                 raise ValueError('Conflicting WPS reading assessment cell values')
         fields['reading_assessment'] = assessment
+    for key in ('value_integrity', 'recovery_summary'):
+        if key in result:
+            if not isinstance(result[key], dict):
+                raise ValueError('Invalid ET coverage details')
+            fields[key] = result[key]
+    recovery = fields.get('recovery_summary', {})
+    if (('remaining_value_risk' in recovery and recovery['remaining_value_risk'] is not fields.get('omissions_affect_cell_values'))
+            or (fields.get('omissions_affect_cell_values') is False and (fields.get('value_integrity') or recovery.get('unlocated_risk')))):
+        raise ValueError('Conflicting ET recovery evidence')
     return fields
 
 
@@ -97,7 +108,7 @@ def load_result(path, address):
     return load_result_bytes(raw, address)
 
 
-def load_result_bytes(raw, address, *, for_creation=False, for_workflow=False):
+def load_result_bytes(raw, address, *, for_creation=False, for_workflow=False, expected_selection=None):
     """Validate an immutable extraction JSON snapshot with the file API's gates."""
     if not isinstance(raw, bytes) or len(raw) > MAX_RESULT_BYTES:
         raise ValueError('WPS JSON result must be bytes within 16 MiB')
@@ -142,6 +153,9 @@ def load_result_bytes(raw, address, *, for_creation=False, for_workflow=False):
     sheets = result.get('sheets')
     if not isinstance(sheets, list) or not 1 <= len(sheets) <= 128:
         raise ValueError('Invalid WPS result sheet list')
+    regions = verify_selection(result, expected_selection)
+    if regions:
+        coverage['verified_regions'] = regions
     cells, merges = {}, {}
     count = 0
     for sheet in sheets:
@@ -205,8 +219,8 @@ def load_result_bytes(raw, address, *, for_creation=False, for_workflow=False):
     safe = _handoff_quality(result, sheets, cells, count) if for_workflow or for_creation else False
     if for_creation:
         if (result['status'] not in ('ok', 'partial') or result.get('partial') is not (result['status'] == 'partial')
-                or result.get('cell_value_coverage') != 'complete_within_declared_sheets'
-                or result.get('omissions_affect_cell_values') is not False
+                or (not regions and (result.get('cell_value_coverage') != 'complete_within_declared_sheets'
+                                     or result.get('omissions_affect_cell_values') is not False))
                 or result.get('cell_count') != count or result.get('omitted_cell_records')
                 or result.get('truncated') or result.get('has_more')):
             raise ValueError('ET creation needs complete, untruncated cells and matching cell_count')
@@ -228,7 +242,7 @@ def load_result_bytes(raw, address, *, for_creation=False, for_workflow=False):
                     or sheet.get('read_status', 'read') != 'read'):
                 raise ValueError('Hidden or unread ET sheets cannot be published as visible data')
     return SimpleNamespace(cells=cells, date1904=result['date_system'] == '1904',
-                           metadata_only=safe, auto_metadata=safe and result.get("cell_count") == count and result.get("partial") is True,
+                           verified_regions=regions, metadata_only=safe, auto_metadata=safe and result.get("cell_count") == count and result.get("partial") is True,
                            wps_merges=merges, wps_input_schema=schema, wps_source_status=result['status'],
                            wps_issues=result.get('issues', []), wps_source_coverage=coverage)
 
@@ -241,6 +255,8 @@ def _metadata_issue(issue):
     if code in ('non_cell_metadata_not_decoded', 'style_metadata_not_interpreted',
                 'workbook_metadata_not_interpreted', 'worksheet_metadata_not_interpreted'):
         return True
+    if code in ('unknown_drawing_object', 'unknown_officeart_atoms', 'drawing_payload_isolated'):
+        return issue.get('cell_value_impact') == 'none_within_stored_values'
     samples = issue.get('samples')
     if (not isinstance(samples, list) or not samples or type(issue.get('count')) is not int
             or issue['count'] != len(samples) or not all(isinstance(item, dict) for item in samples)):
@@ -254,6 +270,23 @@ def _metadata_issue(issue):
     if code == 'unrelated_package_part_not_read':
         return all(item.get('part') in ('docProps/core.xml', 'docProps/app.xml', 'xl/theme/theme1.xml') for item in samples)
     return False
+
+
+def _accepted_metadata(issues, result):
+    if not isinstance(issues, list) or not issues or not all(isinstance(item, dict) for item in issues):
+        return False
+    isolated = set()
+    if result.get('schema_version') == 'biff8_readonly_v1' and result.get('recovery_summary', {}).get('remaining_value_risk') is False:
+        isolated = {(item['sheet'], item['record_offset']) for item in issues
+                    if item.get('code') == 'drawing_payload_isolated' and _metadata_issue(item)
+                    and isinstance(item.get('sheet'), str) and type(item.get('record_offset')) is int}
+    for item in issues:
+        if _metadata_issue(item):
+            continue
+        if (item.get('code') != 'drawing_frame_invalid' or not isinstance(item.get('sheet'), str)
+                or type(item.get('record_offset')) is not int or (item['sheet'], item['record_offset']) not in isolated):
+            return False
+    return True
 
 
 def _handoff_quality(result, sheets, cells, count):
@@ -273,7 +306,7 @@ def _handoff_quality(result, sheets, cells, count):
     return (not legacy and result.get('status') == 'partial' and result.get('issues_truncated') is False
             and result.get('cell_value_coverage') == 'complete_within_declared_sheets'
             and result.get('omissions_affect_cell_values') is False
-            and isinstance(issues, list) and bool(issues) and all(_metadata_issue(item) for item in issues)
+            and _accepted_metadata(issues, result)
             and not any(cell['type'] == 'e' or cell.get('text_truncated')
                         or ('formula' in cell and (cell['value'] is None or cell.get('cache_status') != 'unverified'))
                         for sheet in cells.values() for cell in sheet.values()))

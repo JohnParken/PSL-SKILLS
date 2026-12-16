@@ -128,3 +128,5 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - 省略 `--audit` 时照常校验、重算和回读工作簿。`audit_written=false`，`final_deliverables` 仅列 XLSX。传入 `--audit AUDIT.json` 时，审计文件写盘并回读后返回 `audit_written=true`，两份文件均列入交付清单。
 - 一次性按回执 `final_deliverables` 归档并写入当前 `questionId` 台账。全部核验且 `same_turn_edit_ready=true` 时，可用原回执摘要和 `--continue-edit "填报结果.xlsx" "<sha256>"` 同轮续改。
 - 独立交接用 `et_cli.py run 来源.et --profile full --output-temp 来源.json`，inspect、plan 中使用 JSON 路径和摘要，不加 et_transfer。最后一次消费时给 --apply-plan 加 `--cleanup-manifest 清单名`（每份分别指定）。若中止或未清理，使用原 ET 入口 `run --cleanup 清单名` 并核对结果。不得认领普通 --output 或附件。
+
+原件范围核验仅用于 `et_transfer=true` 的受信任配对调用。声明区域中未核实的值仍阻断通用计划。简式汇总限定首行表头及明确物理键列、指标列时，可排除无关列缺口。显式 `accept_partial=false` 维持拒绝。回执区分区域核验和纯元数据提示。

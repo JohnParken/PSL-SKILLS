@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from xlsx_analysis import region, validate_query, matches, is_blank
+from xlsx_analysis import region, validate_query, matches, is_blank, config_value
 from xlsx_headers import resolve_column
 from stdlib_xlsx import read_spec
 
@@ -46,8 +46,8 @@ def validate_config(config, columns, schema=None):
     seen = set()
     resolved_sorting = []
     for item in sorting:
-        if not isinstance(item, dict) or set(item) - {'column', 'descending', 'blanks'}:
-            raise ValueError('Sort entries require column and optional descending/blanks')
+        if not isinstance(item, dict) or set(item) - {'column', 'descending', 'blanks', 'custom_order'}:
+            raise ValueError('Sort entries require column and optional descending/blanks/custom_order')
         item = dict(item)
         column = resolve_column(item.get('column'), columns, schema)
         item['column'] = column
@@ -60,11 +60,35 @@ def validate_config(config, columns, schema=None):
     return filters, deduplicate, resolved_sorting
 
 
-def select_rows(source, sheet, config, cell_range=None, header=True, formulas='reject',
-                header_rows=None, header_exclude=(), include_spanning_headings=False):
-    columns, headers, rows, metadata = region(source, sheet, cell_range, header, formulas,
-                                                header_rows, header_exclude, include_spanning_headings)
-    filters, deduplicate, sorting = validate_config(config, columns, metadata.get('header_schema'))
+def sorted_rows(selected, columns, sorting):
+    """Return the stable typed order shared by analysis and workbook delivery."""
+    # Reversed stable passes implement multi-column ordering. Blank placement is
+    # independent of ascending/descending and preserves earlier tie order.
+    for item in reversed(sorting):
+        index = columns.index(item['column'])
+        blanks, values = [], []
+        for record in selected:
+            (blanks if is_blank(record[1][index]) else values).append(record)
+        descending = item.get('descending', False)
+        if 'custom_order' in item:
+            order = item['custom_order']
+            if not isinstance(order, list) or not 1 <= len(order) <= 1024:
+                raise ValueError('custom_order needs 1..1024 distinct nonblank scalars')
+            priority = {config_value(value): rank for rank, value in enumerate(order)}
+            if len(priority) != len(order) or any(is_blank(key) for key in priority):
+                raise ValueError('Duplicate or blank custom_order entry')
+            if any(record[1][index] not in priority for record in values):
+                raise ValueError('Unexpected value outside custom_order in column ' + item['column'])
+            values.sort(key=lambda record, ranks=priority, col=index: ranks[record[1][col]], reverse=descending)
+        else:
+            values.sort(key=lambda record, col=index: (TYPE_ORDER[record[1][col][0]], record[1][col][1]), reverse=descending)
+        selected = blanks + values if item.get('blanks', 'last') == 'first' else values + blanks
+    return selected
+
+
+def select_records(rows, columns, config, schema=None):
+    """Apply the public typed row query to already-read physical worksheet rows."""
+    filters, deduplicate, sorting = validate_config(config, columns, schema)
     selected = [(number, row) for number, row in rows if matches(row, filters)]
     filtered_count = len(selected)
     duplicate_groups = 0
@@ -85,23 +109,27 @@ def select_rows(source, sheet, config, cell_range=None, header=True, formulas='r
                     chosen[marker] = record[0]
             selected = [record for record in selected if chosen[key(record)] == record[0]]
     removed = filtered_count - len(selected)
-    # Reversed stable passes implement multi-column ordering. Blank placement is
-    # independent of ascending/descending and preserves earlier tie order.
-    for item in reversed(sorting):
-        index = columns.index(item['column'])
-        blanks, values = [], []
-        for record in selected:
-            (blanks if is_blank(record[1][index]) else values).append(record)
-        values.sort(key=lambda record: (TYPE_ORDER[record[1][index][0]], record[1][index][1]),
-                    reverse=item.get('descending', False))
-        selected = blanks + values if item.get('blanks', 'last') == 'first' else values + blanks
+    selected = sorted_rows(selected, columns, sorting)
+    diagnostics = {
+        'filtered_out_rows': len(rows) - filtered_count,
+        'removed_duplicate_rows': removed,
+        'duplicate_key_groups': duplicate_groups,
+        'output_rows': len(selected),
+        'sort_type_order': list(TYPE_ORDER),
+    }
+    return selected, diagnostics
+
+
+def select_rows(source, sheet, config, cell_range=None, header=True, formulas='reject',
+                header_rows=None, header_exclude=(), include_spanning_headings=False):
+    columns, headers, rows, metadata = region(source, sheet, cell_range, header, formulas,
+                                                header_rows, header_exclude, include_spanning_headings)
+    selected, diagnostics = select_records(rows, columns, config, metadata.get('header_schema'))
     def encode(item):
         return {'type': item[0], 'value': item[1]}
     return {'status': 'selected', **metadata, 'requested_query': config, 'columns': columns,
             'headers': None if headers is None else [encode(item) for item in headers],
-            'filtered_out_rows': len(rows)-filtered_count, 'removed_duplicate_rows': removed,
-            'duplicate_key_groups': duplicate_groups, 'output_rows': len(selected),
-            'sort_type_order': list(TYPE_ORDER),
+            **diagnostics,
             'rows': [{'source_row': number, 'cells': [encode(item) for item in values]}
                      for number, values in selected]}
 

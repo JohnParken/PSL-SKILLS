@@ -193,7 +193,7 @@ class Workbook:
         return book
 
     @classmethod
-    def _load_archive(cls, source):
+    def _load_archive(cls, source, **options):
         with zipfile.ZipFile(source) as archive:
             infos = archive.infolist()
             if len(infos) > MAX_MEMBERS or sum(i.file_size for i in infos) > MAX_BYTES:
@@ -206,7 +206,14 @@ class Workbook:
             if any(n.startswith("_xmlsignatures/") for n in names):
                 raise ValueError("Signed workbooks are not supported for this workflow")
             parts = {i.filename: archive.read(i) for i in infos}
-        return cls(parts, {i.filename: i for i in infos})
+        book = cls(parts, {i.filename: i for i in infos}, **options)
+        # Store references to immutable ZIP payloads, never the live mutable XML documents.
+        book.original_parts = parts.copy()
+        book.original_sheets = book.sheets.copy()
+        book.requested_styles = {}
+        book.requested_formats = {}
+        book.inherited_cells = set()
+        return book
 
     @classmethod
     def create(cls, spec, appearance=None, *, column_widths=None, date1904=False):
@@ -316,7 +323,11 @@ class Workbook:
             part = relation_target("xl/workbook.xml", rel.get("Target", ""))
             self.sheets[name] = part
             sheet_cells = {}
-            for cell in xml(self.parts[part]).findall(NS + "sheetData/" + NS + "row/" + NS + "c"):
+            tree = xml(self.parts[part])
+            for row in tree.findall(NS + "sheetData/" + NS + "row"):
+                if row.get("r") is not None and any(len(c) and address(c.get("r", ""))[0] != int(row.get("r")) for c in row.findall(NS + "c")):
+                    raise ValueError("Conflicting row coordinates: " + name)
+            for cell in tree.findall(NS + "sheetData/" + NS + "row/" + NS + "c"):
                 ref = cell.get("r", "").upper()
                 address(ref)
                 if ref in sheet_cells:
@@ -477,9 +488,13 @@ class Workbook:
         if tracking_edit:
             self._edit_status = "patch_failed"
         indexes = {}
+        styles = None
         sheets = validate_spec(spec, allow_charts=_allow_charts)
         from xlsx_content_guard import remember
         remember(self, sheets, tracking_edit)
+        if tracking_edit and hasattr(self, 'original_parts'):
+            from xlsx_format_guard import prepare_patch
+            prepare_patch(self, sheets)
         if preserve_caches:
             for item in sheets:
                 cells = self.cells.get(item["name"], {})
@@ -533,7 +548,8 @@ class Workbook:
                 doc, node = self._write_cell_node(sheet, ref, indexes)
                 if "style" in entry:
                     style = entry["style"]
-                    styles = xml(self.parts["xl/styles.xml"]).find(NS + "cellXfs")
+                    if styles is None:
+                        styles = xml(self.parts["xl/styles.xml"]).find(NS + "cellXfs")
                     if styles is None or type(style) is not int or not 0 <= style < len(styles):
                         raise ValueError("Invalid style index")
                     node.setAttribute("s", str(style))
@@ -803,13 +819,19 @@ class Workbook:
             verify_serialized_notice(serialized, notice_receipt)
         content = {}
         guarded = hasattr(self, 'content_targets') and (notice_options is not None or getattr(self, 'content_policy', None))
-        if guarded or verify_content is not None:
+        original = hasattr(self, 'original_parts') and (notice_options is not None or self.requires_edit_delivery)
+        if guarded or verify_content is not None or original:
             candidate = Workbook.from_bytes(serialized, path)
+            if original:
+                from xlsx_format_guard import verify_format
+                content['format_preservation'] = verify_format(self, candidate, notice_receipt)
             if verify_content is not None:
                 verify_content(candidate, notice_receipt)
             if guarded:
                 from xlsx_content_guard import verify
-                content = verify(self, candidate, getattr(self, 'content_policy', {}), mapped=getattr(self, 'mapped_content', False))
+                content.update(verify(self, candidate, getattr(self, 'content_policy', {}), mapped=getattr(self, 'mapped_content', False)))
+        if not original and notice_options is not None:
+            content['format_preservation'] = {'required': False, 'mode': 'new_workbook'}
         self.publication = publish_output_bytes(path, serialized, replace_owned=True)
         self.publication.update(content)
         if notice_receipt is not None:

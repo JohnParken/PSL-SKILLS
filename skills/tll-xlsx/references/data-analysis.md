@@ -46,7 +46,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_match.py\" left.xlsx right.xlsx --query match_query.json")
 ```
 
-- `xlsx_rows.py`：按 `filters`、`deduplicate_by`（保留首行并统计重复行号）、`sort_by`（`[{"column": "C", "order": "desc", "nulls": "last"}]`，稳定排序）与 `limit` 输出保留原始物理行号的类型化行 JSON。
+- `xlsx_rows.py` 仅读，依次筛选、去重、稳定排序，输出带原始物理行号的类型化行 JSON。查询示例 `{"filters":[{"column":"B","op":"gt","value":0}],"deduplicate":{"columns":["A"],"keep":"first"},"sort":[{"column":"C","descending":true,"blanks":"last"}]}`。三个字段均可省略，keep 可选 first、last、unique。排序默认升序，空值默认最后，可用 `"blanks":"first"`。自定义顺序用 `"custom_order":["高","中","低"]`，须覆盖全部非空值。此 JSON 不含完整样式。保存已有 XLSX 时把查询条件交回原文件，用 `--rows` 或 `--sort`，禁止用 JSON 重建。见 `<skill-root>/references/write-and-edit.md#已有-xlsx-整行排序`。
 - `xlsx_match.py`：对左右两份工作簿（或 ET 提取 JSON）的指定表/范围按复合键 `keys`（`[{"left": "A", "right": "A"}]`）与预期基数 `cardinality`（`one_to_one`、`many_to_one`、`one_to_many`）做精确匹配诊断，输出匹配数、左右未匹配键、空键与重复键报告，以及可选数值核对 `compare_columns` 差异，不做模糊文本匹配或多对多笛卡尔积。
 
 ## 多级合并表头发现与重建

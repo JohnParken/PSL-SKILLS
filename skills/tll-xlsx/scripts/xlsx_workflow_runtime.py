@@ -298,7 +298,7 @@ def bounded_result(result, limit=24000, *, max_bytes=None):
         'output_written', 'audit_written', 'ai_notice', 'same_turn_edit_ready', 'delivery_incomplete',
         'delivery_batch_status', 'final_deliverables', 'cleanup', 'cleanup_complete',
         *ARCHIVE_RECEIPT_FIELDS, ARCHIVE_DIAGNOSTIC_FIELD,
-        'write_count', 'warning_count', 'source_partial_count', 'accepted_metadata_only', 'business_content_verified',
+        'write_count', 'warning_count', 'source_partial_count', 'verified_region_count', 'accepted_metadata_only', 'business_content_verified', 'format_preservation',
         'lookup_count', 'check_count', 'checks_failed', 'checks_unassessed',
         'complete_data_for_computation', 'error_type', 'check_kind', 'artifact_validation', 'task_writable',
     )
@@ -371,6 +371,13 @@ class WorkflowBackend:
         self.math = math_ops
         self.formula = formula
         self.skill_name = public_name(Path(__file__).resolve().parents[1])
+
+    def load_et_selection(self, path, raw, digest, request):
+        """Validate one exact original region, independent of other uses of this workbook."""
+        from xlsx_et_batch import _extract
+        requests = [request]
+        data = _extract(raw, path, requests)
+        return self.wps.load_result_bytes(data, self.xlsx.address, for_workflow=True, expected_selection=(digest, requests))
 
     def load_et(self, path, raw):
         """Use the paired provider without ever publishing a temporary data file."""

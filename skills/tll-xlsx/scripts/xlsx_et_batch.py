@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Paired ET provider, single-snapshot plans and independent workbook receipts."""
 from decimal import Decimal
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -12,13 +13,14 @@ from stdlib_xlsx import address
 from xlsx_delivery import unused_output, compact_write_receipt
 from xlsx_et_create import publish_values, _entry
 from xlsx_et_plan import project
+from xlsx_et_selection import plan_selection
 from xlsx_provider import resolve_et
 from xlsx_content_guard import ContentError
 from xlsx_workflow_runtime import snapshot
 from xlsx_wps_result import MAX_RESULT_BYTES, load_result_bytes
 
 
-def _extract(raw, filename):
+def _extract(raw, filename, requests=None):
     """Use only the declared pair in the trusted Skill installation, never task or environment paths."""
     entry = resolve_et(Path(__file__).resolve().parents[2])
     spec = importlib.util.spec_from_file_location('psl_et_provider', entry)
@@ -28,6 +30,12 @@ def _extract(raw, filename):
         spec.loader.exec_module(provider)
         if getattr(provider, 'ET_TRANSFER_VERSION', None) != 1 or not callable(getattr(provider, 'transfer_values', None)):
             raise ValueError('ET transfer v1 required')
+        version = getattr(provider, 'ET_SELECTION_VERSION', None)
+        if requests and type(version) is int and version == 1 and callable(getattr(provider, 'transfer_selected_values', None)):
+            filter_version = getattr(provider, 'ET_FILTER_VERSION', None)
+            if any('filters' in item for item in requests) and (type(filter_version) is not int or filter_version != 1):
+                return provider.transfer_values(raw, filename, MAX_RESULT_BYTES)
+            return provider.transfer_selected_values(raw, filename, MAX_RESULT_BYTES, requests)
         return provider.transfer_values(raw, filename, MAX_RESULT_BYTES)
     finally:
         sys.path[:] = previous
@@ -56,10 +64,35 @@ def _input(args):
             raise ValueError('Expected distinct XLSX filenames')
         unused_output(name, [path])
         names.append(name.casefold())
-    source, digest = read_source(args, filename)
-    dimensions = _join_sources(args, source, filename, [] if args.from_et else plan.get('lookups', []))
+    joins = [] if args.from_et else plan.get('lookups', [])
+    requests = None if args.from_et else plan_selection(outputs, joins, filename)
+    if requests and not joins and len(outputs) == 1 and 'sheets' not in outputs[0] and outputs[0].get('filters'):
+        clauses = []
+        for test in outputs[0]['filters']:
+            value = test.get('value')
+            if type(value) in (Decimal, int):
+                value = {'decimal': str(value)}
+            clauses.append([test.get('column'), test.get('op'), value])
+        requests[0]['filters'] = clauses
+    source, digest = read_source(args, filename, requests)
+    if requests and 'filters' in requests[0] and source.verified_regions:
+        _recheck_exclusions(source, requests[0]['sheet'], outputs[0]['filters'])
+    dimensions = _join_sources(args, source, filename, joins)
     source.dimension_inputs = dimensions
     return source, filename, digest, outputs
+
+
+def _recheck_exclusions(source, sheet, filters):
+    from xlsx_et_plan import _filters, _matches, _table
+    proof = source.verified_regions[0]
+    if 'excluded_sha256' not in proof:
+        return
+    headers, rows = _table(source.cells[sheet])
+    conditions = _filters(filters, headers)
+    excluded = sorted(index for index, row in rows.items() if not _matches(row, conditions))
+    digest = hashlib.sha256(json.dumps(excluded).encode()).hexdigest()
+    if proof['excluded_sha256'] != digest or proof.get('excluded_rows') != len(excluded):
+        raise ValueError('ET filter exclusions disagree with the requested calculation')
 
 
 def _source_path(filename):
@@ -68,15 +101,15 @@ def _source_path(filename):
     return validate_input_path(Path(filename))
 
 
-def read_source(args, filename):
+def read_source(args, filename, requests=None):
     """Share provider, coverage, precision and cache gates with template edits."""
     _source_path(filename)
     raw, digest = snapshot(filename)
     if args.expected_sha256 is not None and digest != args.expected_sha256:
         raise ValueError('ET source SHA-256 mismatch')
-    raw = _extract(raw, filename)
-    source = load_result_bytes(raw, address, for_creation=True)
-    if source.wps_source_status == 'partial' and not (source.auto_metadata or args.accept_metadata_partial):
+    raw = _extract(raw, filename, requests) if requests else _extract(raw, filename)
+    source = load_result_bytes(raw, address, for_creation=True, expected_selection=(digest, requests))
+    if source.wps_source_status == 'partial' and not (source.auto_metadata or source.verified_regions or args.accept_metadata_partial):
         raise ValueError('Run et_cli.py run <source> --profile full --summary. Only for complete values and permitted metadata gaps, retry with --accept-metadata-partial')
     for cells in source.cells.values():
         for cell in cells.values():
@@ -191,12 +224,17 @@ def _join_sources(args, source, filename, specs):
         else:
             options = copy(args)
             options.expected_sha256 = spec.get('sha256')
-            other, digest = read_source(options, path)
+            if not isinstance(spec['on'], dict) or not isinstance(spec['select'], dict):
+                raise ValueError('Expected ET lookup mappings')
+            requests = [{'sheet': spec['dimension'], 'headers': list(spec['on'].values()) + list(spec['select'])}]
+            other, digest = read_source(options, path, requests)
             if inputs.setdefault(path, digest) != digest:
                 raise ValueError('Dimension changed during lookup')
             if source.date1904 != other.date1904:
                 raise ValueError('Inconsistent workbook date systems')
-            if other.wps_source_status != 'ok' and not other.auto_metadata:
+            if other.verified_regions:
+                source.verified_regions = [*(source.verified_regions or []), *[dict(region, dimension_sha256=digest, source_status=other.wps_source_status) for region in other.verified_regions]]
+            if other.wps_source_status != 'ok' and not (other.auto_metadata or other.verified_regions):
                 raise ValueError('Incomplete dimension source')
         _join_sheet(source, other, spec)
     return inputs

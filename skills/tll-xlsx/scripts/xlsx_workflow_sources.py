@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Workflow source selection and multi-source combination helpers."""
 
+from pathlib import Path
+
 from tabular_result_input import diagnostic_name
 from xlsx_workflow_quality import period_coverage
 from xlsx_workflow_runtime import MAX_WRITES, WorkflowError, fields, require, require_readable_region, text_field
@@ -56,10 +58,26 @@ def source_table(self, name, spec):
         text_field(spec[key], key)
     require(spec['repeated_keys'] in ('reject', 'aggregate'), 'repeated_keys must be reject or aggregate')
     require(type(spec.get('accept_partial', False)) is bool, 'accept_partial must be boolean')
-    book = self.load(spec)
+    if spec.get('et_transfer') is True and hasattr(self.api, 'load_et_selection'):
+        path = spec['path']
+        require(Path(path).suffix.lower() in ('.et', '.ett') and Path(path).name == path, 'Expected a bare ET/ETT source')
+        raw, digest = self.source_snapshot(spec)
+        request = {'sheet': spec['sheet'], 'range': spec['range']}
+        if name in self.sum_fields:
+            request['physical'] = self.sum_fields[name]
+        identity = (path, spec['sheet'], spec['range'], tuple(request.get('physical', [])))
+        book = self.books.get(path) or self.books.get(identity)
+        if book is None:
+            book = self.api.load_et_selection(path, raw, digest, request)
+            self.books[identity if getattr(book, 'verified_regions', None) else path] = book
+    else:
+        book = self.load(spec)
     if spec.get('formulas') == 'calculate' and self.api.is_native(book):
         book = self.api.open_snapshot(self.snapshots[spec['path']][0], spec['path'])
-    if getattr(book, 'wps_source_status', 'ok') != 'ok':
+    if getattr(book, 'verified_regions', None):
+        require(book.wps_source_status == 'ok' or spec.get('accept_partial', True), 'ET source is partial outside the verified selection')
+        self.verified_regions.extend(dict(region, source_status=book.wps_source_status, source=name) for region in book.verified_regions)
+    elif getattr(book, 'wps_source_status', 'ok') != 'ok':
         diagnostic = {
             'source': name,
             'source_status': book.wps_source_status,

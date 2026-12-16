@@ -29,7 +29,8 @@ def capabilities(interface_version=3):
     return {'protocol': PROTOCOL, 'interface_version': interface_version, 'supported_interface_versions': [2, 3],
             'publish_auto_delivery': interface_version == 3, 'publish_requires_notice': interface_version == 3,
             'delivery_filename_only': True, 'skill': public_name(Path(__file__).resolve().parents[1]),
-            'business_content_guard': 1, 'et_plan': 2, 'et_transfer_required': 1, 'strict_delivery_default': True,
+            'format_preservation': 1, 'native_rows': 1, 'sort_rows': 1,
+            'business_content_guard': 1, 'et_plan': 2, 'et_transfer_required': 1, 'et_selection_optional': 1, 'strict_delivery_default': True,
             'from_et': 1, 'from_et_edit': 1, 'et_report': 1, 'workflow_et_transfer': 1, 'from_compute': 1,
             'et_report_ops': 1, 'compute_fill': 1, 'metric_unit': 1, 'pivot_result': 1, 'et_sum_fill': 1, 'et_lookup': 1, 'require_delivery_exit_code': 4,
             'delivery_expected_sha256': True, 'delivery_requires_publication_sha256': True,
@@ -198,6 +199,7 @@ class Session:
             return evaluate(p['bindings'])
         if operation == 'patch':
             book = self.book(p['handle'])
+            book.extend_columns = True
             book.patch(p['spec'])
             return self.view(book)
         if operation == 'calculate':

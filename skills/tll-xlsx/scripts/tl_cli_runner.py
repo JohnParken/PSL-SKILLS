@@ -178,25 +178,35 @@ def _handle_read(args, parser, core, cache):
     else:
         try:
             content = existing[1] if existing else extract_workbook_content(data, args.input, visible_only=args.visible_only)
-        except ValueError as exc:
-            if ('Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)) or args.all_content:
+        except (ValueError, IndexError, KeyError, ET.ParseError, InvalidOperation) as exc:
+            if (args.summary and 'DTD/entity' not in str(exc) and 'Merged cell area exceeds' not in str(exc)
+                    and 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)):
+                from xlsx_scope import recover_directory
+                return recover_directory(data, args, summary_args, max_chars, max_bytes)
+            if (args.sheet and args.cell_range and not (args.visible_only or caching)
+                    and 'DTD/entity' not in str(exc) and 'Merged cell area exceeds' not in str(exc)
+                    and 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)):
+                from xlsx_scope import recover_content
+                content = recover_content(data, args.input, args.sheet, args.cell_range)
+            elif ('Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)) or args.all_content:
                 raise
-            from tl_streaming_read import streaming_read_sheet_page, streaming_summary
-            if args.summary:
-                return streaming_summary(data, args.input, sheet=args.sheet, cursor=args.cursor,
-                                         continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes,
-                                         preview_rows=preview_rows, visible_only=args.visible_only)
-            page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
-            cont_args = build_continuation_arguments(
-                sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
-                max_chars=max_chars, max_bytes=max_bytes, visible_only=args.visible_only,
-                cell_layout=cell_layout,
-            ) + ['--streaming']
-            return streaming_read_sheet_page(
-                data, args.input, sheet=args.sheet, cell_range=args.cell_range,
-                page_size=page_size, cursor=args.cursor, max_chars=max_chars, max_bytes=max_bytes,
-                cell_layout=cell_layout, candidate_visible_only=args.visible_only, continuation_args=cont_args,
-            )
+            else:
+                from tl_streaming_read import streaming_read_sheet_page, streaming_summary
+                if args.summary:
+                    return streaming_summary(data, args.input, sheet=args.sheet, cursor=args.cursor,
+                                             continuation_args=[*summary_args, '--streaming'], max_chars=max_chars, max_bytes=max_bytes,
+                                             preview_rows=preview_rows, visible_only=args.visible_only)
+                page_size = DEFAULT_PAGE_SIZE if args.page_size is None else args.page_size
+                cont_args = build_continuation_arguments(
+                    sheet=args.sheet, cell_range=args.cell_range, page_size=page_size,
+                    max_chars=max_chars, max_bytes=max_bytes, visible_only=args.visible_only,
+                    cell_layout=cell_layout,
+                ) + ['--streaming']
+                return streaming_read_sheet_page(
+                    data, args.input, sheet=args.sheet, cell_range=args.cell_range,
+                    page_size=page_size, cursor=args.cursor, max_chars=max_chars, max_bytes=max_bytes,
+                    cell_layout=cell_layout, candidate_visible_only=args.visible_only, continuation_args=cont_args,
+                )
         parse_options = None
 
     if args.all_content:
@@ -504,7 +514,18 @@ def _run_validated(core, args, parser, cache):
                 raise ValueError('--allow-clear requires an edit')
             preserve_caches = args.command == 'edit' and args.preserve_caches
             preserve_special_caches = args.command == 'edit' and args.allow_shared_formulas
-            if args.command == 'edit':
+            sort_check = None
+            if args.command == 'edit' and isinstance(spec_data, dict) and spec_data.keys() & {'sort_rows', 'select_rows'}:
+                from xlsx_sort import sort_workbook
+                if not args.input.lower().endswith('.xlsx'):
+                    raise ValueError('Sort requires an existing .xlsx workbook')
+                if len(spec_data) != 1 or preserve_caches or preserve_special_caches:
+                    raise ValueError('Use sort_rows or select_rows alone with full recalculation')
+                select = 'select_rows' in spec_data
+                sort_check = sort_workbook(book, spec_data['select_rows' if select else 'sort_rows'], select=select)
+                book.format_rows = (sort_check.sheet, sort_check.mapping)
+            elif args.command == 'edit':
+                book.extend_columns = True
                 book.patch(spec_data, allow_shared_formulas=preserve_special_caches, preserve_caches=preserve_caches)
             if preserve_caches:
                 result = {'status': 'edited', 'calculation_status': 'not_run',
@@ -517,9 +538,13 @@ def _run_validated(core, args, parser, cache):
                 result['input_warnings'] = book.input_warnings
             if getattr(book, 'appearance_report', None) is not None:
                 result['appearance'] = book.appearance_report
+            if sort_check and result['status'] != 'calculated_subset':
+                raise ValueError('Sort requires successful formula recalculation after moving rows')
             if result['status'] != 'failed':
                 result['sha256'] = book._save_for_delivery(
-                    args.output, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell)
+                    args.output, ai_notice=args.ai_notice, ai_notice_cell=args.ai_notice_cell, verify_content=sort_check)
+                if sort_check:
+                    result.update(business_content_verified=True, content_summary=sort_check.summary)
                 result.update(book.publication)
                 if getattr(book, 'ai_notice_result', None) is not None:
                     result['ai_notice'] = book.ai_notice_result

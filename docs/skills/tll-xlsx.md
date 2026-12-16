@@ -1,10 +1,16 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX Skill
 
-ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
+ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。ET 与原生 XLSX 使用同一指标质量判断。原生 compute 按表和选区核对地址、重复值、共享字符串及缓存，隔离未使用的工作表和附属对象，普通范围读取可退回仅恢复保存值的部分结果。支持显式中文金额、期间、编号转换、可见行、合并文本、汇总行策略和选区内有限重算。详见[业务统计与恢复](../../skills/tll-xlsx/references/compute-query.md)。原件编辑不使用恢复结果。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
-本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261216.1227.4201`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261216.2256.1479`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
+
+处理已有 Excel 默认以原件或指定目标模板为底稿，即使用户说“生成新文件”也走副本编辑。改值、补列、续改、重算和模板填报共用发布前格式检查，核对原工作表布局、行列属性、样式定义及逐格样式。排序和筛选按原行号追踪样式。检查失败时停止发布。单独的新报表使用新布局，不能代替原表副本。只读行 JSON 不含完整格式。
+
+筛选、去重、删除指定行和按条件分别另存用 `--rows 原表.xlsx --output 明细.xlsx`。缩减行数限安全的平面明细，保留其他工作表，不能用作隐私脱敏。详见[格式保护和行操作](../../skills/tll-xlsx/references/write-and-edit.md#发布前内容校验)。
+
+已有 XLSX 可用 `run_xlsx_task.py --ai-notice --sort 原表.xlsx --output 排序.xlsx` 按表头或列字母稳定排序，保留整行样式及行高。排序前后重算支持的公式，发布前按来源行核验。合并明细、隐藏行或不能安全重算时停止。参考[排序计划和保护范围](../../skills/tll-xlsx/references/write-and-edit.md#已有-xlsx-整行排序)。
 
 模板填报使用同一 `--apply-plan` 入口。默认交付 XLSX，只有传入 `--audit AUDIT.json` 时才额外交付审计文件。参见 [计划契约](../../skills/tll-xlsx/references/plan-contract.md)。
 
@@ -25,6 +31,17 @@ ET 按键回填默认拒绝缺失源值；业务明确允许时可选择跳过�
 直接累计支持从单张 ET 按编号汇总一列增量并加到原模板余额，须显式使用 `group_sum` 和 `add_values`。单项求和换算可按来源列名或投影列名指定，始终校验原表头单位。多指标统计走 ET compute 交接。
 
 直接交接只检查同一受信任只读安装根的直属项（上限 256）。通过稳定能力声明发现唯一 ET 提供方，拒绝冲突和不兼容声明。旧版无声明只兼容原名 et。公开名称取自实际入口，内部缓存协议不改。
+
+
+## ET 统计范围与结果交接
+
+ET compute 对事实表按原始行号和已编译筛选条件核验各指标。全局与指标条件无法确认时保留风险，透视轴另行判断。物理行数、业务键完整行数、必填项质量分别报告。显式选列可隔离无关错误值，计算文件按摘要和完整性证据交接。复杂筛选优先用 compute。参见[大文件按需读取与流式统计设计](../maintenance/et/streaming-design-20261216.md)。
+
+## ET 保存值与图形说明的交接
+
+ET 与 XLSX 配对支持按原件核实范围。对 BIFF8/OOXML 原件，`--et-plan` 显式选列或汇总须核验完整首行表头、明细行范围、筛选、关联键、维表取值、分组和指标。按表头精确匹配。仅在未选列有值的行或无法排除漏行时拒绝。直接回填 `--from-et-edit` 核验键和映射列。通用模板计划核验声明矩形，`et_sum_fill_v1` 使用首行表头和明确物理列时可核验键与指标。核对 `et_transfer.verified_regions` 或计划回执 `verified_regions`，并说明原件仍有缺口。整本复制、隐式全列和旧版提供方仍需完整值覆盖。禁止用元数据确认选项绕过值缺失、隐藏内容、缓存或截断检查。
+
+ET 内容页独立返回 `text_box`，统计读取保存值。缺口索引按表、原因、列合并，最多 65,536 段，超限保护受影响整表。恢复报告提供中文提示，保留原始风险。配对接口为可选的 `ET_SELECTION_VERSION=1`，原完整交接接口继续有效。见[第二阶段读取与交接验收](../maintenance/et/recovery-handoff-20261216.md)。
 
 ## 创建、编辑和模板回填的内容检查
 

@@ -2,6 +2,8 @@
 
 正式写入默认严格交付。业务成功但交付未完成退出 4，保留主文件，不重跑生成。错误、计算不完整和部分完成仍分别检查退出 1、2、3 和回执。核对 `delivery_complete`、`archive_verified` 和 `cleanup_complete`，批量还需逐项核对。按 `recovery_action` 处理，冲突保留双方并停止，宿主配置缺失等恢复后仅用原摘要补归档。禁止原样重复执行。仅旧版非 ET 运行器调用可显式指定 `--legacy-exit` 保留原退出码及精简字段。
 
+能力字段 `sort_rows=1` 表示受控文件入口支持已有 XLSX 按列排序。`native_rows=1` 支持在原表副本中筛选、去重及删除指定行。`format_preservation=1` 表示正式编辑发布前检查原件格式，检查失败停止发布。命令和限制见 `<skill-root>/references/write-and-edit.md#已有-xlsx-整行排序`。该能力由运行器提供，不增加会话操作。
+
 ## 目录
 
 - 入口与操作

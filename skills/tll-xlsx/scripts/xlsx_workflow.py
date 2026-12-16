@@ -54,6 +54,8 @@ class Workflow:
         self.api = backend or WorkflowBackend()
         self.snapshots = {}
         self.books = {}
+        self.sum_fields = {}
+        self.verified_regions = []
         self.metadata_views = {}
         self.warnings = []
         self.source_notices = {}
@@ -329,8 +331,15 @@ class Workflow:
         return dict(schema_version=SCHEMA, sources=sources, metrics=metrics, target=target)
 
     def prepare(self, plan):
+        self.sum_fields = {}
+        self.verified_regions = []
         if isinstance(plan, dict) and plan.get('schema_version') == 'et_sum_fill_v1':
             plan = self._sum_fill(plan)
+            for metric in plan['metrics']:
+                alias = metric['source']
+                columns = [*plan['sources'][alias]['keys'], metric['measure']]
+                if all(isinstance(col, str) and col.isalpha() and col.isascii() and col.isupper() and len(col) <= 3 for col in columns):
+                    self.sum_fields[alias] = columns
         self.warnings = []
         self.source_notices = {}
         fields(plan, ['schema_version', 'sources', 'target', 'metrics'], ['derived', 'lookups', 'checks', 'unions'])
@@ -568,6 +577,8 @@ class Workflow:
         report['accepted_metadata_only'] = bool(self.warnings) and all(
             warning.get('metadata_only') is True for warning in self.warnings
         ) and all(item['failed_count'] == 0 and item['unassessed_count'] == 0 for item in checks)
+        if self.verified_regions:
+            report['verified_regions'] = self.verified_regions
         if unions:
             report['unions'] = list(unions.values())
         require(len(encode(report).encode('utf-8')) <= MAX_REPORT_BYTES, 'Audit exceeds 16 MiB; narrow task')
@@ -621,8 +632,9 @@ class Workflow:
         try:
             written_sha256 = candidate._save_for_delivery(output_path, ai_notice=ai_notice, ai_notice_cell=ai_notice_cell)
             self.publication['output_written'] = True
-            if 'content_summary' in candidate.publication:
-                report['content_summary'] = candidate.publication['content_summary']
+            for key in ('content_summary', 'format_preservation'):
+                if key in candidate.publication:
+                    report[key] = candidate.publication[key]
             require(
                 isinstance(written_sha256, str) and re.fullmatch(r'[0-9a-f]{64}', written_sha256) is not None,
                 'Original publication SHA-256 is missing',
@@ -710,7 +722,7 @@ class Workflow:
             same_turn_edit_ready=bool(delivery.get('same_turn_edit_ready')),
         )
         receipt.update(publication)
-        for key in ('business_content_verified', 'content_summary'):
+        for key in ('business_content_verified', 'content_summary', 'format_preservation'):
             if key in candidate.publication:
                 receipt[key] = candidate.publication[key]
         if 'ai_notice' in report:
@@ -732,6 +744,7 @@ class Workflow:
             'schema_version': 'table_workflow_receipt_v1',
             'status': report['status'],
             'accepted_metadata_only': report['accepted_metadata_only'],
+            **({'verified_region_count': len(report['verified_regions']), 'verified_regions': report['verified_regions']} if report.get('verified_regions') else {}),
             'verification': report['verification'],
             'write_count': len(report['writes']),
             'writes_preview': report['writes'][:10],
@@ -799,13 +812,13 @@ def main(argv=None, *, formal_delivery=False):
             )
         if args.command == 'apply' and not args.verbose:
             keep = {
-                'business_content_verified', 'content_summary',
+                'business_content_verified', 'content_summary', 'format_preservation',
                 'schema_version', 'status', 'verification', 'output', 'sha256', 'audit', 'audit_sha256',
                 'output_written', 'audit_written', 'ai_notice', 'final_deliverables', 'delivery',
                 'delivery_batch_status', 'delivery_incomplete', 'cleanup', 'cleanup_complete', 'business_cleanup_complete',
                 'same_turn_edit_ready', 'write_count', *ARCHIVE_RECEIPT_FIELDS, 'warning_count',
                 ARCHIVE_DIAGNOSTIC_FIELD, 'warnings_preview', 'warnings_omitted',
-                'checks_failed', 'checks_unassessed', 'lookup_count', 'check_count', 'accepted_metadata_only',
+                'checks_failed', 'checks_unassessed', 'lookup_count', 'check_count', 'accepted_metadata_only', 'verified_region_count', 'verified_regions',
             }
             result = {key: value for key, value in result.items() if key in keep}
         if args.command in ('inspect', 'names'):

@@ -182,6 +182,10 @@ def _run_task(specification, *, notice_options=None, exact_copy=False, formal_de
     command_output = validate_delivery_output(command_output)
     if formal_delivery:
         require_delivery_notice(command_output, notice_options)
+    if (script == 'stdlib_xlsx.py' and arguments[0] == 'create'
+            and any(Path(name).suffix.lower() in ('.xlsx', '.xlsm') for name in inputs)):
+        from xlsx_format_guard import FormatError
+        raise FormatError('Creating from declared workbooks would discard their formatting. Use --sort, --rows, --edit or --apply-plan with the original workbook')
     if script == 'stdlib_xlsx.py' and arguments[0] in ('edit', 'calculate'):
         check_edit_source(arguments[1])
     if notice_options is not None:
@@ -293,7 +297,7 @@ def _run_task(specification, *, notice_options=None, exact_copy=False, formal_de
     try:
         with TaskFiles() as task:
             for key, path in paths.items():
-                if script == 'xlsx_workflow.py':
+                if script == 'xlsx_workflow.py' or (isinstance(configs[key], dict) and configs[key].keys() & {'sort_rows', 'select_rows'}):
                     from xlsx_workflow_runtime import encode_plan
                     payload = encode_plan(configs[key]).encode('utf-8')
                 else:
@@ -483,6 +487,11 @@ def _finish_sources(result, plans):
 def _dispatch(args):
     """File handoff never waits for stdin and never reinterprets a plan as cells."""
     from xlsx_content_guard import options, validate
+    row_source = args.sort if args.sort is not None else args.rows
+    if row_source is not None:
+        if args.from_et_edit is not None or args.from_compute is not None or args.preserve_caches or args.legacy_exit or not args.output:
+            raise ValueError('--sort/--rows require --output COPY, strict delivery and recalculation without other data sources')
+        args.edit = row_source
     if args.header_draft:
         if args.create is None or args.legacy_exit or args.from_et_edit is not None:
             raise ValueError('--header-draft requires a strict --create operation')
@@ -522,11 +531,13 @@ def _dispatch(args):
     if len(raw) > MAX_SPEC_BYTES:
         raise ValueError('Task specification exceeds 2 MiB')
     spec = json.loads(raw, object_pairs_hook=_unique_object,
-                      parse_float=Decimal if args.apply_plan is not None else None,
+                      parse_float=Decimal if args.apply_plan is not None or row_source is not None else None,
                       parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
-    if isinstance(spec, dict) and spec.get('script') == 'xlsx_workflow.py' and args.apply_plan is None:
+    if isinstance(spec, dict) and (spec.get('script') == 'xlsx_workflow.py' or spec.keys() & {'sort_rows', 'select_rows'}) and args.apply_plan is None:
         spec = json.loads(raw, object_pairs_hook=_unique_object, parse_float=Decimal,
                           parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonstandard JSON constant')))
+    if row_source is not None:
+        spec = {'sort_rows' if args.sort is not None else 'select_rows': spec}
     if (args.output is None) != (args.edit is None):
         raise ValueError('Specify --edit SOURCE and --output COPY together')
     if (args.edit is not None or args.continue_edit is not None) and isinstance(spec, dict) and 'sheets' not in spec:
@@ -584,6 +595,9 @@ def _dispatch(args):
             arguments.append('--preserve-caches')
         spec = {'arguments': arguments, 'configs': {'patch': spec}}
     if args.create is not None:
+        if isinstance(spec, dict) and (spec.get('status') == 'selected' or spec.keys() & {'sort', 'filters', 'deduplicate', 'delete_rows', 'sort_rows', 'select_rows', 'source'}):
+            from xlsx_format_guard import FormatError
+            raise FormatError('Use --rows SOURCE.xlsx --output COPY.xlsx with the original query or --sort for sorting. Do not recreate rows from JSON')
         if not isinstance(spec, dict) or 'sheets' not in spec or spec.keys() - {'sheets', 'appearance', 'column_widths'}:
             raise ValueError('--create requires a JSON object with sheets and optional appearance or column_widths. For ET use --from-et or --et-plan with the original file')
         if 'appearance' in spec and 'column_widths' in spec:
@@ -619,13 +633,15 @@ def main():
         return compute_main(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--rows', metavar='SOURCE.xlsx', help='Filter, deduplicate, drop or sort complete original rows into --output COPY.xlsx')
+    mode.add_argument('--sort', metavar='SOURCE.xlsx', help='Sort complete rows by a JSON plan on stdin into --output COPY.xlsx')
     mode.add_argument('--edit', metavar='SOURCE', help='Apply stdin patch to a protected input, creating an exact named copy')
-    parser.add_argument('--output', metavar='COPY', help='Required unused exact output filename with --edit')
+    parser.add_argument('--output', metavar='COPY', help='Required unused exact output filename with --edit, --rows or --sort')
     mode.add_argument('--continue-edit', nargs=2, metavar=('WORKBOOK', 'SHA256'),
                       help='Apply the stdin patch to the exact verified workbook from this turn')
     parser.add_argument('--preserve-caches', action='store_true', help='Keep saved formula caches with --edit or --continue-edit')
     mode.add_argument('--create', metavar='OUTPUT.xlsx',
-                        help='Read sheets and optional appearance or column_widths from stdin')
+                        help='New independent workbook only. Use --sort, --rows or --edit to retain an existing workbook')
     mode.add_argument('--from-et', nargs=2, metavar=('SOURCE.et', 'OUTPUT.xlsx'), help='Use the host-installed ET provider in memory')
     parser.add_argument('--from-et-edit', metavar='SOURCE.et', help='Map ET columns into --edit or --continue-edit using a JSON plan on stdin')
     parser.add_argument('--from-compute', metavar='RESULT.json', help='Publish verified tabular groups using --expected-sha256 and --output')
@@ -735,12 +751,13 @@ def main():
         if clean_success or clean_with_issues:
             receipt = compact_write_receipt(result)
             if not strict:
+                receipt.pop('format_preservation', None)
                 receipt.pop('content_summary', None)
                 receipt.pop('business_content_verified', None)
             if strict:
                 for key in ('output_written', 'business_complete', 'delivery_complete', 'retry_archive_only', 'business_content_verified', 'et_transfer',
                             'recovery_action', 'retry_allowed_now', 'task_complete', 'requires_continuation', 'content_status',
-                            'accepted_metadata_only', 'source_cleanup_complete', 'pending_source_manifests', 'next_action'):
+                            'accepted_metadata_only', 'verified_region_count', 'verified_regions', 'source_cleanup_complete', 'pending_source_manifests', 'next_action'):
                     if key in result:
                         receipt[key] = result[key]
             print(json.dumps(receipt, ensure_ascii=False, separators=(',', ':')))

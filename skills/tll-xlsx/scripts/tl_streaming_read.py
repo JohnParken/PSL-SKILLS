@@ -90,6 +90,8 @@ def _stored_rows(data, worksheet_part, min_row, max_row, min_col, max_col):
                         column = 0
                         for cell in node.findall(NS + 'c'):
                             ref = cell.get('r')
+                            if ref is not None and address(ref)[0] != row_number:
+                                raise ValueError('Conflicting row coordinates: '+ref)
                             column = address(ref)[1] if ref is not None else column + 1
                             if column < min_col or (max_col is not None and column > max_col):
                                 continue

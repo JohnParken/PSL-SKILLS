@@ -178,4 +178,8 @@ def publish_values(source, args, filename, output, digest):
                                'unsupported_formats': skipped_formats, 'cached_formulas_unverified': cached,
                                'generated_report_formulas': formula_count,
                                'values': sum(cell['value'] is not None for cells in source.cells.values() for cell in cells.values())})
+    if getattr(source, 'auto_metadata', False) and not getattr(source, 'verified_regions', None):
+        result['et_transfer']['accepted_metadata_only'] = True
+    if getattr(source, 'verified_regions', None):
+        result['et_transfer']['verified_regions'] = source.verified_regions
     return result

@@ -30,7 +30,7 @@
 
 派生结果的 `source_cached_formulas_unverified` 统计整份输入的未验证公式缓存，`cached_formulas_unverified` 只统计直接复制到输出的缓存。汇总后后者可能为零，不能据此认定源公式已经重算。
 
-原件提取限 16 MiB、20 万格。核对 `business_content_verified`、`et_transfer`、`delivery_complete`。仅复制保存值，不复刻合并、图表或公式。仅在业务允许未验证缓存时加 `--use-cached-values` 并说明风险。值缺失或截断时停止。退出 4 保留主件，只恢复未完成的归档或清理。
+原件提取限 16 MiB、20 万格。核对 `business_content_verified`、`et_transfer`、`delivery_complete`。仅复制保存值，不复刻合并、图表或公式。仅在业务允许未验证缓存时加 `--use-cached-values` 并说明风险。所需值缺失或截断时停止。退出 4 保留主件，只恢复未完成的归档或清理。
 
 ### 计划排序、公式与同簿多表
 
@@ -59,6 +59,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice <<'JSON'\n{\"script\":\"xlsx_result_export.py\",\"arguments\":[\"analysis_result.json\",\"统计结果.xlsx\"],\"output\":\"统计结果.xlsx\"}\nJSON\n")
 ```
 
+- 仅供独立静态报表。已有 XLSX 明细处理默认用原件加 `--rows` 或 `--sort`。用户明确要求独立静态行报表时，才在 arguments 中追加 `--data-only`，此时不会继承原工作簿格式。
 - 支持导出 `xlsx_analysis.py`、`xlsx_advanced.py`、`xlsx_rank_share.py`、`xlsx_rows.py`、`xlsx_match.py`、`xlsx_maturity.py` 等已知结果 schema；超过 Excel 15 位有效数字精度的数值自动存为精确文本并附带告警（可用 `--plain` 取消默认可读样式）。
 
 ## 消费 ET/ETT 完整提取 JSON
@@ -80,3 +81,11 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - `--from-compute 数据.json --expected-sha256 摘要 --result-sheet 统计 --output 输出.xlsx` 配合声明参数及原清单。换算加 `--metric-unit 金额 元 万元`，同一指标不能再传 --metric-scale。完整 keyed 或 groups 单键回填另加 `--edit 模板.xlsx`，传 stdin `{"sheet":"统计","target":"台账","key":"编号","columns":{"合计":"余额"}}`。键须唯一且类型相同，覆盖已有值还需授权并加 overwrite=replace_values。按业务键把汇总值加到原有数值使用 overwrite=add_values，原值和增量必须为数值，不能遗漏增量。透视结果仅新建，用 --pivot-result 选择矩阵，列名由列轴与指标组成，交叉缺项留空。
 
 仅在受信任的只读安装根（至多 256 个直属项）内检查相邻提供方声明。目录和 name 保持一致。按 psl.spreadsheet.et 的 spreadsheet.et.transfer v1 识别，旧版无声明仅兼容原 et 目录和名称。遇到同能力冲突、版本不符或来源不可信时停止，不从任务目录或环境变量加载代码。
+
+### 局部值缺口的交接
+
+ET 与 XLSX 配对支持按原件核实范围。对 BIFF8/OOXML 原件，`--et-plan` 显式选列或汇总须核验完整首行表头、明细行范围、筛选、关联键、维表取值、分组和指标。按表头精确匹配。仅在未选列有值的行或无法排除漏行时拒绝。直接回填 `--from-et-edit` 核验键和映射列。通用模板计划核验声明矩形，`et_sum_fill_v1` 使用首行表头和明确物理列时可核验键与指标。核对 `et_transfer.verified_regions` 或计划回执 `verified_regions`，并说明原件仍有缺口。整本复制、隐式全列和旧版提供方仍需完整值覆盖。禁止用元数据确认选项绕过值缺失、隐藏内容、缓存或截断检查。
+
+配对方可选支持 `ET_SELECTION_VERSION=1`。仅接受受信任提供方在本次快照上返回且与请求、原件摘要和返回区域匹配的证据。明确隔离的 BIFF8 图形故障仅在同表同记录、无值风险且诊断未截断时自动识别。计算文件须核验回执摘要和各来源完整性，保留原有公式缓存使用条件。
+
+显式选列可隔离无关 Excel 错误值和公式。全量复制、涉及错误字段的选列或筛选仍受限。单输出、单表、无关联的直接计划可用配对 ET 的筛选接口核验条件列，独立复核排除行集合。多表、多输出或联查按所需列联合核验，存在无关行缺口时先用 ET compute 按条件计算，再通过回执交接。计算文件中 `metric_integrity`、`group_integrity` 和 `pivot_integrity` 如存在须完整。空行维度和空列维度均不能作为透视归属导出。旧结果缺少证据时建议用当前 ET 重算。

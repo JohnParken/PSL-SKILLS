@@ -78,6 +78,7 @@ class EditTests(unittest.TestCase):
     def test_reordered_text_keys_zero_and_archive(self):
         receipt = self.invoke('--require-data', '--min-data-rows', '2')
         self.assertTrue(receipt['delivery_complete'])
+        self.assertTrue(receipt['format_preservation']['verified'])
         self.assertEqual(receipt['content_summary']['matched_rows'], 2)
         self.assertEqual(self.values(), [('002', 12.5, '保留', None), ('001', 0, None, None)])
 

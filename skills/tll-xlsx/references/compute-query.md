@@ -1,5 +1,23 @@
 # 跨工作表统计与文档交接
 
+## 原生业务统计与恢复
+
+单纯回答统计结果时使用 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/run_xlsx_task.py" compute`，以带引号的 heredoc 提交完整 JSON，不传输出路径。最小示例：
+
+```json
+{"schema_version":"tabular_compute_v1","sources":{"f":{"file":"明细.xlsx","sheet":"明细","range":"A1:C501","header_rows":1}},"from":"f","aggregates":{"合计":{"op":"sum","column":"金额"},"笔数":{"op":"count"}}}
+```
+
+- 选区最多 20 万位置，多来源累计数据最多 40 万位置。包资源限制仍适用。仅核对目标表，附表与非单元格对象不作完整性证明。多个独立区域分别指定范围，不将空行分隔的区域自动并表。查看 `recovery_summary.rows.nonempty_row_blocks` 核实连续非空行段。
+- 业务选项放在每个来源内部。例如 `"sources":{"f":{"file":"明细.xlsx","sheet":"明细","range":"A1:C501","header_rows":1,"visible_only":true,"exclude_totals":"机构","business_types":{"金额":"yuan"}}}`。仅一个来源时也接受顶层 business_types、visible_only、exclude_totals、fill_merged，禁止重复设置。
+- 在来源对象 f 内可加 `"business_types":{"金额":"yuan","比例":"percent","日期":"date_cn","期间":"period_cn","机构编号":"identifier"}`，不能对同一字段再设 types。人民币文本单位换算为元，数值按元，百分比数值按比例，期间输出年月或季度文本。单位仅见于标题时须另核实。编号无可靠格式时禁止猜零。
+- 多行表头如 `"header_rows":"2:3"`，按 `贷款 / 余额` 引用。仅确定为维度的纵向合并文本可设 `"fill_merged":["机构"]`。按要求设 `"visible_only":true` 排除已保存隐藏行，隐藏表拒绝，不重放筛选条件。默认含隐藏行。明确排除汇总行才设 `"exclude_totals":"机构"`，仅匹配该列去首尾空格后的合计、小计、总计、汇总、本页小计、本月合计、本年累计，核对排除数和行号。
+- `"formulas":"cached"` 默认使用已保存结果，时效未核实。明确要求重算才设 `"formulas":"calculate"`，仅限当前选区内可支持的公式，不访问外链、跨表或选区外依赖。未能重算的依赖视为未知。用 reject 拒绝所需字段中的公式。
+- 顶层 `"quality":{"business_key":["编号"],"required_fields":["金额"]}` 检查选中行填报情况，不自动去重。空值筛选用 `"where":{"column":"备注","op":"is_blank"}`。未知条件不参与匹配，报告 filter_unknown_rows。count 不指定列时按筛选后物理行计，包含空行。
+- 指标看 metric_integrity，选区缺口看 sources 下的 recovery_summary.gaps，区间依次为列、原因、首行、末行。仅展示前 16 段，完整判断使用所有缺口。源文件的局部异常可与当前指标完整并存。partial、未核实缓存不得用于正式交接。
+
+## 统计与交接
+
 非百分比指标显式指定的 formats.decimals 随结果的 display_decimals 传递。XLSX 新建分组表按指定小数位显示，保留原始数值精度。
 
 交给 XLSX 时，元转万元使用原始指标名“金额”，在 XLSX 导出加 `--metric-unit 金额 元 万元`，自动换算 raw 和表头。无需 formats。groups 和 keyed 的 display_scales 记录非 1 显示倍率，导出须明确匹配，不能重复缩放。分组前后行数和求和指标先核对，再截取 Top N。

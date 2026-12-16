@@ -191,7 +191,8 @@ def run_edit(args):
         raise ValueError('Only for requested grouped additions, set "mode":"group_sum" with "overwrite":"add_values". Otherwise use compute and --from-compute. No file changed.')
     if plan.get('mode') == 'group_sum' and args.continue_edit:
         raise ValueError('Use group_sum on the original template only, to avoid adding the same batch twice')
-    source, digest = read_source(args, args.from_et_edit)
+    requests = [{'sheet': plan['sheet'], 'headers': [plan['key'], *plan['columns']]}]
+    source, digest = read_source(args, args.from_et_edit, requests)
     return publish_mapping(args, source, digest, plan, template, output, expected, args.from_et_edit)
 
 
@@ -247,6 +248,8 @@ def publish_mapping(args, source, digest, plan, template, output, expected, orig
         summary.update(metrics)
         transfer = dict(metrics, sha256=digest, template_sha256=prior, source_status=source.wps_source_status,
                         schema=source.wps_input_schema, cached_formulas_unverified=sum('formula' in c for cells in source.cells.values() for c in cells.values()))
+        if getattr(source, 'verified_regions', None):
+            transfer['verified_regions'] = source.verified_regions
         result = dict(book.publication, status=calculation['status'], output=output, sha256=published, task_status='no_intermediates',
                       ai_notice=book.ai_notice_result, et_transfer=transfer)
         finish_delivery(result, output, [template, origin])

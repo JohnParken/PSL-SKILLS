@@ -125,8 +125,12 @@ class ExportTests(unittest.TestCase):
         result=select_rows(self.input,'报表',{},header_rows='3:5')
         source=self.input.with_suffix('.json')
         source.write_text(json.dumps(result,default=str))
-        run=subprocess.run([sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / 'xlsx_result_export.py')),
-                            str((source).relative_to(self.input.parent)),str((self.output).relative_to(self.input.parent))],cwd=self.input.parent, capture_output=True,text=True)
+        command = [sys.executable, '-I', '-B', str(Path(__file__).resolve().parents[1] / 'xlsx_result_export.py'), source.name, self.output.name]
+        refused = subprocess.run(command, cwd=self.input.parent, capture_output=True, text=True, check=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertEqual(json.loads(refused.stdout)['reason_code'], 'format_mismatch')
+        self.assertFalse(self.output.exists())
+        run = subprocess.run([*command, '--data-only'], cwd=self.input.parent, capture_output=True, text=True, check=False)
         self.assertEqual(run.returncode,0,run.stderr+run.stdout)
         self.assertEqual(json.loads(run.stdout)['formulas_created'],0)
         self.assertEqual(Workbook.load(self.output).cells['Results']['A2']['value'],6)

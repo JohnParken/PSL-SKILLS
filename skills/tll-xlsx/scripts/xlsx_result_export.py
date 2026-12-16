@@ -317,7 +317,7 @@ def export_result(result,output,readable=True):
               ['formula_policy',1,'All output cells are literal values; no input text is evaluated as a formula'],
               ['display_labels',1,'Joined path labels are display only; Columns and source JSON retain structured identity']]
     metadata += [['source_json',index+1,snapshot[start:start+30000]] for index,start in enumerate(range(0,len(snapshot),30000))]
-    warning_rows=[['Location','Issue','Original value']]+report.warnings
+    warning_rows=[['Location','Issue','Original value']]+(report.warnings or [['Export', 'No export warnings', None]])
     sheets = [
         report.sheet('Wide' if result['status'] == 'management_wide' else 'Daily' if result['status'] == 'daily_summary' else 'Results', data),
         report.sheet('Columns', column_rows),
@@ -356,11 +356,17 @@ def main():
     parser.add_argument('input')
     parser.add_argument('output')
     parser.add_argument('--plain',action='store_true')
+    parser.add_argument('--data-only', action='store_true', help='Explicitly request a separate static analysis report without source formatting')
     args=parser.parse_args()
     from xlsx_delivery import finish_delivery, validate_cli_paths, write_failure
     try:
         validate_cli_paths(args)
-        result = export_result(read_spec(args.input,max_bytes=MAX_INPUT_BYTES),args.output,not args.plain)
+        data = read_spec(args.input, max_bytes=MAX_INPUT_BYTES)
+        if (isinstance(data, dict) and data.get('status') == 'selected' and 'requested_query' in data
+                and data.get('analysis') != 'rank_share' and not data.get('input_schema') and not args.data_only):
+            from xlsx_format_guard import FormatError
+            raise FormatError('Row JSON lacks the source styles. Apply the query to the original XLSX with --rows or --sort. Only separate static reports use --data-only')
+        result = export_result(data, args.output, not args.plain)
         finish_delivery(result, args.output, [args.input])
         print(json.dumps(result,ensure_ascii=False))
         return 3 if result['business_cleanup_complete'] is False else 0
@@ -394,6 +400,18 @@ def publish_groups(args):
     if not isinstance(sources, dict) or not sources or any(not isinstance(s, dict) or s.get('status') != 'ok'
                                                         or s.get('formula_caches_used') for s in sources.values()):
         raise ValueError('Incomplete calculation sources or unverified formula caches')
+    from xlsx_et_selection import calculation_scope
+    verified_regions = calculation_scope(sources)
+    if 'metric_integrity' in result and 'pivot' in result and 'pivot_integrity' not in result:
+        raise ValueError('Missing pivot integrity evidence')
+    for key in ('metric_integrity', 'pivot_integrity', 'group_integrity'):
+        if key in result:
+            entry = result[key]
+            if not isinstance(entry, dict) or not entry:
+                raise ValueError('Invalid calculation integrity evidence')
+            for scope in entry.values() if key == 'metric_integrity' else [entry]:
+                if not isinstance(scope, dict) or scope.get('status') != 'complete' or scope.get('reasons') or scope.get('affected_cell_examples'):
+                    raise ValueError('Unverified calculation metric or pivot')
     groups = _result_groups(result, args)
     if (not isinstance(groups, list) or not groups or type(result.get('group_count')) is not int
             or (not args.pivot_result and len(groups) != result['group_count']) or not isinstance(groups[0], dict)):
@@ -487,6 +505,8 @@ def publish_groups(args):
             if cell:
                 cell['custom_format_raw'] = pattern
     source = SimpleNamespace(cells={args.result_sheet or '统计结果': cells}, date1904=False, wps_input_schema=RESULT_SCHEMA, wps_source_status='ok')
+    if verified_regions:
+        source.verified_regions = verified_regions
     if args.edit:
         from xlsx_et_edit import fill_calculation
         return fill_calculation(args, source, digest, keys)
@@ -511,7 +531,7 @@ def _pivot_groups(result):
         raise ValueError('Invalid pivot dimensions')
     headers = []
     for col in columns:
-        if not isinstance(col, list) or len(col) != len(axes) or any(v is None for v in col):
+        if not isinstance(col, list) or len(col) != len(axes) or any(v is None or v == '' for v in col):
             raise ValueError('Invalid pivot column')
         headers.append([' / '.join([*map(str, col), field]) for field in metrics])
     if len(set(label for block in headers for label in block)) != len(columns) * len(metrics):
@@ -519,6 +539,7 @@ def _pivot_groups(result):
     groups = []
     for row in rows:
         if (not isinstance(row, dict) or not isinstance(row.get('key'), list) or len(row['key']) != len(fields)
+                or any(value is None or value == '' for value in row['key'])
                 or not isinstance(row.get('cells'), list) or len(row['cells']) != len(columns)):
             raise ValueError('Incomplete pivot row')
         values = {}

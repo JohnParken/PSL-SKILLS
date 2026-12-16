@@ -1,7 +1,7 @@
 ---
 name: tll-xlsx
-version: "20261216.1227.4201"
-description: 读取、统计、创建和受控编辑 XLSX/XLSM，并读取 CSV/TSV。支持公式审计、图表、多表条件汇总、透视、维表关联及既有模板填报，可按业务键输出回填数据。保留前导零和十进制精度。可用 ET 原件新建或按编号回填 XLSX。不读取加密、签名、Strict OOXML 或 XLS。
+version: "20261216.2256.1479"
+description: 读取、统计、创建和受控编辑 XLSX/XLSM，并读取 CSV/TSV。已有 Excel 默认保留并校验原格式，支持 XLSX 整行排序、筛选、去重、删行另存及按键填报模板。支持公式审计、图表、条件汇总、透视、维表关联和 ET 原件回填。不读取加密、签名、Strict OOXML 或 XLS。
 dependency:
   python:
     - openpyxl==3.0.7
@@ -29,7 +29,10 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 新建、独立导出、模板填报及指定新名的编辑只使用所填的裸文件名。工作区同名时停止并保留已有文件。只有归属和摘要核验通过的同轮同名编辑或计算才原地更新主文件并同步归档。普通同名编辑遇到上一轮交接件或上传原件时，先保留原件并派生本轮修订名。仅归档有异内容同名件时，保留主文件和旧归档，按 `archive_conflict` 报告。
 
-**先按完整需求选择入口。** 先核对实际附件、表头和数据行数，ET 与 XLSX 均需完成自检。按业务操作选一次可覆盖全部要求的入口。
+**已有 Excel 默认保护原格式。** 即使用户只说“处理后生成一个新的 Excel”，也要从原工作簿或指定模板另存。先核对表名、表头、数据范围和需保留的内容。仅涉及 XLSX 时只做本入口自检。禁止把读取结果、行 JSON 或手抄数据交给 `--create` 重排。无法安全保留时停止并说明具体限制，不能自动改成静态导出。
+- **改值、改公式、补列** 用 `--edit 原表.xlsx --output 副本.xlsx` 加最小补丁。本轮同名续改用 `--continue-edit`。已有格沿用原样式，只有用户要求改格式时才指定 style 或 number_format。多源填报以目标模板为准。
+- **筛选、去重、删除指定行、按条件拆分** 用下方 `--rows`，每份从同一原件生成。只在用户要求独立新表、独立统计报表或明确放弃原版式时新建或静态导出。
+- **已有 XLSX 按列排序并保存**，用下方 `--sort`，按表头或列字母稳定移动整行。只查看排序结果用 `<skill-root>/references/data-analysis.md` 的 xlsx_rows.py。ET 新建报表用 `--et-plan`。
 - 单个来源按唯一编号更新模板（包括状态和余额两列）或补齐表头模板，优先用 `--from-et-edit`。源值允许留空加 `"on_missing_source":"keep_blank"`，为空时保留原值用 `"on_missing_source":"skip"`，同一行的其他字段照填。普通编辑写空字符串不能代替保留空格。先保存表头再填报时用同名文件、同一声明位置和续改摘要。
 - 多份 ET 按编号分别求和填回模板，用 `run_xlsx_task.py --ai-notice-cell 汇总 D1 --apply-plan 月报.xlsx`，D1 须为空。先核对各表范围、表头和编号列，再以此为 stdin，按实际来源增减 sources。用户要求某期无记录就保持空白，在顶层加 `"missing_target":"keep_blank"`，原有非空值不会被清除。模板已有编号不用 fill_rows。复杂计划见 `<skill-root>/references/plan-contract.md`。
   `{"schema_version":"et_sum_fill_v1","unit":"元","target":{"path":"模板.xlsx","sheet":"汇总","range":"A1:C4","key":"A"},"sources":[{"path":"本期.et","sheet":"数据","range":"A1:B5","key":"A","measure":"B","column":"B","period":"本期"},{"path":"上期.et","sheet":"数据","range":"A1:B4","key":"A","measure":"B","column":"C","period":"上期"}]}`
@@ -57,6 +60,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用读取与定位
 
+**已有 XLSX/XLSM 的业务统计**　使用 `<skill-root>/scripts/run_xlsx_task.py` 的 `compute`，先读 `<skill-root>/references/compute-query.md`。指定表、完整范围和物理表头行。业务名称不一定是工作表标签。表名不确定时先用 `read 文件.xlsx --summary`，即使返回部分目录也要核对实际标签再重试。附表损坏时仍可按范围尝试，普通读取失败可用 `read 文件.xlsx --sheet 明细 --range A1:C20` 提取选区。读取恢复不授权原件改写。核对 `metric_integrity`、`business_quality` 和来源 `recovery_summary`。说明缺口按 gap_examples 的字段名和格址引用，待核行数取 filter_unknown_rows，禁止把匹配计数当待核行数。未知值不能按空白筛选，退出 3 只能报告已确认部分和待核位置。金额单位、合并文本继承、排除合计、可见行和重算按明确业务要求启用。
+
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
 ```
@@ -74,6 +79,16 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## 常用创建与编辑
 
 **先确认交付内容。** 要明细时必须先取得完整明细或使用 ET 直接计划，给正式写入命令加 `--require-data`。默认按首行表头检查，标题加表头用 `--header-rows 2`，无表头用 `--header-rows 0`。已知应有 N 行时加 `--min-data-rows N` 并在回执里核对实际行数。不得先交付一个只有表头的版本冒充成品。用户明确要空模板、仅表头或零行清单时才用 `--allow-empty-data`，此时不加明细要求。用户明确要删除已有值时才可用 `--allow-clear`。不要用这些选项绕过上游缺数、错误匹配或失败诊断。
+
+**按列排序已有 XLSX 并另存。** 核实表名和完整矩形范围，包含表头及全部业务列。下例按“余额”降序，空值最后，同值保持原顺序。若限定单表，改用明细行以外的安全声明格。
+
+```python
+execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/run_xlsx_task.py\" --ai-notice --sort \"台账.xlsx\" --output \"余额排序.xlsx\" <<'JSON'\n{\"sheet\":\"明细\",\"range\":\"A1:D101\",\"sort\":[{\"header\":\"余额\",\"descending\":true}]}\nJSON")
+```
+
+每个键用 `header` 或 `column` 二选一。升序省略 descending。多列示例 `"sort":[{"column":"C","descending":true},{"column":"A"}]`。通常保留首行，标题加表头明确传 `"header_rows":2`，无表头传 0。非标准尾注用 `"footer_rows":1` 等排除。核对 `business_content_verified`、`content_summary.output_data_rows`、`moved_rows` 和归档。明细含隐藏行、合并区域或无法安全重算的公式时停止。自定义顺序、公式、续改和范围限制见 `<skill-root>/references/write-and-edit.md#已有-xlsx-整行排序`。
+
+**在原表副本中筛选。** 先确认 B 列为所属分行。用 `run_xlsx_task.py --ai-notice --rows 台账.xlsx --output 华东明细.xlsx`，stdin 为 `{"sheet":"明细","range":"A1:D101","filters":[{"column":"B","op":"eq","value":"华东分行"}]}`。去重可改用 `"deduplicate":{"columns":["A"],"keep":"first"}`，按原始行号删除用 `"delete_rows":[3,8]`。删减行数限无公式、无尾注等安全明细，零命中停止。副本仍含其他工作表和共享资源，不能当作脱敏文件。详见 `<skill-root>/references/write-and-edit.md#已有-xlsx-整行排序`。
 
 **用 ET 数据编辑现有 XLSX。** 同一受信任只读安装根配对安装双方，完成 ET 只读自检和 XLSX 写入自检。先确认两表实际名称、首行列名及编号类型。多期按编号加总用 `et_sum_fill_v1` 直接交原件，值完整的元数据提示不阻断汇总，无需附加确认参数。单表按编号回填直接用 `--from-et-edit`，无需环境变量、临时 JSON 或清理清单。例中 D1 为已核实可放声明的空格，来源“数据”和模板“台账”均用“编号”匹配。
 
@@ -97,14 +112,15 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - 仅当目标与源表内容一致时才可原样复制。要求汇总或筛选时禁止用 `--from-et` 代替计划，归档前必须核对计划中的工作表名、列名和运算。原样复制用 `run_xlsx_task.py --ai-notice --require-data --from-et 原件.et 清单.xlsx`，无需 stdin。限定单表时把 `--ai-notice` 换为 `--ai-notice-cell 明细 D1` 等已核实的空格。仅复制空模板时换成 `--allow-empty-data`。
 - 先用 ET 概况确认源表名。sheet 是源表名，target 是目标表名。全部要求在计划能力内时，筛选、求和、指定列和多文件使用 `run_xlsx_task.py --ai-notice --et-plan 原件.et`，不要追加输出名、`--create` 或 `--apply-plan`。文件名写入 stdin，例如 `{"outputs":[{"output":"清单.xlsx","sheet":"明细","filters":[{"column":"金额","op":">","value":100}],"columns":["编号","金额"]}]}`。求和示例为 `{"outputs":[{"output":"合计.xlsx","sheet":"明细","target":"汇总","sum":"金额","label":"总金额"}]}`。多份放在同一个 outputs 数组中。各文件工作表名不同时，允许声明页就统一用 `--ai-notice`。若必须表内声明且位置不同，分开执行并分别指定空格。某项失败时只补未生成项，已生成项按各自回执处理。
 - 若筛选为零行，先核实筛选条件。仅当用户明确允许交付空清单时，用外层命令 `run_xlsx_task.py --ai-notice --allow-empty-data --et-plan 原件.et`，stdin 保持原筛选计划。不要把 allow_empty_data 放进 outputs。单表任务仍使用指定声明位置。没有空清单授权则停下并说明。
-- 提示元数据缺口时，按 ET 入口执行 `et_cli.py run 原件.et --profile full --summary`。若已确认值完整、只有与任务无关或用户允许的元数据缺口，给原命令加 `--accept-metadata-partial` 再执行，核对 `unsupported_formats` 并说明缺口。值覆盖不完整时停止。
+- 提示元数据缺口时，按 ET 入口执行 `et_cli.py run 原件.et --profile full --summary`。若已确认值完整、只有与任务无关或用户允许的元数据缺口，给原命令加 `--accept-metadata-partial` 再执行，核对 `unsupported_formats` 并说明缺口。值有缺口时仅可使用下面经核验的范围。
+- 配对 ET 原件局部缺值或含错误值时，显式选列、求和与按键回填可自动核对表头、所需字段和范围。核对回执 `et_transfer.verified_regions` 或 `verified_regions`，说明本次范围和原件缺口。整本复制要求值完整。涉及缺口时用 ET compute 按完整条件与指标重算。只交接整体成功、指标和透视维度均已核实的计算文件，禁止去掉异常标记。
 - 排序用输出表头，如 `"order_by":[{"field":"金额","descending":true},{"field":"编号"}]`。数值降序排名加 `"rank_by":"金额"` 追加“排名”。动态比率用 `"ratio":{"numerator":"完成","denominator":"目标","label":"完成率"}`，末行公式合计用 `"total":["完成","目标"]`，首列留给合计标签。
 - 直接计划的每张表可加 `"order_by":[{"field":"等级","custom_order":["高","中","低"]},{"field":"编号"}]`、`"rank":{"field":"金额","partition_by":["区域"],"descending":true,"method":"competition","label":"区域排名"}`、`"formula_columns":[{"label":"差额","op":"subtract","left":"本期","right":"上期"}]`。排名为静态值。合计、跨表公式与限制见 `<skill-root>/references/et-and-tabular.md`。
 - 同一工作簿的汇总、明细必须放在同一 output 的 sheets 中。例如 `{"outputs":[{"output":"经营.xlsx","sheets":[{"sheet":"数据","target":"汇总","sum":"金额","group_by":["机构"],"label":"金额合计"},{"sheet":"数据","target":"明细","columns":["编号","机构","金额"],"order_by":[{"field":"金额","descending":true},{"field":"编号"}]}]}]}`。
 - 跨表计算后使用 `run_xlsx_task.py --ai-notice --from-compute 统计.json --expected-sha256 摘要 --cleanup-manifest 清单名 --result-sheet 汇总 --output 结果.xlsx`。取计算回执的 result_file、sha256、cleanup_manifest，不用 stdin。元转万元用原始聚合名“金额”，加 `--metric-unit 金额 元 万元`，自动得到“金额（万元）”。不要同时使用 metric-scale。仅接收完整且无未验证缓存的结果。
 - 直接复制与计划仅接收 ET/ETT 原件。提供方缺失时停止。完整来源的常规文档属性、主题和样式提示可自动识别，保留来源 partial。正式回执以业务、归档和清理共同判定，accepted_metadata_only=true 且 delivery_complete=true 时无需重复生成或续改。
 
-先加 `--write` 自检，再用 `--create` 提交含 `sheets` 的 stdin JSON。每表用 `name` 命名标签页。普通报表可写入有业务含义的列标题，必要时另写表内标题。乘法表、矩阵等直接排列数据，有明确需要时再增加标题或行列标签。对照上方条件选择声明位置；下例允许额外的声明页。
+**独立新建工作簿。** 先加 `--write` 自检，再用 `--create` 提交含 `sheets` 的 stdin JSON。每表用 `name` 命名标签页。普通报表可写入有业务含义的列标题，必要时另写表内标题。乘法表、矩阵等直接排列数据，有明确需要时再增加标题或行列标签。对照上方条件选择声明位置；下例允许额外的声明页。
 
 默认采用黑色全网格和 A4 横向一页宽，识别出的表头使用淡蓝底。已知工作表无表头时，可在顶层传入 `"appearance":{"preset":"default","sheets":{"九九乘法表":{"header_rows":null}}}`。顶层 `column_widths` 可调整单表列宽。指定标题行、表头行或核验版式，见 `<skill-root>/references/appearance-and-formats.md`。
 
@@ -129,6 +145,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 ## 回读与交付
+
+**已有文件必须验格式。** 正式编辑、重算、行处理和模板填报须核对 `format_preservation.verified=true`，部分计算的精简回执可为 `format_verified=true`。检查代表记录的颜色、数字显示及布局，行操作按原记录核对。新建的 `mode=new_workbook` 不能证明继承。缺少证据不得声称保留，发现 `format_mismatch` 时回查原件和操作范围，不降级重建。
 
 创建、编辑、续改及模板填报检查 `business_content_verified` 和 `content_summary`。核对 `output_data_rows`、`nonempty_writes`、`cleared_cells` 和预期，检查用户指定的目标值。批量逐文件检查。遇到空补丁、零匹配、只剩表头或未授权清空，停止发布，回查原件及映射。明细任务不能仅凭归档成功交付。
 

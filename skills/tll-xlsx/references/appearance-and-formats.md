@@ -60,7 +60,7 @@
 
 ## 定向版式核验
 
-写入后需要确认明确的版式要求时，以产物实际裸文件名和工作表准确标签执行只读核验。stdin 填写本次要求中可确定的项目。
+已有文件的普通编辑、重算、行处理与模板填报默认在发布前核对源格式，先检查格式回执，见 `<skill-root>/references/write-and-edit.md#发布前内容校验`。写入后需要确认明确的版式要求时，以产物实际裸文件名和工作表准确标签执行只读核验。stdin 填写本次要求中可确定的项目。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run check-layout 报表.xlsx --sheet 清单 <<'JSON'\n{\"merges\":[\"A1:E1\",\"A7:E7\"],\"black_grid\":\"A2:E6\",\"wrap_cells\":[\"A7\"],\"orientation\":\"landscape\",\"paper_size\":\"A4\"}\nJSON\n")
