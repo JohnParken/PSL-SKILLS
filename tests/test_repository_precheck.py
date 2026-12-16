@@ -149,6 +149,36 @@ class PrecheckTests(unittest.TestCase):
             hook = next(argument for argument in command if argument.startswith('--init-hook='))
             self.assertEqual(ast.literal_eval(hook.split(' = ', 1)[1]), [str(scripts), str(nested)])
 
+    def test_test_lint_isolates_same_named_providers(self):
+        """Do not resolve WPS readers against ET or hide missing XLSX imports."""
+        expected = {
+            'tests/wps_read_quality_profile.py': ['wps/scripts/test', 'wps/scripts'],
+            'tests/benchmark_large_workbooks.py': ['tll-xlsx/scripts'],
+            'tests/test_et_xlsx_workflow_handoff.py': ['et/scripts/test', 'et/scripts', 'tll-xlsx/scripts'],
+            'tests/test_read_view_budget.py': ['et/scripts/test', 'et/scripts'],
+        }
+        probe = {'status': 'passed', 'stdout': 'pylint fixture'}
+        lint = {'exit_code': 0, 'stdout': '[]'}
+        with patch.object(PRECHECK, 'run_command', side_effect=[probe] + [lint] * len(expected)) as run:
+            result = PRECHECK.lint_files(ROOT, list(expected))
+        self.assertEqual(result['status'], 'passed')
+        self.assertEqual(len(result['commands']), len(expected))
+        for call in run.call_args_list[1:]:
+            argv = call.args[1]
+            hook = next(arg for arg in argv if arg.startswith('--init-hook='))
+            paths = ast.literal_eval(hook.split(' = ', 1)[1])
+            providers = [str(ROOT / 'skills' / path) for path in expected[argv[-1]]]
+            self.assertEqual(paths, providers + [str(ROOT / 'tests'), str(ROOT / 'tools')])
+
+    def test_test_lint_rejects_linked_provider(self):
+        """Never put an external directory into the test lint import path."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'repo'
+            (root / 'skills').mkdir(parents=True)
+            (root / 'skills/wps').symlink_to(directory, target_is_directory=True)
+            with patch.object(PRECHECK, 'run_command', return_value={'status': 'passed'}), self.assertRaisesRegex(ValueError, 'Linked'):
+                PRECHECK.lint_files(root, ['tests/wps_read_quality_profile.py'])
+
     def test_lint_missing_is_incomplete_but_broken_probe_fails(self):
         missing = {'status': 'failed', 'exit_code': 1, 'stderr': 'No module named pylint'}
         broken = {'status': 'failed', 'exit_code': 1, 'stderr': 'Pylint crashed'}

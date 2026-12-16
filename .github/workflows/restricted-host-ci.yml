@@ -30,7 +30,7 @@ jobs:
         run: python -I -S -B tools/check_vendored_parity.py --check
       - name: Install maintenance and declared runtime dependencies
         run: |
-          python -I -B -m pip install pylint==4.0.4 -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
+          python -I -B -m pip install pylint==4.0.4 tiktoken==0.12.0 -r skills/tll-xlsx/requirements.txt -r skills/tl-pdf/requirements.txt -r skills/tl-pptx/requirements.txt -r skills/tl-docx/requirements.txt
       - name: Check changed Python and whitespace
         env:
           CI_EVENT: ${{ github.event_name }}

@@ -12,6 +12,30 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_NAME = re.compile(r'[A-Za-z_](?:[A-Za-z_-]*[A-Za-z_])?')
 
 
+# Match repository tests' runtime import order. ET and WPS both ship read_wps,
+# wps_access and wps_cfb, so one combined sys.path would hide wrong imports.
+TEST_LINT_PATHS = {
+    'tests': ('et/scripts/test', 'et/scripts'),
+    'tests/wps': ('wps/scripts/test', 'wps/scripts'),
+    'tests/xlsx': ('tll-xlsx/scripts',),
+    'tests/et-xlsx': ('et/scripts/test', 'et/scripts', 'tll-xlsx/scripts'),
+}
+TEST_LINT_GROUPS = {
+    'tests/test_wps_docx_official_parity.py': 'tests/wps',
+    'tests/wps_abc_official_probe.py': 'tests/wps',
+    'tests/wps_boc_ccb_icbc_probe.py': 'tests/wps',
+    'tests/wps_government_attachment_probe.py': 'tests/wps',
+    'tests/wps_public_story_oracle.py': 'tests/wps',
+    'tests/wps_read_quality_profile.py': 'tests/wps',
+    'tests/wps_real_failure_deep_probe.py': 'tests/wps',
+    'tests/wps_real_resource_profile.py': 'tests/wps',
+    'tests/benchmark_large_workbooks.py': 'tests/xlsx',
+    'tests/xlsx_real_business_20261103/verify_real_business.py': 'tests/xlsx',
+    'tests/test_et_xlsx_workflow_handoff.py': 'tests/et-xlsx',
+    'tests/test_wps_et_pipeline.py': 'tests/et-xlsx',
+}
+
+
 def git_changes(root):
     """Read NUL-delimited porcelain records, including both sides of renames."""
     result = subprocess.run(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
@@ -140,7 +164,7 @@ def lint_files(root, files, *, required_only=False):
     for name in files:
         parts = PurePosixPath(name).parts
         group = '/'.join(parts[:2]) if parts[0] == 'skills' and len(parts) > 2 else parts[0]
-        groups.setdefault(group, []).append(name)
+        groups.setdefault(TEST_LINT_GROUPS.get(name, group), []).append(name)
     diagnostics = []
     commands = []
     for group, paths in sorted(groups.items()):
@@ -158,8 +182,8 @@ def lint_files(root, files, *, required_only=False):
                     if current not in preferred and any(name.endswith('.py') and not (current / name).is_symlink() for name in filenames):
                         nested.append(current)
                 directories.extend(sorted(nested))
-        elif group == 'tests':
-            directories[:0] = [root / 'skills/et/scripts/test', root / 'skills/et/scripts']
+        elif group in TEST_LINT_PATHS:
+            directories[:0] = [_local_path(root, Path('skills', path)) for path in TEST_LINT_PATHS[group]]
         hook = 'import sys; sys.path[:0] = ' + repr([str(p) for p in directories if p.is_dir()])
         selector = ['--disable=all', '--enable=E,F,C0103,C0301,C0321'] if required_only else []
         command = [*runner, '--persistent=n', '--max-line-length=200', *selector,
