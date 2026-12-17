@@ -1,96 +1,66 @@
 # 项目 Skill 开发约定
 
-本文件适用于整个仓库。维护路径以仓库根目录为基准。开始相关操作前，读取索引中适用的细则。混合任务读取所涉及的条款。保留既有改动，仅维护本次授权范围。
+全仓适用，维护路径相对仓库根。只改授权范围，保留已有改动。仅分析或审查时不改文件，给出定位、证据、影响和建议。
 
 ## 目标运行环境与跨平台开发
 
-- Skill 的主要实际运行环境为 **openEuler（Linux）**；开发环境可能为 macOS、Windows 或 Linux。设计与运行验收优先面向 openEuler 目标运行环境，不将本地开发环境等同于目标运行环境。
-- 开发与维护工具避免无必要的平台假设，兼顾上述开发与运行平台；路径、文件操作、权限、锁和命令入口按实际能力处理。确有平台要求时明确声明并检测，缺失时清楚报告，不为兼容降低安全边界或引入额外依赖。
-- 有条件时优先在目标 openEuler 环境中验证实际运行流程，并记录真实平台、运行条件及通过、失败、跳过和未验证范围。其他平台的结果不能替代目标环境验收；未执行的平台不得声称已测试或保证兼容。
+Skill 优先在 **openEuler（Linux）** 运行和验收，其他平台结果单列。开发工具兼顾 macOS、Windows、Linux，检测路径、权限、锁和命令入口等平台能力。缺失须报告，不降低安全要求或引入多余依赖。
+
+## 开发与业务执行
+
+- 维护先明确目标、不变行为和验收条件，自主实现。遇阻查因调整，只停受阻步骤。禁止削弱测试、安全检查或改预期求通过。
+- 独立操作尽量合并调用，依赖项按序执行。已知位置直接读目标章节或函数。大文件、长行 JSON、差异和日志先用文件名或行号定位，再用脚本本地比对，限制合并后的总回显，只取所需字段、计数和异常上下文。保留各项退出码、失败和截断信息，全量核对须查全。
+- 业务只走目标 Skill 公开入口和契约，不改定义。自检失败停依赖项，条件未变不原样重试。压缩后缺指令须重读真实入口。
+- 本地回归先用默认 `python3` 和规定隔离参数，记录版本与依赖。条件不足报跳过或受阻。uv 项目环境、部署解释器、真实宿主分别验收。
+- DeepAgents 执行业务用 `execute` 和部署方预置的 Skill 解释器。缺失、不可执行或依赖不符即停相关操作，不激活、不回退 PATH、不自动创建或安装。纯指导不执行环境命令。
 
 ## 必须读取的开发规范
 
-- 每次新建、修改、导入、迁移或发布 Skill，先完整读取并遵循 [Skill 开发规范](skills/skill-development-standards/SKILL.md)，再进行写入。
-- 修改 Skill 的脚本、参考资料、静态资源、依赖清单或测试，同样属于 Skill 维护；不要仅在修改 `SKILL.md` 时执行规范。
-- 即使该 Skill 未出现在技能选择列表中，也必须按上面的真实路径读取。不要只依赖名称或 description 的自动匹配。
-- 开发规范同时通过 `.agents/skills/skill-development-standards` 的相对链接提供项目内发现入口；维护唯一源文件，禁止复制出另一份规范。
-- 普通业务任务只执行所用 Skill；不要因此改写 Skill 定义。保留已有修改，避免改动无关 Skill 或擅自更新已有打包文件。
+新建、修改、导入、迁移或发布 Skill 前，须完整读取并遵循 [Skill 开发规范](skills/skill-development-standards/SKILL.md)，含仅改脚本、参考、资源、依赖或测试。未列出也按此路径读。`.agents/skills/skill-development-standards` 仅作发现用相对链接，禁止复制规范。
 
-## 按需参考索引
-
-| 本次任务 | 必须读取的适用细则 |
-| --- | --- |
-| 构建、发布、调整运行清单或跨 Skill 接口 | [源码与分发边界](docs/agent-guidelines/runtime-and-packaging.md#项目源码与分发边界)、[独立运行、协作与测试边界](docs/agent-guidelines/runtime-and-packaging.md#skill-独立运行协作与测试边界) |
-| 调整依赖、选择解释器或运行 uv 回归 | [TL 组件依赖](docs/agent-guidelines/runtime-and-packaging.md#tl-系列-skill-的组件依赖)、[生产命令与本地测试解释器](docs/agent-guidelines/runtime-and-packaging.md#生产命令与本地测试解释器) |
-| 定位安装、脚本和资源，或处理外部格式特有文件名 | [路径定位规则](docs/agent-guidelines/runtime-and-packaging.md#skill-路径定位规则)、[文件命名与映射](docs/agent-guidelines/runtime-and-packaging.md#skill-文件命名与外部格式映射) |
-| 编写或执行首步自检，诊断环境失败 | [执行环境与首步自检](docs/agent-guidelines/runtime-and-packaging.md#执行环境约束与首步自检)、[最小自检与有界诊断](docs/agent-guidelines/runtime-and-packaging.md#最小必要自检与有界环境诊断) |
-| 维护入口、参考加载或默认读取能力 | [按需加载与注意力管理](docs/agent-guidelines/reading-and-delivery.md#建议运行时按需加载与注意力管理)、[默认内容输出](docs/agent-guidelines/reading-and-delivery.md#读取型-skill-的默认内容输出) |
-| 生成、编辑、发布或恢复业务文件 | [交付物归档与临时清理](docs/agent-guidelines/reading-and-delivery.md#有文件交付物的归档与临时文件清理)、[统一归档与回执恢复](docs/agent-guidelines/reading-and-delivery.md#统一归档维护约束) |
-| 调整 CLI 输出、宿主执行、工具回传或错误处理 | [脚本输出与宿主回传契约](docs/agent-guidelines/reading-and-delivery.md#脚本输出与宿主回传契约) |
-| 改代码、同步文档、运行检查或维护规范 | [说明与依赖一致性](docs/agent-guidelines/docs-and-testing.md#更新时的依赖与说明一致性)、[项目文档同步](docs/agent-guidelines/docs-and-testing.md#代码与项目文档同步维护)、[Python 检查](docs/agent-guidelines/docs-and-testing.md#python-代码检查与命名规则)、[完成前检查](docs/agent-guidelines/docs-and-testing.md#完成前检查)、[维护规范本身](docs/agent-guidelines/docs-and-testing.md#维护规范本身) |
-
-## 项目源码与分发边界
-
-- Skill 运行时、说明与资源随自身目录维护。`packaging/runtime-manifests/`、`tools/`、`docs/maintenance/<name>/`、`tests/fixtures/` 和 `dist/` 属于仓库维护范围，均不作为业务运行依赖。
-- 用 `tools/package_skills.py` 和已审阅的白名单构建，未知文件先分类，保护许可、资源、来源和公开接口。业务包排除测试和缓存，开发规范保留自测。不得覆盖历史 ZIP 或借运行时清理删除 `dist/archive/`。仓库导读修改不提升 Skill 版本。
-- 基础 Skill 自包含。组合流程声明提供方及公开契约，与 Skill 发布版本分开管理接口兼容性。公共基础运行时副本须记录来源并回归一致性，不复制其他 Skill 的业务实现。
-- Skill 测试和辅助代码放 `scripts/test/`，生产禁止导入、运行测试或依赖夹具。变更分发边界须跑源码、打包安全和 `tests/test_skill_runtime_packages.py` 独立安装验收。跨 Skill 变更还须验证双方和独立组合部署。
-
-## TL 系列 Skill 的组件依赖
-
-`tl-` Skill 按功能声明实际所需的组件、版本及部署条件。更新 Python 直接依赖时同步 Skill 的 `requirements.txt`、入口、自检、项目说明和对应依赖组，并执行 `uv lock`。ET 使用标准库并可选 lxml，WPS 仅使用标准库。Skill 名称和前缀不设选择优先级。依赖、文件交接和宿主调用以公开契约与本次授权为准。
+标头 `name`、`description`、`version` 为非空字符串。每次维护按宿主确认的 `America/New_York` 日历时间加 12 小时更新目标版本，核对描述（100–150 字符）、适用与易混淆场景。仅改导读不升 Skill 版本、不重打历史 ZIP。
 
 ## 上传办公文档的第一步
 
-收到本轮上传的办公文档时，优先加载 [文档任务导航](skills/document-navigation/SKILL.md)，再按指引在默认工作目录 `./` 执行 `ls -la`、选择格式专用 Skill。禁止用 `read_file` 直接读取 DOCX、ET、PDF 等文档本体。此约定适用于读取本文件的代理；独立部署若需保证首次调用顺序，须由宿主接入附件路由。
+本轮上传办公文档先加载[文档任务导航](skills/document-navigation/SKILL.md)，再按指引在默认任务目录 `./` 执行 `ls -la` 并选格式专用 Skill。禁用 `read_file` 直读文档本体。独立部署需保证顺序时由宿主接入附件路由。
 
-## Skill 标头必填字段
+## 按需参考索引
 
-- `SKILL.md` 的 YAML 标头必须包含非空字符串 `name`、`description` 和 `version`。
-- `version` 必填，使用带引号的时间戳字符串 `YYYYMMDD.HHmm.ssff`，例如 `version: "20261023.0608.1120"`。`HH` 使用 24 小时制，末四位为两位秒数和两位小数秒（例中为 11.20 秒），小数秒截断到百分之一秒。以宿主确认的当前 `America/New_York` 时间为基准，将其日历时间整体加 12 小时后格式化，跨日、月、年时同步进位；不要仅对小时取模。每次维护 Skill 的说明、代码或资源时更新该 Skill 的版本；同一批维护可使用同一个采样时间，不改动无关 Skill。默认和严格模式均拒绝旧版本格式、非 ASCII 数字、错误位数及无效日期或时间。检查器只核对格式和日期时间合法性，不能从版本字符串证明其生成时钟或加 12 小时过程，也不要求历史版本等于当前时间。
+操作前按任务读完下表和完成前检查的适用章节正文，混合任务取并集。标题和搜索命中仅供定位，不沿链接预读。仅同一任务中来源、版本未变且正文仍完整可用时免重读。
 
-## description 编写要求
+隔离回归先看指定用例和断言，只加载相关章节。涉及输入保护、安全、跨 Skill 交接或归档，测试和业务执行前均须读对应公开契约和细则。
 
-- 用简明、自然的语言说明 Skill 能帮助完成什么、什么情况下使用；仅在容易混淆时补充不适用场景。优先写用户任务和结果，减少技术术语，保留有助于准确选择的文件格式、产品名或必要术语。
-- 将 `description` 控制在 100–150 个字符，按解码后的 Unicode 字符计数，包含标点和空格；避免重复触发条件、穷举功能或为凑字数补充空话。
-- 具体步骤、命令、路径、运行环境及详细限制放入正文或引用说明；版本信息放入 `version`。影响选择的关键能力边界可以保留在描述中。
-- 描述须符合实际能力，区分新建、读取与修改的支持范围；不要将有限操作写成任意编辑，也不要仅因请求提到某个词就扩大适用范围。
-- 修改后人工核对典型适用请求和易混淆的不适用请求。字符数与结构检查不能证明触发准确；未执行触发测试时如实说明。详细要求见开发规范。
+| 任务 | 必读细则与关键边界 |
+| --- | --- |
+| 构建、发布、运行清单、跨 Skill 变更 | [源码与分发](docs/agent-guidelines/runtime-and-packaging.md#项目源码与分发边界)、[独立运行与协作](docs/agent-guidelines/runtime-and-packaging.md#skill-独立运行协作与测试边界)。基础 Skill 自包含，生产不依赖仓库工具、测试或夹具。组合只用声明的公开契约，公共副本记录来源并验证一致性。 |
+| 调整依赖 | [组件依赖](docs/agent-guidelines/runtime-and-packaging.md#tl-系列-skill-的组件依赖)及下行解释器要求 |
+| 选解释器、业务命令或 uv 回归 | [生产与本地命令](docs/agent-guidelines/runtime-and-packaging.md#生产命令与本地测试解释器) |
+| 定位安装、脚本、资源或格式特有文件名 | [路径定位](docs/agent-guidelines/runtime-and-packaging.md#skill-路径定位规则)、[命名与映射](docs/agent-guidelines/runtime-and-packaging.md#skill-文件命名与外部格式映射)。从真实入口确定 `<skill-root>`，不猜路径。业务文件留在任务目录顶层，输出与归档只传裸文件名，不换目录、挂载或用链接绕界。 |
+| 编写或执行首步自检、环境故障 | [入口与自检](docs/agent-guidelines/runtime-and-packaging.md#执行环境约束与首步自检)、[最小自检与有界诊断](docs/agent-guidelines/runtime-and-packaging.md#最小必要自检与有界环境诊断)。仅读不要求写权限，不全盘探测，核对真实退出码与必需标记。 |
+| 维护入口、参考加载或读取能力 | [按需加载](docs/agent-guidelines/reading-and-delivery.md#建议运行时按需加载与注意力管理)、[默认内容输出](docs/agent-guidelines/reading-and-delivery.md#读取型-skill-的默认内容输出) |
+| 生成、编辑、发布、恢复业务文件或维护交付 | [归档与清理](docs/agent-guidelines/reading-and-delivery.md#有文件交付物的归档与临时文件清理)、[统一归档与回执恢复](docs/agent-guidelines/reading-and-delivery.md#统一归档维护约束)。仅用本轮有效 `questionId`，不覆盖归档。归档失败保留已验收主件，仅重试归档。业务、归档、清理分报。 |
+| 调整 CLI 输出、宿主执行、工具回传或错误处理 | [脚本输出与宿主回传](docs/agent-guidelines/reading-and-delivery.md#脚本输出与宿主回传契约) |
 
-## 生产命令与本地测试解释器
+### TL 系列 Skill 的组件依赖
 
-- DeepAgents 的所有执行型业务 Skill 通过 `execute(command=完整非空命令字符串)` 调用。替换实际 `<skill-root>`，分别完整引用解释器与脚本路径。标准库 Skill 使用 `"<skill-root>/scripts/.venv/bin/python" -I -S -B "<skill-root>/scripts/入口.py"`。依赖第三方组件时使用 `-I -B`，保留 site-packages。命令内有 stdin 时一次性提供完整内容。
-- 部署方预置解释器。缺失、不可执行或依赖不符时停止，不激活、不回退 PATH，也不自动创建或安装。解释器不随源码或运行 ZIP 分发，受控子进程可用 `sys.executable` 继承。纯指导 Skill 不新增命令。
-- 本地回归先使用默认 `python3` 和指定隔离选项，记录版本及依赖。条件不足时记录跳过或受阻。uv 项目环境与部署解释器的验收结果分别记录，不代替默认解释器或目标环境验收。
+`tl-` 按需声明组件、版本和部署条件。ET 用标准库，可选 lxml。WPS 仅用标准库。名称和前缀不决定优先级。改 Python 直接依赖须同步 `requirements.txt`、入口、自检、项目说明及依赖组，执行 `uv lock`。
 
-## Skill 路径定位规则
+### 读取型 Skill 的默认内容输出
 
-- `<skill-root>` 取自本次读取 `SKILL.md` 的真实 `file_path`，相对路径先按本次确认的基准解析再去掉文件名。无法定位时停止依赖操作，不猜路径或使用宿主掩码。
-- 内部资源使用完整 `<skill-root>` 代码路径，锚点附在该路径后，禁用 Skill 内部相对 Markdown 链接。读取或执行前替换文档占位符，完整引用路径参数。执行型入口写明位置、读取基准、替换及失败停止规则，纯指导也要明确资源边界。
-- 保持宿主确认的任务目录 `./`，上传文件、交付物及普通中间文件在顶层。业务输出、显式归档或重试只传裸文件名，拒绝 `./文件名`、子目录、绝对及父目录参数。内部归档及受控隔离目录不作交付目录。仓库维护和发布工具不受业务文件名限制。禁止换目录、挂载或用符号链接绕界。
-- 分发文件名以 ASCII 字母或下划线开头。外部格式特名通过合规别名在内存或任务内独占副本中映射，保留标准产物名称与只读安装。
-
-## 执行环境约束与首步自检
-
-执行型主入口须在操作示例前设立二级章节 `执行环境约束与首步自检`，列明任务目录、真实路径、所需解释器和依赖、自检入口、权限及通过条件，供独立安装使用。无脚本纯指导可以用 `素材定位与首步检查`，只核对任务、素材及参考的可读性。
-
-先区分纯指导、仅读和实际写入。仅读按目标 Skill 的规定检查可读性，不以写入能力为前提。只有实际写入才验证对应位置和能力。不得用系统或挂载全量扫描探测环境，不用根挂载属性推断任务目录可用性。按真实退出码及必需标记核对自检结果。失败仅有界定位，停止依赖步骤，条件不变时不原样重试或放宽安全检查。上下文压缩后如指令缺失，重新读取真实入口，不重猜已知路径。
-
-## 读取型 Skill 的默认内容输出
-
-默认按用户范围及格式支持回传正文、表格、图表等可见内容和必要来源。保留 partial、遗漏、截断、覆盖及安全提示，区分保存值、公式、重新计算结果与推断。按公开接口有界分页，概况、预览或摘要不得冒充完整结果。OCR、外链取数、重算或外部工具须符合实际能力、依赖及授权。区分脚本输出、宿主回传和模型实际收到的内容，不以其中一层的结果替代其他层验收。
-
-## 有文件交付物的归档与临时文件清理
-
-- 有文件交付物时走随包入口或声明提供方的公开入口，专用 runner 不重复收尾。对话、仅读 stdout 和发布 ZIP 无需业务清单。临时路径创建前登记，保护原件、主文件及最终交付物，不扫描认领历史文件。
-- 业务成功后核验交付物，处理归档再封存清理。生成或编辑失败后待进程退出，按原清单立即清理本次创建且可安全删除的临时项。占用或身份不明的文件保留并报告。归档失败保留主文件，只重试归档。
-- 归档仅用本轮宿主提供的有效 `questionId`，缺失或无效则失败并保留主文件。禁止覆盖既存归档或在归档目录暂存。宿主交接前等进程退出并核对收尾回执。任务根与归档须在同一挂载点，保持路径、链接数及身份校验，缺少安全文件操作能力时停止。
-- 全部成功须具备非空完整清单、汇总 `success`，且各项为 `copied` 或 `already_archived`。按回执显示归档状态，成功提示“🎉 文件归档成功，请到云空间查看。 ☁️✨”。云上传或展示另行核验。业务、归档与清理状态分别报告。
-- 用户回复纯文本列出已核验的业务裸文件名及归档状态。失败时说明已确认的原因和影响。路径、任务 ID、摘要、回执和日志仅供模型使用，业务交付文件名不加链接。压缩前保留可读发布回执及退出码，恢复以回执中的文件名和发布 SHA-256 核对。
+按用户范围和实际能力默认返回可见内容与来源。保留 partial、遗漏、截断、覆盖及安全提示，区分保存值、公式、重算和推断。按公开接口有界续读，摘要不作全量。OCR、外链、重算和外部工具须有能力、依赖及授权。分别验证脚本输出、宿主回传与模型实收。
 
 ## 完成前检查
 
-- 从仓库根对实际维护目标运行 `python -I -S -B skills/skill-development-standards/scripts/check_skill.py <目标Skill目录> --strict`。检查器使用 Python 3.10 及以上标准库。新增或修改可执行逻辑须运行相关测试和实际流程。检查器结构通过不等同于业务、实际宿主或目标平台验收。
-- 每个 Skill 内所有 Python 文件最多 1000 个物理行，包含测试、第三方和生成文件。超过上限时默认和严格模式均报错。修改 Python 时用项目配置运行 Pylint，修复本轮涉及的 E/F、C0103，审阅其余诊断。源码每行最多 200 字符且只写一条语句。记录命令、版本、结果和未运行范围。
-- 功能、代码或接口变更后同步受影响的 README、docs、图表和示例，保留历史基线。执行 `python -I -S -B tools/check_project_docs.py` 与 `git diff --check`。文档检查覆盖版本、Skill 条目和本地链接，语义、图表及业务另行核验。
-- 仅处理本次生成的临时文件和日志，保护已有文件与许可。按实际通过、失败、跳过或未验证结果交付。仅在用户明确要求维护开发规范时才改动其规则和检查逻辑。
+必做及用户指定验证逐项执行，保留次数、顺序和分环境验收。对照断言一次采集回执与退出码。同一任务中输入、实现、环境未变时复用已通过的直接证据，仅补验缺口、失败和变更影响。要求完整、无损、保持不变或排查隐患时，独立比对断言未覆盖的关键属性，报告差异与未验证范围。
+
+| 变更范围 | 必做验证 |
+| --- | --- |
+| 仓库代码、文档或接口 | 按[项目文档同步](docs/agent-guidelines/docs-and-testing.md#代码与项目文档同步维护)核对受影响的 README、docs、图表与示例，保留历史基线。运行 `python -I -S -B tools/check_project_docs.py` 和 `git diff --check`。 |
+| 维护 Skill | 核对[说明与依赖](docs/agent-guidelines/docs-and-testing.md#更新时的依赖与说明一致性)和[完成前检查](docs/agent-guidelines/docs-and-testing.md#完成前检查)。用 Python 3.10+ 从仓库根运行 `python -I -S -B skills/skill-development-standards/scripts/check_skill.py <目标Skill目录> --strict`。 |
+| 改执行逻辑 | 跑相关测试及实际流程，验证变化和不变行为。结构检查不能替代业务验收。 |
+| 改 Python 或运行相关检查 | 遵循[Python 检查](docs/agent-guidelines/docs-and-testing.md#python-代码检查与命名规则)。修改后按项目配置跑 Pylint，修复本轮涉及的 E/F、C0103，审阅其余诊断。每行一条语句、最多 200 字符，Skill 内每个 Python 文件最多 1000 个物理行。 |
+| 改分发边界或跨 Skill 行为 | 分发变更跑源码、打包安全和 `tests/test_skill_runtime_packages.py` 独立安装验收。跨 Skill 验证双方及独立组合部署。 |
+| 构建或发布 | 按[打包说明](docs/packaging.md)用已审阅的白名单构建，核对文件、版本和 SHA-256，保护许可，不覆盖或清理历史包。 |
+| 维护开发规范 | 仅用户明确要求时按[维护规范本身](docs/agent-guidelines/docs-and-testing.md#维护规范本身)修改规则或检查逻辑，检查器变更跑自测。 |
+
+只清理本次创建且可安全删除的临时项，保护原件、已有文件和许可。记录平台、命令、版本及结果，区分通过、失败、跳过和未验证。
