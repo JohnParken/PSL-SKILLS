@@ -1,6 +1,6 @@
 ---
 name: tll-xlsx
-version: "20261216.2256.1479"
+version: "20261217.1016.5971"
 description: 读取、统计、创建和受控编辑 XLSX/XLSM，并读取 CSV/TSV。已有 Excel 默认保留并校验原格式，支持 XLSX 整行排序、筛选、去重、删行另存及按键填报模板。支持公式审计、图表、条件汇总、透视、维表关联和 ET 原件回填。不读取加密、签名、Strict OOXML 或 XLS。
 dependency:
   python:
@@ -166,6 +166,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ## 按需参考
 
 - 几百行以上的统计必须用统一 `compute` 一次计算，禁止分页拉取明细到上下文估算。按需读 `<skill-root>/references/compute-query.md`，其中包含条件聚合、日期分桶、透视、维表关联及文档回填 JSON 契约。
+
+单表大明细用同一入口。超过 20 万格自动尝试流式统计，也可在查询顶层设 `"streaming":true`。先核对实际表名、完整业务范围和表头。核对 `reconciliation`、各指标有效行和缺口，不能将部分结果当作完整总额。具体限制见 `<skill-root>/references/compute-query.md`。
 - 区域统计与表间匹配用 `<skill-root>/references/data-analysis.md`。
 - CSV/TSV 导入导出、ET 原件新建及模板填报用 `<skill-root>/references/et-and-tabular.md`。
 - 银行业务分析用 `<skill-root>/references/banking-analytics.md`。

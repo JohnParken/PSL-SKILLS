@@ -1,12 +1,14 @@
 # ET：WPS 表格只读提取与统计
 
+单表统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持筛选、分组、计数、求和、均值和极值。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/et/references/compute-query.md)。
+
 ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
 仅在同一受信任、只读的安装根目录下配对安装 `et` 和 `tll-xlsx`，任务目录与两者分离。tll-xlsx 新建或通过 `--from-et-edit` 回填单表时直接调用 ET 公开内存接口 `ET_TRANSFER_VERSION=1`。复制用 `--from-et`，筛选、分组求和与多文件用 `--et-plan`。直接复制和投影只接收 ET/ETT 原件。提供方缺失或不兼容时停止，禁止回退到提取 JSON 或手工转写。
 
 ET 与原生 XLSX 共享 tabular_quality 指标证据及未知条件处理，ET 仍独立解析原件。
 
-核对日期：2026-12-16。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261216.2256.1479`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-12-16。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261217.1016.5971`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。读取仍按整本文件报告缺口。BIFF8 和 OOXML 按工作表、单元格区间独立记录漏读位置，`value_integrity` 提供原因和示例。指定范围读取、预览、分析及计算报告 `range_integrity`。统计另报 `field_integrity`，核对全部表头和实际使用的数据列。未使用的备注列缺缓存不阻断金额合计。相关列缺值、截断工作表或全局风险未排除时不能确认统计完整。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 

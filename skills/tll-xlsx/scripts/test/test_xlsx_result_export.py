@@ -4,7 +4,6 @@
 
 import sys
 import subprocess
-import tempfile
 import unittest
 from unittest.mock import patch
 import json
@@ -89,6 +88,18 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(book.cells['Results']['D2']['value'],'1.666666666666666666666666666666667')
         self.assertEqual(self.snapshot(book)['quantile_algorithm'],result['quantile_algorithm'])
         self.assertEqual(self.snapshot(book)['arithmetic'],result['arithmetic'])
+
+    def test_descriptive_export_keeps_counts_with_each_column(self):
+        merged_book({'A1': '收入', 'B1': '成本', 'A2': 1, 'A3': 2, 'A4': 3, 'B2': 9, 'B4': '待核'}, []).save(self.input)
+        result = describe(self.input, '报表', {'columns': ['A', 'B'], 'non_numeric': 'omit'})
+        export_result(json.loads(json.dumps(result, default=str)), self.output)
+        cells = Workbook.load(self.output).cells['Results']
+        means = {}
+        for ref, cell in cells.items():
+            if ref.startswith('B') and cell['value'] == 'mean':
+                row = ref[1:]
+                means[cells['A' + row]['value']] = tuple(cells[col + row]['value'] for col in 'DHIJ')
+        self.assertEqual(means, {'A': (2, 3, 0, 0), 'B': (9, 1, 1, 1)})
 
     def test_empty_selected_and_chunked_provenance(self):
         result={'status':'selected','sheet':'Data','range':'A1:A1','columns':['A'],

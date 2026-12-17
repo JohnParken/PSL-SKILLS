@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Explicit deposit classification shares and account/customer Top N concentration."""
 import argparse
+import operator
 from decimal import Decimal,DecimalException
 import json
 from pathlib import Path
@@ -61,14 +62,14 @@ def analyze(source,config):
         mapping=axis['mapping']
         if not isinstance(mapping,dict) or not mapping or any(not isinstance(key,str) or not isinstance(value,str) or not key or not value for key,value in mapping.items()):
             raise ValueError('Mapping must assign each source value exactly one literal category; no lists/overlaps')
-    total=exact(lambda:sum((row['balance'] for row in accounts.values()),Decimal(0)))
+    total=exact(sum, (row['balance'] for row in accounts.values()), Decimal(0))
     structure=[]
     lineage=[]
     entities={}
     def share(value):
         if total==0:
             return {'value':None,'rounded':False,'status':'undefined_zero_total'}
-        result=rounded(lambda:value/total,precision)
+        result=rounded(operator.truediv, precision, value, total)
         return {**result,'status':'calculated'}
     for account,record in accounts.items():
         entity=customers[account] if grain=='customer' else account
@@ -84,17 +85,17 @@ def analyze(source,config):
             groups.setdefault(category,[]).append(record['balance'])
         classified=Decimal(0)
         for category,values in groups.items():
-            value=exact(lambda:sum(values,Decimal(0)))
-            classified=exact(lambda:classified+value)
+            value=exact(sum, values, Decimal(0))
+            classified=exact(operator.add, classified, value)
             structure.append({'axis':axis['id'],'category':category,'balance':value,'account_count':len(values),'share':share(value)})
         if classified!=total:
             raise ValueError('Classification total failed reconciliation')
-    balances=[{'entity':entity,'balance':exact(lambda:sum(values,Decimal(0))),'account_count':len(values)} for entity,values in entities.items()]
+    balances=[{'entity':entity,'balance':exact(sum, values, Decimal(0)),'account_count':len(values)} for entity,values in entities.items()]
     balances.sort(key=lambda item:item['balance'],reverse=True)
     concentration=[]
     for number in top:
         chosen=balances[:number]
-        value=exact(lambda:sum((row['balance'] for row in chosen),Decimal(0)))
+        value=exact(sum, (row['balance'] for row in chosen), Decimal(0))
         concentration.append({'requested_top_n':number,'effective_n':len(chosen),'population':len(balances),'grain':grain,
                              'balance':value,'share':share(value),'selected_entities':[row['entity'] for row in chosen]})
     return {'status':'deposit_structure','schema_version':'deposit_structure_v1','requested_query':config,'source':metadata,

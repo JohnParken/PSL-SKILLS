@@ -18,6 +18,7 @@ from openpyxl.utils.datetime import CALENDAR_MAC_1904
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
+from tabular_compute import render_result
 from tabular_compute_query import TypeConversionDiagnosticError, as_date, prepare_condition, prepare_frame, read_source_spec
 
 
@@ -29,6 +30,17 @@ def condition(column, op, value):
 def source(file, sheet, selection, types=None):
     """Declare a source in an independently generated workbook."""
     return {'file': file, 'sheet': sheet, 'range': selection, 'header_rows': 1, 'types': types or {}}
+
+
+class ReconciliationTests(unittest.TestCase):
+    """Fault injection before Top N can hide a dropped row or an incorrect total."""
+
+    def test_corrupt_group_cannot_be_published(self):
+        for count, value, message in ((1, 3, 'Grouping lost source rows'), (2, 4, 'Grouped totals do not reconcile')):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, message):
+                records = [{'group': {}, 'values': {'amount': Decimal(value)}, 'row_count': count}]
+                render_result({}, {}, [], [], set(), {}, [], {'amount': ('sum', 'A', None, None)},
+                              records, 2, {'amount': Decimal(3)}, None)
 
 
 class TestPhysicalTypeErrors(unittest.TestCase):

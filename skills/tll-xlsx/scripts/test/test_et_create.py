@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / 'test')]
-from task_directory import TaskDirectory
+from task_directory import TaskDirectory, read_fixture
 from stdlib_xlsx import Workbook
 import run_xlsx_task
 import xlsx_et_batch
@@ -148,7 +148,6 @@ class TransferTests(unittest.TestCase):
 
     def test_formats_and_fallback_are_inspected_in_archive(self):
         """Compare actual formats independently of the writer."""
-        from openpyxl import load_workbook
         masks = ['000000', '0.00%', '#,##0.00', '0.00', 'yyyy年m月d日', '[Red]0;[Blue]0']
         self.source['cell_count'] = len(masks)
         self.source['sheets'] = [{'name': '明细', 'cells': {
@@ -157,7 +156,7 @@ class TransferTests(unittest.TestCase):
         code, result = self.transfer()
         self.assertEqual(code, 0, result)
         self.assertEqual(result['et_transfer']['unsupported_formats'], 1)
-        book = load_workbook('output/route/copy.xlsx', read_only=True)
+        book = read_fixture(self, 'output/route/copy.xlsx', read_only=True)
         try:
             self.assertEqual([row[0].number_format for row in book.active.rows], masks[:-1] + ['General'])
         finally:

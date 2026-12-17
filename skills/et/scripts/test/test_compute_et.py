@@ -159,18 +159,36 @@ class TestEtCompute(unittest.TestCase):
         self.assertEqual(output['by_key']['["001"]']['values']['合计']['raw'], '500.0')
         self.assertEqual(output['matched_rows'], 5000)
         self.assertEqual((self.work / 'source.et').read_bytes(), before)
-        results = []
-        for standard in (True, False):
+
+        def collect_rows():
             seen = []
-            if standard:
-                with patch('wps_ooxml_lxml.optional_etree', return_value=None):
-                    worksheet_rows(source, lambda row: seen.append(row.get('r')))
-            else:
-                worksheet_rows(source, lambda row: seen.append(row.get('r')))
-            results.append(seen)
-        fallback, accelerated = results
+            worksheet_rows(source, lambda row: seen.append(row.get('r')))
+            return seen
+
+        with patch('wps_ooxml_lxml.optional_etree', return_value=None):
+            fallback = collect_rows()
+        accelerated = collect_rows()
         self.assertEqual(fallback, accelerated)
-        self.assertEqual(len(results[0]), 5001)
+        self.assertEqual(len(fallback), 5001)
+
+    def test_binary_sparse_range_does_not_expand_a_full_table(self):
+        """Read BIFF8 by sheet, then aggregate over a sparse 240000-position range."""
+        import struct
+        from test_wps_biff8 import cell, rec, workbook
+        from test_wps_cfb import synthetic_cfb
+        data = (rec(0x00FD, cell(0, 0) + struct.pack('<I', 0)) + rec(0x00FD, cell(0, 1) + struct.pack('<I', 1))
+                + rec(0x0203, cell(1, 1) + struct.pack('<d', 42.5))
+                + rec(0x0203, cell(59999, 1) + struct.pack('<d', 0.5)))
+        stream = workbook([b'', data], names=['Other', 'Data'])
+        (self.work / 'source.et').write_bytes(synthetic_cfb({'Workbook': stream}))
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'sources': {'f': {'file': 'source.et', 'sheet': 'Data', 'range': 'A1:D60000', 'header_rows': 1}},
+                 'aggregates': {'sum': {'op': 'sum', 'column': '金额'}, 'valid': {'op': 'count', 'column': '金额'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['sources']['f']['input_mode'], 'bounded_biff_index')
+        self.assertEqual(result['business_quality']['physical_rows'], 59999)
+        self.assertEqual(result['reconciliation']['control_totals'], {'sum': '43.0', 'valid': 2})
 
     def test_capabilities_use_engine_enumerations(self):
         code, result = self.invoke('--capabilities')

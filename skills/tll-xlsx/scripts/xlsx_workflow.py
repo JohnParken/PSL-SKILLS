@@ -2,17 +2,15 @@
 """Inspect sources, validate an explicit multi-source plan, and fill an XLSX copy."""
 import argparse
 from decimal import Decimal
-import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from tabular_result_input import diagnostic_name
 from xlsx_content_guard import ContentError, add_options, options
 from xlsx_delivery import archive_verified_outputs, publish_output_bytes
-from xlsx_workflow_quality import business_checks, period_coverage, ratio_metric
+from xlsx_workflow_quality import business_checks, ratio_metric
 from xlsx_workflow_sources import (combine_sources, columns_for, exclusions, require_worksheet, selection, source_table)
 from xlsx_workflow_runtime import (
     ARCHIVE_DIAGNOSTIC_FIELD,
@@ -29,7 +27,6 @@ from xlsx_workflow_runtime import (
     probe,
     read_request,
     require,
-    require_readable_region,
     safe_calculation_failure,
     snapshot,
     task_path,

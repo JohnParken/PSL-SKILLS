@@ -95,7 +95,7 @@ class OoxmlShapeTextTests(unittest.TestCase):
         chart_anchor = (
             '<x:absoluteAnchor><x:pos x="0" y="0"/><x:ext cx="1" cy="1"/>'
             '<x:graphicFrame><x:nvGraphicFramePr><x:cNvPr id="1" name="Chart 1"/>'
-            f'</x:nvGraphicFramePr><x:xfrm/><c:chart r:id="c1"/></x:graphicFrame>'
+            '</x:nvGraphicFramePr><x:xfrm/><c:chart r:id="c1"/></x:graphicFrame>'
             '</x:absoluteAnchor>')
         rel = f'<Relationship Id="c1" Type="{R}/chart" Target="../charts/chart1.xml"/>'
         raw = drawing_package(drawing_xml(shape_anchor + chart_anchor), rel, chart=True)

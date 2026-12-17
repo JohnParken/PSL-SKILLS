@@ -11,9 +11,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from task_directory import read_fixture
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import openpyxl
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, SKILL_NAME
 from stdlib_xlsx import Workbook as CheckedWorkbook
 from xlsx_workflow import Workflow
@@ -98,12 +100,9 @@ class TllWorkflowCompatTests(unittest.TestCase):
         self.assertEqual(receipt['ai_notice'], {'status': 'applied', 'sheet': 'Data', 'cell': 'D1'})
 
         # Verify style inheritance, number_format readback, and formula recalculation via openpyxl.
-        orig = openpyxl.load_workbook('target.xlsx', data_only=False)
-        gen_formulas = openpyxl.load_workbook('filled.xlsx', data_only=False)
-        gen_values = openpyxl.load_workbook('filled.xlsx', data_only=True)
-        self.addCleanup(orig.close)
-        self.addCleanup(gen_formulas.close)
-        self.addCleanup(gen_values.close)
+        orig = read_fixture(self, 'target.xlsx', data_only=False)
+        gen_formulas = read_fixture(self, 'filled.xlsx', data_only=False)
+        gen_values = read_fixture(self, 'filled.xlsx', data_only=True)
 
         for attr in ('font', 'fill', 'border', 'alignment', 'protection'):
             self.assertEqual(copy(getattr(orig['Data']['B2'], attr)), copy(getattr(gen_formulas['Data']['B2'], attr)), attr)
@@ -186,10 +185,8 @@ class TllWorkflowCompatTests(unittest.TestCase):
         self.assertEqual(receipt['final_deliverables'], ['single_filled.xlsx'])
         self.assertEqual(receipt['ai_notice'], {'status': 'applied', 'sheet': 'Data', 'cell': 'D1'})
 
-        formula_book = openpyxl.load_workbook('single_filled.xlsx', data_only=False)
-        value_book = openpyxl.load_workbook('single_filled.xlsx', data_only=True)
-        self.addCleanup(formula_book.close)
-        self.addCleanup(value_book.close)
+        formula_book = read_fixture(self, 'single_filled.xlsx', data_only=False)
+        value_book = read_fixture(self, 'single_filled.xlsx', data_only=True)
         self.assertEqual(formula_book['Data']['B2'].number_format, '0.00')
         self.assertEqual(formula_book['Data']['B4'].value, '=SUM(B2:B3)')
         self.assertEqual(value_book['Data']['B2'].value, 12)

@@ -432,7 +432,7 @@ def sort_records(rows, order_by):
     for spec in reversed(order_by):
         present = [row for row in ordered if order_value(row, spec) is not None]
         missing = [row for row in ordered if order_value(row, spec) is None]
-        present.sort(key=lambda row: order_value(row, spec), reverse=spec['descending'])
+        present.sort(key=lambda row, rule=spec: order_value(row, rule), reverse=spec['descending'])
         ordered = present + missing
     return ordered
 
@@ -587,11 +587,23 @@ def compute(query, load, *, audit=None):
     records = [{'group': dict(zip(groups, (value for _, value in key))),
                 'values': aggregates(members, metrics), 'row_count': len(members)}
                for key, members in group_rows(rows, groups).items()]
-    require(sum(item['row_count'] for item in records) == len(rows), 'Grouping lost source rows')
-    sums = {name: spec for name, spec in metrics.items() if spec[0] == 'sum'}
-    for name, expected in aggregates(rows, sums).items():
+    controls = aggregates(rows, {name: spec for name, spec in metrics.items() if spec[0] in ('sum', 'count')})
+    return render_result(query, diagnostics, lookup_evidence, rows, columns, buckets, groups, metrics,
+                         records, len(rows), controls, audit)
+
+
+def render_result(query, diagnostics, lookup_evidence, rows, columns, buckets, groups, metrics,
+                  records, matched, controls, audit):
+    """Reconcile all groups before ranking, truncation, display scaling or keyed export."""
+    grouped = sum(item['row_count'] for item in records)
+    require(grouped == matched, 'Grouping lost source rows')
+    checked = {}
+    for name, expected in controls.items():
         values = [item['values'][name] for item in records if item['values'][name] is not None]
-        require((exact_sum(values) if values else None) == expected, 'Grouped totals do not reconcile')
+        total = sum(values) if metrics[name][0] == 'count' else exact_sum(values) if values else None
+        require(total == expected, 'Grouped totals do not reconcile')
+        checked[name] = scalar(total)
+    original_groups = len(records)
     available = set(metrics)
     calculate_derived(records, query.get('derived', {}), groups, buckets, available)
     formats = query.get('formats', {})
@@ -609,7 +621,7 @@ def compute(query, load, *, audit=None):
         records = sort_records(records, order_by)
     partial = any(meta['status'] != 'ok' for meta in diagnostics.values())
     result = {'schema_version': RESULT_SCHEMA, 'status': 'partial' if partial else 'ok',
-              'partial': partial, 'sources': diagnostics, 'lookups': lookup_evidence, 'matched_rows': len(rows),
+              'partial': partial, 'sources': diagnostics, 'lookups': lookup_evidence, 'matched_rows': matched,
               'group_count': len(records), 'rounding': 'half_even; divisions and means use 34 significant digits'}
     output = query.get('output', {})
     fields(output, (), ('layout', 'key_by'))
@@ -642,4 +654,25 @@ def compute(query, load, *, audit=None):
         result['pivot'] = render_pivot(rows, query['pivot'], columns, metrics, formats)
     if audit is not None:
         audit.finish(query, result)
+    summary = result.get('business_quality', {})
+    physical = summary.get('physical_rows', matched)
+    excluded = summary.get('excluded_rows', 0)
+    unknown = summary.get('filter_unknown_rows', 0) + summary.get('group_unknown_rows', 0)
+    if summary:
+        require(physical == matched + excluded + unknown and summary['selected_rows'] == matched, 'Source row counts do not reconcile')
+        for name in metrics:
+            report = result['metric_integrity'][name]
+            known = report['valid_rows'] + report['blank_rows'] + report['unavailable_rows']
+            uncertain = report['filter_unknown_rows'] - summary['filter_unknown_rows']
+            require(0 <= uncertain <= matched - known, 'Metric row counts do not reconcile')
+            report['condition_excluded_rows'] = matched - known - uncertain
+            if metrics[name][0] == 'count':
+                require(controls[name] == report['valid_rows'], 'Count differs from audited operand count')
+        require(physical == sum(summary[key] for key in ('blank_rows', 'unknown_rows', 'nonempty_rows')),
+                'Source classifications do not reconcile')
+    result['reconciliation'] = {
+        'status': 'unverified' if result['partial'] else 'balanced',
+        'scope': 'before_top_n', 'grouped_rows': grouped, 'groups_checked': original_groups,
+        'control_totals': checked, 'review_required': bool(result['partial'] or summary.get('review_required')),
+    }
     return result

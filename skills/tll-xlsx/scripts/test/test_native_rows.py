@@ -13,6 +13,9 @@ import zipfile
 import openpyxl
 from openpyxl.styles import PatternFill
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from task_directory import read_fixture
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 from stdlib_xlsx import Workbook
@@ -140,8 +143,7 @@ class NativeRowsTests(unittest.TestCase):
         self.assertEqual(summary['cleared_cells'], 12)
 
         output = self.root / 'selected.xlsx'
-        book = openpyxl.load_workbook(output, data_only=False)
-        self.addCleanup(book.close)
+        book = read_fixture(self, output, data_only=False)
         sheet = book['明细']
         self.assertEqual(sheet.max_row, 3)
         self.assertEqual(sheet.calculate_dimension(), 'A1:D3')
@@ -195,8 +197,7 @@ class NativeRowsTests(unittest.TestCase):
         })
         receipt = self.receipt(process)
         self.assertEqual(process.returncode, 0, receipt)
-        book = openpyxl.load_workbook(self.root / 'merged-title.xlsx', data_only=True)
-        self.addCleanup(book.close)
+        book = read_fixture(self, self.root / 'merged-title.xlsx', data_only=True)
         sheet = book['明细']
         self.assertEqual(str(sheet.merged_cells), 'A1:D1')
         self.assertEqual(sheet['A1'].value, '业务明细')

@@ -1,5 +1,13 @@
 # 跨工作表统计与文档交接
 
+## 目录
+
+- 原生业务统计与恢复
+- 统计与交接
+- 大表统计与核对
+- 输入与计算
+- 输出、使用和清理
+
 ## 原生业务统计与恢复
 
 单纯回答统计结果时使用 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/run_xlsx_task.py" compute`，以带引号的 heredoc 提交完整 JSON，不传输出路径。最小示例：
@@ -8,7 +16,7 @@
 {"schema_version":"tabular_compute_v1","sources":{"f":{"file":"明细.xlsx","sheet":"明细","range":"A1:C501","header_rows":1}},"from":"f","aggregates":{"合计":{"op":"sum","column":"金额"},"笔数":{"op":"count"}}}
 ```
 
-- 选区最多 20 万位置，多来源累计数据最多 40 万位置。包资源限制仍适用。仅核对目标表，附表与非单元格对象不作完整性证明。多个独立区域分别指定范围，不将空行分隔的区域自动并表。查看 `recovery_summary.rows.nonempty_row_blocks` 核实连续非空行段。
+- 普通模式单个选区最多 20 万位置，多来源累计数据最多 40 万位置。包资源限制仍适用。仅核对目标表，附表与非单元格对象不作完整性证明。多个独立区域分别指定范围，不将空行分隔的区域自动并表。查看 `recovery_summary.rows.nonempty_row_blocks` 核实连续非空行段。
 - 业务选项放在每个来源内部。例如 `"sources":{"f":{"file":"明细.xlsx","sheet":"明细","range":"A1:C501","header_rows":1,"visible_only":true,"exclude_totals":"机构","business_types":{"金额":"yuan"}}}`。仅一个来源时也接受顶层 business_types、visible_only、exclude_totals、fill_merged，禁止重复设置。
 - 在来源对象 f 内可加 `"business_types":{"金额":"yuan","比例":"percent","日期":"date_cn","期间":"period_cn","机构编号":"identifier"}`，不能对同一字段再设 types。人民币文本单位换算为元，数值按元，百分比数值按比例，期间输出年月或季度文本。单位仅见于标题时须另核实。编号无可靠格式时禁止猜零。
 - 多行表头如 `"header_rows":"2:3"`，按 `贷款 / 余额` 引用。仅确定为维度的纵向合并文本可设 `"fill_merged":["机构"]`。按要求设 `"visible_only":true` 排除已保存隐藏行，隐藏表拒绝，不重放筛选条件。默认含隐藏行。明确排除汇总行才设 `"exclude_totals":"机构"`，仅匹配该列去首尾空格后的合计、小计、总计、汇总、本页小计、本月合计、本年累计，核对排除数和行号。
@@ -71,6 +79,20 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
   "output": {"layout": "keyed", "key_by": ["机构编号", "月份"]}
 }
 ```
+
+## 大表统计与核对
+
+查询顶层可设 `"streaming":true`。单个选区超过 20 万格自动尝试，`false` 强制普通模式并沿用原上限。示例按机构汇总，范围必须换成实际数据范围，不要把合计行或表尾空行纳入计行口径。
+
+```json
+{"schema_version":"tabular_compute_v1","streaming":true,"sources":{"f":{"file":"明细.xlsx","sheet":"明细","range":"A1:B100004","header_rows":1,"types":{"金额":"decimal"}}},"from":"f","group_by":["机构"],"aggregates":{"金额合计":{"op":"sum","column":"金额"},"有效笔数":{"op":"count","column":"金额"},"平均金额":{"op":"mean","column":"金额"}}}
+```
+
+- 一个来源、一个矩形，首行单层表头，至多 256 列、1600 万位置、1 万组。仅取所选表及必要共享数据。压缩文件仍作有界快照，共享文本有上限。选区内合并单元格、公式重算、多源联查、透视、行乘积、特殊业务清洗和可见行过滤请用普通模式。支持 `types`、日期分桶、筛选、条件指标、分组及其派生和排序。数值编号补零须明确 `zero_pad`。只用保存值，缓存时效未核验。
+- 支持 `sum/count/mean/min/max`，均值按所有有效值和数量统一计算。去重计数、中位数、分位数无法在此路径保证精确时拒绝，禁止拆页后相加或取平均。未存储的行按物理范围保留，`count` 不指定列时也计空行。筛选未知行单列，不作为空白或零。目标表尾部损坏时不交付前半段的伪完整统计。
+- 共享字符串 XML 语法损坏时，舍弃整张字符串表，引用这些字符串的单元格标为未知。仅使用独立数值列时仍可计算。表头无法确定、触发 XML 安全限制等情况停止。
+- `reconciliation` 在 Top N 和显示换算前核对，`grouped_rows` 为全部匹配行，`control_totals` 为求和与计数原值。结合 `business_quality` 的空白、排除和待核行及 `metric_integrity` 的有效行、空白、不可用和条件排除数判断。平衡只说明本次选区内部一致，不证明范围外无遗漏。部分结果禁止自动填报。流式类型错误报告首次失败批次，修正后重新检查全范围。
+- 只支持过渡版 XLSX/XLSM，在原 ZIP 预算内执行。未选表内容不核验。普通模式保留原有样式识别与恢复能力。
 
 ## 输入与计算
 

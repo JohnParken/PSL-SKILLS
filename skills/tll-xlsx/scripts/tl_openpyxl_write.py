@@ -10,14 +10,13 @@ from bisect import bisect_left, bisect_right
 from copy import deepcopy
 from decimal import Decimal
 import io
-import warnings
 from xml.etree import ElementTree as ET
 import zipfile
 
 from stdlib_xlsx import CT, MAIN, NS, PKG, REL, address, clean_text, encoded_xml, xml
 from xlsx_read_view import bounds as parse_range_bounds
 from tl_ooxml_charts import MAX_POINTS
-from xlsx_openpyxl import require_openpyxl
+from xlsx_openpyxl import managed_workbook
 
 CHART_NS_URI = 'http://schemas.openxmlformats.org/drawingml/2006/chart'
 CHART_TAG = '{' + CHART_NS_URI + '}'
@@ -322,31 +321,11 @@ def _nearby_chart_columns(ws, charts, default_width_px):
     return width_limits, nearby
 
 
-def attach_charts_to_created_book(book, spec):
-    """Build native editable OOXML charts via openpyxl and merge drawing/chart parts into book."""
-    has_charts = any(sheet.get('charts') for sheet in spec['sheets'])
-    if not has_charts:
-        return
-
-    openpyxl = require_openpyxl()
+def _add_native_charts(wb, spec):
     from openpyxl.chart import AreaChart, BarChart, LineChart, PieChart, Reference, ScatterChart, Series
     from openpyxl.utils.units import cm_to_EMU, EMU_to_pixels, pixels_to_EMU
     from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, OneCellAnchor
     from openpyxl.drawing.xdr import XDRPositiveSize2D
-
-    from tl_content import validate_openpyxl_input
-    validate_openpyxl_input(book)
-
-    # Serialize current book to ZIP in memory so openpyxl sees exact sheets & dimensions
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zout:
-        for name, data in book.parts.items():
-            zout.writestr(name, data)
-    buf.seek(0)
-
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wb = openpyxl.load_workbook(buf)
 
     for sheet_spec in spec['sheets']:
         charts = sheet_spec.get('charts') or []
@@ -378,18 +357,15 @@ def attach_charts_to_created_book(book, spec):
 
             d_sheet, dr1, dc1, dr2, dc2 = _parse_sheet_range(chart_def['data'], sheet_name)
             if d_sheet not in wb.sheetnames:
-                wb.close()
                 raise ValueError('Chart data references unknown worksheet: ' + d_sheet)
             titles_from_data = chart_def.get('titles_from_data', True)
 
             if kind == 'scatter':
                 if not chart_def.get('categories'):
-                    wb.close()
                     raise ValueError('scatter chart requires categories (X values) range')
                 chart_obj.scatterStyle = 'marker'
                 c_sheet, cr1, cc1, cr2, cc2 = _parse_sheet_range(chart_def['categories'], sheet_name)
                 if c_sheet not in wb.sheetnames:
-                    wb.close()
                     raise ValueError('Chart categories reference unknown worksheet: ' + c_sheet)
                 xvalues = Reference(wb[c_sheet], min_col=cc1, min_row=cr1, max_col=cc2, max_row=cr2)
                 start_row = dr1 + 1 if titles_from_data else dr1
@@ -414,7 +390,6 @@ def attach_charts_to_created_book(book, spec):
                 if chart_def.get('categories'):
                     c_sheet, cr1, cc1, cr2, cc2 = _parse_sheet_range(chart_def['categories'], sheet_name)
                     if c_sheet not in wb.sheetnames:
-                        wb.close()
                         raise ValueError('Chart categories reference unknown worksheet: ' + c_sheet)
                     cats_ref = Reference(wb[c_sheet], min_col=cc1, min_row=cr1, max_col=cc2, max_row=cr2)
                     chart_obj.set_categories(cats_ref)
@@ -434,13 +409,26 @@ def attach_charts_to_created_book(book, spec):
             else:
                 ws.add_chart(chart_obj, origin)
 
-    out_buf = io.BytesIO()
-    wb.save(out_buf)
-    wb.close()
 
-    # Copy only drawing/chart parts, worksheet _rels, <drawing/> links, and Content_Types overrides
-    with zipfile.ZipFile(io.BytesIO(out_buf.getvalue()), 'r') as zin:
-        gen_parts = {name: zin.read(name) for name in zin.namelist()}
+def attach_charts_to_created_book(book, spec):
+    """Build native editable OOXML charts via openpyxl and merge drawing/chart parts into book."""
+    has_charts = any(sheet.get('charts') for sheet in spec['sheets'])
+    if not has_charts:
+        return
+
+    from tl_content import validate_openpyxl_input
+    validate_openpyxl_input(book)
+
+    with io.BytesIO() as buf, io.BytesIO() as output:
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as package:
+            for name, data in book.parts.items():
+                package.writestr(name, data)
+        buf.seek(0)
+        with managed_workbook(buf) as wb:
+            _add_native_charts(wb, spec)
+            wb.save(output)
+        with zipfile.ZipFile(output, 'r') as generated:
+            gen_parts = {name: generated.read(name) for name in generated.namelist()}
 
     for name, raw in gen_parts.items():
         if name.startswith('xl/charts/') and name.endswith('.xml'):
@@ -472,7 +460,7 @@ def attach_charts_to_created_book(book, spec):
             book.changed.add('xl/_rels/workbook.xml.rels')
 
     # Inject <drawing r:id="..."/> into our exact Decimal worksheet XML
-    for sheet_name, part_path in book.sheets.items():
+    for part_path in book.sheets.values():
         if part_path not in gen_parts:
             continue
         gen_ws = xml(gen_parts[part_path])

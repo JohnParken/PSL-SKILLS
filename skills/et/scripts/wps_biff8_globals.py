@@ -25,6 +25,7 @@ from wps_dxf import validate_dxf
 
 SUPPORTED_BIFF8_CODE_PAGES = {874, 932, 936, 949, 950, 1200, 1250, 1251, 1252}
 PALETTE_COLOR_COUNT = 56
+MAX_TABLE_STYLE_SOURCES = 128
 COMMON_END = 0x000A
 SHEET_TYPE_NAMES = {1: 'macro', 2: 'chart', 6: 'vba', 0: 'worksheet'}
 
@@ -119,7 +120,7 @@ class GlobalSubstreamMixin:
                     template_seen = self._read_template(record, template_seen)
                     continue
                 if kind in LINK_RECORDS:
-                    index, link_detail = self._read_links(record, index, links)
+                    index, _ = self._read_links(record, index, links)
                     continue
                 if kind == 0x0018:
                     index = self._read_defined_name(
@@ -258,7 +259,7 @@ class GlobalSubstreamMixin:
 
     # -- global record handlers --------------------------------------------
     def _read_boundsheet(self, record, bounds, names, index):
-        offset, kind, payload = record
+        offset, _kind, payload = record
         if len(payload) < 8:
             self.issue({'code': 'boundsheet_invalid', 'record_offset': offset,
                         'message': 'Truncated BoundSheet8 record retained '
@@ -316,7 +317,7 @@ class GlobalSubstreamMixin:
         return index
 
     def _read_date1904(self, record, payload, date_system):
-        offset, kind, _ = record
+        offset, _kind, _ = record
         try:
             if len(payload) != 2:
                 raise ValueError('Date1904 payload must be two bytes')
@@ -340,7 +341,7 @@ class GlobalSubstreamMixin:
         return resolved
 
     def _read_xf(self, record, payload):
-        offset, kind, _ = record
+        offset, _kind, _ = record
         if len(payload) != 20:
             self.issue({'code': 'xf_record_invalid', 'record_offset': offset,
                         'message': 'Malformed XF record (payload must be 20 '
@@ -379,7 +380,7 @@ class GlobalSubstreamMixin:
                             'raw_hex': payload.hex()})
 
     def _read_format(self, record, payload):
-        offset, kind, _ = record
+        offset, _kind, _ = record
         try:
             if len(payload) < 5:
                 raise ValueError('Truncated Format record')
@@ -405,7 +406,7 @@ class GlobalSubstreamMixin:
             self.plain_string_flags(record, payload[4], 'globals')
 
     def _read_sst(self, record, payload, index, seen_sst):
-        offset, kind, _ = record
+        offset, _kind, _ = record
         if seen_sst:
             self.issue({'code': 'sst_duplicate_ignored',
                         'record_offset': offset,
@@ -564,7 +565,7 @@ class GlobalSubstreamMixin:
         self.dxf_record_count += 1
 
     def _read_table_style(self, record, index):
-        offset, kind, _ = record
+        offset, _kind, _ = record
         if not self.table_styles_collection_seen:
             self.issue({'code': 'tablestyle_without_collection',
                         'record_offset': offset,
@@ -574,8 +575,7 @@ class GlobalSubstreamMixin:
                                 code='tablestyle_without_collection',
                                 may_affect_cell_values=False)
             return index
-        if len(self.table_style_sources) >= self.limits['max_templates'] \
-                if False else len(self.table_style_sources) >= 128:
+        if len(self.table_style_sources) >= MAX_TABLE_STYLE_SOURCES:
             self.issue({'code': 'tablestyle_budget_truncated',
                         'record_offset': offset,
                         'message': 'TableStyle collection budget exceeded; '

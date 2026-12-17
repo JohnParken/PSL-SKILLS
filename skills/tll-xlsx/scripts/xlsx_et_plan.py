@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Bounded ET projections, numeric filters and exact reports for native delivery."""
 from decimal import Decimal, localcontext
+from functools import partial
 import operator
 from types import SimpleNamespace
 
@@ -180,7 +181,7 @@ def _sort_rows(rows, ordered, fields):
                     raise ValueError('custom_order values must match the field type')
             known_rows = [row for row in ordered if _value(rows[row], col) in positions]
             known_rows.sort(
-                key=lambda row: positions[_value(rows[row], col)], reverse=descending)
+                key=lambda row, ranks=positions, column=col: ranks[_value(rows[row], column)], reverse=descending)
             nonempty = known_rows + unknown_rows
         empty = [row for row in ordered if _value(rows[row], col) is None]
         ordered = empty + nonempty if nulls == 'first' else nonempty + empty
@@ -333,6 +334,34 @@ def _append_formula_column(cells, rows, labels, label, calculate):
     return formulas
 
 
+def _calculate_formula(left_col, right_col, op, row, row_number):
+    left_value = _value(row, left_col)
+    right_value = _value(row, right_col)
+    if (not isinstance(left_value, Decimal) or not left_value.is_finite()
+            or not isinstance(right_value, Decimal) or not right_value.is_finite()):
+        raise ValueError('Every formula row needs numeric operands')
+    left_ref = f'{column_name(left_col)}{row_number}'
+    right_ref = f'{column_name(right_col)}{row_number}'
+    with localcontext() as ctx:
+        ctx.prec = 28
+        if op == 'add':
+            value, expression = left_value + right_value, f'{left_ref}+{right_ref}'
+        elif op == 'subtract':
+            value, expression = left_value - right_value, f'{left_ref}-{right_ref}'
+        elif op == 'multiply':
+            value, expression = left_value * right_value, f'{left_ref}*{right_ref}'
+        elif op == 'divide':
+            if right_value == 0:
+                raise ValueError('formula column denominator cannot be zero')
+            value, expression = left_value / right_value, f'{left_ref}/{right_ref}'
+        else:
+            if left_value == 0:
+                raise ValueError('growth_rate base cannot be zero')
+            value = (right_value - left_value) / left_value
+            expression = f'({right_ref}-{left_ref})/{left_ref}'
+    return value, expression
+
+
 def _add_formula_columns(cells, rows, labels, items, sheet_cells=None):
     if not isinstance(items, list) or not items:
         raise ValueError('formula_columns must be a nonempty array')
@@ -385,33 +414,7 @@ def _add_formula_columns(cells, rows, labels, items, sheet_cells=None):
         left_col = labels[left_field]
         right_col = labels[right_field]
 
-        def calculate(row, row_number):
-            left_value = _value(row, left_col)
-            right_value = _value(row, right_col)
-            if (not isinstance(left_value, Decimal) or not left_value.is_finite()
-                    or not isinstance(right_value, Decimal) or not right_value.is_finite()):
-                raise ValueError('Every formula row needs numeric operands')
-            left_ref = f'{column_name(left_col)}{row_number}'
-            right_ref = f'{column_name(right_col)}{row_number}'
-            with localcontext() as ctx:
-                ctx.prec = 28
-                if op == 'add':
-                    value, expression = left_value + right_value, f'{left_ref}+{right_ref}'
-                elif op == 'subtract':
-                    value, expression = left_value - right_value, f'{left_ref}-{right_ref}'
-                elif op == 'multiply':
-                    value, expression = left_value * right_value, f'{left_ref}*{right_ref}'
-                elif op == 'divide':
-                    if right_value == 0:
-                        raise ValueError('formula column denominator cannot be zero')
-                    value, expression = left_value / right_value, f'{left_ref}/{right_ref}'
-                else:
-                    if left_value == 0:
-                        raise ValueError('growth_rate base cannot be zero')
-                    value = (right_value - left_value) / left_value
-                    expression = f'({right_ref}-{left_ref})/{left_ref}'
-            return value, expression
-
+        calculate = partial(_calculate_formula, left_col, right_col, op)
         formulas.update(_append_formula_column(
             cells, rows, labels, item['label'], calculate))
     return formulas

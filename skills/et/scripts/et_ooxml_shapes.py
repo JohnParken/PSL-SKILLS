@@ -129,7 +129,7 @@ class ShapeContent:
             return None
         return column_name(column_number + 1) + str(row_number + 1)
 
-    def _append(self, value, chunks, state, sheet, part, object_id):
+    def _append(self, value, chunks, state):
         if not value:
             return
         box_remaining = MAX_TEXT_BOX_CHARS - state['box_chars']
@@ -148,7 +148,7 @@ class ShapeContent:
             if _is(child, 'rPr', TEXT_NS):
                 continue
             if _is(child, 't', TEXT_NS):
-                self._append(child.text or '', chunks, state, sheet, part, object_id)
+                self._append(child.text or '', chunks, state)
                 if state['stop']:
                     return
             else:
@@ -165,14 +165,14 @@ class ShapeContent:
             if _is(child, 'r', TEXT_NS):
                 self._run_text(child, chunks, state, sheet, part, object_id)
             elif _is(child, 'br', TEXT_NS):
-                self._append('\n', chunks, state, sheet, part, object_id)
+                self._append('\n', chunks, state)
                 for item in child:
                     if not _is(item, 'rPr', TEXT_NS):
                         self._issue('drawing_text_element_not_interpreted', sheet, part,
                                     object_id=object_id,
                                     element=split_tag(item.tag)[1][:80])
             elif _is(child, 'tab', TEXT_NS):
-                self._append('\t', chunks, state, sheet, part, object_id)
+                self._append('\t', chunks, state)
             elif _is(child, 'fld', TEXT_NS):
                 self._issue('drawing_text_field_not_read', sheet, part,
                             object_id=object_id,
@@ -205,7 +205,7 @@ class ShapeContent:
                             object_id=object_id, element=split_tag(child.tag)[1][:80])
                 continue
             if paragraph_count:
-                self._append('\n', chunks, state, sheet, part, object_id)
+                self._append('\n', chunks, state)
             paragraph_count += 1
             self._paragraph(child, chunks, state, sheet, part, object_id)
             if state['stop']:

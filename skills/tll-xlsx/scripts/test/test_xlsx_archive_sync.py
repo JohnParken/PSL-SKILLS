@@ -49,9 +49,9 @@ class ArchiveSyncTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 name = kind + '.csv'
                 publication = publish_output_bytes(name, b'original')
-                def change_after_copy(*args, **kwargs):
+                def change_after_copy(*args, changed_path=name if kind == 'source' else None, **kwargs):
                     target = real_copy(*args, **kwargs)
-                    Path(name if kind == 'source' else target).write_bytes(b'changed')
+                    Path(changed_path if changed_path is not None else target).write_bytes(b'changed')
                     return target
                 with patch.object(archive, '_copy_main_to_archive', side_effect=change_after_copy):
                     result = finish_delivery({'status': 'exported', 'sentinel': 42, **publication}, name)

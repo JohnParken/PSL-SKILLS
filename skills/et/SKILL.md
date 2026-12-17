@@ -1,6 +1,6 @@
 ---
 name: et
-version: "20261216.2256.1479"
+version: "20261217.1016.5971"
 description: 只读提取金山 WPS 表格（.et/.ett）及有限兼容旧版 .xls 的文字、保存值、公式缓存、可读图表和文本框说明；支持指定区域预览及多指标条件聚合、日期分桶、透视、维表关联，并按业务键输出文档回填数据。报告覆盖和部分结果，不重算公式或写回工作簿。
 ---
 
@@ -30,6 +30,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 新建或导出时使用未占用的文件名。即使在同一轮，也不能用同名的新建操作替换已有主文件。
 
 几百行以上的统计必须用统一 `compute` 一次计算，禁止分页拉取明细到上下文估算。按需读 `<skill-root>/references/compute-query.md`，其中包含条件聚合、日期分桶、透视、维表关联及文档回填 JSON 契约。
+
+单表大明细用同一入口。超过 20 万格自动尝试流式统计，也可在查询顶层设 `"streaming":true`。先核对实际表名、完整业务范围和表头。核对 `reconciliation`、各指标有效行和缺口，不能将部分结果当作完整总额。具体限制见 `<skill-root>/references/compute-query.md`。
 
 ## 普通读取：无需其他参考
 

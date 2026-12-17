@@ -1,4 +1,5 @@
 """End-to-end release checks using the public runner and independent XLSX readback."""
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -19,11 +20,8 @@ def table(rows, start='A1'):
 
 
 def values(path):
-    book = load_workbook(path, read_only=True, data_only=True)
-    try:
+    with Path(path).open('rb') as stream, closing(load_workbook(stream, read_only=True, data_only=True)) as book:
         return list(book['明细'].values)
-    finally:
-        book.close()
 
 
 class ContentTests(unittest.TestCase):

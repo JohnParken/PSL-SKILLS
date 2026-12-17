@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Explicit within-group ranking and signed numeric-sum shares; no contribution model."""
 import argparse
+import operator
 from decimal import Decimal, DecimalException
 import json
 from pathlib import Path
@@ -65,7 +66,7 @@ def analyze(source,sheet,config,**options):
     summaries=[]
     for key,bucket in buckets.items():
         valid=bucket['valid']
-        total=exact(lambda:sum((value for _,value in valid),Decimal(0))) if valid else None
+        total=exact(sum, (value for _,value in valid), Decimal(0)) if valid else None
         ordered=sorted(valid,key=lambda record:record[1],reverse=descending)
         previous=None
         dense=competition=0
@@ -74,7 +75,7 @@ def analyze(source,sheet,config,**options):
                 dense+=1
                 competition=position
             rank=position if method=='ordinal' else dense if method=='dense' else competition
-            ratio=None if total==0 else rounded(lambda:value/total,precision)
+            ratio=None if total==0 else rounded(operator.truediv, precision, value, total)
             outcomes[number]=(Decimal(rank),None if ratio is None else ratio['value'],
                               'zero_total' if ratio is None else 'ok',None if ratio is None else ratio['rounded'])
             previous=value

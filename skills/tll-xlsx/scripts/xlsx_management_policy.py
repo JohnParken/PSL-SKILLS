@@ -3,6 +3,7 @@
 """Explicit monthly plan deviation and comparable peer benchmarking, without inferred policy."""
 import argparse
 import calendar
+import operator
 from decimal import Decimal,DecimalException
 import json
 from pathlib import Path
@@ -199,11 +200,12 @@ def analyze(source,config):
             ratio_rounded=False
             behind=None
             if status=='comparable':
-                deviation=exact(lambda:actual-target if plan_definition['direction']=='at_least' else target-actual)
-                gap=exact(lambda:max(-deviation,Decimal(0)))
+                first, second = (actual, target) if plan_definition['direction'] == 'at_least' else (target, actual)
+                deviation = exact(operator.sub, first, second)
+                gap=max(exact(operator.neg, deviation), Decimal(0))
                 behind=deviation<0
                 if plan_definition['direction']=='at_least' or actual>0:
-                    ratio=rounded(lambda:actual/target if plan_definition['direction']=='at_least' else target/actual,precision)
+                    ratio=rounded(operator.truediv, precision, first, second)
                     attainment=ratio['value']
                     ratio_rounded=ratio['rounded']
                 else:

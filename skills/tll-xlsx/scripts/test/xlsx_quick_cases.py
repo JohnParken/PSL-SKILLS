@@ -3,7 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import unittest
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
+from task_directory import read_fixture
 
 
 class QuickCasesMixin(unittest.TestCase):
@@ -69,7 +70,7 @@ class QuickCasesMixin(unittest.TestCase):
                 archived = self.cwd / 'output' / 'receipt' / Path(output).name
                 self.assertEqual(archived.read_bytes(), (self.cwd / output).read_bytes())
                 self.assertEqual(hashlib.sha256(archived.read_bytes()).hexdigest(), digest)
-            output_book = load_workbook(self.cwd / output, data_only=False, read_only=True)
+            output_book = read_fixture(self, self.cwd / output, data_only=False, read_only=True)
             try:
                 formulas = [
                     cell for output_sheet in output_book.worksheets
@@ -289,7 +290,7 @@ class QuickCasesMixin(unittest.TestCase):
         self.assertEqual(task_verbose.returncode, 0, task_verbose.stderr)
         check_warning(json.loads(task_verbose.stdout))
 
-        created = load_workbook(self.cwd / direct_create_result['output'], data_only=False)
+        created = read_fixture(self, self.cwd / direct_create_result['output'], data_only=False)
         try:
             sheet = created['Data']
             for index, value in enumerate(literal_values, 1):
@@ -353,7 +354,7 @@ class QuickCasesMixin(unittest.TestCase):
         self.assertEqual(task_verbose_edit.returncode, 0, task_verbose_edit.stderr)
         self.assertEqual(json.loads(task_verbose_edit.stdout)['input_warnings'], edit_warning)
 
-        edited = load_workbook(self.cwd / 'direct-edit.xlsx', data_only=False)
+        edited = read_fixture(self, self.cwd / 'direct-edit.xlsx', data_only=False)
         try:
             self.assertEqual(edited['Data']['A1'].value, literal_values[0])
             self.assertEqual(edited['Data']['L1'].value, '=EDIT_LITERAL_MUST_NOT_LEAK')

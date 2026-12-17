@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Configured management long-to-wide reports; no bank-specific regulatory definitions."""
 import argparse
+import operator
 from decimal import Decimal,DecimalException
 import json
 from pathlib import Path
@@ -273,7 +274,7 @@ def build(source,sheet,config,**options):
                 flags.append(('missing_metric:' if not values else 'missing_values:')+identifier)
                 continue
             method=definition['aggregation']
-            actual[identifier]=exact(lambda:sum(values,Decimal(0))) if method=='SUM' else Decimal(len(values)) if method=='COUNT' else min(values) if method=='MIN' else max(values)
+            actual[identifier]=exact(sum, values, Decimal(0)) if method=='SUM' else Decimal(len(values)) if method=='COUNT' else min(values) if method=='MIN' else max(values)
         for identifier,definition in definitions.items():
             if definition['kind']!='ratio':
                 continue
@@ -287,8 +288,8 @@ def build(source,sheet,config,**options):
             elif denominator<0 and not definition.get('allow_negative_denominator',False):
                 flags.append('negative_denominator:'+identifier)
             else:
-                scaled=exact(lambda:numerator*Decimal(definition['scale']))
-                ratio=rounded(lambda:scaled/denominator,precision)
+                scaled=exact(operator.mul, numerator, Decimal(definition['scale']))
+                ratio=rounded(operator.truediv, precision, scaled, denominator)
                 value=ratio['value']
                 if ratio['rounded']:
                     flags.append('rounded_ratio:'+identifier)
@@ -323,7 +324,7 @@ def build(source,sheet,config,**options):
                 if value is None:
                     flags.append('missing_actual_for_target:'+identifier)
                 else:
-                    signed=exact(lambda:target_value-value if target['mode']=='at_least' else value-target_value)
+                    signed=exact(operator.sub, target_value, value) if target['mode']=='at_least' else exact(operator.sub, value, target_value)
                     gap=max(signed,Decimal(0))
                 if target_value<=0:
                     flags.append(('zero_target:' if target_value==0 else 'negative_target:')+identifier)
@@ -331,7 +332,7 @@ def build(source,sheet,config,**options):
                     if target['mode']=='at_most' and value<=0:
                         flags.append('nonpositive_actual_for_inverse_achievement:'+identifier)
                     else:
-                        completion=rounded(lambda:value/target_value if target['mode']=='at_least' else target_value/value,precision)
+                        completion=rounded(operator.truediv, precision, value, target_value) if target['mode']=='at_least' else rounded(operator.truediv, precision, target_value, value)
                         attainment=completion['value']
                         if completion['rounded']:
                             flags.append('rounded_achievement:'+identifier)

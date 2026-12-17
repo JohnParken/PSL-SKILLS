@@ -15,12 +15,11 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 import io
 from pathlib import Path
 import re
-import warnings
 
 from stdlib_xlsx import MAX_CELLS, Workbook, address, read_csv
 from tl_ooxml_charts import extract_workbook_drawings_all
 from xlsx_runtime_profile import USES_LEGACY_OPENPYXL
-from xlsx_openpyxl import require_openpyxl
+from xlsx_openpyxl import managed_workbook
 from xlsx_xml import parse_xml
 
 MAX_COMMENT_CHARS = 4096
@@ -486,15 +485,11 @@ def _extract_openpyxl_metadata(
     data, sheet_names, issues, *, visible_only=False, xml_data_validations,
 ):
     """Read visible sheet/workbook metadata (visibility, merges, comments, hyperlinks, tables, defined_names, formats)."""
-    openpyxl = require_openpyxl()
 
     meta = {}
     defined_names = []
     options = {} if USES_LEGACY_OPENPYXL else {'rich_text': False}
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wb = openpyxl.load_workbook(io.BytesIO(data), data_only=False, keep_links=False, **options)
-    try:
+    with io.BytesIO(data) as stream, managed_workbook(stream, data_only=False, keep_links=False, **options) as wb:
         wb_sheetnames = list(wb.sheetnames)
         for fallback_scope, names in _openpyxl_defined_names(wb, wb_sheetnames):
             for dn in names:
@@ -654,8 +649,6 @@ def _extract_openpyxl_metadata(
                 'hyperlinks': hyperlinks,
                 'number_formats': number_formats,
             }
-    finally:
-        wb.close()
     return meta, defined_names
 
 

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Reconcile native management wide reports using explicit comparable composite keys."""
 import argparse
+import operator
 from decimal import Decimal, DecimalException
 import json
 from pathlib import Path
@@ -79,7 +80,7 @@ def reconcile(left,right,config):
         metric=record['metric_id']
         old=None if before is None else before['actual']
         new=None if after is None else after['actual']
-        delta=exact(lambda:(Decimal(0) if new is None else new)-(Decimal(0) if old is None else old))
+        delta=exact(operator.sub, Decimal(0) if new is None else new, Decimal(0) if old is None else old)
         status='added' if before is None else 'removed' if after is None else 'unchanged_within_tolerance' if delta.copy_abs()<=tolerance else 'changed'
         dimensions={name:record['dimensions'][name] for name in keys}
         output.append({'record_id':len(output)+1,'keys':dimensions,'metric_id':metric,'unit':record['unit'],
@@ -99,11 +100,11 @@ def reconcile(left,right,config):
     checks=[]
     net={}
     for metric,values in totals.items():
-        old=exact(lambda:sum(values['before'],Decimal(0)))
-        new=exact(lambda:sum(values['after'],Decimal(0)))
-        delta=exact(lambda:new-old)
-        detail=exact(lambda:sum(values['deltas'],Decimal(0)))
-        residual=exact(lambda:delta-detail)
+        old=exact(sum, values['before'], Decimal(0))
+        new=exact(sum, values['after'], Decimal(0))
+        delta=exact(operator.sub, new, old)
+        detail=exact(sum, values['deltas'], Decimal(0))
+        residual=exact(operator.sub, delta, detail)
         if residual.copy_abs()>tolerance:
             raise ValueError('Arithmetic reconciliation failed')
         net[metric]=delta
@@ -112,9 +113,9 @@ def reconcile(left,right,config):
                        'net_status':'zero_net_change' if delta==0 else 'negative_net_change' if delta<0 else 'positive_net_change'})
     contributions=[]
     for (metric,group),values in buckets.items():
-        delta=exact(lambda:sum(values,Decimal(0)))
+        delta=exact(sum, values, Decimal(0))
         denominator=net[metric]
-        share=None if denominator==0 else rounded(lambda:delta/denominator,precision)
+        share=None if denominator==0 else rounded(operator.truediv, precision, delta, denominator)
         contributions.append({'metric_id':metric,'group':dict(zip(groups,group)),'unit':definitions[0][metric]['unit'],
                               'delta':delta,'net_change':denominator,'signed_share':None if share is None else share['value'],
                               'share_rounded':False if share is None else share['rounded'],

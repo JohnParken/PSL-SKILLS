@@ -200,7 +200,7 @@ def process_rows(rows, query, columns):
         sort_columns.add(column)
         ready = [row for row in filtered if available(row['cells'][column])]
         nulls = [row for row in filtered if not available(row['cells'][column])]
-        ready.sort(key=lambda row: (TYPE_ORDER[row['cells'][column]['type']], row['cells'][column]['value']), reverse=descending)
+        ready.sort(key=lambda row, key=column: (TYPE_ORDER[row['cells'][key]['type']], row['cells'][key]['value']), reverse=descending)
         filtered = ready + nulls
     return filtered, {'input_rows': len(rows), 'filtered_out_rows': len(rows) - len(filtered) - duplicates,
                       'duplicate_rows_removed': duplicates, 'distinct_key_unavailable_rows_preserved': unavailable_distinct,

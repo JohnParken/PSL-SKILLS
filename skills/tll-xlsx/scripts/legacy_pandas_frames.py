@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -84,32 +85,25 @@ def _read_sheet_rows(worksheet, max_row, max_column, sheet_cells, epoch):
     sparse_rows = {}
     last_row_with_data = 0
     max_column_with_data = 0
-    for row_number, row in enumerate(
-        worksheet.iter_rows(
-            min_row=1,
-            max_row=max_row,
-            min_col=1,
-            max_col=max_column,
-        ),
-        start=1,
-    ):
-        sparse_row = {}
-        for cell in row:
-            if cell.value is None:
-                continue
-            raw_cell = sheet_cells.get(cell.coordinate)
-            if raw_cell is None:
-                continue
-            value = _convert_cell(cell, raw_cell, epoch)
-            if value != "":
-                sparse_row[cell.column] = value
-        if sparse_row:
-            sparse_rows[row_number] = sparse_row
-            last_row_with_data = row_number
-            max_column_with_data = max(
-                max_column_with_data,
-                max(sparse_row),
-            )
+    with closing(worksheet.iter_rows(min_row=1, max_row=max_row, min_col=1, max_col=max_column)) as rows:
+        for row_number, row in enumerate(rows, start=1):
+            sparse_row = {}
+            for cell in row:
+                if cell.value is None:
+                    continue
+                raw_cell = sheet_cells.get(cell.coordinate)
+                if raw_cell is None:
+                    continue
+                value = _convert_cell(cell, raw_cell, epoch)
+                if value != "":
+                    sparse_row[cell.column] = value
+            if sparse_row:
+                sparse_rows[row_number] = sparse_row
+                last_row_with_data = row_number
+                max_column_with_data = max(
+                    max_column_with_data,
+                    max(sparse_row),
+                )
 
     if not sparse_rows:
         return []
@@ -137,7 +131,7 @@ def _frame_from_rows(rows, sheet_name):
             return parser.read()
     except EmptyDataError:
         return DataFrame()
-    except Exception as error:
+    except (ValueError, TypeError, OverflowError) as error:
         if error.args:
             error.args = (f"{error.args[0]} (sheet: {sheet_name})", *error.args[1:])
         raise

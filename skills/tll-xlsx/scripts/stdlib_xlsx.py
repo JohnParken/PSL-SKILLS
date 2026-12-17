@@ -4,18 +4,15 @@
 
 See references/write-and-edit.md for the JSON contract.
 """
-import argparse
 from bisect import bisect_left
 import copy
 import csv
 import io
-import json
 import posixpath
 import re
-import struct
 import sys
 import zipfile
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -153,6 +150,24 @@ class _WriteIndex:
 
 
 class Workbook:
+    """Open or create a workbook while keeping source and delivery state distinct."""
+
+    # Presence is significant. Only loaded workbooks carry preservation evidence.
+    original_parts: dict[str, bytes]
+    original_sheets: dict
+    requested_styles: dict
+    requested_formats: dict
+    inherited_cells: set
+
+    # These fields become available at their respective creation or publication steps.
+    _creating_now: bool
+    _created_here: bool
+    _pending_charts_spec: dict | None
+    appearance_report: dict | None
+    input_warnings: list
+    publication: dict
+    ai_notice_result: dict
+
     def __init__(self, parts, infos=None):
         self.parts = parts
         self.infos = infos or {}
@@ -635,7 +650,7 @@ class Workbook:
             except (ValueError, ArithmeticError, RecursionError) as exc:
                 error = FormulaError("calculation_error", str(exc))
                 failures[key] = error
-                raise error
+                raise error from exc
             finally:
                 active.remove(key)
 

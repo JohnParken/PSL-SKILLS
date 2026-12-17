@@ -83,7 +83,7 @@ def _annotate_legacy_options(result, compatibility, salvage_unknown_metadata):
     return result
 
 
-def _select_workbook(compound, require, location):
+def _select_workbook(compound, location):
     workbooks = [p for p in compound.streams if len(p) == 1 and p[0].casefold() in ('workbook', 'book')]
     if len(workbooks) > 1:
         preferred = []
@@ -103,7 +103,7 @@ def _select_workbook(compound, require, location):
 
 def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, chart_policy=None,
                 requested_chart_policy=None, salvage_unknown_metadata=False,
-                retain_metadata_payloads=True, read_charts=False, **ignored_kwargs):
+                retain_metadata_payloads=True, read_charts=False, selected_sheet=None, **ignored_kwargs):
     """Identify content first; suffix is provenance, never a format selector."""
     if ignored_kwargs:
         raise TypeError('Unsupported read options: ' + ', '.join(sorted(ignored_kwargs)))
@@ -122,7 +122,7 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
             raise ParseError('invalid_or_unsupported', {'stage': 'OOXML package'}, str(exc)) from exc
         require(family == 'spreadsheet', {'stage': 'OOXML package'},
                 'Package is not a spreadsheet', 'unsupported')
-        return _annotate_legacy_options(read_sheet_bytes(data, read_charts=read_charts), compatibility, salvage_unknown_metadata)
+        return _annotate_legacy_options(read_sheet_bytes(data, read_charts=read_charts, selected_sheet=selected_sheet), compatibility, salvage_unknown_metadata)
 
     if not data.startswith(SIGNATURE):
         from wps_text_tables import read_text_table
@@ -137,7 +137,7 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
     require(data.startswith(SIGNATURE), {'stage': 'container'},
             'Unknown container; native private ET formats unsupported', 'unsupported')
     compound = load_compound(data, compatibility)
-    workbook = _select_workbook(compound, require,
+    workbook = _select_workbook(compound,
                                 {'stage': 'routing', 'stream': 'Workbook'})
     from wps_biff8 import read_container, normalize_result
     try:
@@ -145,7 +145,7 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
         result = read_container(compound, path=source, compatibility='data',
                                 chart_policy=effective_chart,
                                 salvage_unknown_metadata=salvage_unknown_metadata,
-                                retain_metadata_payloads=retain_metadata_payloads)
+                                retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet)
     except ValueError as exc:
         location = {'stage': 'BIFF', 'stream': workbook[0], 'compatibility_mode': 'data'}
         location.update(getattr(exc, 'location', {}))
@@ -182,8 +182,7 @@ def read(path, **options):
 
 
 def encode_result(result):
-    from wps_result import encode_result as encode
-    return encode(result, limit=MAX_JSON_OUTPUT_BYTES)
+    return _encode_result(result, limit=MAX_JSON_OUTPUT_BYTES)
 
 
 def check_environment():
@@ -193,8 +192,9 @@ def check_environment():
             raise RuntimeError('Python >=3.10 required for ET runtime dependencies')
         from et_dependencies import dependency_status
         lxml_version = dependency_status()
-        import wps_biff8
-        import wps_ooxml_sheet
+        from importlib import import_module
+        import_module('wps_biff8')
+        import_module('wps_ooxml_sheet')
         from xml.parsers import expat
     except (ImportError, OSError, RuntimeError) as exc:
         print('check_kind=environment artifact_validation=not_run', file=sys.stderr)
@@ -386,7 +386,7 @@ def _bounded_read(args, options, content_page, cache):
         if not isinstance(exc, CacheError):
             raise
         result = failure('read_cache_error', {'stage': 'read_cache'}, str(exc))
-    from wps_read_view import check_serialized_bytes, encoded as encode_view, print_json_record
+    from wps_read_view import check_serialized_bytes, encoded as encode_view
     encoded = encode_view(result)
     if args.max_output_bytes is not None and args.max_output_bytes >= 512:
         try:

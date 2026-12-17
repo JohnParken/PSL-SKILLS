@@ -6,7 +6,6 @@ declared worksheet offsets to framed substreams, retains unbound records as
 opaque evidence, attaches additive numeric interpretations and assembles the
 stable ``biff8_readonly_v1`` result. Nothing is executed or written back.
 """
-from wps_biff8_errors import ResourceLimitError
 from wps_biff8_globals import COMMON_END
 from wps_biff8_sheet import parse_sheet, scan_substream_end, skeleton_sheet
 from et_biff_recovery import (isolated_worksheet_segments,
@@ -36,6 +35,8 @@ class ResultAssemblyMixin:
                               item['offset']))
         position = min(global_end, len(self.records))
         sheets = {}
+        selected = self.selected_sheet
+        isolated = dict(isolated_worksheet_segments(self.records)) if selected is not None else {}
         for bound in physical:
             target = offset_index.get(bound['offset'])
             recovered_offset = None
@@ -114,10 +115,13 @@ class ResultAssemblyMixin:
                     read_status='not_applicable' if known_non_cell else 'not_read')
                 position = stop
                 continue
-            try:
-                sheet, position = parse_sheet(self, target, result_bound)
-            except ResourceLimitError:
-                raise
+            if selected is not None and bound['name'] != selected and target in isolated and not aliased:
+                position = isolated[target]
+                self.value_gaps.mark(bound['name'], 'worksheet_outside_selection')
+                self.issue({'code': 'worksheet_outside_selection', 'sheet': bound['name']})
+                sheets[bound['name']] = skeleton_sheet(result_bound, 'worksheet_outside_selection')
+                continue
+            sheet, position = parse_sheet(self, target, result_bound)
             sheets[bound['name']] = sheet
         if position < len(self.records):
             trailing = self.records[position:]

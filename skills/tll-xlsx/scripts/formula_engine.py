@@ -466,7 +466,7 @@ class _Evaluator:
         except FormulaError:
             raise
         except Exception as exc:
-            raise _error("calculation_error", f"Cell resolution failed: {exc}")
+            raise _error("calculation_error", f"Cell resolution failed: {exc}") from exc
 
     def _make_range(self, sheet: Optional[str], first: _Cell, last: _Cell) -> _Range:
         target_sheet = sheet if sheet is not None else self.sheet

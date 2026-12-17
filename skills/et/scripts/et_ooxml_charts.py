@@ -9,8 +9,8 @@ from wps_ooxml import (fromstring, read_part, relationships, rels_path, split_ta
                        is_security_error)
 from et_ooxml_shapes import DRAW_NS, TEXT_NS, ShapeContent
 
-CHART_NS = {'http://schemas.openxmlformats.org/drawingml/2006/chart',
-            'http://purl.oclc.org/ooxml/drawingml/chart'}
+CHART_NS = frozenset({'http://schemas.openxmlformats.org/drawingml/2006/chart',
+            'http://purl.oclc.org/ooxml/drawingml/chart'})
 REL_NS = {'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
           'http://purl.oclc.org/ooxml/officeDocument/relationships'}
 MAX_CHARTS, MAX_POINTS, MAX_TEXT = 256, 100000, 2 * 1024 * 1024

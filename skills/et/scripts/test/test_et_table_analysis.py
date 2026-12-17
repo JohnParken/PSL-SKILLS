@@ -122,7 +122,9 @@ class TableAnalysisTests(unittest.TestCase):
 
     def test_group_sums_counts_and_numeric_coverage(self):
         result = self.run_query(group_by=['A'], aggregates=[{'op': 'sum', 'column': 'B', 'as': 'amount'}, {'op': 'rows', 'as': 'records'}])
-        north, south = result['groups']
+        self.assertEqual(len(result['groups']), 2)
+        north = result['groups'][0]
+        south = result['groups'][1]
         self.assertEqual((north['keys'][0]['value'], north['row_count'], north['measures']['amount']['value']), ('North', 9, Decimal('19.9')))
         self.assertEqual((south['keys'][0]['value'], south['row_count'], south['measures']['amount']['value']), ('South', 3, Decimal('20.2')))
         self.assertEqual(north['measures']['amount']['numeric_count'], 3)

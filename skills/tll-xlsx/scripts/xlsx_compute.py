@@ -6,7 +6,7 @@ from _artifact_runtime import controlled_cleanup
 
 from stdlib_xlsx import MAX_BYTES, NS, address, xml
 from tabular_quality import MetricQuality, _condition_names, _source_names
-from xlsx_scope import ScopeBook, gap_report
+from xlsx_scope import ScopeBook, gap_report, validate_package
 from xlsx_headers import header_bounds
 from xlsx_tabular import column_name
 from xlsx_business_values import convert_business
@@ -297,6 +297,15 @@ class XlsxSources:
         return prepare_frame(meta['header_schema'], rows, spec, meta['date_system']), evidence
 
 
+def stream_source(spec, bounds):
+    """Use the native archive limits while omitting unrelated worksheet payloads."""
+    from pathlib import Path
+    from tabular_package import worksheet_stream
+    require(Path(spec['file']).suffix.lower() in ('.xlsx', '.xlsm'), 'Expected native XLSX/XLSM')
+    data, digest = snapshot(spec['file'], limit=MAX_BYTES)
+    return worksheet_stream(data, digest, spec, bounds, xml, validate_package)
+
+
 def main(argv):
     sources = XlsxSources()
-    return run_compute(sources.load, check_tl_dependencies, controlled_cleanup, argv, pass_query=True, audit=sources.audit)
+    return run_compute(sources.load, check_tl_dependencies, controlled_cleanup, argv, pass_query=True, audit=sources.audit, stream_source=stream_source)

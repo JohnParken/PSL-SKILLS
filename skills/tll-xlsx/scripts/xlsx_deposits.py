@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Observed deposit snapshot changes; no inferred openings, closures or customer intent."""
 import argparse
+import operator
 from decimal import Decimal,DecimalException
 import json
 from pathlib import Path
@@ -133,7 +134,7 @@ def analyze(left_source,right_source,config,daily_source=None):
         after=right.get(entity)
         old=None if before is None else before['balance']
         new=None if after is None else after['balance']
-        delta=exact(lambda:(Decimal(0) if new is None else new)-(Decimal(0) if old is None else old))
+        delta=exact(operator.sub, Decimal(0) if new is None else new, Decimal(0) if old is None else old)
         category=(
             'only_current_observed' if before is None else 'only_previous_observed'
             if after is None else 'continuing_increase' if delta>0
@@ -156,7 +157,7 @@ def analyze(left_source,right_source,config,daily_source=None):
         if daily is not None:
             flags+=['entity_daily_mean_not_attributed_to_institution_or_product']
             flags+=['daily_entity_not_observed'] if average is None else average['quality_flags']
-        gap_mean=None if new is None or mean is None else exact(lambda:new-mean)
+        gap_mean=None if new is None or mean is None else exact(operator.sub, new, mean)
         record={'entity':entity,'before_institution':None if before is None else before['institution'],
                 'after_institution':None if after is None else after['institution'],
                 'before_product':None if before is None else before['product'],'after_product':None if after is None else after['product'],
@@ -171,9 +172,9 @@ def analyze(left_source,right_source,config,daily_source=None):
             if target is not None:
                 status='missing_actual' if actual is None else 'nonpositive_target' if target<=0 else 'evaluated_at_least'
                 if actual is not None:
-                    gap=exact(lambda:max(target-actual,Decimal(0)))
+                    gap=max(exact(operator.sub, target, actual), Decimal(0))
                     if target>0:
-                        ratio=rounded(lambda:actual/target,precision)
+                        ratio=rounded(operator.truediv, precision, actual, target)
                         achievement=ratio['value']
                         if ratio['rounded']:
                             flags.append('rounded_achievement:'+metric)
@@ -186,10 +187,10 @@ def analyze(left_source,right_source,config,daily_source=None):
             lineage.append({'entity':entity,'side':'daily','daily_row_id':average['daily_row_id']})
         if len(records)>10000:
             raise ValueError('At most 10000 union entities')
-    old_total=exact(lambda:sum((row['balance'] for row in left.values()),Decimal(0)))
-    new_total=exact(lambda:sum((row['balance'] for row in right.values()),Decimal(0)))
+    old_total=exact(sum, (row['balance'] for row in left.values()), Decimal(0))
+    new_total=exact(sum, (row['balance'] for row in right.values()), Decimal(0))
     delta_total=exact(lambda:new_total-old_total)
-    parts={key:exact(lambda:sum(values,Decimal(0))) for key,values in components.items()}
+    parts={key:exact(sum, values, Decimal(0)) for key,values in components.items()}
     residual=exact(lambda:delta_total-sum(parts.values(),Decimal(0)))
     if residual!=0:
         raise ValueError('Deposit component reconciliation failed')

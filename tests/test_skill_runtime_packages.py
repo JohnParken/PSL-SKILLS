@@ -12,11 +12,9 @@ from base64 import b64decode
 import importlib.util
 import json
 import os
-from io import BytesIO
 from pathlib import Path
 import re
 import runpy
-import shlex
 import shutil
 import stat
 import struct
@@ -205,7 +203,7 @@ class SkillRuntimePackages(unittest.TestCase):
                                  str(self.installs[name] / 'scripts' / script), json.dumps(denied),
                                  json.dumps(allowed_paths), *map(str, args)], cwd=self.work, env=self.env, text=True,
                                 input=None if payload is None else json.dumps(payload, ensure_ascii=False),
-                                capture_output=True, timeout=90)
+                                capture_output=True, timeout=90, check=False)
         self.assertIn(result.returncode, expected if isinstance(expected, tuple) else (expected,),
                       f'{name}/{script}: exit={result.returncode}\nstdout={result.stdout}\nstderr={result.stderr}')
         return result

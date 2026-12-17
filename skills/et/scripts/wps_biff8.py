@@ -103,7 +103,8 @@ class Reader(GlobalSubstreamMixin, ResultAssemblyMixin):
 
     def __init__(self, data, *, compatibility=None, chart_policy=None,
                  salvage_unknown_metadata=False, extract_stored_values=False,
-                 retain_metadata_payloads=True):
+                 retain_metadata_payloads=True, selected_sheet=None):
+        self.selected_sheet = selected_sheet
         require(compatibility is None or compatibility in READING_MODES,
                 'Unknown BIFF compatibility mode')
         require(type(salvage_unknown_metadata) is bool,
@@ -417,7 +418,7 @@ class Reader(GlobalSubstreamMixin, ResultAssemblyMixin):
 
 def parse_stream(data, *, compatibility=None, chart_policy=None,
                  salvage_unknown_metadata=False,
-                 extract_stored_values=False, retain_metadata_payloads=True):
+                 extract_stored_values=False, retain_metadata_payloads=True, selected_sheet=None):
     """Parse BIFF8 bytes with the single tolerant policy.
 
     ``compatibility``/``salvage_unknown_metadata``/``extract_stored_values``
@@ -433,7 +434,7 @@ def parse_stream(data, *, compatibility=None, chart_policy=None,
                     chart_policy=chart_policy,
                     salvage_unknown_metadata=salvage_unknown_metadata,
                     extract_stored_values=extract_stored_values,
-                    retain_metadata_payloads=retain_metadata_payloads)
+                    retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet)
     try:
         return reader.parse()
     except ValueError as exc:
@@ -447,7 +448,7 @@ def parse_stream(data, *, compatibility=None, chart_policy=None,
 
 
 from wps_access import (DEFAULT_FILE_COMPATIBILITY, ParseError, load_compound,
-                        read_input, resolve_chart_policy)
+                        read_input)
 
 
 def normalize_result(result):
@@ -493,7 +494,7 @@ def read_file(path, *, compatibility=DEFAULT_FILE_COMPATIBILITY,
 def read_container(container, path=None, *,
                    compatibility=DEFAULT_FILE_COMPATIBILITY,
                    chart_policy=None,
-                   salvage_unknown_metadata=False, retain_metadata_payloads=True):
+                   salvage_unknown_metadata=False, retain_metadata_payloads=True, selected_sheet=None):
     """Read one Workbook/Book stream from a validated CFB container."""
     if container.encrypted:
         raise EncryptedError('Encrypted compound workbook unsupported; no '
@@ -520,7 +521,7 @@ def read_container(container, path=None, *,
     result = parse_stream(
         content, compatibility=compatibility, chart_policy=chart_policy,
         salvage_unknown_metadata=salvage_unknown_metadata,
-        extract_stored_values=True, retain_metadata_payloads=retain_metadata_payloads)
+        extract_stored_values=True, retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet)
     macro_streams = [list(stream) for stream in container.streams
                      if any(part.casefold() in ('vba', '_vba_project_cur',
                                                 'macros')

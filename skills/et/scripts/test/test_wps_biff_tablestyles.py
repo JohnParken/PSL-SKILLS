@@ -53,6 +53,16 @@ def issue_codes(result):
 
 
 class TableStylesTests(unittest.TestCase):
+    def test_style_budget_keeps_saved_cells(self):
+        source = rec(0x088d, EMPTY_DXF) + rec(0x088e, bytes(20))
+        source += b''.join(table_style(f'Style{i}', 1) + element(0, 0) for i in range(128))
+        at_limit = parse_stream(workbook(extra_global=source))
+        self.assertNotIn('tablestyle_budget_truncated', issue_codes(at_limit))
+        overflow = parse_stream(workbook(extra_global=source + table_style('Extra', 1) + element(0, 0)))
+        self.assertEqual(len(overflow['table_style_sources']), 128)
+        self.assertIn('tablestyle_budget_truncated', issue_codes(overflow))
+        self.assertEqual(saved_cells(overflow), saved_cells(parse_stream(workbook())))
+
     def test_valid_group_retains_text_and_all_saved_cells(self):
         before = parse_stream(workbook())
         after = parse_stream(table_workbook())

@@ -13,6 +13,9 @@ import openpyxl
 from openpyxl.styles import PatternFill
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from task_directory import read_fixture
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 ENTRY = SCRIPTS / 'run_xlsx_task.py'
 QUESTION_ID = 'sort-integration'
@@ -165,10 +168,8 @@ class SortDeliveryTests(unittest.TestCase):
         self.assertTrue(receipt['output_written'], receipt)
         self.assertEqual(receipt['ai_notice']['status'], 'applied', receipt)
 
-        book = openpyxl.load_workbook(self.root / 'sorted.xlsx', data_only=False)
-        values = openpyxl.load_workbook(self.root / 'sorted.xlsx', data_only=True)
-        self.addCleanup(book.close)
-        self.addCleanup(values.close)
+        book = read_fixture(self, self.root / 'sorted.xlsx', data_only=False)
+        values = read_fixture(self, self.root / 'sorted.xlsx', data_only=True)
         sheet = book['明细']
         calculated = values['明细']
         expected_ids = ['B-01', 'A-01', 'A-02', 'C-00']
@@ -197,8 +198,7 @@ class SortDeliveryTests(unittest.TestCase):
             }
             process = self.run_sort('input.xlsx', output_name, payload)
             self.assert_delivered(process, output_name, 4)
-            book = openpyxl.load_workbook(self.root / output_name, read_only=True, data_only=True)
-            self.addCleanup(book.close)
+            book = read_fixture(self, self.root / output_name, read_only=True, data_only=True)
             self.assertEqual([book['明细'].cell(row, 1).value for row in range(2, 6)], expected)
 
         ordered_name = 'custom-order.xlsx'
@@ -208,8 +208,7 @@ class SortDeliveryTests(unittest.TestCase):
             'sort': [{'header': '类别', 'custom_order': ['高', '中', '低']}],
         })
         self.assert_delivered(ordered, ordered_name, 4)
-        book = openpyxl.load_workbook(self.root / ordered_name, read_only=True, data_only=True)
-        self.addCleanup(book.close)
+        book = read_fixture(self, self.root / ordered_name, read_only=True, data_only=True)
         self.assertEqual([book['明细'].cell(row, 1).value for row in range(2, 6)],
                          ['B-01', 'A-02', 'A-01', 'C-00'])
 
@@ -223,8 +222,7 @@ class SortDeliveryTests(unittest.TestCase):
             'sort': [{'header': '金额', 'descending': True}],
         })
         self.assert_delivered(process, 'two-headers.xlsx', 4)
-        book = openpyxl.load_workbook(self.root / 'two-headers.xlsx', data_only=True)
-        self.addCleanup(book.close)
+        book = read_fixture(self, self.root / 'two-headers.xlsx', data_only=True)
         sheet = book['明细']
         self.assertEqual(sheet['A1'].value, '销售明细')
         self.assertEqual([sheet.cell(row, 1).value for row in range(2, 9)],

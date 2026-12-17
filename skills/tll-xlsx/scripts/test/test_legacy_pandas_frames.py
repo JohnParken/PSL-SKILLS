@@ -131,6 +131,28 @@ class LegacyPandasFramesTests(unittest.TestCase):
                         legacy_pandas_frames.load_excel_frames(b"unused", fake_book)
                 open_workbook.assert_not_called()
 
+    def test_row_iterator_is_closed_when_conversion_fails(self):
+        """A failed conversion must release the active worksheet iterator."""
+        closed = mock.Mock()
+
+        def rows():
+            try:
+                yield (mock.Mock(value=1, coordinate='A1', column=1),)
+            finally:
+                closed()
+
+        workbook = MagicMock(sheetnames=['Data'])
+        workbook['Data'].iter_rows.return_value = rows()
+        with (
+            mock.patch.object(legacy_pandas_frames, 'load_workbook', return_value=workbook) as load,
+            mock.patch.object(legacy_pandas_frames, '_convert_cell', side_effect=ValueError('bad cell')),
+            self.assertRaisesRegex(ValueError, 'bad cell'),
+        ):
+            legacy_pandas_frames.load_excel_frames(self.data, self.book)
+        closed.assert_called_once_with()
+        workbook.close.assert_called_once_with()
+        self.assertTrue(load.call_args.args[0].closed)
+
     def test_workbook_is_closed_when_sheet_processing_fails(self):
         fake_book = type("CheckedBook", (), {
             "cells": {"Data": {"A1": {"value": 1}}},

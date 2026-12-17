@@ -13,7 +13,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from task_directory import TaskDirectory
+from task_directory import TaskDirectory, read_fixture
 from tl_content_page import encode_compact, expand_row_cells
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -774,7 +774,6 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
 
     def test_nearby_native_charts_keep_origins_and_fit_left_lane(self):
         with TaskDirectory() as tmp:
-            from openpyxl import load_workbook
             from openpyxl.drawing.spreadsheet_drawing import OneCellAnchor
             chart = {'type': 'line', 'data': 'B1:C4', 'categories': 'A2:A4'}
             spec = {'sheets': [{
@@ -794,7 +793,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(created.returncode, 0, created.stdout + created.stderr)
             with zipfile.ZipFile(path / 'lanes.xlsx') as zf:
                 self.assertIn('numCache', zf.read('xl/charts/chart1.xml').decode('utf-8'))
-            wb = load_workbook(path / 'lanes.xlsx')
+            wb = read_fixture(self, path / 'lanes.xlsx')
             try:
                 by_origin = {(c.anchor._from.row, c.anchor._from.col): c for c in wb['Report']._charts}
                 self.assertEqual(set(by_origin), {(8, 0), (8, 5), (8, 16), (26, 0)})

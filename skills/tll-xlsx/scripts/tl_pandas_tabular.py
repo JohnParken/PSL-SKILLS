@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """Dependency self-check and bounded pandas/openpyxl table profiling for tll-xlsx."""
+from contextlib import closing
 import io
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
 import re
 import sys
@@ -11,7 +12,7 @@ from xml.parsers import expat
 
 from stdlib_xlsx import MAX_CSV_BYTES, Workbook
 from tl_content import validate_openpyxl_input
-from xlsx_openpyxl import require_openpyxl
+from xlsx_openpyxl import managed_workbook, require_openpyxl
 from xlsx_runtime_profile import OPENPYXL_REQUIRED, PANDAS_REQUIRED, USES_LEGACY_OPENPYXL
 
 MIN_PYTHON = (3, 10)
@@ -50,7 +51,7 @@ def check_tl_dependencies():
     except ImportError as exc:
         raise ValueError('Missing required dependency: openpyxl') from exc
     try:
-        pandas_ver = version('pandas')
+        pandas_ver = package_version('pandas')
     except PackageNotFoundError:
         pandas_ver = None
 
@@ -58,22 +59,18 @@ def check_tl_dependencies():
     _require_version('openpyxl', openpyxl_ver, OPENPYXL_REQUIRED)
 
     # In-memory round-trip smoke check (zero filesystem writes).
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = 'Check'
-    ws['A1'] = 'id'
-    ws['B1'] = 'amount'
-    ws['A2'] = '001'
-    ws['B2'] = 12.5
-    buf = io.BytesIO()
-    wb.save(buf)
-    wb.close()
-    buf.seek(0)
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        loaded = openpyxl.load_workbook(buf, data_only=False)
-        val = loaded['Check']['A2'].value
-        loaded.close()
+    with io.BytesIO() as buf:
+        with closing(openpyxl.Workbook()) as wb:
+            ws = wb.active
+            ws.title = 'Check'
+            ws['A1'] = 'id'
+            ws['B1'] = 'amount'
+            ws['A2'] = '001'
+            ws['B2'] = 12.5
+            wb.save(buf)
+        buf.seek(0)
+        with managed_workbook(buf, data_only=False) as loaded:
+            val = loaded['Check']['A2'].value
     if val != '001':
         raise ValueError('openpyxl in-memory round-trip verification failed')
 
@@ -106,9 +103,9 @@ def _load_validated_frames(pd, path_str, *, sheet=None, encoding='utf-8-sig'):
 
             return load_excel_frames(data, book, sheet=sheet)
         target = sheet if sheet is not None else None
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            loaded = pd.read_excel(io.BytesIO(data), sheet_name=target, engine='openpyxl')
+        with io.BytesIO(data) as stream, warnings.catch_warnings():
+            warnings.simplefilter('ignore', UserWarning)
+            loaded = pd.read_excel(stream, sheet_name=target, engine='openpyxl')
         return {sheet: loaded} if sheet is not None else loaded
     if suffix in ('.csv', '.tsv'):
         with open(path, 'rb') as handle:
@@ -116,7 +113,8 @@ def _load_validated_frames(pd, path_str, *, sheet=None, encoding='utf-8-sig'):
         if len(raw) > MAX_CSV_BYTES:
             raise ValueError('CSV/TSV exceeds byte limit: ' + str(MAX_CSV_BYTES))
         sep = '\t' if suffix == '.tsv' else ','
-        df = pd.read_csv(io.BytesIO(raw), sep=sep, encoding=encoding)
+        with io.BytesIO(raw) as stream:
+            df = pd.read_csv(stream, sep=sep, encoding=encoding)
         return {path.stem or 'Sheet1': df}
     raise ValueError('pandas-profile supports only .xlsx, .xlsm, .csv and .tsv')
 

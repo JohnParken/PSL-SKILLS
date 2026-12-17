@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Explicit Decimal descriptive statistics and calendar-month comparisons."""
 import argparse
+import operator
 from decimal import Decimal, DecimalException, Inexact, ROUND_FLOOR, localcontext
 import json
 from pathlib import Path
@@ -23,9 +24,10 @@ def precision_option(config):
     return precision
 
 
-def rounded(operation,precision):
+def rounded(operation, precision, *operands):
+    """Apply the supplied operands inside the guarded rounding context."""
     with localcontext(arithmetic_context(precision+16)) as context:
-        value=operation()
+        value=operation(*operands)
         intermediate=context.flags[Inexact]
         context.prec=precision
         context.clear_flags()
@@ -33,12 +35,21 @@ def rounded(operation,precision):
         return {'value':value,'rounded':intermediate or context.flags[Inexact]}
 
 
-def exact(operation):
+def exact(operation, *operands):
+    """Execute arithmetic without rounding, including intermediate values."""
     with localcontext(arithmetic_context(1000, exact=True)):
         try:
-            return operation()
+            return operation(*operands)
         except DecimalException as exc:
             raise ValueError('Exact arithmetic exceeds the supported 1000-digit limit') from exc
+
+
+def _variance_numerator(values, total):
+    return len(values) * sum((value * value for value in values), Decimal(0)) - total * total
+
+
+def _standard_deviation(numerator, denominator):
+    return (numerator / denominator).sqrt()
 
 
 def resolve_many(selectors,columns,schema):
@@ -108,19 +119,19 @@ def describe(source,sheet,config,**options):
                 'non_numeric_omitted':omitted_count,'status':'ok' if count else 'insufficient_numeric_samples',
                 'mean':None,'median':None,'quantiles':[],'variance':{}}
         if count:
-            total=exact(lambda:sum(values,Decimal(0)))
-            result['mean']=rounded(lambda:total/count,precision)
+            total=exact(sum, values, Decimal(0))
+            result['mean']=rounded(operator.truediv, precision, total, count)
             result['median']=quantile(values,Decimal('.5'),precision)
             result['quantiles']=[{'probability':probability,**quantile(values,probability,precision)} for probability in probabilities]
-            numerator=exact(lambda:count*sum((value*value for value in values),Decimal(0))-total*total)
+            numerator=exact(_variance_numerator, values, total)
             modes=('sample','population') if variance=='both' else (variance,)
             for mode in modes:
                 enough=count>=2 if mode=='sample' else count>=1
                 denominator=count*(count-1) if mode=='sample' else count*count
                 result['variance'][mode]={'status':'ok' if enough else 'insufficient_numeric_samples',
                     'ddof':1 if mode=='sample' else 0,
-                    'variance':rounded(lambda:numerator/denominator,precision) if enough else None,
-                    'standard_deviation':rounded(lambda:(numerator/denominator).sqrt(),precision) if enough else None}
+                    'variance':rounded(operator.truediv, precision, numerator, denominator) if enough else None,
+                    'standard_deviation':rounded(_standard_deviation, precision, numerator, denominator) if enough else None}
         else:
             for mode in (('sample','population') if variance=='both' else (variance,)):
                 result['variance'][mode]={'status':'insufficient_numeric_samples','ddof':1 if mode=='sample' else 0,
@@ -210,13 +221,13 @@ def compare(source,sheet,config,**options):
                 elif previous[0]!='number':
                     result['status']='base_non_numeric'
                 else:
-                    difference=exact(lambda:current[1]-previous[1])
+                    difference=exact(operator.sub, current[1], previous[1])
                     result['difference']=difference
                     result['negative_base']=previous[1]<0
                     if previous[1]==0:
                         result['status']='zero_base'
                     else:
-                        result['growth_rate']=rounded(lambda:difference/previous[1],precision)
+                        result['growth_rate']=rounded(operator.truediv, precision, difference, previous[1])
                 results.append(result)
             output.append({'entity':[{'column':column,'type':item[0],'value':item[1]} for column,item in zip(entities,key)],
                            'period':month_text(month),'comparison':kind,'base_period':month_text(base_month),

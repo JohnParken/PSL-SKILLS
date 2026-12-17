@@ -8,7 +8,6 @@ executed or recalculated.
 """
 import struct
 
-from wps_biff8_errors import ResourceLimitError
 from wps_biff8_formula_text import formula_text_fields
 from wps_biff8_headers import column_name
 from wps_biff8_records import ERRORS
@@ -99,7 +98,7 @@ def _handle_cell_record(reader, state, records, index, record, kind, payload):
             return index
         _handle_boolerr(reader, state, record, payload, row, col, xf)
     else:
-        index = _handle_formula(reader, state, records, index, record, payload,
+        index = _handle_formula(reader, state, index, record, payload,
                                 row, col, xf)
     return index
 
@@ -209,7 +208,7 @@ def _formula_cache(payload):
             cache_type)
 
 
-def _handle_formula(reader, state, records, index, record, payload, row, col,
+def _handle_formula(reader, state, index, record, payload, row, col,
                     xf):
     """Parse one Formula record; unknown token/cache variants degrade."""
     name = state.bound['name']
@@ -295,7 +294,7 @@ def _handle_formula(reader, state, records, index, record, payload, row, col,
     return index
 
 
-def _handle_formula_group(reader, state, records, index, record, kind, payload):
+def _handle_formula_group(reader, state, index, record, kind, payload):
     """Parse a shared/array group definition tolerantly."""
     name = state.bound['name']
     last = state.last_formula
@@ -398,7 +397,7 @@ def _handle_formula_group(reader, state, records, index, record, kind, payload):
     return index
 
 
-def _handle_multi_cell(reader, state, index, record, kind, payload):
+def _handle_multi_cell(state, index, record, kind, payload):
     if len(payload) < 6:
         state.omit(record, 'cell_value_record_omitted',
                    'Truncated multi-cell record; record skipped')

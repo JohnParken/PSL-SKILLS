@@ -221,13 +221,9 @@ class NoteDrawingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duplicate'):
             note_drawing_group(records, 0, byte_budget=size, record_budget=len(records), existing_ids={1})
         with patch('wps_biff8.MAX_METADATA_BYTES', 100):
-            result = self.parse_raw(self.read(note_records())) if False else \
-                parse_stream(note_workbook(note_records()))
+            result = parse_stream(note_workbook(note_records()))
             self.assertEqual(result['status'], 'partial')
             self.assertIn('metadata_budget_truncated', issue_codes(result))
-
-    def parse_raw(self, stream):
-        return parse_stream(stream)
 
     def test_nested_frame_limits_and_marker_parent_order_remain_helper_refusals(self):
         nested = art(0xF004, b'')

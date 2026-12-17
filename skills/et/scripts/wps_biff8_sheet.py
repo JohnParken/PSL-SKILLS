@@ -19,7 +19,6 @@ from wps_biff8_hyperlinks import (HLINK, HLINK_TOOLTIP, MAX_HYPERLINKS,
                                   parse_hlink, parse_hlink_tooltip)
 from wps_biff8_cells import (_handle_cell_record, _handle_formula_group,
                              _handle_multi_cell)
-from wps_biff8_charts import chart_records_end
 from wps_biff8_conditional import conditional_group, validation_group
 from wps_biff8_drawing import _handle_chart, _handle_drawing, _handle_object
 from wps_biff8_errors import ResourceLimitError
@@ -303,7 +302,7 @@ def _handle_page_break(reader, state, record, kind, payload, layout_state):
                                  'without applying print layout.'})
 
 
-def _handle_rule_group(reader, state, records, index, record, kind, payload):
+def _handle_rule_group(reader, state, records, index, record, kind):
     name = state.bound['name']
     options = {'tolerate_semantics': True}
     try:
@@ -676,10 +675,10 @@ def _dispatch_sheet_record(reader, state, records, index, record, kind, payload,
         return _handle_cell_record(reader, state, records, index, record, kind,
                                    payload)
     if kind in GROUP_DEFINITIONS:
-        return _handle_formula_group(reader, state, records, index, record,
+        return _handle_formula_group(reader, state, index, record,
                                      kind, payload)
     if kind in MUL_RECORDS:
-        return _handle_multi_cell(reader, state, index, record, kind, payload)
+        return _handle_multi_cell(state, index, record, kind, payload)
     if kind == MERGE_CELLS:
         _handle_merge_cells(reader, state, record, payload)
         return index
@@ -704,8 +703,7 @@ def _dispatch_sheet_record(reader, state, records, index, record, kind, payload,
                          index - 1)
         return index
     if kind in CONDITIONAL_KINDS:
-        return _handle_rule_group(reader, state, records, index, record, kind,
-                                  payload)
+        return _handle_rule_group(reader, state, records, index, record, kind)
     if kind in ORPHAN_RULE_KINDS:
         reader.issue({'code': 'orphan_rule_record', 'sheet': name,
                       'record_offset': record[0], 'record_id': hex(kind),

@@ -264,7 +264,7 @@ def _make_unique_sheet_name(raw_name, sheet_index, used_names, report):
 
 def _read_declared_worksheets(package, sheet_nodes, book_rels, workbook_styles,
                               text_reader, types, budget, report, used_parts,
-                              main_part, chart_reader, _cell_store_factory, read_charts):
+                              main_part, chart_reader, _cell_store_factory, read_charts, selected_sheet=None):
     """Iterate declared <sheet> nodes, bind relationships, and parse each worksheet."""
     sheets = []
     used_sheet_relationships = set()
@@ -335,6 +335,10 @@ def _read_declared_worksheets(package, sheet_nodes, book_rels, workbook_styles,
         sheet_part = relation['path']
         used_parts.add(sheet_part)
         record['source'] = sheet_part
+        if selected_sheet is not None and name != selected_sheet:
+            report.add('worksheet_outside_selection', sheet=name)
+            text_reader.value_gaps.mark(name, 'worksheet_outside_selection')
+            continue
         content_type = types.get(sheet_part)
         if content_type is not None and content_type != WORKSHEET_TYPE:
             report.add('worksheet_content_type_mismatch', sheet=name,
@@ -437,7 +441,7 @@ def _build_ooxml_workbook_response(package, related, used_sheet_relationships, u
     }
 
 
-def read_bytes(data, *, _cell_store_factory=None, read_charts=False):
+def read_bytes(data, *, _cell_store_factory=None, read_charts=False, selected_sheet=None):
     part = 'ZIP'
     try:
         stream = io.BytesIO(data)
@@ -470,7 +474,7 @@ def read_bytes(data, *, _cell_store_factory=None, read_charts=False):
             )
             sheets, used_sheet_relationships, data_uncertain = _read_declared_worksheets(
                 package, sheet_nodes, book_rels, workbook_styles, text_reader, types,
-                budget, report, used_parts, part, chart_reader, _cell_store_factory, read_charts)
+                budget, report, used_parts, part, chart_reader, _cell_store_factory, read_charts, selected_sheet)
             return _build_ooxml_workbook_response(
                 package, related, used_sheet_relationships, used_parts, sheets, conformance,
                 date_system, styles, style_xfs, formats, shared_string_formatting,

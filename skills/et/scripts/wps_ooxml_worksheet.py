@@ -19,10 +19,9 @@ from wps_ooxml_stream import prepare_worksheet
 from wps_ooxml_lxml import BackendSyntaxError, recovery_bytes
 from wps_ooxml_escape import decode_ooxml_text
 from wps_numeric import interpret_number
-from wps_ooxml_text import MAX_CELL_TEXT, TextReader, is_main
+from wps_ooxml_text import MAX_CELL_TEXT, is_main
 from wps_ooxml_worksheet_meta import (
     apply_row_column_styles as _apply_row_column_styles,
-    column_style_for,
     read_columns as _read_columns,
     read_filters as _read_filters,
     read_hyperlinks as _read_hyperlinks,
@@ -224,7 +223,7 @@ def decode_cell_text(context, raw, sheet, ref):
     return value, evidence, value != decoded
 
 
-def parse_cell(context, node, ref, row_number):
+def parse_cell(context, node, ref):
     """Return one tolerant cell item, or None when its saved value is unusable."""
     report = context.report
     sheet = context.sheet_name
@@ -604,7 +603,7 @@ def parse_row(context, row_node, seen_rows):
             context.truncated = True
             return
         context.total_cells += 1
-        item = parse_cell(context, cell, ref, row_number)
+        item = parse_cell(context, cell, ref)
         if item is None:
             continue
         store_cell(context, ref, item)
@@ -733,7 +732,6 @@ def read_worksheet(context):
         report.add('missing_formula_cache', 'Stored formula information was retained without evaluation. No saved formula result is available.', sheet=sheet, cell=missing)
     if namespace != context.namespace:
         report.add('spreadsheet_conformance_namespace_variance', sheet=sheet)
-    worksheet_tag = lambda name: '{' + namespace + '}' + name
     sheet_data = main_children(ws_root, 'sheetData')
     if len(sheet_data) > 1:
         report.add('duplicate_sheet_data_recovered', sheet=sheet, count=len(sheet_data),

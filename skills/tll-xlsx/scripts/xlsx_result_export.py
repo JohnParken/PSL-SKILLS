@@ -191,43 +191,48 @@ def described_table(result,report,mapping):
     output=[['Metric column','Statistic','Status','Value','Rounded','Probability','ddof','Numeric count','Missing omitted','Nonnumeric omitted']]
     identifiers=[]
     for column in columns:
-        if not isinstance(column,dict) or not isinstance(column.get('column'),str) or column['column'] in identifiers:
-            raise ValueError('Invalid described column entry')
-        identifier=column['column']
-        identifiers.append(identifier)
-        numeric_count=count(column.get('count'),'numeric count')
-        missing=count(column.get('missing_omitted'),'missing omitted')
-        ignored=count(column.get('non_numeric_omitted'),'nonnumeric omitted')
-        def append(name,metric,status,probability=None,ddof=None):
-            if metric is not None and (not isinstance(metric,dict) or set(metric)!={'value','rounded'} or type(metric['rounded']) is not bool):
-                raise ValueError('Invalid descriptive metric object')
-            if metric is not None and metric['value'] is None:
-                raise ValueError('Descriptive numeric metric cannot be null inside a value object')
-            output.append([identifier,name,status,None if metric is None else report.number(metric['value'],identifier+'/'+name),
-                           None if metric is None else metric['rounded'],probability,ddof,numeric_count,missing,ignored])
-        status=column.get('status')
-        if status not in ('ok','insufficient_numeric_samples'):
-            raise ValueError('Invalid descriptive status')
-        for name in ('mean','median'):
-            if name not in column:
-                raise ValueError('Missing descriptive metric')
-            append(name,column[name],status)
-        quantiles=column.get('quantiles')
-        variances=column.get('variance')
-        if not isinstance(quantiles,list) or len(quantiles)>21 or not isinstance(variances,dict) or set(variances)-{'sample','population'}:
-            raise ValueError('Invalid quantile/variance schema')
-        for metric in quantiles:
-            if not isinstance(metric,dict) or set(metric)!={'probability','value','rounded'}:
-                raise ValueError('Invalid quantile record')
-            append('quantile',{'value':metric['value'],'rounded':metric['rounded']},status,report.number(metric['probability'],'probability'))
-        for mode,metrics in variances.items():
-            if not isinstance(metrics,dict) or set(metrics)!={'status','ddof','variance','standard_deviation'} or metrics['status'] not in (
-                'ok','insufficient_numeric_samples') or type(metrics['ddof']) is not int or metrics['ddof']!=(1 if mode=='sample' else 0):
-                raise ValueError('Invalid variance record')
-            for name in ('variance','standard_deviation'):
-                append(mode+'_'+name,metrics[name],metrics['status'],ddof=metrics['ddof'])
+        _append_descriptive_column(column, report, output, identifiers)
     report.warnings.append(['source lineage','Descriptive JSON does not contain contributing source-row IDs; source range/count and available query are retained',None])
     return output,identifiers,None
+
+
+def _append_descriptive_column(column, report, output, identifiers):
+    """Validate and export one column with its own counts and identifier."""
+    if not isinstance(column,dict) or not isinstance(column.get('column'),str) or column['column'] in identifiers:
+        raise ValueError('Invalid described column entry')
+    identifier=column['column']
+    identifiers.append(identifier)
+    numeric_count=count(column.get('count'),'numeric count')
+    missing=count(column.get('missing_omitted'),'missing omitted')
+    ignored=count(column.get('non_numeric_omitted'),'nonnumeric omitted')
+    def append(name,metric,status,probability=None,ddof=None):
+        if metric is not None and (not isinstance(metric,dict) or set(metric)!={'value','rounded'} or type(metric['rounded']) is not bool):
+            raise ValueError('Invalid descriptive metric object')
+        if metric is not None and metric['value'] is None:
+            raise ValueError('Descriptive numeric metric cannot be null inside a value object')
+        output.append([identifier,name,status,None if metric is None else report.number(metric['value'],identifier+'/'+name),
+                       None if metric is None else metric['rounded'],probability,ddof,numeric_count,missing,ignored])
+    status=column.get('status')
+    if status not in ('ok','insufficient_numeric_samples'):
+        raise ValueError('Invalid descriptive status')
+    for name in ('mean','median'):
+        if name not in column:
+            raise ValueError('Missing descriptive metric')
+        append(name,column[name],status)
+    quantiles=column.get('quantiles')
+    variances=column.get('variance')
+    if not isinstance(quantiles,list) or len(quantiles)>21 or not isinstance(variances,dict) or set(variances)-{'sample','population'}:
+        raise ValueError('Invalid quantile/variance schema')
+    for metric in quantiles:
+        if not isinstance(metric,dict) or set(metric)!={'probability','value','rounded'}:
+            raise ValueError('Invalid quantile record')
+        append('quantile',{'value':metric['value'],'rounded':metric['rounded']},status,report.number(metric['probability'],'probability'))
+    for mode,metrics in variances.items():
+        if not isinstance(metrics,dict) or set(metrics)!={'status','ddof','variance','standard_deviation'} or metrics['status'] not in (
+            'ok','insufficient_numeric_samples') or type(metrics['ddof']) is not int or metrics['ddof']!=(1 if mode=='sample' else 0):
+            raise ValueError('Invalid variance record')
+        for name in ('variance','standard_deviation'):
+            append(mode+'_'+name,metrics[name],metrics['status'],ddof=metrics['ddof'])
 
 
 def management_table(result,report,mapping):

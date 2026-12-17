@@ -13,7 +13,7 @@ from unittest.mock import patch
 from openpyxl import Workbook
 from openpyxl.worksheet.table import Table
 
-from task_directory import TaskDirectory
+from task_directory import TaskDirectory, read_fixture
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -153,9 +153,8 @@ class ReadCacheTests(unittest.TestCase):
         self.assertEqual(set(self.root.iterdir()), {self.source})
 
     def test_missing_cache_resumes_inside_same_oversized_record_fragment(self):
-        from openpyxl import load_workbook
 
-        book = load_workbook(self.source)
+        book = read_fixture(self, self.source)
         book['--数据']['C1'] = '中' * 14000
         book.save(self.source)
         book.close()

@@ -7,27 +7,25 @@ openpyxl(read_only=True), then streams only requested sheets/ranges without
 materializing the entire workbook in memory.
 """
 import base64
-from contextlib import closing
+from contextlib import ExitStack, closing
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 import hashlib
 import io
 import json
 from pathlib import Path
-import re
-import warnings
 from xml.etree import ElementTree
 import zipfile
 
 from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, NS, address, numeric, read_csv
-from tl_content import MAX_CELLS, _interpret_number, validate_openpyxl_input
+from tl_content import _interpret_number
 from tl_content_page import (
     DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, MAX_CELLS_PER_ROW_SLICE,
     SUMMARY_PREVIEW_COLUMNS, OutputViewError, _compact_cell_value, _validate_budgets,
     encode_compact, page_summary, summary_preview, summary_sheet,
 )
 from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds, snapshot
-from xlsx_openpyxl import require_openpyxl
+from xlsx_openpyxl import managed_workbook
 from xlsx_xml import parse_xml
 
 PROJECTION_REVISION = 10
@@ -43,9 +41,9 @@ def _col_name(col_index):
     return name
 
 
-def _validate_zip_and_xml_security(data, source, *, check_all_sheets=True):
+def _validate_zip_and_xml_security(data, *, check_all_sheets=True):
     """Validate ZIP limits, encrypted/strict OOXML rejection, and Expat no-DTD XML gates."""
-    with zipfile.ZipFile(io.BytesIO(data), 'r') as pkg:
+    with io.BytesIO(data) as stream, zipfile.ZipFile(stream, 'r') as pkg:
         infos = pkg.infolist()
         if len(infos) > MAX_MEMBERS or sum(i.file_size for i in infos) > MAX_BYTES:
             raise ValueError('Workbook exceeds member or uncompressed byte limit')
@@ -69,7 +67,7 @@ def _validate_zip_and_xml_security(data, source, *, check_all_sheets=True):
 
 def _stored_rows(data, worksheet_part, min_row, max_row, min_col, max_col):
     """Yield raw values and formulas for one physical row at a time."""
-    with zipfile.ZipFile(io.BytesIO(data), 'r') as pkg:
+    with io.BytesIO(data) as stream, zipfile.ZipFile(stream, 'r') as pkg:
         if not worksheet_part.lower().endswith('.xml'):
             # The whole-package XML gate selects members by extension.
             parse_xml(pkg.read(worksheet_part))
@@ -110,9 +108,11 @@ def _worksheet_rows(data, ws, date1904, r1, r2, c1, c2):
     if not isinstance(part, str) or not part:
         raise OutputViewError('Streaming worksheet part unavailable from the openpyxl reader')
     shared_strings = getattr(ws, '_shared_strings', ())
-    raw_rows = _stored_rows(data, part, r1, r2, c1, c2)
-    rows = ws.iter_rows(min_row=r1, max_row=r2, min_col=c1, max_col=c2)
-    try:
+    with ExitStack() as resources:
+        raw_rows = resources.enter_context(closing(_stored_rows(data, part, r1, r2, c1, c2)))
+        rows = ws.iter_rows(min_row=r1, max_row=r2, min_col=c1, max_col=c2)
+        if hasattr(rows, 'close'):
+            resources.callback(rows.close)
         raw_row, stored = next(raw_rows, (None, {}))
         for row, cells in enumerate(rows, start=r1):
             while raw_row is not None and raw_row < row:
@@ -123,10 +123,6 @@ def _worksheet_rows(data, ws, date1904, r1, r2, c1, c2):
                 for column, cell in enumerate(cells, start=c1) if cell.value is not None
             )
             yield row, converted
-    finally:
-        raw_rows.close()
-        if hasattr(rows, 'close'):
-            rows.close()
 
 
 def _stored_formula_cache(kind, value, shared_strings):
@@ -216,14 +212,10 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
     _validate_budgets(1, max_chars, max_bytes)
     if preview_rows is not None and visible_only:
         raise OutputViewError('Streaming summary previews do not support --visible-only; remove --preview-rows')
-    _validate_zip_and_xml_security(data, source, check_all_sheets=True)
+    _validate_zip_and_xml_security(data, check_all_sheets=True)
     digest = hashlib.sha256(data).hexdigest()
 
-    openpyxl = require_openpyxl()
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)
-    try:
+    with io.BytesIO(data) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb:
         date1904 = bool(getattr(wb, 'epoch', None) and getattr(wb.epoch, 'year', 1900) == 1904)
         if sheet is not None and sheet not in wb.sheetnames:
             raise WorksheetSelectionError(sheet, _candidate_sheet_names(wb, visible_only))
@@ -234,7 +226,7 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
             ws = wb[sname]
             try:
                 dim = ws.calculate_dimension(force=False)
-            except Exception:
+            except (AttributeError, ValueError):
                 dim = None
             sheets_out.append({
                 'name': sname,
@@ -270,8 +262,6 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
             'truncated': False,
             'next_arguments': None,
         }
-    finally:
-        wb.close()
     if continuation_args is not None:
         rows = [summary_sheet(item['name'], item['hidden_state'], item['dimension'],
                               max_row=item['max_row'], max_column=item['max_column']) for item in view.pop('sheets')]
@@ -330,15 +320,10 @@ def streaming_read_sheet_page(
         raise OutputViewError('cell_layout must be rows or cells')
     if cell_range is not None and sheet is None:
         raise OutputViewError('--range requires an explicit --sheet')
-    _validate_zip_and_xml_security(data, source, check_all_sheets=True)
+    _validate_zip_and_xml_security(data, check_all_sheets=True)
     digest = hashlib.sha256(data).hexdigest()
 
-    openpyxl = require_openpyxl()
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)
-    row_iter = None
-    try:
+    with io.BytesIO(data) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb, ExitStack() as resources:
         if not wb.sheetnames:
             raise OutputViewError('Workbook has no worksheets')
         target_sheet = wb.sheetnames[0] if sheet is None else sheet
@@ -454,7 +439,7 @@ def streaming_read_sheet_page(
             return best
 
         stopped = False
-        row_iter = _worksheet_rows(data, ws, date1904, cur_start, r2, c1, c2)
+        row_iter = resources.enter_context(closing(_worksheet_rows(data, ws, date1904, cur_start, r2, c1, c2)))
         for phys_row, row_cells in row_iter:
             non_empty = [(_col_name(column), cell) for column, cell in row_cells]
             cell_index = next_cell if phys_row == cur_start else 0
@@ -502,8 +487,8 @@ def streaming_read_sheet_page(
                 if active_offset and active_record_id != record_id:
                     raise OutputViewError('Streaming fragment cursor no longer matches its record')
 
-                def add_candidate(candidate, end_cell):
-                    probe_row, probe_cell, more = position_after(phys_row, end_cell, len(non_empty))
+                def add_candidate(candidate, end_cell, row_number=phys_row, row_width=len(non_empty)):
+                    probe_row, probe_cell, more = position_after(row_number, end_cell, row_width)
                     probe_items = [*items, candidate]
                     return fits(probe_items, probe_row, probe_cell, 0, None, more), probe_row, probe_cell, more
 
@@ -527,10 +512,10 @@ def streaming_read_sheet_page(
                     cell_index += len(raw_chunk)
                     next_row, next_cell, fragment_offset, fragment_record_id = probe_row, probe_cell, 0, None
                 else:
-                    fits_candidate, probe_row, probe_cell, more = add_candidate(raw_item, cell_index + len(raw_chunk))
+                    fits_candidate, probe_row, probe_cell, _ = add_candidate(raw_item, cell_index + len(raw_chunk))
                     if not fits_candidate and not items and is_first and not compact_sheets:
                         compact_sheets = True
-                        fits_candidate, probe_row, probe_cell, more = add_candidate(raw_item, cell_index + len(raw_chunk))
+                        fits_candidate, probe_row, probe_cell, _ = add_candidate(raw_item, cell_index + len(raw_chunk))
                     if fits_candidate:
                         items.append(raw_item)
                         cell_index += len(raw_chunk)
@@ -626,10 +611,6 @@ def streaming_read_sheet_page(
         if len(final_text) > max_chars or (max_bytes is not None and len(final_text.encode('utf-8')) > max_bytes):
             raise OutputViewError('Final streaming page exceeds output budget')
         return final
-    finally:
-        if row_iter is not None:
-            row_iter.close()
-        wb.close()
 
 
 def _build_streaming_view(
@@ -683,13 +664,9 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
     """Return tl_xlsx_table_preview_v1 using openpyxl read_only=True for >200k-cell workbooks."""
     if type(max_rows) is not int or not 1 <= max_rows <= 50:
         raise ValueError('max-rows must be 1..50')
-    _validate_zip_and_xml_security(data, source, check_all_sheets=True)
+    _validate_zip_and_xml_security(data, check_all_sheets=True)
 
-    openpyxl = require_openpyxl()
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=False)
-    try:
+    with io.BytesIO(data) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb:
         if not wb.sheetnames:
             raise ValueError('Workbook has no worksheets')
         target_sheet = wb.sheetnames[0] if sheet is None else sheet
@@ -750,8 +727,6 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
             'truncated_columns': truncated_cols,
             'note': 'Streaming read-only preview; merges/tables metadata omitted in oversized streaming mode.',
         }
-    finally:
-        wb.close()
 
 
 def batch_summarize_files(

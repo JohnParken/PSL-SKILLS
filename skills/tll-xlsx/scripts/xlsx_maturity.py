@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Explicit deposit maturity partitions and overlapping forward windows, no renewal inference."""
 import argparse
+import operator
 from decimal import Decimal,DecimalException
 import json
 from pathlib import Path
@@ -135,7 +136,7 @@ def analyze(source,config):
     details=[]
     for kind,institution in [('bank_scope','all')]+[(scope['level'],value) for value in institutions]:
         records=included if kind=='bank_scope' else [row for row in included if row['institution']==institution]
-        total=exact(lambda:sum((row['principal'] for row in records),Decimal(0)))
+        total=exact(sum, (row['principal'] for row in records), Decimal(0))
         flags=[]
         if not records:
             flags.append('no_eligible_observations')
@@ -150,16 +151,16 @@ def analyze(source,config):
         for role,names in [('bucket',categories),('window',[str(value) for value in windows])]:
             for label in names:
                 selected=[row for row in records if row['bucket']==label] if role=='bucket' else [row for row in records if row['distance'] is not None and 1<=row['distance']<=int(label)]
-                value=exact(lambda:sum((row['principal'] for row in selected),Decimal(0)))
+                value=exact(sum, (row['principal'] for row in selected), Decimal(0))
                 if role=='bucket':
-                    partition_sum=exact(lambda:partition_sum+value)
-                share=None if total==0 else rounded(lambda:value/total,precision)
+                    partition_sum=exact(operator.add, partition_sum, value)
+                share=None if total==0 else rounded(operator.truediv, precision, value, total)
                 actuals[metric_id(role,label,'principal')]=value
                 actuals[metric_id(role,label,'contracts')]=len(selected)
                 actuals[metric_id(role,label,'share')]=None if share is None else share['value']
                 details.append({'scope_kind':kind,'scope_id':institution,'role':role,'id':label,'principal':value,'contracts':len(
                     selected),'denominator':total,'share_rounded':False if share is None else share['rounded']})
-        residual=exact(lambda:total-partition_sum)
+        residual=exact(operator.sub, total, partition_sum)
         if residual!=0:
             raise ValueError('Disjoint maturity partitions failed reconciliation')
         checks.append({'check':'partition_principal','status':'pass','detail':kind+'/'+institution+': residual '+str(residual)})

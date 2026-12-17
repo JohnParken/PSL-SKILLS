@@ -140,7 +140,7 @@ def analyze(left_source,right_source,config):
             return {'value':None,'rounded':False,'status':'undefined_zero_denominator'}
         return {**rounded(lambda:Decimal(numerator)/denominator,precision),'status':'calculated'}
     for kind,key in scopes:
-        sets=[]
+        observed_by_period = {}
         for side,customers,metadata in [('left',left,left_meta),('right',right,right_meta)]:
             observed=members(customers,kind,key)
             holders={customer for customer in observed if customers[customer]['products']}
@@ -164,8 +164,9 @@ def analyze(left_source,right_source,config):
                 lineage.append({'scope_kind':kind,'scope_id':key,'period':periods[side],'file':metadata['file'],'sheet':metadata['sheet'],'source_row':number})
                 if len(lineage)>60000:
                     raise ValueError('Customer aggregate lineage exceeds 60000 rows; narrow input')
-            sets.append(observed)
-        previous,current=sets
+            observed_by_period[side] = observed
+        previous = observed_by_period['left']
+        current = observed_by_period['right']
         changes.append({'scope_kind':kind,'scope_id':key,'previous_customers':len(previous),'current_customers':len(current),
                         'continuing_observed':len(previous&current),'only_current_observed':len(current-previous),
                         'only_previous_observed':len(previous-current),'net_observed_change':len(current)-len(previous),

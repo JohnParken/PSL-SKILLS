@@ -106,11 +106,12 @@ def publish_temporary(name, data, result, protected, cleanup, *, extraction=Fals
                 'cell_value_coverage': result.get('cell_value_coverage'), 'omissions_affect_cell_values': result.get('omissions_affect_cell_values')}
     return {'schema_version': 'tabular_compute_receipt_v1', 'result_schema': RESULT_SCHEMA,
             'status': result['status'], 'partial': result['partial'], 'group_count': result['group_count'],
+            'matched_rows': result['matched_rows'], 'reconciliation_status': result['reconciliation']['status'],
             'result_file': name, 'sha256': digest, 'bytes': len(data), 'cleanup_manifest': manifest,
             'archive_status': 'not_required'}
 
 
-def main(load, dependencies, cleanup, argv, *, allow_recovery=False, pass_query=False, audit=None):
+def main(load, dependencies, cleanup, argv, *, allow_recovery=False, pass_query=False, audit=None, stream_source=None):
     """Run a spreadsheet provider's common compute command."""
     parser = argparse.ArgumentParser(prog='compute', description=__doc__)
     parser.add_argument('--query', help='Bare query filename; stdin by default')
@@ -129,6 +130,9 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False, pass_query=
             result = {'interface_version': 1, 'query_schema': QUERY_SCHEMA, 'result_schema': RESULT_SCHEMA,
                       'supports_temporary_json': True, 'supports_xml_recovery': allow_recovery,
                       **operation_capabilities()}
+            if stream_source is not None:
+                result.update(streaming={'auto_above_positions': 200000, 'single_sheet': True,
+                                         'aggregates': ['count', 'sum', 'mean', 'min', 'max']})
             if audit is not None:
                 result.update(metric_integrity_version=1, quality_options=['business_key', 'required_fields'])
         elif args.cleanup:
@@ -141,7 +145,12 @@ def main(load, dependencies, cleanup, argv, *, allow_recovery=False, pass_query=
             def read_source(spec):
                 return load(spec, recovery, query) if pass_query else load(spec, recovery)
 
-            if audit is not None:
+            from tabular_stream import stream_bounds, stream_compute
+            bounds = stream_bounds(query) if stream_source is not None else None
+            if bounds:
+                require(not recovery, 'Streaming does not allow XML recovery')
+                result = stream_compute(query, bounds, stream_source)
+            elif audit is not None:
                 audit.configure(query)
                 result = compute(query, read_source, audit=audit)
             else:

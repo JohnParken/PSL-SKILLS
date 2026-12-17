@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Cross-skill handoff tests: et (--profile full --output) -> tll-xlsx workflow."""
+from contextlib import closing
 from decimal import Decimal
+from io import BytesIO
 import hashlib
 import json
 import os
@@ -103,11 +105,9 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
     def _with_missing_auxiliary(self):
         from openpyxl import load_workbook
         self._amount_data()
-        with open('amount.et', 'rb') as stream:
-            book = load_workbook(stream)
+        with open('amount.et', 'rb') as stream, closing(load_workbook(stream)) as book:
             book['S']['D2'] = '=1+1'
             book.save('scoped.et')
-            book.close()
 
     def test_scoped_original_never_waives_relevant_gaps_or_full_copy(self):
         self._with_missing_auxiliary()
@@ -131,11 +131,9 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
     def test_scoped_excel_error_does_not_taint_amount(self):
         from openpyxl import load_workbook
         self._amount_data()
-        with open('amount.et', 'rb') as stream:
-            book = load_workbook(stream)
+        with open('amount.et', 'rb') as stream, closing(load_workbook(stream)) as book:
             book['S']['D2'] = '#DIV/0!'
             book.save('error.et')
-            book.close()
         args = ['--ai-notice', '--et-plan', 'error.et']
         ok = self._deliver(*args, spec={'outputs': [dict(output='sum.xlsx', sheet='S', sum='Amount')]})
         self.assertEqual(ok['files'][0]['et_transfer']['verified_regions'][0]['required_columns'], ['B'])
@@ -221,11 +219,10 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         self._with_missing_auxiliary()
         args = ['--ai-notice-cell', 'Target', 'D1', '--from-et-edit', 'scoped.et', '--edit', 'target.xlsx', '--output', 'updated.xlsx']
         from openpyxl import load_workbook
-        book = load_workbook('target.xlsx')
-        book.active['B2'] = 10
-        book.active['B3'] = 20
-        book.save('target.xlsx')
-        book.close()
+        with BytesIO(Path('target.xlsx').read_bytes()) as snapshot, closing(load_workbook(snapshot)) as book:
+            book.active['B2'] = 10
+            book.active['B3'] = 20
+            book.save('target.xlsx')
         plan = dict(sheet='S', target='Target', key='Key', columns={'Amount': 'Amount'}, mode='group_sum', overwrite='add_values')
         receipt = self._deliver(*args, spec=plan)
         self.assertEqual(receipt['et_transfer']['verified_regions'][0]['required_columns'], ['A', 'B'])
@@ -234,11 +231,10 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
     def test_direct_increment_requires_explicit_grouping(self):
         from openpyxl import load_workbook
         self._amount_data()
-        book = load_workbook('target.xlsx')
-        book.active['B2'] = 17
-        book.active['B3'] = 32
-        book.save('target.xlsx')
-        book.close()
+        with BytesIO(Path('target.xlsx').read_bytes()) as snapshot, closing(load_workbook(snapshot)) as book:
+            book.active['B2'] = 17
+            book.active['B3'] = 32
+            book.save('target.xlsx')
         args = ['--ai-notice-cell', 'Target', 'D1', '--from-et-edit', 'amount.et', '--edit', 'target.xlsx', '--output', 'added.xlsx']
         plan = dict(sheet='S', target='Target', key='Key', columns={'Amount': 'Amount'}, overwrite='add_values')
         self.assertIn('group_sum', self._deliver(*args, spec=plan, success=False))
@@ -331,11 +327,10 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
                 self.assertEqual(self.digest('target.xlsx'), original)
             elif mode == 'add':
                 from openpyxl import load_workbook
-                book = load_workbook('target.xlsx')
-                book.active['B2'] = 9
-                book.active['B3'] = 1000
-                book.save('prior.xlsx')
-                book.close()
+                with BytesIO(Path('target.xlsx').read_bytes()) as snapshot, closing(load_workbook(snapshot)) as book:
+                    book.active['B2'] = 9
+                    book.active['B3'] = 1000
+                    book.save('prior.xlsx')
                 self._deliver(*args, '--ai-notice-cell', 'Target', 'D1', '--edit', 'prior.xlsx',
                               spec=dict(sheet='Report', target='Target', key='Key', columns={'Increase': 'Amount'}, overwrite='add_values'))
                 cells = Workbook.load('add.xlsx').cells['Target']
@@ -460,9 +455,8 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
         self.assertTrue(json.loads(exported.stdout)['delivery_complete'])
         from openpyxl import load_workbook
-        exported_book = load_workbook('report.xlsx')
-        self.assertEqual(exported_book['统计结果']['B2'].number_format, '0.00')
-        exported_book.close()
+        with BytesIO(Path('report.xlsx').read_bytes()) as snapshot, closing(load_workbook(snapshot)) as exported_book:
+            self.assertEqual(exported_book['统计结果']['B2'].number_format, '0.00')
         rows = Workbook.load('report.xlsx').cells['统计结果']
         self.assertEqual([rows[ref]['value'] for ref in ('A2', 'A3', 'A4', 'B2', 'B4')], ['001', '003', '002', Decimal(32), Decimal(18)])
         self.assertEqual(Path('report.xlsx').read_bytes(), Path('output/groups/report.xlsx').read_bytes())
@@ -614,14 +608,11 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
         self.assertEqual(self.digest('report.xlsx'), self.digest(archive / 'report.xlsx'))
         self.assertEqual(Workbook.load(archive / 'report.xlsx').cells['AI生成声明']['A1']['value'], '本内容由AI生成，仅供参考。')
         from openpyxl import load_workbook
-        book = load_workbook(archive / name, read_only=True)
-        try:
+        with (archive / name).open('rb') as stream, closing(load_workbook(stream, read_only=True)) as book:
             self.assertEqual(book.sheetnames, ['S'])
             self.assertEqual(book['S']['A2'].value, '0001')
             self.assertEqual(book['S']['B2'].value, 99.5)
             self.assertEqual(book['S']['D1'].value, '本内容由AI生成，仅供参考。')
-        finally:
-            book.close()
 
     def test_et_biff8_and_content_page_rejection(self):
         self._create_target()

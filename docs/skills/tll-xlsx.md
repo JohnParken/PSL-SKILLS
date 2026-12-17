@@ -1,10 +1,14 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX Skill
 
+单表统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持筛选、分组、计数、求和、均值和极值。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/tll-xlsx/references/compute-query.md)。
+
 ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。ET 与原生 XLSX 使用同一指标质量判断。原生 compute 按表和选区核对地址、重复值、共享字符串及缓存，隔离未使用的工作表和附属对象，普通范围读取可退回仅恢复保存值的部分结果。支持显式中文金额、期间、编号转换、可见行、合并文本、汇总行策略和选区内有限重算。详见[业务统计与恢复](../../skills/tll-xlsx/references/compute-query.md)。原件编辑不使用恢复结果。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
-本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261216.2256.1479`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261217.1016.5971`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
+
+批量摘要逐文件报告读取结果。工作簿部件或样式索引异常时，该文件标记为失败，其余文件继续处理。流式读取在分页结束或异常退出时释放行迭代器、工作簿和输入流。多指标统计在各自的 Decimal 精度上下文内运算，分别保留样本量、舍入和分母判断。
 
 处理已有 Excel 默认以原件或指定目标模板为底稿，即使用户说“生成新文件”也走副本编辑。改值、补列、续改、重算和模板填报共用发布前格式检查，核对原工作表布局、行列属性、样式定义及逐格样式。排序和筛选按原行号追踪样式。检查失败时停止发布。单独的新报表使用新布局，不能代替原表副本。只读行 JSON 不含完整格式。
 

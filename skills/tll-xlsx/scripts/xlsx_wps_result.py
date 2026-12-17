@@ -6,7 +6,6 @@ from decimal import Decimal, InvalidOperation
 import json
 import os
 import stat
-from pathlib import Path
 from types import SimpleNamespace
 
 from xlsx_et_selection import verify_selection

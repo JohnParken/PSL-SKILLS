@@ -42,6 +42,18 @@ class AdvancedTests(unittest.TestCase):
         self.assertTrue(column['variance']['sample']['variance']['rounded'])
         self.assertEqual(self.path.read_bytes(),before)
 
+    def test_multiple_metrics_keep_distinct_denominators_and_scales(self):
+        """Reordered balance and count columns must retain their own sample sizes."""
+        self.save([['余额', '户数'], [1000000000001, 2], [1000000000003, 4], [None, 6]])
+        result = describe(self.path, '报表', {'columns': ['B', 'A']})
+        metrics = {item['column']: item for item in result['columns']}
+        self.assertEqual(metrics['A']['mean']['value'], Decimal('1000000000002'))
+        self.assertEqual(metrics['B']['mean']['value'], 4)
+        self.assertEqual(metrics['A']['variance']['sample']['variance']['value'], 2)
+        self.assertEqual(metrics['A']['variance']['population']['standard_deviation']['value'], 1)
+        self.assertEqual(metrics['B']['variance']['sample']['standard_deviation']['value'], 2)
+        self.assertTrue(metrics['B']['variance']['population']['variance']['rounded'])
+
     def test_zero_and_single_numeric_sample_sizes(self):
         self.save([['Value'],[None],['']])
         result=describe(self.path,'报表',{'columns':['A']})['columns'][0]

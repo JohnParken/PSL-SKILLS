@@ -17,9 +17,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import xlsx_quick_cases
+from task_directory import read_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -158,7 +159,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
             self.assertEqual(receipt['status'], 'calculated_subset')
             self.assertEqual(receipt['sha256'], hashlib.sha256(
                 (self.cwd / receipt['output']).read_bytes()).hexdigest())
-            self.assertEqual(load_workbook(self.cwd / receipt['output'], data_only=True)['Data']['A1'].value, 'kept')
+            self.assertEqual(read_fixture(self, self.cwd / receipt['output'], data_only=True)['Data']['A1'].value, 'kept')
             receipts.append(receipt)
 
         def stable_receipt(receipt):
@@ -186,8 +187,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         self.assertEqual(child.returncode, 0, child.stdout + child.stderr)
         receipt = json.loads(child.stdout)
         self.assertTrue(receipt['cleanup_complete'])
-        workbook = load_workbook(self.cwd / receipt['output'])
-        self.addCleanup(workbook.close)
+        workbook = read_fixture(self, self.cwd / receipt['output'])
         sheet = workbook['Data']
         self.assertEqual([str(area) for area in sheet.merged_cells.ranges], ['A1:B1'])
         self.assertEqual((sheet['A3'].value, sheet['B3'].number_format), ('001', '0.00'))
@@ -215,8 +215,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
             {'name': 'Triangle', 'cells': triangle},
             {'name': 'Ordinary', 'cells': ordinary},
         ]}, 'automatic-rows')
-        workbook = load_workbook(self.cwd / result['output'], data_only=False)
-        self.addCleanup(workbook.close)
+        workbook = read_fixture(self, self.cwd / result['output'], data_only=False)
 
         triangle_sheet = workbook['Triangle']
         self.assertEqual(list(triangle_sheet.merged_cells.ranges), [])
@@ -255,8 +254,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
             }},
         }
         result = self.create_archived(payload, 'manual-headers')
-        workbook = load_workbook(self.cwd / result['output'], data_only=False)
-        self.addCleanup(workbook.close)
+        workbook = read_fixture(self, self.cwd / result['output'], data_only=False)
 
         no_header = workbook['NoHeader']
         self.assertEqual(list(no_header.merged_cells.ranges), [])
@@ -294,8 +292,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
             }}},
         }
         result = self.create_archived(payload, 'manual-title')
-        workbook = load_workbook(self.cwd / result['output'], data_only=False)
-        self.addCleanup(workbook.close)
+        workbook = read_fixture(self, self.cwd / result['output'], data_only=False)
         sheet = workbook['Manual']
 
         self.assertEqual(list(sheet.merged_cells.ranges), [])
@@ -440,11 +437,9 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         self.assertEqual(rows[2]['A'], '001')
         self.assertEqual(rows[2]['B'], {'t': 'n', 'v': '12', 'fmt': '0'})
         self.assertEqual(sum(len(cols) for cols in rows.values()), 4)
-        formulas_book = load_workbook(main, data_only=False)
-        self.addCleanup(formulas_book.close)
+        formulas_book = read_fixture(self, main, data_only=False)
         self.assertEqual(formulas_book['汇总']['B1'].value, "='清单'!B2*2")
-        cached_book = load_workbook(main, data_only=True)
-        self.addCleanup(cached_book.close)
+        cached_book = read_fixture(self, main, data_only=True)
         self.assertEqual(cached_book['汇总']['B1'].value, 24)
         summary = self.command('xlsx_cli.py', 'run', 'read', result['output'], '--summary')
         self.assertEqual(summary.returncode, 0, summary.stderr)

@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from docx import Document
 from docx.shared import Pt, RGBColor
@@ -151,6 +151,120 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                 cleanup = self.run_command(skill, script, 'compute', '--cleanup', result['cleanup_manifest'])
                 self.assertTrue(cleanup['cleanup_complete'])
                 self.assertFalse((self.task / 'values.json').exists())
+
+    def create_detail(self, name, *, size=6, damaged=False, incomplete=False, broken_strings=False):
+        """Store two independent sheets, including one intentionally broken XML body."""
+        path = self.task / name
+        workbook(path)
+        with ZipFile(path) as archive:
+            parts = {part: archive.read(part) for part in archive.namelist()}
+        parts['xl/workbook.xml'] = parts['xl/workbook.xml'].replace(
+            b'</sheets>', b'<sheet name="Broken" sheetId="2" r:id="rId2"/></sheets>')
+        parts['xl/_rels/workbook.xml.rels'] = parts['xl/_rels/workbook.xml.rels'].replace(
+            b'</Relationships>', f'<Relationship Id="rId2" Type="{REL}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>'.encode())
+        parts['xl/worksheets/sheet2.xml'] = b'<worksheet><sheetData>malformed'
+        if broken_strings:
+            parts['xl/_rels/workbook.xml.rels'] = parts['xl/_rels/workbook.xml.rels'].replace(
+                b'</Relationships>', f'<Relationship Id="rId3" Type="{REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>'.encode())
+            parts['xl/sharedStrings.xml'] = f'<sst xmlns="{MAIN}"><si><t>untrusted</t></si>'.encode()
+        header = parts.pop('xl/worksheets/sheet1.xml').split(b'<row r="2">')[0]
+        with ZipFile(path, 'w', compression=ZIP_DEFLATED) as archive:
+            for part, data in parts.items():
+                archive.writestr(part, data)
+            with archive.open('xl/worksheets/sheet1.xml', 'w') as sheet:
+                sheet.write(header)
+                for number in range(2, size+2):
+                    if damaged and number == 4:
+                        continue
+                    code = '001' if number % 2 == 0 else '002'
+                    amount = '<v>0.10</v>' if number % 2 == 0 else '<v>0.25</v>'
+                    if damaged and number == 3:
+                        amount = '<f>1+2</f>'
+                    key = 't="s"><v>0</v>' if broken_strings and number == 3 else f't="inlineStr"><is><t>{code}</t></is>'
+                    sheet.write((f'<row r="{number}"><c r="A{number}" {key}</c>'
+                                 f'<c r="B{number}">{amount}</c></row>').encode())
+                if not incomplete:
+                    sheet.write(b'</sheetData></worksheet>')
+        return {'schema_version': 'tabular_compute_v1', 'from': 'detail',
+                'sources': {'detail': {'file': name, 'sheet': 'Data', 'range': f'A1:B{size+1}', 'header_rows': 1}},
+                'group_by': ['Code'], 'aggregates': {'total': {'op': 'sum', 'column': 'Amount'},
+                                                     'mean': {'op': 'mean', 'column': 'Amount'},
+                                                     'rows': {'op': 'count'}, 'valid': {'op': 'count', 'column': 'Amount'}}}
+
+    def test_large_stream_exact_controls_and_top_n(self):
+        """Exceed 200000 positions with real rows and reconcile before trimming groups."""
+        for skill, script, name in (('et', 'et_cli.py', 'facts.et'), ('tll-xlsx', 'run_xlsx_task.py', 'facts.xlsx')):
+            with self.subTest(skill=skill):
+                query = self.create_detail(name, size=100003)
+                original = hashlib.sha256((self.task / name).read_bytes()).hexdigest()
+                query['top_n'] = {'metric': 'total', 'n': 1}
+                query['aggregates']['positive'] = {'op': 'sum', 'column': 'Amount', 'where': {'op': 'gt', 'column': 'Amount', 'value': 0}}
+                result = self.run_command(skill, script, 'compute', payload=query)
+                self.assertEqual(result['sources']['detail']['execution'], 'streaming')
+                self.assertEqual(result['business_quality']['physical_rows'], 100003)
+                self.assertEqual(result['reconciliation']['groups_checked'], 2)
+                self.assertEqual(result['reconciliation']['control_totals'], {'total': '17500.45', 'positive': '17500.45', 'rows': 100003, 'valid': 100003})
+                self.assertEqual(len(result['groups']), 1)
+                self.assertEqual(result['groups'][0]['key']['Code'], '002')
+                self.assertEqual(result['groups'][0]['values']['mean']['raw'], '0.25')
+                self.assertEqual(original, hashlib.sha256((self.task / name).read_bytes()).hexdigest())
+
+    def test_stream_isolation_and_incomplete_source(self):
+        """Compare the two engines, reject bad XML, and separate blank and unknown rows."""
+        for skill, script, name in (('et', 'et_cli.py', 'facts.et'), ('tll-xlsx', 'run_xlsx_task.py', 'facts.xlsx')):
+            with self.subTest(skill=skill):
+                query = self.create_detail(name)
+                normal = self.run_command(skill, script, 'compute', payload=query)
+                streamed = self.run_command(skill, script, 'compute', payload=dict(query, streaming=True))
+                self.assertEqual(normal['groups'], streamed['groups'])
+                self.assertEqual(normal['reconciliation'], streamed['reconciliation'])
+                query = self.create_detail(name, damaged=True)
+                query.update(streaming=True, where={'column': 'Amount', 'op': 'not_blank'})
+                result = self.run_command(skill, script, 'compute', payload=query, expected=3)
+                self.assertEqual(result['reconciliation']['status'], 'unverified')
+                self.assertEqual(result['sources']['detail']['absent_rows'], 1)
+                self.assertEqual(result['business_quality']['filter_unknown_rows'], 1)
+                self.assertEqual(result['matched_rows'], 4)
+                self.assertEqual(result['reconciliation']['control_totals']['total'], '0.70')
+                query = self.create_detail(name, size=5000, incomplete=True)
+                error = self.run_command(skill, script, 'compute', '--output-temp', 'bad.json', payload=dict(query, streaming=True), expected=1)
+                self.assertEqual(error['status'], 'error')
+                self.assertFalse((self.task / 'bad.json').exists())
+
+    def test_broken_strings_only_block_dependent_groups(self):
+        """Discard partial shared text while preserving independent numeric columns."""
+        for skill, script, name in (('et', 'et_cli.py', 'facts.et'), ('tll-xlsx', 'run_xlsx_task.py', 'facts.xlsx')):
+            with self.subTest(skill=skill):
+                query = self.create_detail(name, broken_strings=True)
+                query['streaming'] = True
+                result = self.run_command(skill, script, 'compute', payload=query, expected=3)
+                self.assertEqual(result['business_quality']['group_unknown_rows'], 1)
+                self.assertEqual(result['reconciliation']['status'], 'unverified')
+                self.assertEqual(result['matched_rows'], 5)
+                query.pop('group_by')
+                result = self.run_command(skill, script, 'compute', payload=query)
+                self.assertEqual(result['reconciliation']['control_totals']['total'], '1.05')
+                self.assertTrue(result['sources']['detail']['unreadable_shared_strings'])
+                self.assertEqual(result['sources']['detail']['gap_examples'][0]['cell'], 'A3')
+
+    def test_uneven_batches_and_unsupported_measure(self):
+        """The last short block must use its operand count, even without group keys."""
+        for skill, script, name in (('et', 'et_cli.py', 'facts.et'), ('tll-xlsx', 'run_xlsx_task.py', 'facts.xlsx')):
+            with self.subTest(skill=skill):
+                query = self.create_detail(name, size=4097)
+                query.pop('group_by')
+                query['aggregates'].update(low={'op': 'min', 'column': 'Amount'}, high={'op': 'max', 'column': 'Amount'})
+                query['quality'] = {'business_key': ['Code'], 'required_fields': ['Amount']}
+                normal = self.run_command(skill, script, 'compute', payload=query)
+                query['streaming'] = True
+                result = self.run_command(skill, script, 'compute', payload=query)
+                self.assertEqual(result['groups'], normal['groups'])
+                self.assertEqual(result['business_quality']['key_valid_rows'], 4097)
+                self.assertEqual(result['business_quality']['required_valid_rows'], 4097)
+                self.assertEqual(result['reconciliation']['control_totals']['total'], '716.90')
+                query['aggregates']['unique'] = {'op': 'count_distinct', 'column': 'Code'}
+                error = self.run_command(skill, script, 'compute', payload=query, expected=1)
+                self.assertIn('Streaming supports', error['error'])
 
     def test_packaged_compute_components_match(self):
         source = self.sandbox / 'install' / 'tll-xlsx' / 'scripts'

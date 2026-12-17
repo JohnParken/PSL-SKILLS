@@ -16,10 +16,10 @@ MAIN_NS = {
     'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
     'http://purl.oclc.org/ooxml/spreadsheetml/main',
 }
-CHART_NS = {
+CHART_NS = frozenset({
     'http://schemas.openxmlformats.org/drawingml/2006/chart',
     'http://purl.oclc.org/ooxml/drawingml/chart',
-}
+})
 DRAW_NS = {
     'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',
     'http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing',

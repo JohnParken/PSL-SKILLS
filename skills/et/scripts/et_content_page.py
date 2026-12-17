@@ -73,7 +73,7 @@ def _in_area(ref, area):
         return True
     try:
         row, col = position(ref)
-    except Exception:
+    except (TypeError, ValueError):
         return True
     return area[0] <= row <= area[2] and area[1] <= col <= area[3]
 
@@ -93,7 +93,7 @@ def _range_overlaps(ref_range, area):
     try:
         r1, c1 = position(parts[0])
         r2, c2 = position(parts[-1])
-    except Exception:
+    except (TypeError, ValueError):
         return True
     return not (r2 < area[0] or r1 > area[2] or c2 < area[1] or c1 > area[3])
 

@@ -202,6 +202,18 @@ class FormulaEngineTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.value('"say ""hi"""'), 'say "hi"')
 
+    def test_resolution_error_retains_cause(self):
+        """The calculation diagnostic keeps its original resolver exception."""
+        failure = KeyError("unavailable cell")
+
+        def resolve(_sheet, _address):
+            raise failure
+
+        with self.assertRaises(FormulaError) as caught:
+            evaluate("A1", "Current", resolve)
+        self.assertEqual(caught.exception.code, 'calculation_error')
+        self.assertIs(caught.exception.__cause__, failure)
+
     def test_resolver_cycle_errors_propagate(self):
         def resolve(sheet, address):
             raise FormulaError("cycle", "Circular dependency")

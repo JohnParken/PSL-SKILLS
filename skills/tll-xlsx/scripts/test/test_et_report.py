@@ -1,5 +1,5 @@
 """ET multi-sheet reports, internal formulas and stable report operations."""
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from decimal import Decimal
 from io import BytesIO, StringIO, TextIOWrapper
 import hashlib
@@ -119,17 +119,18 @@ class ETReportTests(unittest.TestCase):
                          ['甲', '丙', '乙', '丁'])
         self.assertEqual(grouped['B2']['value'], Decimal(12))
 
-        formulas = load_workbook('output/route/报告.xlsx', data_only=False, read_only=True)
-        cached = load_workbook('output/route/报告.xlsx', data_only=True, read_only=True)
-        try:
+        data = Path('output/route/报告.xlsx').read_bytes()
+        with (
+            BytesIO(data) as formula_stream,
+            BytesIO(data) as cache_stream,
+            closing(load_workbook(formula_stream, data_only=False, read_only=True)) as formulas,
+            closing(load_workbook(cache_stream, data_only=True, read_only=True)) as cached,
+        ):
             self.assertEqual(formulas['排名汇总']['B6'].value, '=SUM(B2:B5)')
             self.assertEqual(formulas['排名汇总']['E2'].value, '=B2/C2')
             self.assertEqual(formulas['排名汇总']['C2'].data_type, 'n')
             self.assertEqual(cached['排名汇总']['B6'].value, 31)
             self.assertEqual(cached['排名汇总']['E2'].value, 4)
-        finally:
-            formulas.close()
-            cached.close()
 
     def test_order_by_is_stable_and_keeps_null_values_last(self):
         """Sort populated values first while preserving ties and blank order."""

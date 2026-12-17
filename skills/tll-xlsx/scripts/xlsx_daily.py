@@ -3,6 +3,7 @@
 """Inclusive-calendar daily balance averages and daily-flow month/YTD sums."""
 import argparse
 from datetime import date,timedelta
+import operator
 from decimal import Decimal,DecimalException
 import json
 from pathlib import Path
@@ -175,12 +176,12 @@ def summarize(source,sheet,config,operation='average',minimum_value=None,**optio
             subset={day:observations[day] for day in interval if day in observations}
             valid={day:record for day,record in subset.items() if record[1] is not None}
             missing_dates=[day.isoformat() for day in interval if day not in valid]
-            total=exact(lambda:sum((record[1] for record in valid.values()),Decimal(0))) if valid else None
+            total=exact(sum, (record[1] for record in valid.values()), Decimal(0)) if valid else None
             observed_metric=None
             flags=[]
             if total is not None:
                 if operation=='average':
-                    mean=rounded(lambda:total/len(valid),precision)
+                    mean=rounded(operator.truediv, precision, total, len(valid))
                     observed_metric=mean['value']
                     if mean['rounded']:
                         flags.append('rounded_daily_average')
@@ -194,7 +195,7 @@ def summarize(source,sheet,config,operation='average',minimum_value=None,**optio
                 flags.append('observed_only_not_full_interval')
             if not valid:
                 flags.append('no_numeric_observations')
-            ratio=rounded(lambda:Decimal(len(valid))/len(interval),precision)
+            ratio=rounded(operator.truediv, precision, Decimal(len(valid)), len(interval))
             values=[('text',value) for value in entity+[identifier,definitions[identifier]['unit'],currency,actual_version,kind,label,interval[0].isoformat(),interval[-1].isoformat()]]
             values += [('blank',None) if value is None else ('number',value) for value in
                        (primary_value,observed_metric,Decimal(len(subset)),Decimal(len(valid)),Decimal(len(interval)),ratio['value'])]

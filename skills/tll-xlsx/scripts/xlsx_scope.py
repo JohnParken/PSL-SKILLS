@@ -6,11 +6,12 @@ import hashlib
 import io
 from pathlib import Path
 import re
+from zipfile import ZipFile
 from xml.parsers import expat
 from xml.etree.ElementTree import SubElement
 
 from formula_engine import evaluate, FormulaError
-from stdlib_xlsx import MAX_CELLS, NS, REL, Workbook, address, numeric, relation_target, xml
+from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, MAX_CELLS, NS, REL, Workbook, address, numeric, relation_target, xml
 from tabular_compute_query import require
 from xlsx_recover_cells import recover_cells
 from xlsx_tabular import column_name
@@ -90,6 +91,33 @@ def strings_from(parts, relations, warnings):
     return result
 
 
+def validate_package(package):
+    """Apply the original read-only package limits before inflating selected members."""
+    infos = package.infolist()
+    names = {item.filename for item in infos}
+    require(len(infos) <= MAX_MEMBERS and sum(i.file_size for i in infos) <= MAX_BYTES, 'Workbook exceeds package limits')
+    require(len(names) == len(infos), 'Duplicate ZIP members')
+    require(not any(n.startswith('/') or '\\' in n or '..' in n.split('/') for n in names), 'Unsafe ZIP member name')
+    require(not any(n.startswith('_xmlsignatures/') for n in names), 'Signed workbooks are not supported for this workflow')
+    require(not any(i.flag_bits & 1 for i in infos), 'Encrypted ZIP members are unsupported')
+
+
+class _SelectedParts(dict):
+    """Load only accessed members during indexing; never retain the open package."""
+
+    def __init__(self, package):
+        super().__init__()
+        self.package = package
+
+    def __contains__(self, key):
+        return key in self.package.NameToInfo
+
+    def __missing__(self, key):
+        value = self.package.read(key)
+        self[key] = value
+        return value
+
+
 class ScopeBook(Workbook):
     """Use only the archive checks and constructor of Workbook, never edit or publish."""
 
@@ -102,7 +130,14 @@ class ScopeBook(Workbook):
     @classmethod
     def read(cls, raw, spec):
         require(Path(spec['file']).suffix.lower() in ('.xlsx', '.xlsm'), 'Expected native XLSX/XLSM')
-        return cls._load_archive(io.BytesIO(raw), spec=spec)
+        with io.BytesIO(raw) as stream, ZipFile(stream) as package:
+            validate_package(package)
+            parts = _SelectedParts(package)
+            book = cls(parts, {}, spec=spec)
+            if 'xl/styles.xml' in parts and spec['sheet'] is not None:
+                parts['xl/styles.xml'] = package.read('xl/styles.xml')
+            book.parts = dict(parts)
+            return book
 
     def _index(self):
         require('EncryptedPackage' not in self.parts and 'EncryptionInfo' not in self.parts, 'Encrypted workbooks are unsupported')
@@ -124,9 +159,12 @@ class ScopeBook(Workbook):
             seen.add(label.casefold())
             self.states[label] = node.get('state', 'visible')
             rel = links.get(node.get('{'+REL+'}id'))
-            require(rel is not None and rel.get('TargetMode') != 'External' and rel.get('Type', '').endswith('/worksheet'), 'Only internal worksheets are supported')
+            if rel is None or rel.get('TargetMode') == 'External' or not rel.get('Type', '').endswith('/worksheet'):
+                require(name is not None and label != name, 'Only internal worksheets are supported')
+                self.warnings['unresolved_other_sheet'] += 1
+                continue
             self.sheets[label] = relation_target('xl/workbook.xml', rel.get('Target', ''))
-        require(seen and len(set(self.sheets.values())) == len(seen), 'Missing or duplicate worksheet target')
+        require(seen and len(set(self.sheets.values())) == len(self.sheets), 'Missing or duplicate worksheet target')
         if name is None:
             return
         if name not in self.sheets:
