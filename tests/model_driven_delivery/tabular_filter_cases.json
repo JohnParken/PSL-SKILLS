@@ -1,0 +1,536 @@
+{
+  "赤峰.et": {
+    "sha256": "c2545ad2280735745a0a5e7bae07608103a0c8b035928f6f3b225bce07faed25",
+    "refs": [
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "B13"
+    ],
+    "sheet": "Sheet1",
+    "rows": 6,
+    "value": "4147",
+    "op": "sum",
+    "source": "https://czj.chifeng.gov.cn/zzllms_21983/zzllmstzgg/202611/t20261127_2855071.html",
+    "attachment": "https://czj.chifeng.gov.cn/zzllms_21983/zzllmstzgg/202611/P020261127606772011720.et"
+  },
+  "江门甲.et": {
+    "sha256": "b264012258f4a568b04dfa5ae3ba7931f519bf258a3f5e303a9a5591bfe94398",
+    "refs": [
+      "N12",
+      "N13",
+      "N14",
+      "N15",
+      "N16",
+      "N17",
+      "N18"
+    ],
+    "sheet": "Sheet1",
+    "rows": 7,
+    "value": "796200",
+    "op": "sum",
+    "source": "https://www.jiangmen.gov.cn/bmpd/jmsczj/zwgk/zdlyxxgk/czzxxx/content/post_3027017.html",
+    "attachment": "http://www.jiangmen.gov.cn/attachment/0/293/293414/3027017.et"
+  },
+  "江门乙.et": {
+    "sha256": "f6aabc1679074028dcda29355ed96cf57d5732a6d30c62e866aeed9ffdfa99f2",
+    "refs": [
+      "N10",
+      "N11",
+      "N12",
+      "N13",
+      "N14",
+      "N15",
+      "N16"
+    ],
+    "sheet": "Sheet1",
+    "rows": 7,
+    "value": "247000",
+    "op": "sum",
+    "source": "https://www.jiangmen.gov.cn/bmpd/jmsczj/zwgk/zdlyxxgk/czzxxx/content/post_3031569.html",
+    "attachment": "http://www.jiangmen.gov.cn/attachment/0/294/294144/3031569.et"
+  },
+  "江门丙.et": {
+    "sha256": "76d5d8a56320ea91a45061750aa992695d7f590aadfb79fc86295407ce2832d7",
+    "refs": [
+      "N9",
+      "N10",
+      "N11"
+    ],
+    "sheet": "Sheet1",
+    "rows": 3,
+    "value": "370000",
+    "op": "sum",
+    "source": "https://www.jiangmen.gov.cn/bmpd/jmsczj/zwgk/zdlyxxgk/czzxxx/content/post_3135896.html",
+    "attachment": "http://www.jiangmen.gov.cn/attachment/0/311/311003/3135896.et"
+  },
+  "采购清单.et": {
+    "sha256": "123cb0e3781e9ceddffb2c75267b393b81c4e13b895bc928f7ab6c8aeba9d969",
+    "refs": [
+      "C3",
+      "C4",
+      "C5",
+      "C6",
+      "C7"
+    ],
+    "sheet": "2027年度拟采购监测检测试剂及耗材报价表",
+    "rows": 5,
+    "value": "10",
+    "op": "max",
+    "source": "https://www.qzlj.gov.cn/zwgk/xwzx/tzgg/202612/t20261211_3351278.htm",
+    "attachment": "https://www.qzlj.gov.cn/zwgk/xwzx/tzgg/202612/P020261211526499868936.et"
+  },
+  "危房改造.et": {
+    "sha256": "0d539c48b0e7fcb29cdba48217e8fc9c40f04329a7fe674b276f8076f29cb981",
+    "refs": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11"
+    ],
+    "sheet": "Sheet1",
+    "rows": 8,
+    "value": "12.15",
+    "op": "sum",
+    "source": "https://jsj.zs.gov.cn/gkmlpt/content/2/2550/post_2550838.html",
+    "attachment": "http://jsj.zs.gov.cn/attachment/0/548/548413/2550838.et"
+  },
+  "沁源.et": {
+    "sha256": "ca90472a1a4cd24139967a849fba34c1849c8a54cd164d7bd477b1bc402f7fe5",
+    "refs": [
+      "E3",
+      "E4",
+      "E5",
+      "E6"
+    ],
+    "sheet": "Sheet1",
+    "rows": 4,
+    "value": "120",
+    "op": "sum",
+    "source": "https://www.qinyuan.gov.cn/qyxxgk/zfxxgk/bmxxgk/xzfgzbm/nywyh/zwgksx5/gsgg_72862/202606/t20260629_3180674.html",
+    "attachment": "https://www.qinyuan.gov.cn/qyxxgk/zfxxgk/bmxxgk/xzfgzbm/nywyh/zwgksx5/gsgg_72862/202606/P020260629404482281603.et"
+  },
+  "二批补助.et": {
+    "sha256": "3d0fd636c9309f209b7441b30674a4277bb0b5638e83d4b9614f77450de1205f",
+    "refs": [
+      "C4",
+      "C5"
+    ],
+    "sheet": "Sheet1",
+    "rows": 2,
+    "value": "1.98",
+    "op": "sum",
+    "source": "https://jsj.zs.gov.cn/ztzj/gab/gsgg/content/post_2634298.html",
+    "attachment": "http://jsj.zs.gov.cn/attachment/0/573/573057/2634298.et"
+  },
+  "环卫.et": {
+    "sha256": "b46ff7084f7ed70ca42ba08b2c1a36928b4c5cd407707cd644b76c7241e079e2",
+    "refs": [
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "E7"
+    ],
+    "sheet": "Sheet1",
+    "rows": 5,
+    "value": "180839.87",
+    "op": "max",
+    "source": "https://www.lg.gov.cn/gab/tzgg/content/post_12477059.html",
+    "attachment": "https://www.lg.gov.cn/attachment/1/1644/1644327/12477059.et"
+  },
+  "消杀.et": {
+    "sha256": "4c56422666d511a471727baae80e7a64a0c3fb135504d3ee89ea488bc58f31e6",
+    "refs": [
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "E7"
+    ],
+    "sheet": "Sheet1",
+    "rows": 5,
+    "value": "47448.12",
+    "op": "max",
+    "source": "https://www.lg.gov.cn/gab/tzgg/content/post_12477059.html",
+    "attachment": "https://www.lg.gov.cn/attachment/1/1644/1644328/12477059.et"
+  },
+  "投保.et": {
+    "sha256": "2a45510be8b6d7c168c50f47f2bf88091730a842a88ed5394ca597f3bd799304",
+    "refs": [
+      "C6",
+      "C7"
+    ],
+    "sheet": "Sheet1",
+    "rows": 2,
+    "value": "7689.5",
+    "op": "sum",
+    "source": "https://lyj.dg.gov.cn/gkmlpt/content/4/4530/post_4530270.html",
+    "attachment": "http://lyj.dg.gov.cn/attachment/0/409/409311/4530270.et"
+  },
+  "办件.et": {
+    "sha256": "dd3400e16042ea5e30b3bf3bc6ada8c6dbb646f4a8acec5582600fede5215704",
+    "refs": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8"
+    ],
+    "sheet": "Sheet2",
+    "rows": 5,
+    "value": "27973",
+    "op": "sum",
+    "source": "https://www.zhanjiang.gov.cn/zjsfw/bmdh/xzfwzx/zwgk/bmwj/content/post_2004263.html",
+    "attachment": "https://www.zhanjiang.gov.cn/attachment/0/243/243765/2004263.et"
+  },
+  "晋江中医院.et": {
+    "sha256": "ada5c9864063e4c9dd99c876938448267910ad2bb34f054e9685d02156f457f9",
+    "refs": [
+      "H5"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 1,
+    "value": "980",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202606/t20260611_3299759.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202606/P020260611617208446019.et"
+  },
+  "安海医院.et": {
+    "sha256": "8f03fe7141835adee8269fa82b78b0c6bf0c79e4d6d6f9f46a8bdd4524082a72",
+    "refs": [
+      "H5"
+    ],
+    "sheet": "自主定价 (4)",
+    "rows": 1,
+    "value": "240",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202606/t20260611_3299759.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202606/P020260611617209415799.et"
+  },
+  "南安中医院.et": {
+    "sha256": "1a138a56151ee896ba4eaa37e32f952a42a88a68abb460e615985bd466ba6153",
+    "refs": [
+      "H5"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 1,
+    "value": "190",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/t20260722_3311393.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/P020260722637728167036.et"
+  },
+  "海都医院.et": {
+    "sha256": "fcc8cfe3daa9fe46fac62ed51437a0bbaa0b4008c033be2913806e43796bdda1",
+    "refs": [
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 3,
+    "value": "640",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/t20260722_3311393.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/P020260722637728637135.et"
+  },
+  "洪濑.et": {
+    "sha256": "a49ba1dbe0db7e986582d7662f9905fff798a9db1ad47e4b5a090189ec883862",
+    "refs": [
+      "H5"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 1,
+    "value": "180",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/t20260722_3311393.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/P020260722637729246471.et"
+  },
+  "金淘.et": {
+    "sha256": "d9acf2262b3589c31e2c781c4d7e0d75db4ef78f64d3c701797fe783df4a8199",
+    "refs": [
+      "H5"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 1,
+    "value": "120",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/t20260722_3311393.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202607/P020260722637729670448.et"
+  },
+  "晋江医院.et": {
+    "sha256": "43d6deb834c1b0e8d7662705bf06cb0193e27c93281296c5d87f28811a318a64",
+    "refs": [
+      "I5",
+      "I6",
+      "I7",
+      "I8",
+      "I9"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 5,
+    "value": "1370",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202606/t20260626_3304145.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202606/P020260626644139150988.et"
+  },
+  "正骨医院.et": {
+    "sha256": "e4785aad94472d5712a76e2188adfae8ef40006270719b423a724b2471310b85",
+    "refs": [
+      "H5",
+      "H6"
+    ],
+    "sheet": "自主定价 (2)",
+    "rows": 2,
+    "value": "5000",
+    "op": "max",
+    "source": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202608/t20260826_3322440.htm",
+    "attachment": "https://qzybj.quanzhou.gov.cn/zwgk/zfxxgk/fdzdgknr/qtyzdgkzfxx/202608/P020260826426226515368.et"
+  },
+  "V10-EX04-采购对账模板.xlsx": {
+    "sha256": "6027b173ccb482d752a432169338d6601ef06666609621e0a65a9dd69068afb9",
+    "sheet": "汇总",
+    "column": "去重后采购总额（万元）",
+    "op": "sum",
+    "condition": [
+      "片区",
+      "东片区"
+    ],
+    "rows": 1,
+    "value": "0"
+  },
+  "V10-J03-供应商主数据.xlsx": {
+    "sha256": "4ec573b8eed6baa29a41df9fa15c709ec9b36eccc747eb59296386766c427aa7",
+    "sheet": "供应商",
+    "column": "供应商编码",
+    "op": "count",
+    "condition": [
+      "归属大区",
+      "华北区"
+    ],
+    "rows": 2,
+    "value": "2"
+  },
+  "V10-J04-经费核查模板.xlsx": {
+    "sha256": "0effd06ac041b166b3f9ab7349123344db28e29e22c4df0a9ec4772396c0a7ef",
+    "sheet": "学院核查",
+    "column": "预算（万元）",
+    "op": "sum",
+    "condition": [
+      "所属学院",
+      "计算机学院"
+    ],
+    "rows": 1,
+    "value": "100"
+  },
+  "V10-J04-院系映射表.xlsx": {
+    "sha256": "4486c7050c27396d5e7fdf5df2d217909b66eb2cd5057d37a12c49bb3830dd4f",
+    "sheet": "映射",
+    "column": "科室代码",
+    "op": "count",
+    "condition": [
+      "所属学院",
+      "计算机学院"
+    ],
+    "rows": 2,
+    "value": "2"
+  },
+  "V10-M04-资产总表模板.xlsx": {
+    "sha256": "df8afe2dd12bd241d8bbb881839041f75f11b143a7ce99f0c86d48a3a13e07e5",
+    "sheet": "盘点汇总",
+    "column": "年度预算（万元）",
+    "op": "sum",
+    "condition": [
+      "院系名称",
+      "信息学院"
+    ],
+    "rows": 1,
+    "value": "80"
+  },
+  "V10-S01-机构维表100行.xlsx": {
+    "sha256": "75a68099594cd8e5177121d201260e27b15983f72fe4d8abf214803c6b375147",
+    "sheet": "机构维表",
+    "column": "机构编号",
+    "op": "count",
+    "condition": [
+      "所属大区",
+      "华东大区"
+    ],
+    "rows": 25,
+    "value": "25"
+  },
+  "V10-S02-学院经费核查模板.xlsx": {
+    "sha256": "7d44137b25006387773d3a30164d614a74ff44fbca93cae3224c51c649e7f9df",
+    "sheet": "学院核查",
+    "column": "预算（万元）",
+    "op": "sum",
+    "condition": [
+      "所属学院",
+      "学院01"
+    ],
+    "rows": 1,
+    "value": "100"
+  },
+  "V10-S02-院系维表50行.xlsx": {
+    "sha256": "7f860f5e525df36858a7831c23fd72aaed903fe1626c806be2cf2f3a0c3b64fa",
+    "sheet": "院系映射",
+    "column": "科室代码",
+    "op": "count",
+    "condition": [
+      "所属学院",
+      "学院01"
+    ],
+    "rows": 5,
+    "value": "5"
+  },
+  "V10-S04-客户维表_含重复键.xlsx": {
+    "sha256": "0cef8b1a8de881bd2de5dc7dbd5b1fac064c6693fd43f7a4aa0c4e78f3558655",
+    "sheet": "客户维表",
+    "column": "客户编号",
+    "op": "count",
+    "condition": [
+      "所属片区",
+      "华东片区"
+    ],
+    "rows": 6,
+    "value": "6"
+  },
+  "V10-S06-预算维表.xlsx": {
+    "sha256": "d52e2288785e7627a2d7288493b5c0b43d1eb22868c96c7cebe3bfa89db490c7",
+    "sheet": "预算表",
+    "column": "年度预算",
+    "op": "sum",
+    "condition": [
+      "分公司名称",
+      "华东分公司"
+    ],
+    "rows": 1,
+    "value": "5000000"
+  },
+  "V7-BNK-ledger.xlsx": {
+    "sha256": "846b4684069a48deee6fa745533023c43f149d73e7fe2107fc30c1adbaa57a7f",
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "反馈状态",
+      "已报"
+    ],
+    "rows": 2,
+    "value": "180"
+  },
+  "V7-EDU-ledger.xlsx": {
+    "sha256": "aec72c3be52660bbc062a785557ec30d90853c6982049d4a086bb1dbf9c2066e",
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "反馈状态",
+      "已报"
+    ],
+    "rows": 2,
+    "value": "180"
+  },
+  "V7-INS-ledger.xlsx": {
+    "sha256": "6ecd0299b024dd1a24d3f14128d807c225b0c83be7a0d6a2d85711bd8ead126d",
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "反馈状态",
+      "已报"
+    ],
+    "rows": 2,
+    "value": "180"
+  },
+  "V7-REG-ledger.xlsx": {
+    "sha256": "5cb491867fac89eaf4b3c9a63a34cc52018bf0013c782f709e65a5e0b929a774",
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "反馈状态",
+      "已报"
+    ],
+    "rows": 2,
+    "value": "180"
+  },
+  "V7-SOE-ledger.xlsx": {
+    "sha256": "be8a77261d892f02c2a9b9f94a863c4cd3955f7327003ed4ef8163f0e68150f5",
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "反馈状态",
+      "已报"
+    ],
+    "rows": 2,
+    "value": "180"
+  },
+  "V9-LAB-AS.xlsx": {
+    "sha256": "66f3aa9720cb34ca1031efb60c715ecf22229923295d443b337feadeb569c8d8",
+    "sheet": "待办",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "阶段",
+      "待复核"
+    ],
+    "rows": 1,
+    "value": "18"
+  },
+  "V9-LAB-AW.xlsx": {
+    "sha256": "c7e6788ed721d3b598a4833f45b319d119d8ad4fd5373dc3829f7174a203aa41",
+    "sheet": "待办",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "阶段",
+      "未提交复审"
+    ],
+    "rows": 0,
+    "value": null
+  },
+  "V9-LAB-BK.xlsx": {
+    "sha256": "69f3d12c321339bb06861b8f4d424e2bc88b8ccdc4605e7a4dff0f3f26a4ff32",
+    "sheet": "待办",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "阶段",
+      "口径确认"
+    ],
+    "rows": 1,
+    "value": "18"
+  },
+  "V9-LAB-LB.xlsx": {
+    "sha256": "f21a4820c31b55a891f3e2b3204615e08009b9ef51d9b16a4ca7f1834c47c3cb",
+    "sheet": "待办",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "阶段",
+      "待协调"
+    ],
+    "rows": 1,
+    "value": "18"
+  },
+  "V9-LAB-SC.xlsx": {
+    "sha256": "2d9f37e632fea0a7505f6ccadca71e6cd0a702a6ec33034b8234b00260c1929b",
+    "sheet": "待办",
+    "column": "金额（万元）",
+    "op": "sum",
+    "condition": [
+      "阶段",
+      "未提交复审"
+    ],
+    "rows": 0,
+    "value": null
+  }
+}

@@ -1,0 +1,355 @@
+{
+  "V10-C01-经营收支流水.et": {
+    "sheet": "收支流水",
+    "column": "金额",
+    "rows": 7,
+    "value": "53000000",
+    "sha256": "def2040cfa63eca48c544b5021747fdcb6d3d2bd3539bdb6f736392c43b851fe",
+    "op": "sum",
+    "condition": [
+      "科目类型",
+      "营业收入"
+    ]
+  },
+  "V10-EDU-科研明细.et": {
+    "sheet": "到账明细",
+    "column": "到账经费",
+    "rows": 3,
+    "value": "950000",
+    "sha256": "7101c48f3252b1cdeee4bf11ef35851e8cd096196a55de39829c91fb167038d2",
+    "op": "sum",
+    "condition": [
+      "课题类别",
+      "纵向"
+    ]
+  },
+  "V10-EX04-东片区采购.et": {
+    "sheet": "采购明细",
+    "column": "金额（万元）",
+    "rows": 4,
+    "value": "480.0",
+    "sha256": "697153c6ef952cf710752c0fd57a27c165725efab376f7bc6e9d863f8fb50343",
+    "op": "sum",
+    "condition": [
+      "片区",
+      "东片区"
+    ]
+  },
+  "V10-EX04-西片区采购.et": {
+    "sheet": "采购明细",
+    "column": "金额（万元）",
+    "rows": 2,
+    "value": "275",
+    "sha256": "a41de3ed19ebb7e9c3d74c1e86772194ce79a9e0de5fd8652a7d8105fbb51e6a",
+    "op": "sum",
+    "condition": [
+      "片区",
+      "西片区"
+    ]
+  },
+  "V10-GOV-指标源表.et": {
+    "sheet": "指标",
+    "column": "完成投资",
+    "rows": 3,
+    "value": "9850000",
+    "sha256": "0773d8d1978dcdb2c062f33a6efaf8482df2f827e6a073130a0284344fab604d",
+    "op": "sum",
+    "condition": null
+  },
+  "V10-J04-科研支出.et": {
+    "sheet": "支出",
+    "column": "支出金额",
+    "rows": 3,
+    "value": "700000",
+    "sha256": "37427a7cc3d78da1a995dba72a4faad9264aa55dd5d9859ac69816dc41a86f99",
+    "op": "sum",
+    "condition": null
+  },
+  "V10-M02-基层支出.et": {
+    "sheet": "支出明细",
+    "column": "支出金额",
+    "rows": 2,
+    "value": "2000000",
+    "sha256": "22e2885e78e6eb63c79db0ba05cf44c827b1b759d404a8572b1f1ecfdb41dced",
+    "op": "sum",
+    "condition": [
+      "部门编码",
+      "D01"
+    ]
+  },
+  "V10-S02-科研支出2000行.et": {
+    "sheet": "科研支出",
+    "column": "支出金额",
+    "rows": 2000,
+    "value": "11000000",
+    "sha256": "3218a53b372bf7159969f9818b3ba262968cca48d35619e914a0432266dce38e",
+    "op": "sum",
+    "condition": null
+  },
+  "V10-C02-部门预算执行台账.xlsx": {
+    "sheet": "支出明细",
+    "column": "支出金额",
+    "rows": 2,
+    "value": "4500000",
+    "sha256": "633be2180e2ebb60bcab44b62fc1b01081106ab0f87a6fe02d04df3ddc2801b7",
+    "op": "sum",
+    "condition": [
+      "部门代码",
+      "D01"
+    ]
+  },
+  "V10-C03-分行资产负债台账.xlsx": {
+    "sheet": "月度台账",
+    "column": "利息收入",
+    "rows": 2,
+    "value": "6600000",
+    "sha256": "b447b7d1f6a8b0090980b1c4aab00d6f9e5cca2e939c3adc33de30e5af6d8c35",
+    "op": "sum",
+    "condition": [
+      "分行代码",
+      "B01"
+    ]
+  },
+  "V10-J01-拓展台账.xlsx": {
+    "sheet": "业务明细",
+    "column": "放款金额",
+    "rows": 5,
+    "value": "26000000",
+    "sha256": "6308ef4645b5cbfde8ba6719cd83014b5a214ee50506505ea8549ed2c736edce",
+    "op": "sum",
+    "condition": [
+      "状态",
+      "已放款"
+    ]
+  },
+  "V10-S02-教学支出2000行.xlsx": {
+    "sheet": "教学支出",
+    "column": "支出金额",
+    "rows": 2000,
+    "value": "11000000",
+    "sha256": "6d85b6049eb89efb4f2a6ed62d55ddae304546fe03c4212e55f6e1e8dc4c6ce2",
+    "op": "sum",
+    "condition": null
+  },
+  "V7-EDU-西校区.xlsx": {
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "rows": 2,
+    "value": "40",
+    "sha256": "bf3ff454be4fd96076d35015bcc507dca7c3df5dfa0b1ed6f67ed8ba71c6373e",
+    "op": "sum",
+    "condition": null
+  },
+  "事业单位绩效台账.xlsx": {
+    "sheet": "绩效",
+    "column": "执行（万元）",
+    "rows": 2,
+    "value": "75",
+    "sha256": "adf84e864292574d11cb51e795ad53731e83b4e9eef58ac30295ec4722be0a64",
+    "op": "sum",
+    "condition": null
+  },
+  "央企子公司甲.xlsx": {
+    "sheet": "项目",
+    "column": "金额（万元）",
+    "rows": 1,
+    "value": "120",
+    "sha256": "cf7e986fb3bb9169001ea2118febb4df1689b7f609f10342ae9e711da84693f4",
+    "op": "sum",
+    "condition": [
+      "期间",
+      "2026-11"
+    ]
+  },
+  "央企子公司乙.xlsx": {
+    "sheet": "项目",
+    "column": "金额（万元）",
+    "rows": 1,
+    "value": "65",
+    "sha256": "11ff0e49252e54694510b5e531b8e19fda1dc5f6c97f07d1f4a330f1b521590f",
+    "op": "sum",
+    "condition": [
+      "归属",
+      "乙公司"
+    ]
+  },
+  "政务预算明细.xlsx": {
+    "sheet": "明细",
+    "column": "已支付（万元）",
+    "rows": 3,
+    "value": "260.0",
+    "sha256": "8bd6fb1c828f8fd88c93457073a30af4f19b5c75c6715b7eb4939c2f4aea1c79",
+    "op": "sum",
+    "condition": null
+  },
+  "银行分支行月报.xlsx": {
+    "sheet": "月报",
+    "column": "本月发生额（万元）",
+    "rows": 2,
+    "value": "1800",
+    "sha256": "daf10fce516e9facdd9fbc02e320f24061f4ac67c6688bfd7d0fac9e636dc73b",
+    "op": "sum",
+    "condition": null
+  },
+  "V7-GOV-ledger.xlsx": {
+    "sheet": "明细",
+    "column": "金额（万元）",
+    "rows": 2,
+    "value": "180",
+    "sha256": "8af51596fedb8f4f98edfaf4582b6327e88e0b82710aa93ed475cbf4101dbc3f",
+    "op": "sum",
+    "condition": [
+      "反馈状态",
+      "已报"
+    ]
+  },
+  "V9-LAB-ED.xlsx": {
+    "sheet": "待办",
+    "column": "金额（万元）",
+    "rows": 2,
+    "value": "50",
+    "sha256": "affc6aa3258ff205093e318262ac39e1cb5bb045d1b414c85ba1e3a45bf3fc8d",
+    "op": "sum",
+    "condition": null
+  },
+  "V10-C03-分行管辖表.xlsx": {
+    "sheet": "管辖映射",
+    "column": "分行代码",
+    "rows": 2,
+    "value": "2",
+    "sha256": "60cbbac346c25e829b3876eab00ed4067a6517bb6028c68c253e21ff329eab28",
+    "op": "count",
+    "condition": [
+      "管辖片区",
+      "华东片区"
+    ]
+  },
+  "bank_icbc_hq_positions.xlsx": {
+    "sheet": "岗位列表",
+    "column": "招聘岗位",
+    "rows": 32,
+    "value": "32",
+    "sha256": "48e99acd055f76465a5a846143713143685bd9cb3ba7245293105114422e2490",
+    "op": "count",
+    "condition": null
+  },
+  "bank_ccb_consolidated_entities.xlsx": {
+    "sheet": "并表机构名单",
+    "column": "机构名称",
+    "rows": 425,
+    "value": "425",
+    "sha256": "b01a97a9b30077e20e729e02774d22b36543e4a8f0d03a136b44954e556fccda",
+    "op": "count",
+    "condition": null
+  },
+  "宁夏乡村振兴绩效目标表.et": {
+    "sheet": "Sheet1",
+    "refs": [
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D20",
+      "D21",
+      "D22",
+      "D23",
+      "D24"
+    ],
+    "rows": 16,
+    "value": "16",
+    "op": "count",
+    "sha256": "b205f842955ddb2807a70cb429019f15f3e348ffa3eec6152b43c63e8d0fc08a"
+  },
+  "宁夏乡村振兴资金分配表.et": {
+    "sheet": "Sheet1",
+    "refs": [
+      "D16",
+      "D17",
+      "D18",
+      "D19"
+    ],
+    "rows": 4,
+    "value": "32538",
+    "op": "sum",
+    "sha256": "738c9cdf844424e97328e8bc5957ee41c827c38fb1fb3153c0f635e17d8db1ff"
+  },
+  "安溪县中医院价格表.et": {
+    "sheet": "自主定价 (2)",
+    "refs": [
+      "I5",
+      "I6",
+      "I7"
+    ],
+    "rows": 3,
+    "value": "1080",
+    "op": "max",
+    "sha256": "951997744c4307906ba6af78ba121a12e29724fecc43c4cc26d36e4896a4bd80"
+  },
+  "安溪县医院价格表.et": {
+    "sheet": "自主定价 (2)",
+    "refs": [
+      "J5",
+      "J6",
+      "J7",
+      "J8"
+    ],
+    "rows": 4,
+    "value": "2350",
+    "op": "max",
+    "sha256": "f975758969f5872a9810ecd721f0d56f2fcf45a073395a155e92696af87fe45c"
+  },
+  "张掖普通高中招生计划.et": {
+    "sheet": "1",
+    "refs": [
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D15",
+      "D16",
+      "D17",
+      "D18",
+      "D19"
+    ],
+    "rows": 13,
+    "value": "10987",
+    "op": "sum",
+    "sha256": "36d6ed0a350a454d28738567e07d22e64ee1744b7764c503863ebca82b848841"
+  },
+  "深圳服务报价表.et": {
+    "sheet": "Sheet1",
+    "refs": [
+      "E13",
+      "E14",
+      "E15"
+    ],
+    "rows": 3,
+    "value": "66",
+    "op": "sum",
+    "sha256": "d4cf9c4ee56aa0dfb45d70b7a41bacbf8b898f0678bb7caf7ae545336c16bc65"
+  },
+  "深圳服务需求明细表.et": {
+    "sheet": "Sheet1",
+    "refs": [
+      "E3",
+      "E4",
+      "E5",
+      "E6"
+    ],
+    "rows": 4,
+    "value": "3321",
+    "op": "sum",
+    "sha256": "4f7e219556345742a6cbba5a32786b0015c079116ffb22a9519fb421578ed315"
+  }
+}
