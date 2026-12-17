@@ -10,12 +10,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from openpyxl import load_workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
+from task_directory import read_fixture
 from stdlib_xlsx import Workbook, MAIN, PKG, REL, CT
 from run_xlsx_task import run_task
 from xlsx_ai_notice import (NOTICE_TEXT, NOTICE_SHEET, RUNNER_OPTIONS_ENV,
@@ -204,7 +204,7 @@ class AiNoticeTests(unittest.TestCase):
         self.assertEqual(reopened.cells['Summary']['A1']['value'], 7)
         self.assertEqual(book.ai_notice_result, {'status': 'applied', 'sheet': NOTICE_SHEET, 'cell': 'A1'})
         self.assertEqual(digest, hashlib.sha256(Path('created.xlsx').read_bytes()).hexdigest())
-        self.assertEqual(load_workbook('created.xlsx').active.title, 'Data')
+        self.assertEqual(read_fixture(self, 'created.xlsx').active.title, 'Data')
 
     def test_notice_preserves_opening_sheet_and_frozen_header_for_readable_preset(self):
         """The frozen header already defines a workbook view before publication."""
@@ -216,7 +216,7 @@ class AiNoticeTests(unittest.TestCase):
             'sheets': {'Data': {'range': 'A1:A2', 'header_rows': '1', 'freeze_headers': True}},
         })
         styled.save('styled.xlsx', ai_notice=True)
-        reopened = load_workbook('styled.xlsx')
+        reopened = read_fixture(self, 'styled.xlsx')
         self.assertEqual(reopened.active.title, 'Data')
         self.assertEqual(reopened.active.freeze_panes, 'A2')
         self.assertEqual(reopened.sheetnames, ['Data', 'Summary', NOTICE_SHEET])
@@ -231,7 +231,7 @@ class AiNoticeTests(unittest.TestCase):
         book.parts['custom/opaque.bin'] = b'unchanged-source-part\x00\x01'
         set_active_tab(book, 1)
         book._save_for_delivery('template.xlsx')
-        self.assertEqual(load_workbook('template.xlsx').active.title, 'Summary')
+        self.assertEqual(read_fixture(self, 'template.xlsx').active.title, 'Summary')
         source = Workbook.load('template.xlsx')
         original_parts = dict(source.parts)
         digest = source.save('marked.xlsx', ai_notice=True)
@@ -245,7 +245,7 @@ class AiNoticeTests(unittest.TestCase):
         for name, contents in original_parts.items():
             if name not in ('xl/workbook.xml', 'xl/_rels/workbook.xml.rels', '[Content_Types].xml'):
                 self.assertEqual(reopened.parts[name], contents, name)
-        self.assertEqual(load_workbook('marked.xlsx').active.title, 'Summary')
+        self.assertEqual(read_fixture(self, 'marked.xlsx').active.title, 'Summary')
 
     def test_existing_notice_is_deduplicated_and_unrelated_name_uses_suffix(self):
         book = Workbook.create(book_spec({'A1': {'value': 'business'}}))
