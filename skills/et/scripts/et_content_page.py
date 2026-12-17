@@ -11,7 +11,9 @@ from et_value_integrity import check_selection
 from wps_biff8_headers import address
 from wps_read_view import encoded, fail, position, validate_bytes
 
-PROJECTION_REVISION = 4
+from tabular_context import context_records
+
+PROJECTION_REVISION = 9
 CACHE_TOKEN_PLACEHOLDER = '--cache-token=et1.' + ('0' * 32) + '.' + ('0' * 64)
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
@@ -386,7 +388,7 @@ def _annotation_in_view(item, area, hidden_rows, hidden_cols):
 
 def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout='rows', root_date_system='1900'):
     needle = search.casefold() if search is not None else None
-    list_keys = ('cells', 'text_boxes', 'charts', 'merges', 'comments', 'hyperlinks', 'stored_blank_cells')
+    list_keys = ('report_items', 'cells', 'text_boxes', 'charts', 'merges', 'comments', 'hyperlinks', 'stored_blank_cells')
     for sheet in sheets:
         if visible_only and _is_hidden_sheet(sheet):
             continue
@@ -427,6 +429,8 @@ def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout=
                 continue
             if needle is None or needle in box['text'].casefold():
                 boxes.append((index, box))
+        visible = (lambda ref, rows=hidden_rows, cols=hidden_cols: _cell_visible(ref, rows, cols)) if visible_only else None
+        notes = list(context_records(sheet.get('report_items', []), area, _range_overlaps, visible=visible, search=needle))
         matched_chart_fragments = []
         for index, chart in charts:
             for path, value in _fragments(chart):
@@ -438,7 +442,7 @@ def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout=
                 sorted_refs = [ref for ref in sorted_refs if _cell_matches(sheet['cells'][ref], needle)]
             else:
                 sorted_refs = [ref for ref in sorted_refs if position(ref)[0] in matched_rows]
-            if not (sorted_refs or boxes or matched_chart_fragments or comments or hyperlinks):
+            if not (sorted_refs or notes or boxes or matched_chart_fragments or comments or hyperlinks):
                 continue
         if cell_layout == 'cells':
             metadata = {key: value for key, value in sheet.items() if key not in list_keys}
@@ -459,6 +463,8 @@ def _records(sheets, *, area=None, visible_only=False, search=None, cell_layout=
             if nb_range is not None:
                 metadata['non_blank_range'] = nb_range
             yield {'kind': 'worksheet', 'sheet': name, 'data': metadata}
+        for item in notes:
+            yield dict(item, sheet=name)
         for index, box in boxes:
             yield {'kind': 'text_box', 'sheet': name, 'index': index, 'data': box}
         for index, path, value in matched_chart_fragments:
@@ -668,6 +674,8 @@ def project(result, data, options, *, sheet=None, cell_range=None, page_size=DEF
             page['content_scope'] = {key: source_scope[key] for key in ('not_rendered', 'formula_cache_freshness') if key in source_scope}
         if visible_only:
             page['omitted_hidden'] = _count_hidden(selected)
+        if len(selected) > 1:
+            page['cell_identity'] = ['source_sha256', 'sheet', 'row', 'column']
         return page
 
     def finish(page, page_start, total_items, end, raw_items, *, sizing=False):

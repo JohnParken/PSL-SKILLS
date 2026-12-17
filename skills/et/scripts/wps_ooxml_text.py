@@ -30,6 +30,7 @@ class TextReader:
         self.namespace = namespace
         self.report = report
         self.segments_remaining = MAX_SEGMENTS
+        self.guides_remaining = MAX_SEGMENTS
         self.rich_formatting_seen = False
         self.total_text = 0
         self.limit = MAX_TEXT
@@ -110,6 +111,7 @@ class TextReader:
             self.report.add('string_raw_text_not_interpreted', element=str(node.tag)[:120])
         incomplete = False
         pieces = []
+        phonetics = []
         raw_parts = []
         sequences = 0
         literal_escapes = 0
@@ -147,6 +149,23 @@ class TextReader:
                 pieces.append(text)
                 if segments is not None:
                     segments.append({'text': text})
+            elif child_name == 'rPh':
+                # Phonetic guides are metadata, never part of the underlying name or ID.
+                start, end = child.get('sb', ''), child.get('eb', '')
+                if (not all(v.isascii() and v.isdecimal() and len(v) <= 5 for v in (start, end))
+                        or not int(start) < int(end) <= MAX_CELL_TEXT or len(child) != 1 or not is_main(child[0], 't') or len(child[0])):
+                    self.report.add('phonetic_run_invalid')
+                    continue
+                if not self.guides_remaining or len(phonetics) >= 256:
+                    self.report.add('phonetic_run_limit_reached')
+                    continue
+                guide = child[0].text or ''
+                if len(guide) > MAX_CELL_TEXT:
+                    self.report.add('phonetic_run_limit_reached')
+                    continue
+                if self.reserve_display_text(guide):
+                    phonetics.append(dict(sb=int(start), eb=int(end), text=decode_ooxml_text(guide)[0]))
+                    self.guides_remaining -= 1
             elif child_name == 'r':
                 if (child.text or '').strip():
                     self.report.add('string_raw_text_not_interpreted', element='rich run')
@@ -179,6 +198,11 @@ class TextReader:
                                 element=str(child.tag)[:120])
         text = ''.join(pieces)
         formatting = {}
+        if phonetics:
+            units = len(text.encode('utf-16-le')) // 2
+            formatting['phonetics'] = [run for run in phonetics if run['eb'] <= units]
+            if len(formatting['phonetics']) != len(phonetics):
+                self.report.add('phonetic_run_invalid')
         if incomplete:
             formatting['incomplete_text'] = True
         if raw_parts:

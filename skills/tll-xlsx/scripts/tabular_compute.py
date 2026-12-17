@@ -1,11 +1,12 @@
 """Read-only, typed grouped calculation shared by the spreadsheet providers."""
 from collections import defaultdict
 from datetime import date
-from decimal import Context, Decimal, Inexact, ROUND_HALF_EVEN, localcontext
+from decimal import Context, Decimal, Inexact, ROUND_HALF_EVEN, ROUND_HALF_UP, localcontext
 import operator
 
 from tabular_compute_query import (FILTER_OPERATORS, MAX_LOOKUP_SAMPLES, QUERY_SCHEMA, blank, decimal_value, fields, labels,
-                                   prepare_condition, read_source_spec, require)
+                                   metric_number, prepare_condition, read_source_spec, require, require_metric)
+from tabular_quality import _condition_names
 from tabular_result_input import RESULT_SCHEMA, diagnostic_name, encode_key
 
 MAX_GROUPS = 10000
@@ -25,6 +26,9 @@ MAX_LOOKUP_ROWS_PER_KEY = 5
 def operation_capabilities():
     """Expose the same supported operations used by validation and execution."""
     return {
+        'type_errors': ['reject', 'isolate'],
+        'detail_modes': ['report', 'exclude'],
+        'amount_rounding': ['half_up', 'half_even'],
         'aggregates_ops': sorted(AGGREGATES),
         'derived_ops': [*ARITHMETIC_DERIVED, *PARTITIONED_DERIVED],
         'where_ops': list(FILTER_OPERATORS),
@@ -128,7 +132,7 @@ def validated_lookup_index(rows, physical_rows, keys, context, side, *, unique=T
     return indexed
 
 
-def apply_lookup(rows, physical_rows, names, specs, sources):
+def apply_lookup(rows, physical_rows, names, specs, sources, *, indexes=None):
     """Apply stable left-only joins, rejecting ambiguous keys and column collisions."""
     diagnostics = []
     for lookup_index, spec in enumerate(specs):
@@ -150,7 +154,12 @@ def apply_lookup(rows, physical_rows, names, specs, sources):
         labels(list(select.values()), right_names)
         require(all(alias and alias not in names for alias in select), 'Lookup column collides with an existing column')
         context = {'lookup_index': lookup_index, 'lookup_source': source if diagnostic_name(source) != '<redacted>' else '<redacted>'}
-        indexed = validated_lookup_index(right, right_physical_rows, right_keys, context, 'right')
+        if indexes is None or lookup_index not in indexes:
+            indexed = validated_lookup_index(right, right_physical_rows, right_keys, context, 'right')
+            if indexes is not None:
+                indexes[lookup_index] = indexed
+        else:
+            indexed = indexes[lookup_index]
         validated_lookup_index(rows, physical_rows, left_keys, context, 'left', unique=spec['cardinality'] == 'one_to_one')
         missing = 0
         samples = {}
@@ -246,7 +255,65 @@ def prepare_metrics(specs, columns, *, column_types=None):
     return output
 
 
-def aggregates(rows, specs):
+def validate_amount(query, metrics):
+    """Rounding is opt-in and applies only to sums of the named column."""
+    if 'amount_policy' not in query:
+        return None
+    policy = query['amount_policy']
+    fields(policy, ('column', 'decimal_places', 'rounding', 'round_at'))
+    require(type(policy['decimal_places']) is int and 0 <= policy['decimal_places'] <= 12
+            and policy['rounding'] in ('half_up', 'half_even') and policy['round_at'] in ('per_row', 'after_sum')
+            and any(op == 'sum' and field == policy['column'] for op, field, _, _ in metrics.values()),
+            'Invalid amount_policy or missing sum on its column')
+    require('pivot' not in query, 'Amount policy does not support pivot output')
+    return policy
+
+
+def rounded(value, policy):
+    """Keep the quantization independent of the host and streaming Decimal contexts."""
+    mode = ROUND_HALF_UP if policy['rounding'] == 'half_up' else ROUND_HALF_EVEN
+    with localcontext(Context(prec=4096, rounding=mode)):
+        return value.quantize(Decimal(1).scaleb(-policy['decimal_places']))
+
+
+def sum_operand(value, column, policy):
+    """Do not change filter values or group identities when rounding a monetary sum."""
+    number = metric_number(value)
+    if policy and policy['column'] == column and policy['round_at'] == 'per_row':
+        return rounded(number, policy)
+    return number
+
+
+def collect_unallocated(query, metrics, audit, target, policy):
+    """Accumulate only known operands on rows whose group identity is disputed."""
+    if not audit or not audit.unallocated:
+        return
+    for name, (op, column, condition, _) in metrics.items():
+        if op != 'sum':
+            continue
+        needed = _condition_names(query['aggregates'][name].get('where')) | {column}
+        dependencies = set().union(*(audit.dependencies.get(key, ()) for key in needed))
+        values = []
+        for row in audit.unallocated:
+            if dependencies.intersection(audit.gaps.get(audit.positions[id(row)], {})):
+                continue
+            if (condition is None or condition(row)) and not blank(row[column]):
+                require(type(row[column]) in (int, Decimal), 'Unallocated amount requires a numeric column')
+                values.append(sum_operand(row[column], column, policy))
+        if values:
+            target[name] = exact_sum([target.get(name, Decimal(0)), *values])
+
+
+def record_original_sums(rows, metrics, policy, target):
+    """Audit monetary inputs separately from any per-transaction quantization."""
+    if policy and policy['round_at'] == 'per_row':
+        chosen = {key: spec for key, spec in metrics.items() if spec[:2] == ('sum', policy['column'])}
+        for key, value in aggregates(rows, chosen).items():
+            if value is not None:
+                target[key] = exact_sum([target.get(key, Decimal(0)), value])
+
+
+def aggregates(rows, specs, policy=None):
     """Compute conditional metrics with exact sums and typed distinct counts."""
     result = {}
     for name, (op, column, predicate, quantile) in specs.items():
@@ -259,9 +326,9 @@ def aggregates(rows, specs):
         elif not values:
             result[name] = None
         else:
-            require(all(type(value) in (int, Decimal) for value in values),
-                    'Numeric aggregates require numeric cells or an explicitly declared decimal column')
-            numbers = [decimal_value(value) for value in values]
+            for value in values:
+                require_metric(value)
+            numbers = [sum_operand(value, column, policy) if op == 'sum' else metric_number(value) for value in values]
             if op == 'sum':
                 result[name] = exact_sum(numbers)
             elif op == 'mean':
@@ -538,15 +605,15 @@ def _row_products(rows, columns, products, audit=None):
                     continue
                 left, right = (row[field] for field in operands)
                 require(type(left) in (int, Decimal) and type(right) in (int, Decimal), 'Product operands must be numeric')
-                row[label] = decimal_value(left) * decimal_value(right)
+                row[label] = metric_number(left) * metric_number(right)
         columns.add(label)
 
 
-def compute(query, load, *, audit=None):
+def compute(query, load, *, audit=None, inspect_rows=None):
     """Evaluate the full declared selection once and retain source diagnostics."""
     fields(query, ('schema_version', 'sources', 'from', 'aggregates'),
            ('lookups', 'where', 'date_buckets', 'group_by', 'derived', 'top_n', 'order_by',
-            'formats', 'pivot', 'output', 'row_products'))
+            'formats', 'pivot', 'output', 'row_products', 'type_errors', 'detail_policy', 'amount_policy'))
     require(query['schema_version'] == QUERY_SCHEMA, 'Unsupported calculation query schema')
     sources = query['sources']
     require(isinstance(sources, dict) and 1 <= len(sources) <= 16 and query['from'] in sources,
@@ -576,49 +643,81 @@ def compute(query, load, *, audit=None):
     buckets = add_buckets(rows, columns, bucket_specs)
     predicate = prepare_condition(query['where'], columns, column_types=column_types) if 'where' in query else None
     if audit is not None:
-        rows = audit.select(query, rows, physical_rows, predicate, diagnostics)
+        rows = audit.select(query, rows, physical_rows, predicate, diagnostics, column_types)
     elif predicate:
         rows = [row for row in rows if predicate(row)]
     _row_products(rows, columns, query.get('row_products', {}), audit)
     groups = labels(query.get('group_by', []), columns)
     metrics = prepare_metrics(query['aggregates'], columns, column_types=column_types)
+    policy = validate_amount(query, metrics)
     if audit is not None:
+        if audit.unallocated and query.get('row_products'):
+            _row_products(audit.unallocated, set(columns) - set(query['row_products']), query['row_products'], audit)
+        collect_unallocated(query, metrics, audit, audit.unallocated_sums, policy)
         audit.assess(query, rows, metrics, diagnostics, columns)
+        record_original_sums(rows, metrics, policy, audit.original_sums)
+    if inspect_rows:
+        inspect_rows(rows, groups, audit)
     records = [{'group': dict(zip(groups, (value for _, value in key))),
-                'values': aggregates(members, metrics), 'row_count': len(members)}
+                'values': aggregates(members, metrics, policy), 'row_count': len(members)}
                for key, members in group_rows(rows, groups).items()]
-    controls = aggregates(rows, {name: spec for name, spec in metrics.items() if spec[0] in ('sum', 'count')})
+    controls = aggregates(rows, {name: spec for name, spec in metrics.items() if spec[0] in ('sum', 'count')}, policy)
     return render_result(query, diagnostics, lookup_evidence, rows, columns, buckets, groups, metrics,
                          records, len(rows), controls, audit)
 
 
 def render_result(query, diagnostics, lookup_evidence, rows, columns, buckets, groups, metrics,
-                  records, matched, controls, audit):
+                  records, matched, controls, audit, *, bulk=None):
     """Reconcile all groups before ranking, truncation, display scaling or keyed export."""
-    grouped = sum(item['row_count'] for item in records)
-    require(grouped == matched, 'Grouping lost source rows')
-    checked = {}
-    for name, expected in controls.items():
-        values = [item['values'][name] for item in records if item['values'][name] is not None]
-        total = sum(values) if metrics[name][0] == 'count' else exact_sum(values) if values else None
-        require(total == expected, 'Grouped totals do not reconcile')
-        checked[name] = scalar(total)
-    original_groups = len(records)
-    available = set(metrics)
-    calculate_derived(records, query.get('derived', {}), groups, buckets, available)
-    formats = query.get('formats', {})
-    validate_formats(formats, available)
-    order_by = None
-    if 'order_by' in query:
-        output_spec = query.get('output', {})
-        if isinstance(output_spec, dict):
-            require(output_spec.get('layout', 'groups') != 'keyed',
-                    'order_by is not supported with keyed output')
-        order_by = prepare_order_by(query['order_by'], records, groups, available)
-    if 'top_n' in query:
-        records = top_rows(records, query['top_n'], groups, available, order_by)
-    if order_by:
-        records = sort_records(records, order_by)
+    if bulk is not None:
+        grouped, original_groups = bulk.grouped, bulk.size
+        require(grouped == matched, 'External grouping lost source rows')
+        checked, adjustments = bulk.checked, bulk.adjustments
+        policy = query.get('amount_policy')
+        formats = query.get('formats', {})
+    else:
+        grouped = sum(item['row_count'] for item in records)
+        require(grouped == matched, 'Grouping lost source rows')
+        checked = {}
+        for name, expected in controls.items():
+            values = [item['values'][name] for item in records if item['values'][name] is not None]
+            total = sum(values) if metrics[name][0] == 'count' else exact_sum(values) if values else None
+            require(total == expected, 'Grouped totals do not reconcile')
+            checked[name] = scalar(total)
+        policy = query.get('amount_policy')
+        adjustments = {}
+        if policy and policy['round_at'] == 'per_row' and audit:
+            for name, original in audit.original_sums.items():
+                adjustments[name] = {'original_total': scalar(original), 'rounded_total': checked[name],
+                                     'difference': scalar(exact_sum([controls[name], original.copy_negate()]))}
+        if policy and policy['round_at'] == 'after_sum':
+            for name, (op, column, _, _) in metrics.items():
+                if op == 'sum' and column == policy['column'] and controls[name] is not None:
+                    for item in records:
+                        value = item['values'][name]
+                        if value is not None:
+                            item['values'][name] = rounded(value, policy)
+                    group_total = exact_sum([item['values'][name] for item in records if item['values'][name] is not None])
+                    final = rounded(controls[name], policy)
+                    adjustments[name] = {'original_total': checked[name], 'rounded_total': scalar(final), 'sum_of_rounded_groups': scalar(group_total),
+                                         'difference': scalar(exact_sum([final, controls[name].copy_negate()])),
+                                         'group_difference': scalar(exact_sum([group_total, final.copy_negate()]))}
+        original_groups = len(records)
+        available = set(metrics)
+        calculate_derived(records, query.get('derived', {}), groups, buckets, available)
+        formats = query.get('formats', {})
+        validate_formats(formats, available)
+        order_by = None
+        if 'order_by' in query:
+            output_spec = query.get('output', {})
+            if isinstance(output_spec, dict):
+                require(output_spec.get('layout', 'groups') != 'keyed',
+                        'order_by is not supported with keyed output')
+            order_by = prepare_order_by(query['order_by'], records, groups, available)
+        if 'top_n' in query:
+            records = top_rows(records, query['top_n'], groups, available, order_by)
+        if order_by:
+            records = sort_records(records, order_by)
     partial = any(meta['status'] != 'ok' for meta in diagnostics.values())
     result = {'schema_version': RESULT_SCHEMA, 'status': 'partial' if partial else 'ok',
               'partial': partial, 'sources': diagnostics, 'lookups': lookup_evidence, 'matched_rows': matched,
@@ -670,9 +769,97 @@ def render_result(query, diagnostics, lookup_evidence, rows, columns, buckets, g
                 require(controls[name] == report['valid_rows'], 'Count differs from audited operand count')
         require(physical == sum(summary[key] for key in ('blank_rows', 'unknown_rows', 'nonempty_rows')),
                 'Source classifications do not reconcile')
+    if policy:
+        result['amount_policy'] = policy
+        result['rounding_totals'] = adjustments
+    if summary.get('group_unknown_rows'):
+        sums = {}
+        for name, allocated in controls.items():
+            if metrics[name][0] == 'sum':
+                remainder = audit.unallocated_sums.get(name)
+                known_values = [v for v in (allocated, remainder) if v is not None]
+                sums[name] = {'allocated_amount': scalar(allocated), 'unallocated_amount': scalar(remainder),
+                              'all_known_amount': scalar(exact_sum(known_values)) if known_values else None}
+        result['group_coverage'] = {'known_group_rows': matched, 'unknown_group_rows': summary['group_unknown_rows'],
+                                    'allocation_complete': False, 'sum_metrics': sums}
+    reasons = []
+    if summary:
+        selection = audit.selection
+        result['selection_evidence'] = dict(selection, matched_rows_truncated=matched > len(selection['matched_row_examples']))
+        physical_metric = any(spec.get('op') in ('sum', 'min', 'max', 'mean') and any(word in str(spec.get('column')) for word in ('数量', '总量', '单价', '用量', '工程量'))
+                       for spec in query['aggregates'].values())
+        if physical_metric and any(item['unknown_rows'] or item['truncated'] or len(item['values']) > 1 and field not in groups
+                            for field, item in selection['measure_units'].items()):
+            reasons.append('check_measure_units')
+            summary['message'] += '请按计量单位核对明细，单位未知或混用时不得直接合并。'
+    if not matched:
+        reasons.append('empty_selection')
+        if summary:
+            summary['message'] += '没有可分配的匹配行，请核对来源范围、筛选条件和缺口，不能推断金额为零。'
+    if summary and 'where' in query:
+        result['filter_check'] = audit.filters.report(summary, matched)
+        if result['filter_check']['status'] == 'unmatched_branch':
+            reasons.append('unmatched_filter_branch')
+    if matched and summary and any('where' in spec and result['metric_integrity'][name].get('condition_excluded_rows') == matched
+                                   for name, spec in query['aggregates'].items()):
+        reasons.append('empty_metric_selection')
+    counts_all = any(metric.get('op') == 'count' and 'column' not in metric and 'where' not in metric for metric in query['aggregates'].values())
+    if summary and counts_all and any(
+            spec['op'] in ('sum', 'mean', 'min', 'max') and 'where' not in spec and result['metric_integrity'][name]['valid_rows'] != matched
+            for name, spec in query['aggregates'].items()):
+        reasons.append('row_count_differs_from_metric')
+        summary['message'] += '匹配行数与数值有效行数不同，请核实空白、缺口和表尾说明。'
+    if any(source.get('business') for source in diagnostics.values()):
+        reasons.append('review_business_semantics')
+    cached = sum(source.get('formula_caches_used', 0) for source in diagnostics.values())
+    if cached:
+        result['formula_cache_summary'] = {'used_cells': cached, 'freshness_verified': False}
+        reasons.append('formula_cache_freshness_unverified')
+        if summary:
+            summary['message'] += '统计使用公式保存值，未核实缓存时效，须复核后重算。'
+    if any(source.get('recovered_formula_operands') for source in diagnostics.values()):
+        reasons.append('review_recovered_formulas')
+        if summary:
+            summary['message'] += '已按显式策略推导公式，复核依赖后再使用。'
+    for alias, source in diagnostics.items():
+        upstream = source.pop('_formula_upstream', {})
+        if upstream and alias == query['from']:
+            for entry in result.get('metric_integrity', {}).values():
+                affected = entry.get('affected_cell_examples', [])
+                links = {ref: upstream[ref] for ref in affected if ref in upstream}
+                if links:
+                    entry['upstream_cell_examples'] = links
+        source['workbook_status'] = 'partial' if (source.get('source_status') == 'partial' or source.get('unresolved_other_sheets')
+                                                  or source.get('range_status') == 'partial' or source.get('gap_cells')
+                                                  or source.get('formula_audit', {}).get('recovered_in_range')) else 'not_fully_checked'
+        source['selected_range_status'] = source.get('range_integrity', {}).get('status', 'complete' if source.get('range_status') == 'ok' else 'unverified')
+        if source.get('formula_audit', {}).get('recovered_in_range'):
+            source['selected_range_status'] = 'unverified'
+    result['statistics_status'] = 'partial' if result['partial'] else 'complete'
+    if result['partial']:
+        reasons.append('partial_result')
+    for key in ('key_blank_rows', 'key_unknown_rows', 'required_blank_rows', 'required_unknown_rows',
+                'filter_unknown_rows', 'group_unknown_rows'):
+        if summary.get(key):
+            reasons.append(key)
+    if any(source.get('detail_rows', {}).get('mode') == 'report' or source.get('detail_rows', {}).get('unconfirmed_labels')
+           for source in diagnostics.values()):
+        reasons.append('possible_summary_or_header')
+        if summary:
+            summary['message'] += '发现疑似汇总行或重复表头，尚未排除，请核对明细范围。'
+    if any(source.get('type_errors') for source in diagnostics.values()):
+        reasons.append('isolated_type_errors')
+        if summary:
+            summary['message'] += '已隔离类型异常单元格，请核对来源中的 type_errors。'
+    if summary.get('review_required') and not reasons:
+        reasons.append('business_quality')
+    review = bool(reasons)
+    result.update(review_required=review, review_reasons=reasons, safe_for_automatic_handoff=not review)
+    if summary:
+        summary['review_required'] = review
     result['reconciliation'] = {
         'status': 'unverified' if result['partial'] else 'balanced',
         'scope': 'before_top_n', 'grouped_rows': grouped, 'groups_checked': original_groups,
-        'control_totals': checked, 'review_required': bool(result['partial'] or summary.get('review_required')),
+        'control_totals': checked, 'review_required': review,
     }
     return result

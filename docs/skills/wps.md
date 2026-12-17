@@ -1,6 +1,8 @@
 # WPS：有限文字读取、RTF 创建与内容重排
 
-> 当前 Skill 版本为 `20261216.1227.4201`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+计算结果用于自动填报前，须核对 `safe_for_automatic_handoff` 和 `review_required`。有待复核项时暂停自动填报，修正数据后重算。
+
+> 当前 Skill 版本为 `20261217.2006.2301`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 
 同文档原样复制使用 batch 的 `copy_cell`。例如 `{"operation":"copy_cell","source":{"table_index":0,"row":1,"col":2},"target":{"table_index":0,"row":1,"col":3},"expected_text":"待同步"}`。来源、目标也可直接传各自完整的 `edit_target`。目标原值必填，可放在外层或目标内，两处都有时均须匹配。来源可带原值核对。按编辑前原文快照复制文字，目标保留自身样式处理规则。仅限已确认网格的无合并 RTF 正文表格。禁止自复制、空白来源、重复目标及额外传入 `text`。要保留来源时勿将其列为另一项修改目标。
@@ -11,7 +13,7 @@
 
 二进制 MS-DOC .wps/.doc 支持独立格式核稿。`--profile review` 汇总分节、角色基线、偏离、原生列表、表格及页眉边框。`wps_review_v2` 概况将相同编号配置合并，按段号返回引用。`--profile review-details --paragraph-range START:END` 提供段落和 run 格式来源。两种核稿模式只用标准库，默认按实际序列化大小在 32 KiB 上限内无损续读，保留未解码属性和视觉核稿缺口。 [核稿读取契约](../../skills/wps/references/review-reading.md)
 
-按默认公文预设核稿时，在 `--profile review` 加 `--check-preset official`。查看 `preset_check` 中的页面、段落、标题后空行、落款、成文日期、表格和编号偏离，以及页眉线索、修订风险和待核项。RTF 和 OOXML 使用可取得的保存字段。续读请原样使用 `next_arguments`，其中保留预设参数。 [公文预设校验](../../skills/wps/references/review-reading.md#公文预设校验)
+按默认公文预设核稿时，在 `--profile review` 加 `--check-preset official`。查看 `preset_check` 中的页面、段落、标题后空行、落款、成文日期、表格和编号偏离，以及页眉线索、修订风险和待核项。标题违规在保留 0 基 `outline_level` 的同时输出 1 基 `heading_level` 与 `role`（一级黑体、二级楷体_GB2312）；内置标题样式按 MS-DOC 规范固定对应大纲级别并忽略 `sprmPOutLvl`，非内置样式按继承与直接属性解析。RTF 和 OOXML 使用可取得的保存字段。续读请原样使用 `next_arguments`，其中保留预设参数。 [公文预设校验](../../skills/wps/references/review-reading.md#公文预设校验)
 
 新增定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。
 

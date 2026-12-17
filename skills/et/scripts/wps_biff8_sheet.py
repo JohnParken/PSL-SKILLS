@@ -671,6 +671,8 @@ def _dispatch_sheet_record(reader, state, records, index, record, kind, payload,
         return _handle_drawing(reader, state, records, index - 1)
     if kind == 0x0809:
         return _handle_orphan_substream(reader, state, records, index - 1)
+    if reader.cell_window is not None and reader.cell_window.defer(name, record, reader.strings):
+        return index
     if kind in CELL_RECORDS:
         return _handle_cell_record(reader, state, records, index, record, kind,
                                    payload)
@@ -731,10 +733,37 @@ def _dispatch_sheet_record(reader, state, records, index, record, kind, payload,
                                  'context retained raw.'})
         salvage(reader, record, name, code='unexpected_continue_record')
         return index
+    if kind == 0x0090 and _bounded_sort(payload):
+        retain(reader, record, 'Sort', name)
+        return index
     if kind in reader.sheet_metadata:
         retain(reader, record, reader.sheet_metadata[kind], name)
         return index
     return reader.unknown_record(records, index - 1, name)
+
+
+def _bounded_sort(payload):
+    """MS-XLS 2.4.263. Retain only a complete Sort frame, never apply its order."""
+    if len(payload) < 6 or payload[1] & 0xF8 or payload[-1]:
+        return False
+    offset = 5
+    for count in payload[2:5]:
+        if not count:
+            continue
+        if offset >= len(payload) - 1 or payload[offset] not in (0, 1):
+            return False
+        wide = payload[offset]
+        offset += 1
+        end = offset + count * (1 + wide)
+        if end > len(payload) - 1:
+            return False
+        if wide:
+            try:
+                bytes(payload[offset:end]).decode('utf-16-le')
+            except UnicodeDecodeError:
+                return False
+        offset = end
+    return offset == len(payload) - 1
 
 
 def _handle_hyperlink(reader, state, record, index):

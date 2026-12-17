@@ -72,6 +72,9 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                              input=None if payload is None else json.dumps(payload), text=True, capture_output=True,
                              timeout=40, check=False)
         self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
+        if expected == 1 and not run.stdout.strip():
+            self.assertTrue(run.stderr.strip())
+            return {'stderr': run.stderr}
         return json.loads(run.stdout)
 
     def setUp(self):
@@ -119,6 +122,25 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                 action = {'type': 'fill_table_by_key', 'table_index': 0, 'header_rows': [0],
                           'row_key_columns': {'Code': ['Code']}, 'columns': [{'header': ['Amount'], 'metric': 'total', 'use': 'display'}],
                           'result_file': result['result_file'], 'expected_result_sha256': result['sha256']}
+                self.assertFalse(result['safe_for_automatic_handoff'])
+                self.assertIn('formula_cache_freshness_unverified', result['review_reasons'])
+                for consumer, entry, args, target in (
+                        ('tl-docx', 'tl_docx.py', ('edit', 'template.docx'), 'cached.docx'),
+                        ('wps', 'run_wps_edit.py', ('batch', 'template.wps'), 'cached.wps')):
+                    failure = self.run_command(consumer, entry, *args, target, '--ai-notice', payload={'operations': [action]}, expected=1)
+                    self.assertIn('review required', json.dumps(failure))
+                    self.assertFalse((self.task / target).exists())
+                self.run_command(skill, script, 'compute', '--cleanup', result['cleanup_manifest'])
+                # Check the successful path separately on independently supplied literal values.
+                original = self.task / ('fact.' + fmt)
+                literal = self.task / ('literal.' + fmt)
+                with ZipFile(original) as source, ZipFile(literal, 'w') as target_book:
+                    for member in source.namelist():
+                        target_book.writestr(member, source.read(member).replace(b'<f>1/10</f>', b''))
+                query['sources']['detail']['file'] = literal.name
+                result = self.run_command(skill, script, 'compute', '--output-temp', 'values.json', payload=query)
+                self.assertTrue(result['safe_for_automatic_handoff'])
+                action['expected_result_sha256'] = result['sha256']
                 docx_name, wps_name = f'{skill}.docx', f'{skill}.wps'
                 self.run_command('tl-docx', 'tl_docx.py', 'read', 'template.docx', '--tables-only', '--table-index', '0')
                 wps_template = self.run_command('wps', 'read_wps.py', 'template.wps', '--tables-only', '--table-index', '0', expected=3)
@@ -151,6 +173,40 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                 cleanup = self.run_command(skill, script, 'compute', '--cleanup', result['cleanup_manifest'])
                 self.assertTrue(cleanup['cleanup_complete'])
                 self.assertFalse((self.task / 'values.json').exists())
+
+    def test_required_blank_blocks_automatic_handoff(self):
+        """A balanced sum may still be unfit to publish or fill into the three consumers."""
+        self.templates()
+        for skill, script, name in (('et', 'et_cli.py', 'facts.et'), ('tll-xlsx', 'run_xlsx_task.py', 'facts.xlsx')):
+            with self.subTest(skill=skill):
+                query = self.create_detail(name, size=2)
+                path = self.task / name
+                with ZipFile(path) as archive:
+                    parts = {entry: archive.read(entry) for entry in archive.namelist()}
+                key = 'xl/worksheets/sheet1.xml'
+                parts[key] = parts[key].replace(b'<v>0.25</v>', b'')
+                with ZipFile(path, 'w') as archive:
+                    for entry, content in parts.items():
+                        archive.writestr(entry, content)
+                query.update(quality={'required_fields': ['Amount']}, output={'layout': 'keyed', 'key_by': ['Code']})
+                result = self.run_command(skill, script, 'compute', '--output-temp', f'{skill}-review.json', payload=query)
+                self.assertEqual(result['reconciliation_status'], 'balanced')
+                self.assertTrue(result['review_required'])
+                self.assertFalse(result['safe_for_automatic_handoff'])
+                action = {'type': 'fill_table_by_key', 'table_index': 0, 'header_rows': [0], 'row_key_columns': {'Code': ['Code']},
+                          'columns': [{'header': ['Amount'], 'metric': 'total', 'use': 'display'}],
+                          'result_file': result['result_file'], 'expected_result_sha256': result['sha256']}
+                for consumer, entry, args, target in (
+                        ('tl-docx', 'tl_docx.py', ('edit', 'template.docx'), 'blocked.docx'),
+                        ('wps', 'run_wps_edit.py', ('batch', 'template.wps'), 'blocked.wps')):
+                    failure = self.run_command(consumer, entry, *args, target, '--ai-notice', payload={'operations': [action]}, expected=1)
+                    self.assertIn('review required', json.dumps(failure))
+                    self.assertFalse((self.task / target).exists())
+                failure = self.run_command('tll-xlsx', 'run_xlsx_task.py', '--ai-notice', '--from-compute', f'{skill}-review.json',
+                                           '--expected-sha256', result['sha256'], '--output', 'blocked.xlsx', expected=1)
+                self.assertIn('review required', json.dumps(failure))
+                self.assertFalse((self.task / 'blocked.xlsx').exists())
+                self.run_command(skill, script, 'compute', '--cleanup', result['cleanup_manifest'])
 
     def create_detail(self, name, *, size=6, damaged=False, incomplete=False, broken_strings=False):
         """Store two independent sheets, including one intentionally broken XML body."""
@@ -263,8 +319,46 @@ class TestComputeDocumentHandoff(unittest.TestCase):
                 self.assertEqual(result['business_quality']['required_valid_rows'], 4097)
                 self.assertEqual(result['reconciliation']['control_totals']['total'], '716.90')
                 query['aggregates']['unique'] = {'op': 'count_distinct', 'column': 'Code'}
+                distinct = self.run_command(skill, script, 'compute', payload=query)
+                self.assertEqual(distinct['groups'][0]['values']['unique']['raw'], 2)
+                query['aggregates']['median'] = {'op': 'median', 'column': 'Amount'}
                 error = self.run_command(skill, script, 'compute', payload=query, expected=1)
                 self.assertIn('Streaming supports', error['error'])
+
+    def test_merged_headers_and_cross_block_distinct(self):
+        """Each group retains independent typed keys across blocks, even for inherited rows."""
+        for skill, script, name in (('et', 'et_cli.py', 'facts.et'), ('tll-xlsx', 'run_xlsx_task.py', 'facts.xlsx')):
+            with self.subTest(skill=skill):
+                query = self.create_detail(name, size=1)
+                path = self.task / name
+                with ZipFile(path) as archive:
+                    parts = {part: archive.read(part) for part in archive.namelist()}
+                rows = ['<row r="1"><c r="A1" t="str"><v>部门</v></c><c r="B1" t="str"><v>贷款</v></c></row>',
+                        '<row r="2"><c r="B2" t="str"><v>金额</v></c><c r="C2" t="str"><v>客户</v></c></row>']
+                for row in range(3, 3007):
+                    anchor = {3: '甲', 3005: '乙'}.get(row)
+                    first = f'<c r="A{row}" t="str"><v>{anchor}</v></c>' if anchor else ''
+                    key = '001' if row%2 else '1'
+                    rows.append(f'<row r="{row}">{first}<c r="B{row}"><v>1</v></c><c r="C{row}" t="str"><v>{key}</v></c></row>')
+                merges = ''.join(f'<mergeCell ref="{ref}"/>' for ref in ('A1:A2', 'B1:C1', 'A3:A3004', 'A3005:A3006'))
+                body = f'<worksheet xmlns="{MAIN}"><sheetData>{"".join(rows)}</sheetData><mergeCells count="4">{merges}</mergeCells></worksheet>'
+                parts['xl/worksheets/sheet1.xml'] = body.encode()
+                with ZipFile(path, 'w', compression=ZIP_DEFLATED) as archive:
+                    for part, data in parts.items():
+                        archive.writestr(part, data)
+                source = query['sources']['detail']
+                source.update(header_rows='1:2', range='A1:C3006', fill_merged=['部门'])
+                query.update(streaming=True, group_by=['部门'], aggregates={'客户数': {'op': 'count_distinct', 'column': '贷款 / 客户'},
+                                                                        '合计': {'op': 'sum', 'column': '贷款 / 金额'}})
+                result = self.run_command(skill, script, 'compute', payload=query)
+                self.assertEqual(result['sources']['detail']['inherited_cells'], 3002)
+                self.assertEqual([(r['values']['客户数']['raw'], r['values']['合计']['raw']) for r in result['groups']], [(2, '3002'), (2, '2')])
+                query.pop('group_by')
+                result = self.run_command(skill, script, 'compute', payload=query)
+                self.assertEqual(result['groups'][0]['values']['客户数']['raw'], 2)
+                source['range'] = 'A1:C3000'
+                error = self.run_command(skill, script, 'compute', payload=query, expected=1)
+                self.assertIn('Clipped merge', error['error'])
 
     def test_packaged_compute_components_match(self):
         source = self.sandbox / 'install' / 'tll-xlsx' / 'scripts'

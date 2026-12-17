@@ -270,6 +270,31 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual([entry['data']['value'] for entry in names[:-1]], ['#REF!'] * 104)
             self.assertEqual(names[-1]['data']['value'], "'Budget'!$A$1")
 
+    def test_annotation_escapes_breaks_and_hidden_anchor(self):
+        """Retain note boundaries while respecting hidden drawing anchors."""
+        with TaskDirectory() as tmp:
+            path = Path(tmp)/'口径.xlsx'
+            _build_rich_workbook(path, include_objects=True)
+            with zipfile.ZipFile(path) as src:
+                parts = {key: src.read(key) for key in src.namelist()}
+            with zipfile.ZipFile(path, 'w') as dest:
+                for key, raw in parts.items():
+                    if key == 'xl/drawings/drawing1.xml':
+                        raw = raw.replace(b'Key Finding', '口径</a:t></a:r><a:br/><a:r><a:t>金额</a:t></a:r><a:tab/><a:r><a:t>万元'.encode())
+                        raw = raw.replace(b'row>5<', b'row>3<')
+                    if 'comments' in key and key.endswith('.xml'):
+                        raw = raw.replace(b'Auditor', b'_x5F20_').replace(b'Primary account code', b'_x6838__x5BF9__x005F_x0041_')
+                    dest.writestr(key, raw)
+            for visible in (False, True):
+                flags = ['--visible-only'] if visible else []
+                proc = _run_cli(tmp, 'xlsx_cli.py', 'run', 'read', path.name, *flags)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                items = json.loads(proc.stdout)['items']
+                boxes = [item['data']['text'] for item in items if item['kind'] == 'textbox']
+                self.assertEqual(boxes, [] if visible else ['口径\n金额\t万元'])
+                comments = [item['data'] for item in items if item['kind'] == 'comment']
+                self.assertEqual([(note['author'], note['text']) for note in comments], [('张', '核对_x0041_')])
+
     def test_default_compact_row_read_and_continuation_and_objects(self):
         with TaskDirectory() as tmp:
             book_path = Path(tmp) / 'rich.xlsx'
@@ -278,7 +303,7 @@ class TlXlsxVisibleContentTests(unittest.TestCase):
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             page = json.loads(first.stdout)
             self.assertEqual(page['schema_version'], 'tl_xlsx_content_page_v1')
-            self.assertEqual(page['projection_revision'], 10)
+            self.assertEqual(page['projection_revision'], 16)
             self.assertEqual(page['scope']['cell_layout'], 'rows')
             self.assertTrue(page['has_more'])
             self.assertNotIn('content_scope', page)

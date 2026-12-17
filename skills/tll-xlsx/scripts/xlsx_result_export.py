@@ -380,17 +380,274 @@ def main():
         return 1
 
 
+def _page_cells(group, keys, metrics, row, report):
+    from xml.sax.saxutils import escape
+    if (list(group['key']) != keys or list(group['values']) != metrics
+            or type(group['row_count']) is not int or group['row_count'] <= 0):
+        raise ValueError('Inconsistent calculation group')
+    cells = []
+    for index, field in enumerate(keys + metrics, 1):
+        ref = column_name(index) + str(row)
+        if field in keys:
+            value = group['key'][field]
+            if value is not None and type(value) not in (str, int, bool):
+                raise ValueError('Invalid group key')
+        else:
+            item = group['values'][field]
+            if not isinstance(item, dict) or set(item) != {'raw', 'display'}:
+                raise ValueError('Invalid metric')
+            value = report.number(item['raw'], ref)
+        if value is None:
+            continue
+        if isinstance(value, Decimal):
+            cells.append(f'<c r="{ref}"><v>{value}</v></c>')
+        elif isinstance(value, bool):
+            cells.append(f'<c r="{ref}" t="b"><v>{int(value)}</v></c>')
+        else:
+            text = str(value)
+            if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', text):
+                raise ValueError('Invalid XML text')
+            text = re.sub(r'_(?=x[0-9a-fA-F]{4}_)', '_x005F_', escape(text)).replace('\r', '&#13;')
+            cells.append(f'<c r="{ref}" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>')
+    if not cells:
+        raise ValueError('Empty calculation group')
+    return (f'<row r="{row}">' + ''.join(cells) + '</row>').encode()
+
+
+def _difference_rows(stream, summary):
+    """Validate diagnostic rows and map them to an explicitly labelled, non-posting register."""
+    from collections import Counter
+    from decimal import localcontext
+    from tabular_differences import KINDS
+    from tabular_pages import parse
+    from tabular_compute_query import decimal_value, require
+    sources = summary['sources']
+    totals = summary['totals']
+    left, right = sources['left'], sources['right']
+    names = left['key_fields']
+    require(1 <= len(names) == len(right['key_fields']) <= 16, 'Invalid difference keys')
+    columns = [f'业务键{i}（{a} / {b}）' for i, (a, b) in enumerate(zip(names, right['key_fields']), 1)]
+    provenance = {prefix+key: source[field] for source, prefix in ((left, '左表'), (right, '右表'))
+                  for key, field in [('文件', 'file'), ('工作表', 'sheet')]}
+    counts = Counter()
+    last = {'left': 0, 'right': 0}
+    balance = Decimal(0)
+    for side in last:
+        source = sources[side]
+        require(source['row_count'] == totals[side+'_rows'] == totals['matched_rows'] + totals[side+'_only']
+                + totals['duplicate_'+side] + totals['ambiguous_'+side], 'Unbalanced difference coverage')
+    with localcontext() as ctx:
+        ctx.prec = 4096
+        for data in stream:
+            item = parse(data)
+            kind = item['kind']
+            require(kind in KINDS and isinstance(item['keys'], list) and len(item['keys']) == len(columns), 'Invalid difference row')
+            counts[kind] += 1
+            amounts = {}
+            for side in last:
+                physical, value = item[side+'_row'], item[side+'_amount']
+                present = kind in ('amount_mismatch', side+'_only', 'duplicate_'+side, 'ambiguous_'+side)
+                if present:
+                    start = sources[side]['header_rows'][1]
+                    require(type(physical) is int and start < physical <= start+sources[side]['row_count'], 'Invalid difference row position')
+                    if side == 'left' or kind != 'amount_mismatch':
+                        require(physical > last[side], 'Repeated or unordered source row')
+                        last[side] = physical
+                    amounts[side] = decimal_value(value)
+                else:
+                    require(physical is None and value is None, 'Unexpected unmatched operand')
+            if kind == 'amount_mismatch':
+                delta = amounts['left']-amounts['right']
+                require(delta and delta == Decimal(item['difference']), 'Invalid difference amount')
+                balance += delta
+            else:
+                require(item['difference'] is None, 'Unmatched row must not have an inferred difference')
+            key = {'差异类型': KINDS[kind], **dict(zip(columns, item['keys'])), **provenance,
+                   '左表原行': item['left_row'], '右表原行': item['right_row']}
+            values = {name: dict(raw=item[field], display=item[field]) for name, field in
+                      [('左表金额', 'left_amount'), ('右表金额', 'right_amount'), ('差额（左减右）', 'difference')]}
+            yield dict(key=key, values=values, row_count=1)
+        require(all(counts[k] == totals[k] for k in KINDS) and counts['amount_mismatch'] <= totals['matched_rows'], 'Difference counts do not match')
+        require(balance == Decimal(totals['amount_difference']) == Decimal(totals['matched_left_total'])-Decimal(totals['matched_right_total']),
+                'Difference totals do not match')
+    if not summary['group_count']:
+        yield dict(key={'核对结果': '未发现差异', **provenance}, values={'匹配笔数': dict(raw=totals['matched_rows'], display='')}, row_count=1)
+
+
+def _ledger_rows(stream, summary):
+    """Bind every physical detail row to the declared side, workbook, range and metric."""
+    from tabular_pages import parse
+    from tabular_result_input import bare_name
+    from tabular_compute_query import require
+    plans, totals, sources = summary['ledgers'], summary['totals'], summary['sources']
+    require(1 <= len(plans) == len(totals) <= 8 and 1 <= len(sources) <= 8, 'Invalid ledger scope')
+    for name, meta in sources.items():
+        require(bare_name(name) == name and re.fullmatch('[a-f0-9]{64}', meta['sha256']), 'Invalid workbook digest')
+    kinds = {'invalid_key': '业务键或流水键无效', 'duplicate_key': '业务键或流水键重复', 'missing_in_total': '总账缺失',
+             'missing_in_parts': '分账缺失', 'missing_amount': '金额缺失', 'amount_mismatch': '金额不符'}
+    counts = [0]*len(plans)
+    for data in stream:
+        item = parse(data)
+        number, side, source = item['ledger'], item['side'], item['source']
+        require(type(number) is int and 1 <= number <= len(plans) and side in ('total', 'parts'), 'Invalid ledger side')
+        plan = plans[number-1]
+        refs = [plan['total']] if side == 'total' else plan['parts']
+        physical = source.pop('row')
+        name = source.get('file', next(iter(sources)) if len(sources) == 1 else None)
+        require(source in refs and name in sources, 'Unexpected ledger source')
+        bounds = re.fullmatch(r'[A-Z]+([1-9][0-9]*):[A-Z]+([1-9][0-9]*)', source['range'])
+        require(bounds and type(physical) is int and int(bounds[1]) < physical <= int(bounds[2]), 'Invalid ledger row')
+        counts[number-1] += 1
+        reasons = item['reasons']
+        require(reasons and item['kind'] == reasons[0] and all(reason in kinds for reason in reasons), 'Invalid ledger discrepancy')
+        require(isinstance(item['key'], list) and len(item['key']) == len(plan['keys']), 'Invalid ledger key')
+        split = plan.get('cardinality') == ('one_to_many' if side == 'parts' else 'many_to_one')
+        if split:
+            require(isinstance(item['line'], list) and len(item['line']) == len(plan['line_keys']), 'Invalid ledger line')
+        else:
+            require(item['line'] is None, 'Unexpected ledger line')
+        require((item['difference'] is not None) == ('amount_mismatch' in reasons), 'Invalid group difference')
+        key = {'核对组': number, '差异类型': '、'.join(kinds[reason] for reason in reasons), '账别': '总账' if side == 'total' else '分账',
+               '来源文件': name, '工作表': source['sheet'], '区域': source['range'], '原行号': physical,
+               '业务键': json.dumps(item['key'], ensure_ascii=False), '流水键': json.dumps(item['line'], ensure_ascii=False) if item['line'] else '',
+               '金额列': source['column']}
+        values = {title: dict(raw=item[field], display='') for title, field in [('原行金额', 'amount'), ('组差额（同组勿累加）', 'difference')]}
+        yield dict(key=key, values=values, row_count=1, physical_id=[number, name, source, physical])
+    require(counts == [item['difference_rows'] for item in totals] and sum(item['matched'] for item in totals) == summary['matched_rows'],
+            'Ledger counts do not match')
+    if not summary['group_count']:
+        yield dict(key={'核对结果': '未发现差异'}, values={'匹配业务键数': dict(raw=summary['matched_rows'], display='')}, row_count=1)
+
+
+def _page_payload(stream, summary, args):
+    from tabular_pages import DIFF_RESULT, LEDGER_RESULT
+    from tabular_result_input import require_handoff
+    from xlsx_et_selection import calculation_scope
+    differences = summary['schema_version'] in (DIFF_RESULT, LEDGER_RESULT)
+    if differences != bool(args.from_differences):
+        raise ValueError('Use --from-differences exclusively for a difference register')
+    if (summary.get('status') != 'ok' or summary.get('partial') is not False or summary.get('truncated') or summary.get('has_more')
+            or summary.get('display_scales') or summary.get('display_decimals') or not 0 <= summary['group_count'] < 1048576
+            or not summary['sources'] or 'pivot' in summary
+            or any(s.get('status') != 'ok' or s.get('formula_caches_used') for s in summary['sources'].values())):
+        raise ValueError('Expected complete unscaled calculation data')
+    if summary['schema_version'] == LEDGER_RESULT:
+        if (summary.get('safe_for_automatic_handoff') is not False or summary.get('review_required') is not True
+                or summary.get('review_reasons') != ['ledger_difference_report_only']):
+            raise ValueError('Invalid ledger report scope')
+        return _write_pages(stream, summary, args), []
+    regions = calculation_scope(summary['sources'])
+    if differences:
+        if (summary.get('safe_for_automatic_handoff') is not False or summary.get('review_required') is not True
+                or summary.get('review_reasons') != ['difference_report_only'] or set(summary['sources']) != {'left', 'right'}):
+            raise ValueError('Invalid difference report scope')
+    else:
+        require_handoff(summary)
+        if (not summary['group_count'] or summary.get('safe_for_automatic_handoff') is not True
+                or summary['reconciliation']['groups_checked'] < summary['group_count'] or summary['reconciliation']['status'] != 'balanced'):
+            raise ValueError('Incomplete calculation groups')
+        for scope in [summary['group_integrity'], *summary['metric_integrity'].values()]:
+            if scope['status'] != 'complete' or scope.get('reasons') or scope.get('affected_cell_examples'):
+                raise ValueError('Unverified calculation operands')
+    return _write_pages(stream, summary, args), regions
+
+
+def _write_pages(stream, summary, args):
+    import hashlib
+    import io
+    from itertools import chain
+    from tabular_pages import parse
+    from tabular_store import workspace
+    from xlsx_ai_notice import apply_notice, normalize_options
+    from tabular_pages import LEDGER_RESULT
+    renderer = _ledger_rows if summary['schema_version'] == LEDGER_RESULT else _difference_rows
+    records = renderer(stream, summary) if args.from_differences else map(parse, stream)
+    first = next(records)
+    keys, metrics = list(first['key']), list(first['values'])
+    names = keys + metrics
+    if not metrics or len(names) > 16384 or len(set(names)) != len(names) or not all(isinstance(n, str) and n.strip() for n in names):
+        raise ValueError('Invalid calculation columns')
+    cells = {column_name(i)+'1': {'value': field} for i, field in enumerate(names, 1)}
+    sheet = args.result_sheet or ('差异复核清单' if args.from_differences else '统计结果')
+    book = Workbook.create({'sheets': [dict(name=sheet, cells=cells)]})
+    notice = apply_notice(book, normalize_options(args.ai_notice, None))
+    part = book.sheets[sheet]
+    before, after = book.parts[part].split(b'</sheetData>')
+    buf = io.BytesIO()
+    digest = hashlib.sha256(before)
+    membership = warnings = 0
+    report = Report()
+    with workspace() as db, zipfile.ZipFile(buf, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        db.execute('CREATE TABLE seen (identity BLOB PRIMARY KEY) WITHOUT ROWID')
+        for path, data in book.parts.items():
+            if path != part:
+                archive.writestr(path, data)
+        with archive.open(part, 'w') as out:
+            out.write(before)
+            for row, group in enumerate(chain([first], records), 2):
+                identity = group['physical_id'] if summary['schema_version'] == LEDGER_RESULT and summary['group_count'] else group['key']
+                identity = json.dumps(identity, sort_keys=True).encode()
+                if not db.execute('INSERT OR IGNORE INTO seen VALUES (?)', (identity,)).rowcount:
+                    raise ValueError('Duplicate group key')
+                data = _page_cells(group, keys, metrics, row, report)
+                membership += group['row_count']
+                warnings += len(report.warnings)
+                report.warnings.clear()
+                digest.update(data)
+                out.write(data)
+                if buf.tell() > 64*1024**2:
+                    raise ValueError('Compressed workbook exceeds 64 MiB')
+            tail = b'</sheetData>'+after
+            digest.update(tail)
+            out.write(tail)
+    if args.from_differences:
+        if membership != max(1, summary['group_count']):
+            raise ValueError('Difference row count mismatch')
+    elif membership > summary['matched_rows'] or (summary['reconciliation']['groups_checked'] == summary['group_count'] and membership != summary['matched_rows']):
+        raise ValueError('Group membership mismatch')
+    with zipfile.ZipFile(buf) as archive, archive.open(part) as source:
+        check = hashlib.sha256()
+        for chunk in iter(lambda: source.read(65536), b''):
+            check.update(chunk)
+        if check.digest() != digest.digest() or any(
+                archive.read(path) != data for path, data in book.parts.items() if path != part):
+            raise ValueError('Calculation serialization mismatch')
+    return buf.getvalue(), notice, warnings
+
+
+def _publish_pages(args, name, output):
+    from tabular_pages import verified_pages
+    from xlsx_delivery import unused_output, publish_output_bytes, finish_delivery
+    if (not output.lower().endswith('.xlsx') or args.edit or args.pivot_result or args.metric_scale
+            or args.metric_unit or args.ai_notice_cell or not args.ai_notice):
+        raise ValueError('Paged results require a new unscaled XLSX and --ai-notice')
+    unused_output(output, [name])
+    with verified_pages(name, args.expected_sha256) as (summary, stream):
+        (payload, notice, warnings), regions = _page_payload(stream, summary, args)
+    result = publish_output_bytes(output, payload)
+    result.update(status='success', output=output, verification='written_package_passed', sha256=result['published_sha256'],
+                  task_status='no_intermediates', business_content_verified=True, ai_notice=notice,
+                  content_summary=dict(source_data_rows=summary['group_count'], matched_rows=summary['matched_rows']),
+                  et_transfer=dict(group_count=summary['group_count'], exact_text_metrics=warnings, verified_regions=regions,
+                                   sha256=args.expected_sha256, result_layout='groups'))
+    if args.from_differences:
+        result['et_transfer'].update(result_layout='differences', review_required=True, safe_for_automatic_handoff=False)
+    return finish_delivery(result, output, [name])
+
+
 def publish_groups(args):
     """Publish a digest-bound groups result through the verified native writer."""
     from decimal import localcontext
     from types import SimpleNamespace
-    from tabular_result_input import RESULT_SCHEMA, bare_name, unique_object
+    from tabular_result_input import RESULT_SCHEMA, bare_name, require_handoff, unique_object
     from xlsx_delivery import unused_output
     from xlsx_et_create import publish_values
     from xlsx_workflow_runtime import snapshot
 
     name = bare_name(args.from_compute)
     output = bare_name(args.output)
+    if name.endswith('.jsonl'):
+        return _publish_pages(args, name, output)
     if not output.lower().endswith('.xlsx') or not name.lower().endswith('.json'):
         raise ValueError('Use a calculation JSON and a new XLSX filename')
     unused_output(output, [name])
@@ -401,6 +658,7 @@ def publish_groups(args):
     if (not isinstance(result, dict) or result.get('schema_version') != RESULT_SCHEMA or result.get('status') != 'ok'
             or result.get('partial') is not False or result.get('truncated') or result.get('has_more')):
         raise ValueError('Expected complete calculation data')
+    require_handoff(result)
     sources = result.get('sources')
     if not isinstance(sources, dict) or not sources or any(not isinstance(s, dict) or s.get('status') != 'ok'
                                                         or s.get('formula_caches_used') for s in sources.values()):

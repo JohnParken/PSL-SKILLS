@@ -43,6 +43,21 @@ def bare_name(name):
     return name
 
 
+def require_handoff(result):
+    """Block review-only results, including earlier v1 results with nested flags."""
+    checks = result.get('reconciliation', {})
+    quality = result.get('business_quality', {})
+    if (not isinstance(checks, dict) or not isinstance(quality, dict)
+            or result.get('safe_for_automatic_handoff', True) is not True
+            or result.get('review_required', False) is not False or result.get('review_reasons')
+            or checks.get('status', 'balanced') != 'balanced'
+            or checks.get('review_required', False) is not False
+            or quality.get('review_required', False) is not False
+            or any(quality.get(key) for key in ('key_blank_rows', 'key_unknown_rows', 'required_blank_rows',
+                                               'required_unknown_rows', 'filter_unknown_rows', 'group_unknown_rows'))):
+        raise ValueError('Business review required before automatic handoff. Check the source fields and recompute')
+
+
 def load_result(filename, expected_sha256):
     """Read and validate a complete handoff before planning document changes."""
     if not isinstance(expected_sha256, str) or not re.fullmatch('[a-f0-9]{64}', expected_sha256):
@@ -81,6 +96,7 @@ def load_result(filename, expected_sha256):
         raise ValueError(f'Calculation result status is {label}. Obtain an ok compute result before filling')
     if result.get('partial', False) is not False:
         raise ValueError('Calculation result partial must be false when supplied. Use the original compute result JSON')
+    require_handoff(result)
     names, records = result.get('key_fields'), result.get('by_key')
     if (not isinstance(names, list) or not 1 <= len(names) <= 16
             or not all(isinstance(name, str) and name for name in names)

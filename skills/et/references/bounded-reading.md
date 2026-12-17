@@ -23,7 +23,22 @@
 
 ## 默认有界内容页
 
-裸 `et_cli.py run input.et` 或 `read_et.py input.et` 默认返回 `et_content_page_v1`（`projection_revision=4`）最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
+
+普通内容页中，formula_meta.check 给出独立十进制核对值，普通读取不重算工作簿，待核公式的 formula_meta.trust 标明等级及深度或原因，formula_levels 按表汇总。matched 表示核对相符，mismatch 表示缓存冲突，candidate 表示缺缓存候选。calculated 不替换 v。财务显示不替换保存值。没有核对证据时禁止推断。
+
+查公式链或异常位置，用下方统计入口的 `compute --trust 原件.et --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
+
+compute 在 sources 的 types 中可声明 `{"统计期":{"type":"date","period_start":true},"净额":{"type":"decimal","allow_thousands":true,"allow_parentheses":true},"执行率":{"type":"decimal","allow_percent":true},"机构代码":"text"}`。按季分组使用 date_buckets 的 quarter。文本编号保留前导零，金额和比例按各自原单位统计。
+
+OOXML 普通读取可在 formula_meta.group 查看共享公式的来源、范围或数组公式的起点。derived_text 仅为简单引用的推导，不能替代保存公式、缓存值或重算结果。有隐藏行列时不推导。默认包含隐藏数据。filter_info 记录已保存的筛选证据，不重新执行筛选，也不推断隐藏原因。
+
+区域识别和批量统计可沿嵌套合并表头保留完整列路径。统计前核对候选表头、首条明细及汇总行。BIFF5 明确声明代码页 54936 时按 GB18030 严格解码。BIFF8 普通共享字符串损坏时，只有边界明确才保留后续索引。
+
+普通读取将支持的数字格式解释放在 ni 中。v 保留保存值，ni.iv 给出解释值，ni.dt 在显示有差异时给出显示文本。年月格式如 yyyy年m月 仅显示年月，保留序列对应的实际日期。明确的带前缀补零编号如 "京-"0000 可显示为京-0042。旧缓存和游标请从首页重新读取。
+
+普通读取与统计预览对 OOXML 单元格文字执行单次转义解码，保留受保护的字面文本。compute --probe 可根据嵌套横向合并识别多层表头候选。核对完整列路径、首条明细和统计范围后再计算。
+
+裸 `et_cli.py run input.et` 或 `read_et.py input.et` 默认返回 `et_content_page_v1`（`projection_revision=8`）最多 100 条内容记录，32768 字符与 32768 UTF-8 字节双预算，均含 JSON 末尾换行。保留 content 投影的源状态、诊断、缺口和缓存风险；`source_schema_version=et_content_v1`，`original_schema_version` 为原解析 schema。它不是原工作簿 schema，也不等于客户端渲染结果；可用 `--range`（配合 `--sheet`）、`--visible-only`、`--search` 或 `--cell-items`（回退逐格记录）。
 
 `sheets` 每页给出全工作簿概况，`stored_cells` 为非压缩格数加显式 blank 数量；`returned_cell_records` 是完整内容投影中的非压缩格记录数，不是当前页条数；`stored_blank_cells` 为压缩 blank 数量；当存在非空单元时附带 `non_blank_range` 便于确定区域。首屏还包含 `value_read_summary`（`cell_values_complete`、`metadata_only_partial`、`formula_cells`、`missing_formula_caches`、`error_formula_caches`、`chart_gaps`、`non_worksheet_sheets`），用于区分纯元数据/格式差异与真实内容或公式缓存缺口。首屏 `content_scope` 仅保留 `not_rendered` 及 `formula_cache_freshness`，续页省略。静态范围说明见本节，完整 `content_scope` 与 `output_projection` 仍在 `--all-content`；内容页不再回传英文 `continuation`。续页（`start > 0`）省略首屏 `value_read_summary` 及 `sheets[]` 中零计数键。`scope` 决定本次实际分页内容，`total_items/start/returned_items` 的单位是内容记录，不是单元格数。
 

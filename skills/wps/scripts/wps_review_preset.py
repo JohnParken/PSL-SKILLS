@@ -188,7 +188,7 @@ class OfficialPreset:
         self.emit('sections.orientation', orientation, 'portrait',
                   ok=None if orientation is None else orientation == 'portrait', section_index=index)
 
-    def _paragraph_format(self, role, values, *, align, first_line, zero_sides, location, spacing=True):
+    def _paragraph_format(self, role, values, *, align, first_line, zero_sides, location, spacing=True, message=None):
         checks = []
         alignment = values.get('alignment')
         if alignment in ('logical_left', 'logical_right') and values.get('right_to_left'):
@@ -213,9 +213,10 @@ class OfficialPreset:
             value, auto = values.get(key), values.get(f'{key}_auto')
             checks.append((key, {'spacing': value, 'auto': auto}, {'pt': 0, 'auto': False},
                            False if auto else _measure_matches(value, pt=0)))
-        return [self.emit(f'{role}.{key}', actual, expected, ok=ok, **location) for key, actual, expected, ok in checks]
+        return [self.emit(f'{role}.{key}', actual, expected, ok=ok, message=message, **location)
+                for key, actual, expected, ok in checks]
 
-    def _characters(self, role, formats, font, size, bold, location):
+    def _characters(self, role, formats, font, size, bold, location, *, message=None):
         checks = []
         for key, expected in (('font_east_asian', font), ('font_ascii', LATIN), ('size', size), ('bold', bold)):
             if expected is None:
@@ -234,7 +235,7 @@ class OfficialPreset:
                 if match is False and value not in offending and len(offending) < 4:
                     offending.append(value)
             ok = False if offending else None if not results or None in results else True
-            checks.append(self.emit(f'{role}.{key}', offending or None, expected, ok=ok, **location))
+            checks.append(self.emit(f'{role}.{key}', offending or None, expected, ok=ok, message=message, **location))
         return checks
 
     def _style_role(self, paragraph):
@@ -249,10 +250,10 @@ class OfficialPreset:
                 return TITLE_NAMES[key], 'named_style'
         return None, None
 
-    def _heading_level(self, paragraph, values):
+    def _heading_level(self, paragraph):
         if not paragraph['verified_papx']:
             return None
-        level = values['outline_level']
+        level = paragraph['format']['outline_level']['value']
         if level < 9:
             return level
         style = self.styles.get(paragraph['paragraph_style']['istd'], {})
@@ -372,7 +373,7 @@ class OfficialPreset:
             self.first_content_seen = True
             return
         role, basis = self._style_role(paragraph) if values else (None, None)
-        level = self._heading_level(paragraph, values)
+        level = self._heading_level(paragraph)
         title_candidate = (flow == 'text' and level is None and values.get('alignment') == 'center'
                            and formats and all(_close(_pt(item.get('size')), 18) for item in formats))
         if role is None and title_candidate:
@@ -417,11 +418,15 @@ class OfficialPreset:
             self.tail.append(('other', None))
         if level is not None:
             self.outline.append((section, index, index, level))
-            location['outline_level'] = level
-            checks = self._paragraph_format('headings', values, align=LEFT_ALIGN, first_line=0, zero_sides=True, location=location)
+            heading_level = level + 1
+            heading_role = f'heading_{heading_level}'
+            location.update(role=heading_role, heading_level=heading_level, outline_level=level)
+            message = f'Checked as {heading_role} (level {heading_level}; 0-based outline_level={level}).'
+            checks = self._paragraph_format('headings', values, align=LEFT_ALIGN, first_line=0,
+                                            zero_sides=True, location=location, message=message)
             font = HEADING_FONTS[level] if level < len(HEADING_FONTS) else BODY_FONT
-            checks += self._characters('headings', formats, font, 16, False, location)
-            self._role_total(f'heading_{level + 1}', checks)
+            checks += self._characters('headings', formats, font, 16, False, location, message=message)
+            self._role_total(heading_role, checks)
         elif not values:
             self.emit('body.role', None, 'resolved paragraph role', ok=None, **location)
             self._role_total('unclassified', [None])
@@ -446,8 +451,14 @@ class OfficialPreset:
             if level is None and stored.get('alignment') != 'qj':
                 continue
             heading = type(level) is int and 0 <= level < 9
+            location = {'paragraphs': [index, index]}
+            message = None
             if heading:
                 self.outline.append((1, index, index, level))
+                heading_level = level + 1
+                heading_role = f'heading_{heading_level}'
+                location.update(role=heading_role, heading_level=heading_level, outline_level=level)
+                message = f'Checked as {heading_role} (level {heading_level}; 0-based outline_level={level}).'
             values = {field: _twips(stored[key]) for key, field in
                       (('fi', 'first_line_indent'), ('li', 'indent_left'), ('ri', 'indent_right'),
                        ('sb', 'space_before'), ('sa', 'space_after')) if key in stored}
@@ -457,7 +468,7 @@ class OfficialPreset:
             values['alignment'] = RTF_ALIGN.get(stored.get('alignment'))
             self._paragraph_format('headings' if heading else 'body', values,
                                    align=LEFT_ALIGN if heading else JUSTIFY, first_line=0 if heading else 2,
-                                   zero_sides=heading, location={'paragraphs': [index, index]})
+                                   zero_sides=heading, location=location, message=message)
         for field, rule in (('revision_control_count', 'risks.revision_visibility'), ('hidden_control_count', 'risks.hidden_content')):
             if legacy.get(field):
                 self.emit(rule, {field: legacy[field]}, {field: 0}, ok=False, severity='warning',

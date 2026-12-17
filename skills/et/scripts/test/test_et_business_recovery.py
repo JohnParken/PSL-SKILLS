@@ -160,8 +160,9 @@ class BusinessRecoveryTests(unittest.TestCase):
         self.assertEqual(check_selection(result, sheet, (1, 3, 1, 3))['status'], 'complete')
         self.assertEqual(check_selection(result, sheet, (1, 2, 1, 2))['affected_cell_examples'], ['B1'])
 
-    def test_second_defect_preserves_prefix_and_blocks_complete_totals(self):
+    def test_over_limit_defects_preserve_prefix_and_block_complete_totals(self):
         damaged = '<c r="A1"><v>7</v></c><c r="B1"><v>1\x01</v></c><c r="C1"><v>2\x02</v></c>'
+        damaged += ''.join(f'<c r="{col}1"><v>3\x01</v></c>' for col in 'DEFGHIJ')
         result = read_bytes(package(cells=damaged))
         self.assertTrue(result['omissions_affect_cell_values'])
         self.assertEqual(result['sheets'][0]['cells']['A1']['value'], 7)

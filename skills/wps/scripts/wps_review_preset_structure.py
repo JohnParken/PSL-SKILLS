@@ -534,7 +534,11 @@ def _outline_check(outline):
             if level > previous_level + 1:
                 jumps += 1
                 if len(examples) < MAX_EVIDENCE:
-                    examples.append({'paragraphs': [previous_end, start], 'levels': [previous_level, level]})
+                    examples.append({
+                        'paragraphs': [previous_end, start],
+                        'levels': [previous_level, level],
+                        'heading_levels': [previous_level + 1, level + 1],
+                    })
         previous_by_section[section] = (end, level)
     return {'rule_id': 'numbering.outline_level_jump',
             'actual': {'jumps': jumps, 'examples': examples},

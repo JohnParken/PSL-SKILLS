@@ -30,6 +30,14 @@ COMMON_END = 0x000A
 SHEET_TYPE_NAMES = {1: 'macro', 2: 'chart', 6: 'vba', 0: 'worksheet'}
 
 
+def _sumifs_placeholder(payload):
+    """Only recognize a hidden global #NAME? placeholder, never ordinary macros or user names."""
+    name = '_xlfn.SUMIFS'
+    header = struct.pack('<HBBH', 1, 0, len(name), 2) + bytes(8)
+    return any(payload == header + bytes([flag]) + name.encode(encoding) + b'\x1c\x1d'
+               for flag, encoding in enumerate(('ascii', 'utf-16le')))
+
+
 class GlobalSubstreamMixin:
     """Global-substream parsing methods mixed into ``wps_biff8.Reader``.
 
@@ -39,6 +47,9 @@ class GlobalSubstreamMixin:
 
     def _init_global_counters(self):
         """Initialize per-reader budgets; never share mutable parse state."""
+        self.extension_names = set()
+        self.name_ordinal = 0
+        self.invalid_sst_indices = set()
         self.metadata_bytes = 0
         self.dxf_property_count = 0
         self.dxf_record_count = 0
@@ -123,6 +134,9 @@ class GlobalSubstreamMixin:
                     index, _ = self._read_links(record, index, links)
                     continue
                 if kind == 0x0018:
+                    self.name_ordinal += 1
+                    if self.name_ordinal <= 4096 and _sumifs_placeholder(payload):
+                        self.extension_names.add(self.name_ordinal)
                     index = self._read_defined_name(
                         record, payload, index, internal_refs, len(bounds),
                         print_areas, safe_name_keys, safe_name_sheets,
@@ -436,6 +450,16 @@ class GlobalSubstreamMixin:
             unique = max(0, unique)
         if unique > self.limits['max_shared_strings']:
             raise ResourceLimitError('SST unique string count budget exceeded')
+        book = getattr(self.cell_window, 'book', None)
+        if book and book.biff_sst and book.biff_sst[0] is self.records and book.biff_sst[1] == offset:
+            _, _, values, cursor, retained = book.biff_sst
+            self.strings.extend(values)
+            self.cell_window.retained += retained
+            book.stats['string_hits'] += retained
+            return cursor, seen_sst
+        if book:
+            book.stats['string_scans'] += 1
+        reusable = bool(book and 0 <= unique <= min(total, 65536) and not self.strings)
         strings = self.continued_strings(self.records, index - 1, 8)
         parsed = 0
         while parsed < unique:
@@ -453,6 +477,7 @@ class GlobalSubstreamMixin:
                 rich = strings.last_rich
                 phonetic = strings.last_phonetic
             except ResourceLimitError:
+                reusable = False
                 strings.index, strings.position = saved
                 # Rich/phonetic bytes are metadata; keep the readable text and
                 # advance past the unretained run/phonetic payloads.
@@ -466,6 +491,13 @@ class GlobalSubstreamMixin:
                                        retain_metadata=False,
                                        sst_compatibility=True)
                 rich = phonetic = None
+            if strings.last_sst_anomalies or rich is not None or phonetic is not None:
+                reusable = False
+            sst_index = len(self.strings)
+            if strings.last_text_invalid:
+                self.invalid_sst_indices.add(sst_index)
+                self.value_gaps.note('shared_string_text_unavailable',
+                                     sst_index=sst_index)
             for anomaly in strings.last_sst_anomalies:
                 if anomaly.get('code') == 'sst_invalid_format_runs_ignored':
                     event = self.grouped_issue(('sst_invalid_format_runs_ignored',), {
@@ -482,12 +514,30 @@ class GlobalSubstreamMixin:
                                    'retained.'})
                     if event is not None:
                         event['count'] += 1
+                elif anomaly.get('code') == 'sst_invalid_utf16_text':
+                    self.issue({**anomaly, **strings.last_string_location,
+                                'sst_index': sst_index,
+                                'cell_value_impact': 'unresolved_if_referenced',
+                                'message': 'Malformed UTF-16 in an SST entry; '
+                                           'its declared text boundary was '
+                                           'consumed, its original index is '
+                                           'unavailable, and later entries '
+                                           'were parsed.'})
                 else:
                     self.issue({**anomaly, **strings.last_string_location,
-                                'sst_index': len(self.strings),
+                                'sst_index': sst_index,
                                 'message': 'Noncanonical SST header recovered with '
                                            'unchanged text/metadata lengths; no '
                                            'encoding or value was guessed.'})
+            # Keep original SST numbering and validate every continuation and metadata budget.
+            if self.cell_window is not None:
+                if getattr(self.cell_window, 'note_shared', None):
+                    self.cell_window.note_shared(sst_index, value)
+                if value is not None and (rich or phonetic or
+                                          self.cell_window.wanted[sst_index]):
+                    self.cell_window.retained += 1
+                else:
+                    value = None
             self.strings.append(value)
             parsed += 1
             if rich is not None:
@@ -502,6 +552,7 @@ class GlobalSubstreamMixin:
         try:
             end_index = strings.finish()
         except ValueError as exc:
+            reusable = False
             self.issue({'code': 'sst_trailing_bytes_retained',
                         'record_offset': offset,
                         'message': 'Unparsed shared-string tail retained raw: '
@@ -522,6 +573,9 @@ class GlobalSubstreamMixin:
                                 code='sst_extra_continue_retained',
                                 may_affect_cell_values=True)
             cursor += 1
+        # Only reuse a complete, clean, plain-text projection on identical frames.
+        if reusable and cursor == end_index and sum(len(text) for text in self.strings if text is not None) <= 2097152:
+            book.biff_sst = (self.records, offset, tuple(self.strings), cursor, self.cell_window.retained)
         return cursor, seen_sst
 
     def _read_dxf(self, record, payload):

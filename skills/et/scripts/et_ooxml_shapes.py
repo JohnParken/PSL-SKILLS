@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Bounded extraction of saved spreadsheet DrawingML shape text."""
 
+from tabular_drawing import table_rows, walk_shapes
 from wps_biff8_headers import column_name
 from wps_ooxml import split_tag
 
@@ -29,30 +30,6 @@ def _is(node, name, namespaces):
 
 def _children(node, name, namespaces):
     return [child for child in node if _is(child, name, namespaces)]
-
-
-def _hidden(node):
-    """Check only this object's nonvisual properties, not descendant shapes."""
-    for properties in _children(node, 'nvSpPr', DRAW_NS):
-        for child in properties:
-            if _is(child, 'cNvPr', DRAW_NS):
-                if child.get('hidden', '').lower() in ('1', 'true'):
-                    return True
-    for properties in _children(node, 'nvGrpSpPr', DRAW_NS):
-        for child in properties:
-            if _is(child, 'cNvPr', DRAW_NS):
-                if child.get('hidden', '').lower() in ('1', 'true'):
-                    return True
-    return False
-
-
-def _walk_shapes(container, parent_hidden=False):
-    """Yield only supported shape nodes and propagate hidden group state."""
-    for child in container:
-        if _is(child, 'sp', DRAW_NS):
-            yield child, parent_hidden or _hidden(child)
-        elif _is(child, 'grpSp', DRAW_NS):
-            yield from _walk_shapes(child, parent_hidden or _hidden(child))
 
 
 def _identifier(shape):
@@ -222,7 +199,36 @@ class ShapeContent:
             return results
         cell = None
         anchor_checked = False
-        for shape, hidden in _walk_shapes(anchor):
+        def issue(code):
+            self._issue(code, sheet, part)
+
+        for shape, hidden, groups in walk_shapes(anchor, DRAW_NS, issue):
+            if _is(shape, 'graphicFrame', DRAW_NS):
+                for number, text in table_rows(shape, TEXT_NS, issue):
+                    if hidden:
+                        issue('hidden_drawing_text_omitted')
+                        break
+                    if not anchor_checked:
+                        cell = self._anchor_cell(anchor, sheet, part)
+                        anchor_checked = True
+                    self.objects += 1
+                    if self.objects > MAX_TEXT_BOXES or self.total_text + len(text) > MAX_TOTAL_TEXT_CHARS:
+                        self.total_limit_reached = True
+                        issue('drawing_table_limit')
+                        return results
+                    item = dict(shape_table_row=number, text=text[:MAX_TEXT_BOX_CHARS], source={'part': part})
+                    self.total_text += len(item['text'])
+                    if len(text) > MAX_TEXT_BOX_CHARS:
+                        item['text_truncated'] = True
+                        issue('drawing_table_limit')
+                    if groups:
+                        item['group_path'] = list(groups)
+                    if cell:
+                        item['anchor_cell'] = cell
+                    results.append(item)
+                continue
+            if not _is(shape, 'sp', DRAW_NS):
+                continue
             bodies = _children(shape, 'txBody', DRAW_NS)
             if not bodies:
                 continue
@@ -266,6 +272,8 @@ class ShapeContent:
                 break
             self.total_text += len(text)
             item = {'text': text, 'source': {'part': part}}
+            if groups:
+                item['group_path'] = list(groups)
             if state['text_truncated']:
                 item['text_truncated'] = True
             if object_id is not None:

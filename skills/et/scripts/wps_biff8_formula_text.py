@@ -7,8 +7,8 @@ from wps_biff8_headers import column_name
 
 
 BINARY = dict(zip(range(0x03, 0x0F), ('+', '-', '*', '/', '^', '&', '<', '<=', '=', '>=', '>', '<>')))
-FIXED_FUNCTIONS = {24: ('ABS', 1), 27: ('ROUND', 2), 34: ('TRUE', 0), 35: ('FALSE', 0)}
-VARIABLE_FUNCTIONS = {0: 'COUNT', 4: 'SUM', 5: 'AVERAGE', 6: 'MIN', 7: 'MAX', 169: 'COUNTA'}
+FIXED_FUNCTIONS = {65: ('DATE', 3), 24: ('ABS', 1), 27: ('ROUND', 2), 34: ('TRUE', 0), 35: ('FALSE', 0)}
+VARIABLE_FUNCTIONS = {0: 'COUNT', 4: 'SUM', 5: 'AVERAGE', 6: 'MIN', 7: 'MAX', 169: 'COUNTA', 212: 'ROUNDUP', 213: 'ROUNDDOWN', 344: 'SUBTOTAL', 345: 'SUMIF'}
 
 
 def numeric_constant(tokens):
@@ -64,7 +64,7 @@ def _call(stack, name, count):
     return f'{name}({",".join(args)})'
 
 
-def _expression(tokens):
+def _expression(tokens, extension=False):
     stack = []
     index = 0
     while index < len(tokens):
@@ -104,7 +104,12 @@ def _expression(tokens):
             count, function = struct.unpack_from('<BH', tokens, index)
             if not 1 <= count <= 30 and not (count == 0 and function in (0, 169)):
                 return None
-            value = _call(stack, VARIABLE_FUNCTIONS[function], count)
+            if extension and function == 255 and index+3 == len(tokens):
+                if not 4 <= count <= 18 or count % 2:
+                    return None
+                value = _call(stack, 'SUMIFS', count-1)
+            else:
+                value = _call(stack, VARIABLE_FUNCTIONS[function], count)
             index += 3
         elif code == 0x24:
             value = _cell(*struct.unpack_from('<2H', tokens, index))
@@ -123,12 +128,17 @@ def _expression(tokens):
     return '=' + stack[0] if len(stack) == 1 else None
 
 
-def formula_text_fields(tokens, ancillary):
+def formula_text_fields(tokens, ancillary, extensions=()):
     """Return display-only text for fully transcribed standalone formulas."""
     if ancillary or len(tokens) > 512:
         return {}
     try:
-        text = _expression(tokens)
+        extension = (len(tokens) >= 9 and tokens[0] in (0x23, 0x43, 0x63)
+                     and struct.unpack_from('<I', tokens, 1)[0] in extensions
+                     and tokens[-4] in (0x22, 0x42, 0x62) and tokens[-2:] == b'\xff\x00')
+        text = _expression(tokens[5:] if extension else tokens, extension)
+        if extension and not (text and text.startswith('=SUMIFS(')):
+            return {}
     except (IndexError, KeyError, ValueError, struct.error):
         return {}
     return {'formula_text': text} if text is not None else {}

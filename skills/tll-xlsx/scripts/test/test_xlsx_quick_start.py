@@ -428,7 +428,7 @@ class QuickStartTests(xlsx_quick_cases.QuickCasesMixin, unittest.TestCase):
         self.assertEqual(read.returncode, 0, read.stderr)
         data = json.loads(read.stdout)
         self.assertEqual(data['schema_version'], 'tl_xlsx_content_page_v1')
-        self.assertEqual(data['projection_revision'], 10)
+        self.assertEqual(data['projection_revision'], 16)
         self.assertEqual(data['scope']['cell_layout'], 'rows')
         self.assertEqual(data['sheets'][0]['name'], '清单')
         rows = {item['row']: item['cells'] for item in data['items'] if item['kind'] == 'row'}

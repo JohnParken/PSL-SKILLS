@@ -178,7 +178,10 @@ def _handle_read(args, parser, core, cache):
     else:
         try:
             content = existing[1] if existing else extract_workbook_content(data, args.input, visible_only=args.visible_only)
-        except (ValueError, IndexError, KeyError, ET.ParseError, InvalidOperation) as exc:
+        except (ValueError, IndexError, KeyError, ET.ParseError, InvalidOperation, OverflowError) as exc:
+            # The CLI and imported reader can load the same exception class under different module names.
+            if isinstance(exc, core.UnsupportedInputError) or type(exc).__name__ == 'UnsupportedInputError':
+                raise
             if (args.summary and 'DTD/entity' not in str(exc) and 'Merged cell area exceeds' not in str(exc)
                     and 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)):
                 from xlsx_scope import recover_directory
@@ -188,6 +191,10 @@ def _handle_read(args, parser, core, cache):
                     and 'Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)):
                 from xlsx_scope import recover_content
                 content = recover_content(data, args.input, args.sheet, args.cell_range)
+            elif (not (args.visible_only or args.cell_range or args.all_content or caching)
+                  and not any(reason in str(exc) for reason in ('DTD/entity', 'exceeds', 'Too many cells', 'limit', 'Unsupported input'))):
+                from xlsx_scope import recover_workbook
+                content = recover_workbook(data, args.input, args.sheet)
             elif ('Too many cells' not in str(exc) and 'exceeds cell limit' not in str(exc)) or args.all_content:
                 raise
             else:

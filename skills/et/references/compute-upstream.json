@@ -1,23 +1,23 @@
 {
   "schema_version": 1,
-  "source_skill_version": "20261217.1016.5971",
+  "source_skill_version": "20261218.0612.5995",
   "license": "Calculation source and copies share the repository source terms. No separate license is declared for these new internal modules. The copied cleanup runtime retains its existing source terms.",
   "files": {
     "tabular_compute.py": {
       "source": "skills/tll-xlsx/scripts/tabular_compute.py",
-      "sha256": "22919bd9d19285a752fd6433a494c63da4865e98b0a9edc0495b1627514694b2"
+      "sha256": "75f5800f6d41720c0af256a68d5ba840153531c4abd158bf0bb12f487b793686"
     },
     "tabular_compute_query.py": {
       "source": "skills/tll-xlsx/scripts/tabular_compute_query.py",
-      "sha256": "7a6db26f5f301b40370905527513c1672e7090bf079c78fb5f5426de4fc0efdd"
+      "sha256": "77d92b2f739f924554484b2b321f82482a997da978da0829912ce102da95e9bc"
     },
     "tabular_compute_result.py": {
       "source": "skills/tll-xlsx/scripts/tabular_compute_result.py",
-      "sha256": "9e45928be16a08bc68e6e73eac2b62fd74ea79d9a725750054676881574635e6"
+      "sha256": "c294a65c5a126ff7eaf403eeac045f26d6efaf073aae1ff0d0905f161fa18165"
     },
     "tabular_result_input.py": {
       "source": "skills/tll-xlsx/scripts/tabular_result_input.py",
-      "sha256": "a5c0289e621c66ef81bdfa8a80214a9f9b87edb61dcadaec3a164839a0caee30"
+      "sha256": "c981c46ccac310a4741d622003a0858934730fc2a91966f275037fc9d9132135"
     },
     "controlled_cleanup.py": {
       "source": "skills/tll-xlsx/scripts/_artifact_runtime/controlled_cleanup.py",
@@ -25,19 +25,111 @@
     },
     "tabular_quality.py": {
       "source": "skills/tll-xlsx/scripts/tabular_quality.py",
-      "sha256": "216e6e10bd01abf622a2d373beda9f6c00ecc4157ddd0e7d50c1dd08495d7eef"
+      "sha256": "a358633c032f748f2fead4f7e8e504804ff393de9e399250ccea8e6e2c602474"
     },
     "tabular_stream.py": {
       "source": "skills/tll-xlsx/scripts/tabular_stream.py",
-      "sha256": "0b297a0de590ae833147a774e492aea02829a710ebd264eb3d8c1fd24b1d3b37"
+      "sha256": "8045aea3f83b076cbe965ecc5da3213eca5d9489381da8e7a744f63b3e8649a2"
     },
     "tabular_package.py": {
       "source": "skills/tll-xlsx/scripts/tabular_package.py",
-      "sha256": "c2c88bd82156998b417b9c6a7c637741015136c525f50a27cd27c5d30f9a8116"
+      "sha256": "8a7fb3a490fd769269cffe6039435dad2da39cfa833e0eff53810761dced9dad"
     },
     "tabular_sheet_rows.py": {
       "source": "skills/tll-xlsx/scripts/tabular_sheet_rows.py",
-      "sha256": "6831a14b3bac8e3eb37d8970af8ffa792ca6e186ef5e67f95b2f77f3154b56fd"
+      "sha256": "0f4a096bdd7bf7bc612637ca3097d5cf3fb09e5d8db8860e1695bedd41738b50"
+    },
+    "tabular_store.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_store.py",
+      "sha256": "6f74e91d3ad9eb3616aab679de3f94f437ba31226584ef4858a1d6eb74dcf4a5"
+    },
+    "tabular_pages.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_pages.py",
+      "sha256": "2d0df706221e092dbfc1e7764987913b84adb98705ba215b5a0c5b72224509f1"
+    },
+    "tabular_bulk.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_bulk.py",
+      "sha256": "77278ffa00f281864b35a7bc35271b44a2268d4e9e812131130f7f23e9713b7a"
+    },
+    "tabular_joins.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_joins.py",
+      "sha256": "896f443d5ec3e3e125052bfc36d1d75567ae7462949bad731eea0b22d3260885"
+    },
+    "tabular_differences.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_differences.py",
+      "sha256": "2340132745be50c321d1efe60ffd1886dde2cdd96d55d70808dba2c3237fb331"
+    },
+    "tabular_diff_index.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_diff_index.py",
+      "sha256": "0d745218eedba047469f20006b1d9c997a5f275c8cbe7a3ceaee1a511ecf5687"
+    },
+    "tabular_probe.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_probe.py",
+      "sha256": "d56787e350cc918ac85dfee8a42422ca3ca43bbca1e583c60708c56935d3a7ec"
+    },
+    "tabular_regions.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_regions.py",
+      "sha256": "25158c9dda16e5729c96a8d7ae4a51885eecf21df2eb277da83decffab582cc2"
+    },
+    "tabular_preview.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_preview.py",
+      "sha256": "8df836d707cd9b36017ce1a9b251c621216f636207f2027ac3ad204852329e05"
+    },
+    "tabular_batch.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_batch.py",
+      "sha256": "8b68df2c7b212b40f73215067d9a8b12113ec1ecedebe17f57056402cfa18ece"
+    },
+    "tabular_sumrefs.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_sumrefs.py",
+      "sha256": "aa9c0dbadcffdd2cc5965b792b0baefeb6a23a792144876dbb56c7acaed2614e"
+    },
+    "tabular_controls.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_controls.py",
+      "sha256": "6819c180ac0a76898ee303a0a10f17f5794fe0b68c130c6733b8d1ad432265a1"
+    },
+    "tabular_ledger.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_ledger.py",
+      "sha256": "36a3b8c33323345faac275d45e30d21805e41c234c1d1fb811a5fb94a9a2d6ed"
+    },
+    "tabular_criteria.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_criteria.py",
+      "sha256": "62053f06e819c80f65263dcfb2f5ae3a6d4ac419c08f39f348ad652806f08a69"
+    },
+    "tabular_keyindex.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_keyindex.py",
+      "sha256": "3d3291610ee3f0a890768bcd65b2b2e6edcc4e5ea71dc76dff8c7c15e8296772"
+    },
+    "tabular_formula.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_formula.py",
+      "sha256": "a21102cf7087293c2e2185379841ce8edd33d849f7cab6dcab5a8cb4811837fd"
+    },
+    "tabular_xml_isolation.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_xml_isolation.py",
+      "sha256": "3c2ec1b1c5275a6ad2d0b5766fdde1b22ae5457a611ad9cefbb45e598bd3c852"
+    },
+    "tabular_units.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_units.py",
+      "sha256": "7c93de7e9b24f219d5770edc37a7ec8ab26df024b9d552badb8762e7943be6c1"
+    },
+    "tabular_business.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_business.py",
+      "sha256": "f69e1cf46ba79c8074e053cba74d5f00bf15d2ed1123aa1df44a6fff6d52bea0"
+    },
+    "tabular_period.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_period.py",
+      "sha256": "0842976b547a6b50eb81bf26b04b6dd1cb48677fb5a0c1386fcdcc6dbfca1c39"
+    },
+    "tabular_context.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_context.py",
+      "sha256": "3c2da64ac484fa9ecc5a4c59f2897211de2f729b32a66e77124857aca0fa4887"
+    },
+    "tabular_drawing.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_drawing.py",
+      "sha256": "a03543f511d61b032044b52c4c9ba4f38b53acaa121e41be7d4971e1c89e4623"
+    },
+    "tabular_guidance.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_guidance.py",
+      "sha256": "b89def022cc20b8bcf1d7ebac9a401d74f31793c556b902f618190e898c2acd2"
     }
   }
 }

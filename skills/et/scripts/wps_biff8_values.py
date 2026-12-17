@@ -61,6 +61,7 @@ class ContinuedStrings:
         self.last_sst_anomalies = []
         self.last_rich = None
         self.last_phonetic = None
+        self.last_text_invalid = False
         payload = self.records[self.index][2]
         if self.position == len(payload):
             self.advance()
@@ -119,6 +120,7 @@ class ContinuedStrings:
         budget = self.metadata_limit if metadata_budget is None else metadata_budget
         if retain_metadata and metadata_size > min(self.metadata_limit, budget):
             raise ResourceLimitError('Rich/phonetic string metadata budget exceeded before read')
+        text_record = self.index
         character_flag = flag & 1
         remaining = count
         units = bytearray()
@@ -148,7 +150,19 @@ class ContinuedStrings:
         try:
             value = units.decode('utf-16le')
         except UnicodeDecodeError as exc:
-            raise ValueError('Malformed UTF-16 string across Continue records') from exc
+            # A corrupt rich string needs an independent record boundary at its runs.
+            anchored_runs = (flag == 9 and run_count and self.position == len(payload)
+                             and self.index+1 < len(self.records) and len(self.records[self.index+1][2]) >= run_count*4)
+            if sst_compatibility and self.index == text_record and (flag == 1 or anchored_runs):
+                self.last_text_invalid = True
+                self.last_sst_anomalies.append({
+                    'code': 'sst_invalid_utf16_text',
+                    'character_units': count,
+                })
+                value = None
+            else:
+                raise ValueError(
+                    'Malformed UTF-16 string across Continue records') from exc
         if run_count and not retain_metadata:
             self._skip_bytes(run_count * 4)
         elif run_count:

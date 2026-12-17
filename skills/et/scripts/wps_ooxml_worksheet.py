@@ -10,7 +10,7 @@ from decimal import Decimal
 import re
 
 from et_duplicates import store_cell
-from et_xml_recovery import Repair, repair_xml, validate_repair
+from et_xml_recovery import Repair, ReparseBudget, repair_xml, validate_repair
 from wps_ooxml import (
     TRANSITIONAL_REL, STRICT_REL, fromstring, is_security_error, read_part,
     split_tag,
@@ -206,6 +206,7 @@ class SheetContext:
         self.total_cells = 0
         self.missing_caches = {}
         self.lost_cell = None
+        self.lost_cells = ()
         self.uncertain = False
 
     @property
@@ -265,7 +266,7 @@ def parse_cell(context, node, ref):
     sst_index = None
     text_encoding = None
     text_truncated = False
-    if ref == context.lost_cell:
+    if ref == context.lost_cell or ref in context.lost_cells:
         if formula is None:
             return None
         return _formula_without_value(context, node, ref, formula)
@@ -423,6 +424,7 @@ def parse_typed_value(context, cell_type, raw, ref):
     report = context.report
     sheet = context.sheet_name
     if cell_type == 'b':
+        raw = raw.strip(' \t\r\n')
         if raw in ('0', '1', 'false', 'true'):
             return 'boolean', raw in ('1', 'true'), False
         report.add('boolean_cell_value_not_interpreted', sheet=sheet, cell=ref)
@@ -676,21 +678,36 @@ def read_worksheet(context):
                    part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
         return None
     repair = None
+    reparse_budget = ReparseBudget()
     try:
         parse_rows = prepare_worksheet(raw, budget=context.budget)
     except ValueError as exc:
         if is_security_error(exc) or _is_xml_resource_limit(exc):
             raise
-        repaired = recovery_bytes(raw, exc)
-        repair = Repair(repaired, 'xml_lxml_recovery') if repaired is not None else repair_xml(raw, exc, 'worksheet')
+        from tabular_xml_isolation import isolate
+        from xml.parsers import expat
+        if isinstance(exc.__cause__, expat.ExpatError) and exc.__cause__.code == 7:
+            isolated, losses = isolate(raw)
+            if losses:
+                repair = Repair(isolated, 'xml_scalars_isolated', lost_cell=losses[0][0],
+                                lost_scalars=tuple((ref, -1) for ref, _ in losses))
+        if repair is None:
+            repaired = recovery_bytes(raw, exc)
+            repair = (Repair(repaired, 'xml_lxml_recovery') if repaired is not None else
+                      repair_xml(raw, exc, 'worksheet', reparse_budget=reparse_budget))
         if repair is None:
             report.add('worksheet_part_not_read',
                        'Part was not interpreted after a bounded XML failure',
                        part=context.sheet_part, reason=str(exc)[:120], sheet=sheet)
             return None
         try:
-            parse_rows, repair = validate_repair(repair, context.budget, prepare_worksheet)
+            parse_rows, repair = validate_repair(
+                repair, context.budget, prepare_worksheet, root='worksheet',
+                reparse_budget=reparse_budget)
             context.lost_cell = repair.lost_cell
+            context.lost_cells = tuple(
+                cell for cell, _index in repair.lost_scalars if cell) or (
+                (repair.lost_cell,) if repair.lost_cell else ())
         except ValueError as repaired_exc:
             if is_security_error(repaired_exc) or _is_xml_resource_limit(repaired_exc):
                 raise
@@ -715,17 +732,21 @@ def read_worksheet(context):
         return None
     if repair is not None:
         action = repair.action
-        report.add('worksheet_xml_recovered_partial', sheet=sheet, part=context.sheet_part, method=action)
+        recovery_details = {'sheet': sheet, 'part': context.sheet_part, 'method': action}
+        if action == 'xml_scalars_isolated':
+            recovery_details['lost_cells'] = ','.join(context.lost_cells)
+        report.add('worksheet_xml_recovered_partial', **recovery_details)
         context.text_reader.value_gaps.note(action, sheet, context.lost_cell or None)
-        if action not in ('xml_root_closed', 'xml_scalar_isolated'):
+        if action not in ('xml_root_closed', 'xml_scalar_isolated', 'xml_scalars_isolated'):
             context.uncertain = True
-        elif context.lost_cell:
-            try:
-                coordinate(context.lost_cell)
-            except ValueError:
-                context.uncertain = True
-            else:
-                context.text_reader.value_gaps.mark(sheet, action, context.lost_cell)
+        else:
+            for lost_cell in context.lost_cells:
+                try:
+                    coordinate(lost_cell)
+                except ValueError:
+                    context.uncertain = True
+                else:
+                    context.text_reader.value_gaps.mark(sheet, action, lost_cell)
     for missing in context.missing_caches:
         context.text_reader.value_gaps.mark(sheet, 'missing_formula_cache', missing)
         report.mark('missing_formula_cache')
@@ -761,7 +782,10 @@ def read_worksheet(context):
     chart_reader = getattr(context, 'chart_reader', None)
     charts = chart_reader.worksheet(ws_root, relations, sheet) if chart_reader else None
     text_boxes = getattr(chart_reader, 'text_boxes', None) if chart_reader else None
-    return {**({'charts': charts} if charts is not None else {}),
+    notes = getattr(chart_reader, 'context', None)
+    extras = notes.sheet_items(sheet, context.sheet_part, ws_root) if notes else []
+    return {**({'report_items': extras} if extras else {}),
+            **({'charts': charts} if charts is not None else {}),
             **({'text_boxes': text_boxes} if text_boxes else {}),
             'cells': context.cells, 'rows': context.rows, 'columns': context.columns,
             'merges': context.merges, 'filters': context.filters,

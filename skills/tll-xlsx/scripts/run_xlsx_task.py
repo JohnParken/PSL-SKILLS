@@ -450,7 +450,7 @@ def _source_cleanup_plans(args, sources):
                 raise ValueError('Invalid temporary handoff ownership')
             entry = data['entries'][0]
             path = entry['path']
-            if (path in used or path not in sources or Path(path).name != path or not path.lower().endswith('.json')
+            if (path in used or path not in sources or Path(path).name != path or not path.lower().endswith(('.json', '.jsonl') if args.from_compute else '.json')
                     or entry.get('absent_at_plan') is not True or entry.get('kind') != 'file' or entry.get('retain_reason')
                     or entry.get('fingerprint') != task.inspect(path, contents=True)
                     or entry['fingerprint']['sha256'] != sources[path]):
@@ -644,6 +644,7 @@ def main():
                         help='New independent workbook only. Use --sort, --rows or --edit to retain an existing workbook')
     mode.add_argument('--from-et', nargs=2, metavar=('SOURCE.et', 'OUTPUT.xlsx'), help='Use the host-installed ET provider in memory')
     parser.add_argument('--from-et-edit', metavar='SOURCE.et', help='Map ET columns into --edit or --continue-edit using a JSON plan on stdin')
+    parser.add_argument('--from-differences', metavar='REPORT.jsonl', help='Publish a review-only difference register')
     parser.add_argument('--from-compute', metavar='RESULT.json', help='Publish verified tabular groups using --expected-sha256 and --output')
     parser.add_argument('--result-sheet', help='Worksheet for --from-compute')
     parser.add_argument('--metric-unit', nargs=3, action='append', metavar=('METRIC', 'FROM', 'TO'))
@@ -672,6 +673,10 @@ def main():
     args = parser.parse_args()
     verbose = args.verbose
     try:
+        if args.from_differences is not None:
+            if args.from_compute is not None or not args.from_differences.endswith('.jsonl') or args.edit or args.rows or args.sort:
+                raise ValueError('Use --from-differences with a dedicated report and a new workbook')
+            args.from_compute = args.from_differences
         if args.cleanup_manifest and (not args.apply_plan and not args.from_compute or args.legacy_exit):
             raise ValueError('Cleanup requires strict --apply-plan or --from-compute delivery')
         if args.audit is not None and args.apply_plan is None:

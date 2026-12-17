@@ -212,8 +212,15 @@ def read_filters(context, ws_root, main_children_fn, cell_range_fn):
             report.add('filter_range_not_interpreted', sheet=sheet,
                        raw=str(filter_node.get('ref'))[:40])
             continue
-        context.filters.append({'range': filter_node.get('ref'),
-                                'conditions_decoded': False})
+        columns = list(main_children_fn(filter_node, 'filterColumn'))
+        criteria = {'filters', 'customFilters', 'dynamicFilter', 'top10', 'colorFilter', 'iconFilter'}
+        kinds = {kind for column in columns for kind in criteria if any(True for _ in main_children_fn(column, kind))}
+        properties = next(iter(main_children_fn(ws_root, 'sheetPr')), None)
+        mode = properties.get('filterMode') if properties is not None else None
+        context.filters.append({'range': filter_node.get('ref'), 'conditions_decoded': False,
+                                'conditions_evaluated': False, 'criteria_types': sorted(kinds),
+                                'saved_filter_mode': {'1': True, 'true': True, '0': False, 'false': False}.get(mode),
+                                'filter_column_count': len(columns)})
         report.add('filter_conditions_not_evaluated', sheet=sheet)
 
 

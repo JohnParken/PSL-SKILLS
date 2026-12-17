@@ -1,5 +1,23 @@
 # 有界可见内容分页读取、预览、公式审计与格式识别
 
+## 目录
+
+- 普通读取自动恢复
+- 多文件比对（按需）
+- 紧凑行分页读取与续读
+- 4 KiB 概况目录
+- 连续阅读缓存（可选）
+- 可见对象记录结构
+- 二维布局预览与 pandas 画像
+- 静态公式审计
+- CSV/TSV 读取与容器识别
+
+## 普通读取自动恢复
+
+默认 read 和只选 --sheet 的普通内容页在常规解析失败后尝试逐表提取可定位的保存值。遇到 status=partial、cell_value_coverage=recovered_saved_cells_only 时，按 next_arguments 读完，检查各 worksheet 记录中的 recovery_status、warnings 和 gaps。saved_values 表示可定位的保存值，gaps 表示有缺口或截断，unreadable 表示工作表未读，stored_cells 为 null。缺口示例最多 16 个区间，按 count、interval_count 和 truncated 判断是否完整。坐标仅在相邻明确格址能唯一确定时恢复。尾部截断最多保留完整闭合的行或共享字符串条目。
+
+恢复页只供核实，数值可能实际表示日期、百分比或带前导零的编号。缺失或损坏的公式缓存不得充当零。可见性筛选、缓存、全量诊断、流式读取和编辑不自动采用此恢复路径。若需要保留可见性条件，不要移除 --visible-only 重试。声明安全或资源上限失败仍停止。
+
 ## 多文件比对（按需）
 
 用户说“比较这两个文件”“这几份有什么不同”“核对是否一致”时，按本轮可核实附件或明确点名确定对象；对象或必要口径有歧义才问。先列要比较的指标/条款，已知位置就直达，未知才看概况/索引。比较两份或更多文件时，即按整轮累计控制读取：仅位置未知时才用本格式支持的概况、预览或索引定位；位置明确则直接取证，只补查缺口。入口支持字节预算时，可显式传 `--max-output-bytes 16384`；先缩范围，确实放不下完整证据才单独调高。证据齐即停，不默认翻完整份；不改本技能默认预算。
@@ -14,7 +32,22 @@
 
 ## 紧凑行分页读取与续读
 
-默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（普通和流式 `projection_revision=10`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
+
+普通内容页中，formula_meta.check 给出独立十进制核对值，普通读取不重算工作簿，待核公式的 formula_meta.trust 标明等级及深度或原因，formula_levels 按表汇总。matched 表示核对相符，mismatch 表示缓存冲突，candidate 表示缺缓存候选。直接区域公式核对相符时用 verified_decimal 简写独立计算值。calculated 不替换 v。财务显示不替换保存值。没有核对证据时禁止推断。
+
+查公式链或异常位置，用下方统计入口的 `compute --trust 原件.xlsx --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
+
+compute 在 sources 的 types 中可声明 `{"统计期":{"type":"date","period_start":true},"净额":{"type":"decimal","allow_thousands":true,"allow_parentheses":true},"执行率":{"type":"decimal","allow_percent":true},"机构代码":"text"}`。按季分组使用 date_buckets 的 quarter。文本编号保留前导零，金额和比例按各自原单位统计。
+
+OOXML 普通读取可在 formula_meta.group 查看共享公式的来源、范围或数组公式的起点。derived_text 仅为简单引用的推导，不能替代保存公式、缓存值或重算结果。流式读取仅保留组标记，不推导成员公式。默认包含隐藏数据。filter_info 记录已保存的筛选证据，不重新执行筛选，也不推断隐藏原因。
+
+区域识别和批量统计可沿嵌套合并表头保留完整列路径。统计前核对候选表头、首条明细及汇总行。按可见范围读取时排除起始锚点落在隐藏行列的图形，文本框保留显式换行与制表符。
+
+普通及流式内容页的 v 保留原数值和日期序列，fmt 是格式，display 可给出补零编号、带中文单位金额或年月标签。iso 保留序列对应的日期，pct 是百分比解释，leap 标记 Excel 虚构的 1900-02-29。不要对照显示值重复换算单位或替换原始统计值。
+
+普通读取与统计预览对 OOXML 单元格文字执行单次转义解码，保留受保护的字面文本。compute --probe 可根据嵌套横向合并识别多层表头候选。核对完整列路径、首条明细和统计范围后再计算。
+
+默认 `read` 输出 `schema_version="tl_xlsx_content_page_v1"`（普通和流式 `projection_revision=15`），在 32768 字符与 32768 UTF-8 字节双预算内返回结构概况与确定性顺序内容记录：
 
 原生工作簿的数据验证规则直接读取工作表 XML，`allow_blank` 取存储的 `allowBlank` 值或其缺省值。绘图兼容分支选择受支持的锚点。图表中已保存的错误点（例如 `#N/A`）保留原文本并标为 `numeric_status="saved_error"`，真实的不可读或不完整内容仍报告 `partial`。
 

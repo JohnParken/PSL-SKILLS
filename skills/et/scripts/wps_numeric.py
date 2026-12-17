@@ -17,8 +17,24 @@ TIME_FORMATS = {'h:mm','hh:mm','h:mm:ss','hh:mm:ss','mm:ss','[h]:mm:ss'}
 COLOR = re.compile(r'\[(Black|Blue|Cyan|Green|Magenta|Red|White|Yellow|Color ?(?:[1-9]|[1-4][0-9]|5[0-6]))\]', re.ASCII | re.IGNORECASE)
 SCIENTIFIC = re.compile(r'0(?:\.(0{1,12}))?E([+-])(0{1,4})')
 FRACTION_LIMITS = {'# ?/?': 9, '# ??/??': 99}
-CJK_DATE = re.compile(r'yyyy(?:"年"|年)(m{1,2})(?:"月"|月)(d{1,2})(?:"日"|日)')
+ACCOUNTING_UNIT_SUFFIXES = frozenset(('万元', '亿元'))
+CJK_DATE = re.compile(
+    r'yyyy(?:"年"|年)(?P<month>m{1,2})(?:"月"|月)'
+    r'(?P<day>d{1,2})(?:"日"|日)'
+)
+CJK_YEAR_MONTH = re.compile(
+    r'yyyy(?:"年"|年)(?P<month>m{1,2})(?:"月"|月)'
+)
 SLASH_DATE = re.compile(r'(m{1,2})\\?/(d{1,2})\\?/yyyy')
+YEAR_FIRST_DATE = re.compile(
+    r'yyyy(?P<separator>[-/.])(?P<month>m{1,2})(?P=separator)'
+    r'(?P<day>d{1,2})'
+    r'(?: (?P<hour>h{1,2}):(?P<minute>m{2})(?::(?P<second>s{2}))?)?'
+)
+YEAR_MONTH = re.compile(r'yyyy(?P<separator>[-/])(?P<month>m{1,2})')
+PREFIXED_INTEGER = re.compile(
+    r'(?P<prefix>"[^";\x00-\x1f\x7f]{1,32}")(?P<digits>0{2,32})'
+)
 FIXED = re.compile(
     r'(?P<prefix>[$¥￥€£]|"[$¥￥€£]"|\\[$¥￥€£])?(?P<core>0+|#,##0)(?P<dec>\.0{0,12}#{0,12})?(?P<scale>,{0,3})(?P<percent>%?)'
     r'(?P<suffix>"[^";\x00-\x1f\x7f]{1,32}"|\\[^;\x00-\x1f\x7f])?'
@@ -44,14 +60,39 @@ def _optional_decimals(text, placeholders):
     return text[:-optional] + text[-optional:].rstrip('0') if '0' in placeholders else text.rstrip('0').removesuffix('.')
 
 
-def _explicit_date_display(code, year, month, day):
+def _explicit_date_display(code, year, month, day, hour=None, minute=None, second=None):
     cjk = CJK_DATE.fullmatch(code)
     spec = cjk or SLASH_DATE.fullmatch(code)
-    if spec is None:
+    if cjk is not None:
+        month_text = str(month).zfill(len(cjk['month']))
+        day_text = str(day).zfill(len(cjk['day']))
+        return {'display_text': f'{year:04d}年{month_text}月{day_text}日'}
+    if spec is not None:
+        month_text = str(month).zfill(len(spec[1]))
+        day_text = str(day).zfill(len(spec[2]))
+        return {'display_text': f'{month_text}/{day_text}/{year:04d}'}
+    cjk_year_month = CJK_YEAR_MONTH.fullmatch(code)
+    if cjk_year_month is not None:
+        month_text = str(month).zfill(len(cjk_year_month['month']))
+        return {'display_text': f'{year:04d}年{month_text}月'}
+    year_month = YEAR_MONTH.fullmatch(code)
+    if year_month is not None:
+        month_text = str(month).zfill(len(year_month['month']))
+        separator = year_month['separator']
+        return {'display_text': f'{year:04d}{separator}{month_text}'}
+    year_first = YEAR_FIRST_DATE.fullmatch(code)
+    if year_first is None:
         return {}
-    month_text = str(month).zfill(len(spec[1]))
-    day_text = str(day).zfill(len(spec[2]))
-    text = f'{year:04d}年{month_text}月{day_text}日' if cjk else f'{month_text}/{day_text}/{year:04d}'
+    month_text = str(month).zfill(len(year_first['month']))
+    day_text = str(day).zfill(len(year_first['day']))
+    separator = year_first['separator']
+    text = f'{year:04d}{separator}{month_text}{separator}{day_text}'
+    if year_first['hour'] and hour is not None:
+        hour_text = str(hour).zfill(len(year_first['hour']))
+        time_text = f'{hour_text}:{minute:02d}'
+        if year_first['second']:
+            time_text += f':{second:02d}'
+        text += ' ' + time_text
     return {'display_text': text}
 
 
@@ -123,7 +164,15 @@ def interpret_number(value, format_id, custom_format, date_system):
     if fmt in FRACTION_LIMITS:
         return dict(result, **_fraction(value, FRACTION_LIMITS[fmt]))
     lower = re.sub(r'\\([-/: ])', r'\1', fmt.lower())
-    if lower in DATE_FORMATS or lower in TIME_FORMATS or CJK_DATE.fullmatch(lower) or SLASH_DATE.fullmatch(lower):
+    year_first = YEAR_FIRST_DATE.fullmatch(lower)
+    if (year_first is not None and year_first['hour'] == 'h'
+            and year_first['second'] is not None):
+        year_first = None
+    year_month = YEAR_MONTH.fullmatch(lower) or CJK_YEAR_MONTH.fullmatch(lower)
+    cjk_date = CJK_DATE.fullmatch(lower)
+    slash_date = SLASH_DATE.fullmatch(lower)
+    if (lower in DATE_FORMATS or lower in TIME_FORMATS or year_first is not None
+            or year_month is not None or cjk_date is not None or slash_date is not None):
         if date_system not in ('1900','1904'):
             return unknown('unknown_date_system')
         if value<0:
@@ -132,7 +181,8 @@ def interpret_number(value, format_id, custom_format, date_system):
         with localcontext() as ctx:
             ctx.prec=1100
             seconds=int(((value-Decimal(day))*86400).quantize(Decimal(1),rounding=ROUND_HALF_UP))
-        if seconds==86400 and (lower in TIME_FORMATS or 'h' in lower):
+        has_time = lower in TIME_FORMATS or 'h' in lower
+        if seconds==86400 and has_time:
             day+=1
             seconds=0
         hour,remain=divmod(seconds,3600)
@@ -147,17 +197,25 @@ def interpret_number(value, format_id, custom_format, date_system):
             return dict(result,status='interpreted',kind=kind,interpreted_value=text,whole_days=day,rounding='half_up_to_second',time_wraps_days=kind=='time_of_day')
         if date_system=='1900' and day==60:
             return dict(result,status='interpreted',kind='fictional_date',interpreted_value='1900-02-29',valid_gregorian_date=False,time_seconds=seconds,
-                        **_explicit_date_display(lower, 1900, 2, 29))
+                        **_explicit_date_display(lower, 1900, 2, 29, hour, minute, second))
         try:
             actual=date(1904,1,1)+timedelta(days=day) if date_system=='1904' else date(1899,12,31)+timedelta(days=day-(day>60))
         except (OverflowError,ValueError):
             return unknown('date_out_of_range')
         text=actual.isoformat()
-        if 'h' in lower:
+        if has_time:
             text+=f'T{hour:02d}:{minute:02d}'+(f':{second:02d}' if 'ss' in lower else '')
-        return dict(result,status='interpreted',kind='date_time' if 'h' in lower else 'date',interpreted_value=text,
+        return dict(result,status='interpreted',kind='date_time' if has_time else 'date',interpreted_value=text,
                     valid_gregorian_date=True,rounding='half_up_to_second',display_locale_not_applied=True,
-                    **_explicit_date_display(lower, actual.year, actual.month, actual.day))
+                    **_explicit_date_display(lower, actual.year, actual.month, actual.day, hour, minute, second))
+    prefixed_integer = PREFIXED_INTEGER.fullmatch(fmt)
+    if (prefixed_integer is not None and value >= 0
+            and prefixed_integer['prefix'][1:-1] not in {'$', '¥', '￥', '€', '£'}
+            and value == value.to_integral_value()):
+        digits = str(int(value)).zfill(len(prefixed_integer['digits']))
+        return dict(result, status='interpreted', kind='number',
+                    interpreted_value=str(value),
+                    display_text=prefixed_integer['prefix'][1:-1]+digits)
     if ';' in fmt:
         accounting = _accounting(value, fmt)
         if accounting is None:
@@ -234,9 +292,12 @@ def _accounting(value, code):
             if end < 0:
                 return None
             literal = code[cursor:end]
-            if not literal or any(c not in '$¥￥€£- ' for c in literal):
+            if literal in ACCOUNTING_UNIT_SUFFIXES:
+                sections[-1] += '"' + literal + '"'
+            elif not literal or any(c not in '$¥￥€£- ' for c in literal):
                 return None
-            sections[-1] += literal
+            else:
+                sections[-1] += literal
             cursor = end + 1
         elif char == chr(92):
             if cursor == len(code) or code[cursor] not in '$¥￥€£()- ':
@@ -259,7 +320,8 @@ def _accounting(value, code):
         return None
     parsed = []
     pattern = (r'(?P<minus>-?)(?P<currency>[$¥￥€£]?)(?P<open>\()? *(?P<inner_currency>[$¥￥€£]?)'
-               r'(?P<core>#,##0|0)(?P<dec>\.0{0,12}#{0,12})?(?P<close>\))?')
+               r'(?P<core>#,##0|0)(?P<dec>\.0{0,12}#{0,12})?'
+               r'(?P<suffix>"(?:万元|亿元)")?(?P<close>\))?')
     for index, section in enumerate(sections[:3]):
         section, color = _color_prefix(section)
         color_fields = {'format_color_raw': color} if color is not None else {}
@@ -290,7 +352,10 @@ def _accounting(value, code):
         display = format(rounded, (',' if ',' in spec['core'] else '')+f'.{places}f')
     display = _optional_decimals(display, placeholders)
     if selected == 1:
-        display = '('+spec['inner_currency']+display+')' if spec['open'] else display
+        suffix = spec['suffix'][1:-1] if spec['suffix'] else ''
+        display = '('+spec['inner_currency']+display+suffix+')' if spec['open'] else display+suffix
+    elif spec['suffix']:
+        display += spec['suffix'][1:-1]
     return {'status':'interpreted', 'kind':'accounting', 'interpreted_value':str(value),
             'display_text':spec['minus']+spec['currency']+display, 'selected_section':selected,
             'currency_symbol':spec['currency'] or spec['inner_currency'] or None, 'currency_code':None,

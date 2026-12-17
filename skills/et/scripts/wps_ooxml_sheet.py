@@ -69,25 +69,36 @@ def package_kind(data):
     stream = io.BytesIO(data)
     _preflight(stream, len(data))
     with zipfile.ZipFile(stream) as package:
-        check_archive(package)
-        budget = XmlBudget()
-        report = IssueLog()
-        types = content_types(package, budget, report=report)
-        main = _pick_workbook(package, types, budget, report)
-        main_type = types.get(main['path'])
-        if main_type in BOOK_TYPES:
-            return 'spreadsheet'
-        if main_type in WORD_TYPES:
-            return 'word'
-        root = fromstring(read_part(package, main['path']), budget=budget)
-        namespace, local = split_tag(root.tag)
-        if local == 'workbook' and namespace in MAIN_NAMESPACES:
-            return 'spreadsheet'
-        if local == 'document' and namespace in (
-                'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
-                'http://purl.oclc.org/ooxml/wordprocessingml/main'):
-            return 'word'
-        raise ValueError('Unsupported OOXML main content type')
+        return checked_package_kind(package)
+
+
+def preflight_spreadsheet(data):
+    """Validate the bounded central directory before opening the streaming archive."""
+    with io.BytesIO(data) as stream:
+        _preflight(stream, len(data))
+
+
+def checked_package_kind(package):
+    """Apply the same archive and content checks to an already framed package."""
+    check_archive(package)
+    budget = XmlBudget()
+    report = IssueLog()
+    types = content_types(package, budget, report=report)
+    main = _pick_workbook(package, types, budget, report)
+    main_type = types.get(main['path'])
+    if main_type in BOOK_TYPES:
+        return 'spreadsheet'
+    if main_type in WORD_TYPES:
+        return 'word'
+    root = fromstring(read_part(package, main['path']), budget=budget)
+    namespace, local = split_tag(root.tag)
+    if local == 'workbook' and namespace in MAIN_NAMESPACES:
+        return 'spreadsheet'
+    if local == 'document' and namespace in (
+            'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+            'http://purl.oclc.org/ooxml/wordprocessingml/main'):
+        return 'word'
+    raise ValueError('Unsupported OOXML main content type')
 
 
 def _read_shared_strings(package, path, types, namespace, budget, report, text_reader,
@@ -123,6 +134,10 @@ def _read_shared_strings(package, path, types, namespace, budget, report, text_r
         report.add('shared_strings_content_type_mismatch', part=path,
                    content_type=str(content_type)[:120])
     entries = list(root)
+    lost_strings = ({index for _cell, index in repair.lost_scalars if index >= 0}
+                    if repair else set())
+    if repair and not lost_strings and repair.lost_string >= 0:
+        lost_strings.add(repair.lost_string)
     for ordinal, item in enumerate(entries):
         if not is_main(item, 'si'):
             report.add('shared_strings_element_not_interpreted',
@@ -132,7 +147,7 @@ def _read_shared_strings(package, path, types, namespace, budget, report, text_r
             report.add('shared_string_count_limit_reached', kept=MAX_SST,
                        declared=len(entries))
             break
-        if repair and ordinal == repair.lost_string:
+        if ordinal in lost_strings:
             strings.append(None)
             shared_encoding.append(None)
             continue
@@ -147,7 +162,11 @@ def _read_shared_strings(package, path, types, namespace, budget, report, text_r
         shared_encoding.append(encoding)
     if repair:
         retained = len(strings) - strings.count(None)
-        report.add('shared_strings_recovered_partial', part=path, method=repair.action, retained=retained)
+        details = {'part': path, 'method': repair.action, 'retained': retained}
+        if repair.action == 'xml_scalars_isolated':
+            indexes = (index for _cell, index in repair.lost_scalars if index >= 0)
+            details['lost_sst_indexes'] = ','.join(str(index) for index in indexes)
+        report.add('shared_strings_recovered_partial', **details)
         text_reader.value_gaps.note('shared_strings_recovered', count=retained)
     return strings, shared_formatting, shared_encoding
 
@@ -195,7 +214,7 @@ def _parse_workbook_root(package, part, main, types, budget, report):
             sheet_nodes = list(child)
         else:
             report.add('workbook_metadata_not_interpreted', element=str(child.tag)[:120])
-    return namespace, conformance, date_system, sheet_nodes
+    return namespace, conformance, date_system, sheet_nodes, root
 
 
 def _load_workbook_shared_parts(package, part, types, namespace, budget, report,
@@ -361,6 +380,8 @@ def _read_declared_worksheets(package, sheet_nodes, book_rels, workbook_styles,
             text_reader.value_gaps.mark(name, 'worksheet_incomplete')
         if read_charts:
             record['charts'] = parsed.get('charts', [])
+            if parsed.get('report_items'):
+                record['report_items'] = parsed['report_items']
             if parsed.get('text_boxes'):
                 record['text_boxes'] = parsed['text_boxes']
                 text_reader.value_gaps.note('drawing_text_extracted', name, count=len(parsed['text_boxes']))
@@ -461,12 +482,21 @@ def read_bytes(data, *, _cell_store_factory=None, read_charts=False, selected_sh
             if read_charts:
                 from et_ooxml_charts import ChartContent
                 chart_reader = ChartContent(package, budget, report, used_parts)
-            namespace, conformance, date_system, sheet_nodes = _parse_workbook_root(
+            namespace, conformance, date_system, sheet_nodes, workbook_root = _parse_workbook_root(
                 package, part, main, types, budget, report)
             text_reader = TextReader(namespace, report)
             (book_rels, related, strings, shared_string_formatting, shared_string_encoding,
              styles, style_xfs, formats, number_formats) = _load_workbook_shared_parts(
                 package, part, types, namespace, budget, report, text_reader, used_parts)
+            if chart_reader:
+                from tabular_context import ReportContext
+
+                def read_context(path):
+                    raw = read_part(package, path)
+                    used_parts.add(path)
+                    return fromstring(raw, budget=budget)
+
+                chart_reader.context = ReportContext(workbook_root, part, read_context, lambda code, sheet: report.add(code, sheet=sheet), include_names=True)
             workbook_styles = WorkbookStyles(
                 namespace=namespace, conformance=conformance, strings=strings,
                 string_encoding=shared_string_encoding, styles=styles,

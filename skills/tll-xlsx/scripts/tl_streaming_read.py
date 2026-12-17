@@ -8,7 +8,7 @@ materializing the entire workbook in memory.
 """
 import base64
 from contextlib import ExitStack, closing
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 import hashlib
 import io
@@ -18,6 +18,8 @@ from xml.etree import ElementTree
 import zipfile
 
 from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, NS, address, numeric, read_csv
+from tabular_sheet_rows import saved_text
+from tabular_sumrefs import formula_group
 from tl_content import _interpret_number
 from tl_content_page import (
     DEFAULT_OUTPUT_BUDGET, DEFAULT_PAGE_SIZE, MAX_CELLS_PER_ROW_SLICE,
@@ -26,9 +28,9 @@ from tl_content_page import (
 )
 from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds, snapshot
 from xlsx_openpyxl import managed_workbook
-from xlsx_xml import parse_xml
+from xlsx_xml import parse_xml, reader_bytes, reader_part, saved_boolean, spreadsheet_text
 
-PROJECTION_REVISION = 10
+PROJECTION_REVISION = 16
 MAX_BATCH_FILES = 16
 
 
@@ -41,7 +43,7 @@ def _col_name(col_index):
     return name
 
 
-def _validate_zip_and_xml_security(data, *, check_all_sheets=True):
+def _validate_zip_and_xml_security(data, *, check_all_sheets=True, protected=None):
     """Validate ZIP limits, encrypted/strict OOXML rejection, and Expat no-DTD XML gates."""
     with io.BytesIO(data) as stream, zipfile.ZipFile(stream, 'r') as pkg:
         infos = pkg.infolist()
@@ -52,10 +54,23 @@ def _validate_zip_and_xml_security(data, *, check_all_sheets=True):
             raise ValueError('Duplicate ZIP members')
         if 'EncryptedPackage' in names or 'EncryptionInfo' in names:
             raise ValueError('Encrypted workbooks are not supported')
+        replacements = {}
         if check_all_sheets:
             for info in infos:
                 if info.filename.lower().endswith(('.xml', '.rels')):
-                    parse_xml(pkg.read(info.filename))
+                    root = parse_xml(pkg.read(info.filename))
+                    if protected is not None and root.tag == NS+'sst':
+                        # openpyxl strips x005F_ even from literal strings. Keep just the affected slots.
+                        if protected.get('seen'):
+                            raise ValueError('Ambiguous shared string tables')
+                        protected['seen'] = True
+                        for index, item in enumerate(root.iterfind(NS+'si')):
+                            raw = spreadsheet_text(item)
+                            if 'x005F_' in raw:
+                                protected[index] = raw
+                    adapted = reader_part(root)
+                    if adapted is not None:
+                        replacements[info.filename] = adapted
         else:
             for name in infos:
                 fn = name.filename
@@ -63,6 +78,7 @@ def _validate_zip_and_xml_security(data, *, check_all_sheets=True):
                     continue
                 if fn.lower().endswith(('.xml', '.rels')):
                     parse_xml(pkg.read(fn))
+    return reader_bytes(data, replacements)
 
 
 def _stored_rows(data, worksheet_part, min_row, max_row, min_col, max_col):
@@ -100,7 +116,7 @@ def _stored_rows(data, worksheet_part, min_row, max_row, min_col, max_col):
                     sheet_data.remove(node)
 
 
-def _worksheet_rows(data, ws, date1904, r1, r2, c1, c2):
+def _worksheet_rows(data, ws, date1904, r1, r2, c1, c2, protected):
     """Pair openpyxl cells with raw XML before the library's type conversion loses data."""
     # Openpyxl resolves the actual ZIP member. Reuse that result so the raw
     # values and the styles always come from the same worksheet part.
@@ -108,6 +124,11 @@ def _worksheet_rows(data, ws, date1904, r1, r2, c1, c2):
     if not isinstance(part, str) or not part:
         raise OutputViewError('Streaming worksheet part unavailable from the openpyxl reader')
     shared_strings = getattr(ws, '_shared_strings', ())
+    for index, raw in protected.items():
+        if index != 'seen':
+            if index >= len(shared_strings) or shared_strings[index] not in (raw, raw.replace('x005F_', '')):
+                raise ValueError('Shared string reader index mismatch')
+            shared_strings[index] = raw
     with ExitStack() as resources:
         raw_rows = resources.enter_context(closing(_stored_rows(data, part, r1, r2, c1, c2)))
         rows = ws.iter_rows(min_row=r1, max_row=r2, min_col=c1, max_col=c2)
@@ -131,9 +152,7 @@ def _stored_formula_cache(kind, value, shared_strings):
     if kind == 'n':
         return str(numeric(value.text)), 'unverified'
     if kind == 'b':
-        if value.text not in ('0', '1'):
-            raise ValueError('Invalid boolean value')
-        return value.text == '1', 'unverified'
+        return saved_boolean(value.text), 'unverified'
     if kind == 's':
         index = int(value.text)
         if not 0 <= index < len(shared_strings):
@@ -151,23 +170,20 @@ def _cell_from_openpyxl(cell_obj, date1904, stored, shared_strings):
     fmt = getattr(cell_obj, 'number_format', None)
 
     kind, raw_value, raw_formula = stored if stored is not None else (None, None, None)
-    elapsed = None
-    if kind == 'n' and raw_value is not None and raw_value.text is not None and fmt \
-            and isinstance(val, (datetime, date, time, timedelta)):
-        serial = numeric(raw_value.text)
-        interpretation = _interpret_number(serial, fmt, date1904)
-        if interpretation is not None and interpretation['kind'] == 'duration':
-            elapsed = (serial, interpretation)
     if raw_formula is not None or data_type == 'f':
         text = raw_formula.text if raw_formula is not None else None
-        if text is None and isinstance(val, str) and val.startswith('='):
+        if raw_formula is None and isinstance(val, str) and val.startswith('='):
             text = val[1:]
         cache_value, cache_status = _stored_formula_cache(kind, raw_value, shared_strings)
         item = {'type': kind or 'str', 'value': cache_value,
                 'formula': {'text': text or '', 'cache_may_be_stale': True},
                 'cache_status': cache_status}
-    elif elapsed is not None:
-        item = {'type': 'n', 'value': str(elapsed[0]), 'numeric_interpretation': elapsed[1]}
+        group = formula_group(raw_formula.attrib) if raw_formula is not None else None
+        if group:
+            item['formula']['group'] = group
+    elif kind == 'n' and raw_value is not None and raw_value.text is not None:
+        # Preserve the saved decimal, including date serials and values rounded by the library.
+        item = {'type': 'n', 'value': str(numeric(raw_value.text))}
     elif val is None:
         item = {'type': 'blank', 'value': None}
     elif isinstance(val, bool) or data_type == 'b':
@@ -189,9 +205,11 @@ def _cell_from_openpyxl(cell_obj, date1904, stored, shared_strings):
     else:
         item = {'type': 's', 'value': str(val)}
 
+    if item['type'] in ('s', 'str', 'inlineStr'):
+        item['value'] = saved_text(item['value'])
     if isinstance(fmt, str) and fmt and fmt != 'General':
         item['number_format'] = fmt
-        if item['type'] == 'n' and item['value'] is not None and elapsed is None:
+        if item['type'] == 'n' and item['value'] is not None:
             try:
                 interp = _interpret_number(Decimal(item['value']), fmt, date1904)
                 if interp is not None:
@@ -212,10 +230,11 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
     _validate_budgets(1, max_chars, max_bytes)
     if preview_rows is not None and visible_only:
         raise OutputViewError('Streaming summary previews do not support --visible-only; remove --preview-rows')
-    _validate_zip_and_xml_security(data, check_all_sheets=True)
+    protected = {}
+    adapted = _validate_zip_and_xml_security(data, check_all_sheets=True, protected=protected)
     digest = hashlib.sha256(data).hexdigest()
 
-    with io.BytesIO(data) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb:
+    with io.BytesIO(adapted) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb:
         date1904 = bool(getattr(wb, 'epoch', None) and getattr(wb.epoch, 'year', 1900) == 1904)
         if sheet is not None and sheet not in wb.sheetnames:
             raise WorksheetSelectionError(sheet, _candidate_sheet_names(wb, visible_only))
@@ -240,7 +259,7 @@ def streaming_summary(data, source, *, sheet=None, cursor=None, continuation_arg
             target = next((item['name'] for item in sheets_out if sheet is not None or item['hidden_state'] == 'visible'), None)
             if target is not None:
                 with closing(_worksheet_rows(data, wb[target], date1904,
-                                             1, preview_rows, 1, len(SUMMARY_PREVIEW_COLUMNS))) as window:
+                                             1, preview_rows, 1, len(SUMMARY_PREVIEW_COLUMNS), protected)) as window:
                     cells = ((f'{_col_name(col)}{row}', cell)
                              for row, values in window for col, cell in values)
                     preview = summary_preview(target, preview_rows, cells)
@@ -320,10 +339,11 @@ def streaming_read_sheet_page(
         raise OutputViewError('cell_layout must be rows or cells')
     if cell_range is not None and sheet is None:
         raise OutputViewError('--range requires an explicit --sheet')
-    _validate_zip_and_xml_security(data, check_all_sheets=True)
+    protected = {}
+    adapted = _validate_zip_and_xml_security(data, check_all_sheets=True, protected=protected)
     digest = hashlib.sha256(data).hexdigest()
 
-    with io.BytesIO(data) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb, ExitStack() as resources:
+    with io.BytesIO(adapted) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb, ExitStack() as resources:
         if not wb.sheetnames:
             raise OutputViewError('Workbook has no worksheets')
         target_sheet = wb.sheetnames[0] if sheet is None else sheet
@@ -439,7 +459,7 @@ def streaming_read_sheet_page(
             return best
 
         stopped = False
-        row_iter = resources.enter_context(closing(_worksheet_rows(data, ws, date1904, cur_start, r2, c1, c2)))
+        row_iter = resources.enter_context(closing(_worksheet_rows(data, ws, date1904, cur_start, r2, c1, c2, protected)))
         for phys_row, row_cells in row_iter:
             non_empty = [(_col_name(column), cell) for column, cell in row_cells]
             cell_index = next_cell if phys_row == cur_start else 0
@@ -664,9 +684,10 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
     """Return tl_xlsx_table_preview_v1 using openpyxl read_only=True for >200k-cell workbooks."""
     if type(max_rows) is not int or not 1 <= max_rows <= 50:
         raise ValueError('max-rows must be 1..50')
-    _validate_zip_and_xml_security(data, check_all_sheets=True)
+    protected = {}
+    adapted = _validate_zip_and_xml_security(data, check_all_sheets=True, protected=protected)
 
-    with io.BytesIO(data) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb:
+    with io.BytesIO(adapted) as stream, managed_workbook(stream, read_only=True, data_only=False) as wb:
         if not wb.sheetnames:
             raise ValueError('Workbook has no worksheets')
         target_sheet = wb.sheetnames[0] if sheet is None else sheet
@@ -693,7 +714,7 @@ def streaming_preview_region(data, source, *, sheet=None, cell_range=None, max_r
         rows_out = []
         formula_cells = []
         blank_count = 0
-        with closing(_worksheet_rows(data, ws, date1904, r1, r2, c1, c2)) as window:
+        with closing(_worksheet_rows(data, ws, date1904, r1, r2, c1, c2, protected)) as window:
             for row_idx, row_cells in window:
                 row_map = {}
                 for column, converted in row_cells:

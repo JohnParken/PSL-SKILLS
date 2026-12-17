@@ -18,7 +18,8 @@ from wps_biff8_values import number, rk_value
 # Explicit Windows/OEM encodings only; no locale, replacement or chardet fallback.
 CODECS = {437: 'cp437', 850: 'cp850', 852: 'cp852', 866: 'cp866',
           932: 'cp932', 936: 'gbk', 949: 'cp949', 950: 'cp950',
-          10000: 'mac_roman', **{n: 'cp' + str(n) for n in range(1250, 1259)}}
+          10000: 'mac_roman', 54936: 'gb18030',
+          **{n: 'cp' + str(n) for n in range(1250, 1259)}}
 LEGACY_ERRORS = {key: value for key, value in ERRORS.items() if key != 43}
 CELL_KINDS = {0x0201, 0x0203, 0x0204, 0x0205, 0x027E, 0x00BD, 0x00BE, 0x0006}
 

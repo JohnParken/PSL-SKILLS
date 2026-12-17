@@ -59,7 +59,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -S -B \"<skill-roo
 
 ### 5. 按业务键填充表格（Fill Table by Key）
 
-批量配置可使用 `type=fill_table_by_key`，按唯一表头路径将计算结果映射到正文顶层表格。先用 `<skill-root>/scripts/read_wps.py` 的 `--tables-only` / `--table-index N` 确认从 0 开始的表格索引、`header_rows` 和精确表头路径。传入的 `header_rows` 必须包含文档显式标记的全部重复表头行。多行表头按从上到下的非空文本组成路径，纵向合并的锚点只计一次，合并范围不得跨入数据区。
+自动填报会拒绝标记为待复核或不允许交接的统计结果，包括业务键或必填字段缺失。旧结果也核对已有的业务质量和核对状态。请修正来源后重新计算，保留文件指纹校验。批量配置可使用 `type=fill_table_by_key`，按唯一表头路径将计算结果映射到正文顶层表格。先用 `<skill-root>/scripts/read_wps.py` 的 `--tables-only` / `--table-index N` 确认从 0 开始的表格索引、`header_rows` 和精确表头路径。传入的 `header_rows` 必须包含文档显式标记的全部重复表头行。多行表头按从上到下的非空文本组成路径，纵向合并的锚点只计一次，合并范围不得跨入数据区。
 
 **`read_wps.py --tables-only` 与 `run_wps_edit.py` 的 `table_index` 均从 0 开始。默认内容视图的 `"table"` 从 1 开始，禁止直接将该序号传给编辑命令。**
 

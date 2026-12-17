@@ -1,5 +1,7 @@
 # Bounded BIFF8 stored-value reading
 
+普通共享字符串的字符边界完整但 UTF-16 非法时，保留该索引为空缺并报告 sst_invalid_utf16_text。引用它的单元格标为缺失，统计不得当作空白。未引用的坏项不单独降低单元格覆盖率。遇到截断或损坏字符串带富文本、扩展元数据时，不猜测下一项位置。
+
 维护资源说明：文中 `docs/maintenance/et/` 与 `skills/et/scripts/test/` 均以宿主确认的仓库根目录为基准，仅供源码维护，不随运行包分发；运行任务不读取或执行。没有仓库时跳过维护资料，不按 Skill 安装目录拼接。
 
 Follow the path and first-operation rules (`<skill-root>/SKILL.md#执行环境约束与首步自检`)
@@ -69,6 +71,9 @@ wps_compatibility_verified always remain false, even after successful BIFF extra
 只有受控记录子集才会被保留为结构化元数据；分组未完成、FrtHeader 非法、元素错位、非法 DXF 或未知后续记录降级为有界原始证据与 issue，不中止单元格读取，也不扫描恢复未声明的数据。两份真实政府文件的 32/43 个受限保存单元格已通过，独立记录观察器分别核对 18/19 项可观测保存值；样本哈希、原件来源与未验收范围见政府 ET 实测（`docs/maintenance/et/biff8-gov-real-et-validation.md`）。该增强不计算或验证字体、边框、条纹格式、页面渲染，也不声称 WPS Office 生产者版本已确认。
 
 ## Default tolerant policy
+
+- 原生 BIFF8 可将独立公式中参数齐备的 ROUNDUP、ROUNDDOWN 记为公式文本。仅在受限语法和选区边界内独立核对，不能用转写结果覆盖原缓存。共享组、外链及未知令牌不推导。按 `<skill-root>/references/compute-query.md` 选择统计策略。
+- 中文 SST 富文本损坏时，仅当正文位于同一记录内、恰好在记录末结束，且下一条 CONTINUE 能完整容纳已声明的格式记录时，才隔离该损坏正文并继续检查后项。跨记录字符解码失败、无法定位格式边界或含注音扩展时仍停止续接。统计及预览只缩小有完整位置索引的共享字符串和缺缓存缺口，未知位置仍停止。
 
 ET API、读取 CLI、read/metadata 协议和低层 `wps_biff8.read_file` 统一使用**内容优先的容错策略**，不再选择 strict/legacy 模式；旧 `--compatibility`、`--salvage-unknown-metadata`、`--chart-policy` 仅作为 no-op 接受并附 `compatibility_option_ignored` / `salvage_option_ignored`，低层 `parse_stream` 保留参数名但忽略严格性。旧策略语义只存在于下方历史兼容节。
 

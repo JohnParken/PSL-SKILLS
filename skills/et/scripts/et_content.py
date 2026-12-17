@@ -2,6 +2,9 @@
 import json
 import re
 
+from tabular_sumrefs import formula_group, resolve_groups
+from tabular_formula import sheet_levels
+
 A1_REF_RE = re.compile(r'([A-Z]{1,3})([1-9][0-9]{0,6})')
 
 ROOT_KEYS = ('status', 'partial', 'format', 'date_system', 'cell_value_coverage',
@@ -9,7 +12,7 @@ ROOT_KEYS = ('status', 'partial', 'format', 'date_system', 'cell_value_coverage'
              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'issues_truncated',
              'encoding', 'encoding_source', 'encoding_declaration_verified')
 SHEET_KEYS = ('name', 'hidden_state', 'read_status', 'substream_type', 'merges',
-              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'charts', 'text_boxes')
+              'coordinates_verified', 'coordinate_semantics', 'coordinate_basis', 'report_items', 'charts', 'text_boxes')
 CELL_KEYS = ('type', 'value', 'cache_status', 'text_truncated', 'coordinates_verified',
              'coordinate_semantics', 'coordinate_basis', 'coordinate_verified', 'raw_value',
              'display_text', 'formula_text', 'error', 'error_code')
@@ -77,6 +80,13 @@ def _cell(cell):
         result['formula'] = _pick(source, FORMULA_KEYS) if isinstance(source, dict) else source
         if isinstance(result['formula'], dict):
             result['formula']['cache_may_be_stale'] = True
+            group = formula_group(source.get('attributes_raw') or {})
+            if group:
+                result['formula']['group'] = group
+            if source.get('truncated') or source.get('flags_raw', 0) & 8:
+                result['formula']['truncated'] = True
+    if cell.get('duplicate_candidates'):
+        result['gap'] = 'duplicate_cell_conflict'
     meaning = cell.get('numeric_interpretation')
     if isinstance(meaning, dict):
         result['numeric_interpretation'] = _pick(meaning, NUMBER_KEYS)
@@ -365,6 +375,19 @@ def project_content(result):
             selected['hidden_rows'] = hidden_rows
         if hidden_cols:
             selected['hidden_cols'] = hidden_cols
+        resolve_groups(selected['cells'], derive=not (hidden_rows or hidden_cols))
+        binary = (sheet.get('visibility') or {}).get('filters', {})
+        records = binary.get('records', [])
+        if records and 'range' in records[0]:
+            selected['filter_info'] = records[0]
+        elif binary.get('saved_filter_mode') or binary.get('records') or binary.get('column_count') is not None:
+            selected['filter_info'] = dict(saved_filter_mode=binary.get('saved_filter_mode'),
+                                           column_count=binary.get('column_count'), conditions_evaluated=False,
+                                           filter_record_count=len(binary.get('records', [])))
+        if hidden_rows or hidden_cols or selected.get('filter_info'):
+            selected['hidden_cause'] = 'not_determined_from_saved_flags'
+        if sheet_levels(selected, output['issues']):
+            output.update(status='partial', partial=True, review_required=True, safe_for_automatic_handoff=False)
         output['sheets'].append(selected)
     opaque_charts = result.get('embedded_charts', [])
     summary = _value_read_summary(result, output['sheets'], opaque_charts)

@@ -10,6 +10,7 @@ zero-filled or recalculated.
 from decimal import Decimal, InvalidOperation
 import posixpath
 
+from tabular_drawing import chart_references, multi_category, table_rows, walk_shapes
 from xlsx_xml import parse_xml
 
 MAIN_NS = {
@@ -246,6 +247,11 @@ class _DrawingExtractor:
         self._check_duplicates(refs, 'source_reference', sheet)
         if refs:
             output['source_reference'] = self._text(refs[0].text)
+        categories, used = multi_category(node, CHART_NS, self._text, MAX_POINTS-self.points, lambda code: self._add_issue(code, sheet))
+        if categories:
+            self.points += used
+            output.update(categories)
+            return output
         caches = [
             item for item in node.iter()
             if _split_tag(item.tag)[0] in CHART_NS
@@ -381,11 +387,30 @@ class _DrawingExtractor:
 
     def _extract_shapes_in_anchor(self, anchor, anchor_ref, sheet, textboxes):
         """Extract visible shape/textbox text (<xdr:sp> with <xdr:txBody>) inside a drawing anchor."""
-        for node in anchor.iter():
+        def issue(code):
+            self._add_issue(code, sheet)
+
+        for node, hidden, groups in walk_shapes(anchor, DRAW_NS, issue):
+            if _is_tag(node, 'graphicFrame', DRAW_NS):
+                for number, text in table_rows(node, TEXT_NS, issue):
+                    if hidden:
+                        issue('hidden_shape_omitted')
+                        break
+                    self.shapes += 1
+                    if self.shapes > MAX_SHAPES:
+                        raise ValueError('Drawing shape/textbox count limit exceeded')
+                    self._allocate()
+                    entry = dict(position=len(textboxes)+1, text=self._text(text), shape_table_row=number)
+                    if groups:
+                        entry['group_path'] = list(groups)
+                    if anchor_ref:
+                        entry['anchor_cell'] = anchor_ref
+                    textboxes.append(entry)
+                continue
             if not _is_tag(node, 'sp', DRAW_NS):
                 continue
             cnv = next((c for c in node.iter() if _is_tag(c, 'cNvPr', DRAW_NS)), None)
-            if cnv is not None and cnv.get('hidden') in ('1', 'true'):
+            if hidden:
                 self._add_issue('hidden_shape_omitted', sheet)
                 continue
             tx_bodies = [child for child in node if _is_tag(child, 'txBody', DRAW_NS)]
@@ -393,10 +418,17 @@ class _DrawingExtractor:
                 continue
             paragraphs = []
             for para in _children(tx_bodies[0], 'p', TEXT_NS):
-                runs = [t.text or '' for t in para.iter() if _is_tag(t, 't', TEXT_NS)]
+                runs = []
+                for child in para.iter():
+                    if _is_tag(child, 't', TEXT_NS):
+                        runs.append(child.text or '')
+                    elif _is_tag(child, 'br', TEXT_NS):
+                        runs.append('\n')
+                    elif _is_tag(child, 'tab', TEXT_NS):
+                        runs.append('\t')
                 paragraphs.append(''.join(runs))
-            joined = '\n'.join(paragraphs).strip()
-            if not joined:
+            joined = '\n'.join(paragraphs)
+            if not joined.strip():
                 continue
             self.shapes += 1
             if self.shapes > MAX_SHAPES:
@@ -410,15 +442,17 @@ class _DrawingExtractor:
                 entry['name'] = cnv.get('name')[:120]
             if anchor_ref:
                 entry['anchor_cell'] = anchor_ref
+            if groups:
+                entry['group_path'] = list(groups)
             textboxes.append(entry)
 
     def _extract_images_in_anchor(self, anchor, anchor_ref, sheet, images):
         """Extract visible embedded image metadata (<xdr:pic>) without dumping binary blobs."""
-        for node in anchor.iter():
+        for node, hidden, _ in walk_shapes(anchor, DRAW_NS, lambda code: self._add_issue(code, sheet)):
             if not _is_tag(node, 'pic', DRAW_NS):
                 continue
             cnv = next((c for c in node.iter() if _is_tag(c, 'cNvPr', DRAW_NS)), None)
-            if cnv is not None and cnv.get('hidden') in ('1', 'true'):
+            if hidden:
                 self._add_issue('hidden_image_omitted', sheet)
                 continue
             entry = {'position': len(images) + 1}
@@ -532,20 +566,16 @@ class _DrawingExtractor:
                 anchor_ref = _anchor_cell(anchor)
                 self._extract_shapes_in_anchor(anchor, anchor_ref, sheet_name, textboxes)
                 self._extract_images_in_anchor(anchor, anchor_ref, sheet_name, images)
-                hidden_chart = any(
-                    _is_tag(item, 'cNvPr', DRAW_NS) and item.get('hidden') in ('1', 'true')
-                    for item in anchor.iter()
-                )
-                for ref in anchor.iter():
-                    if not _is_tag(ref, 'chart'):
-                        continue
-                    if hidden_chart:
+                for ref, hidden, groups in chart_references(anchor, DRAW_NS, CHART_NS, lambda code: self._add_issue(code, sheet_name)):
+                    if hidden:
                         self._add_issue('hidden_chart_omitted', sheet_name)
                         continue
                     chart_path = self._relation_path(drawing_rels.get(_rel_id(ref)), 'chart', sheet_name)
                     if not chart_path:
                         continue
                     entry = self._parse_chart(chart_path, sheet_name)
+                    if groups:
+                        entry['group_path'] = list(groups)
                     entry['position'] = len(charts) + 1
                     if anchor_ref:
                         entry['anchor_cell'] = anchor_ref

@@ -36,6 +36,9 @@ class ScopeTests(unittest.TestCase):
                 data = source.read(name)
                 if edits and name in edits:
                     old, new = edits[name]
+                    if old == b'</f><v></v>':
+                        # ElementTree and lxml serialize the same empty cache differently.
+                        data = data.replace(b'</f><v />', old).replace(b'</f><v/>', old)
                     self.assertIn(old, data)
                     data = data.replace(old, new, 1)
                 target.writestr(name, data)

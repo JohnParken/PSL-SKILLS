@@ -129,7 +129,7 @@ class XmlBackendRegressions(unittest.TestCase):
 
         with patch('wps_ooxml_lxml.optional_etree', wraps=optional_etree) as loader:
             callbacks = []
-            root = worksheet_rows(data, lambda row: callbacks.append(row.get('r')))
+            root = worksheet_rows(data, lambda row, output=callbacks: output.append(row.get('r')))
             self.assertEqual(root.tag, '{' + T + '}worksheet')
             self.assertIsInstance(root, ET.Element)
             self.assertEqual(callbacks, ['1'])
@@ -183,7 +183,7 @@ class XmlBackendRegressions(unittest.TestCase):
                 data = start + b'x' * (size - len(start) - len(end)) + end
                 self.assertEqual(len(data), size)
                 callbacks = []
-                root = worksheet_rows(data, lambda row: callbacks.append(row.get('r')))
+                root = worksheet_rows(data, lambda row, output=callbacks: output.append(row.get('r')))
                 self.assertEqual(root.tag, '{' + T + '}worksheet')
                 self.assertEqual(callbacks, ['1'])
                 self.assertEqual(parser.calls, expected_calls)

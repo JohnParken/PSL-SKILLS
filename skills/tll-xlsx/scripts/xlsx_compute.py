@@ -5,7 +5,7 @@ from decimal import Decimal
 from _artifact_runtime import controlled_cleanup
 
 from stdlib_xlsx import MAX_BYTES, NS, address, xml
-from tabular_quality import MetricQuality, _condition_names, _source_names
+from tabular_quality import MetricQuality, _condition_names, required_names
 from xlsx_scope import ScopeBook, gap_report, validate_package
 from xlsx_headers import header_bounds
 from xlsx_tabular import column_name
@@ -85,27 +85,17 @@ class NativeAudit(MetricQuality):
         fact = diagnostics[query['from']]
         fact['formula_caches_used'] -= len(self.caches - self.active_caches)
 
-    def select(self, query, rows, physical, predicate, diagnostics):
+    def select(self, query, rows, physical, predicate, diagnostics, types=None):
         unconditional = _condition_names(query.get('where'))
         unconditional.update(pair['left'] for lookup in query.get('lookups', []) for pair in lookup['on'])
-        selected = super().select(query, rows, physical, predicate, diagnostics)
+        selected = super().select(query, rows, physical, predicate, diagnostics, types)
         always = self._columns(unconditional)
         self.active_caches.update(key for key in self.caches if key[1] in always)
-        grouping = self._columns(query.get('group_by', []))
-        known = [row for row in selected if not grouping.intersection(self.gaps.get(self.positions[id(row)], {}))]
-        if len(known) != len(selected):
-            self.base.add('unknown_group_key')
-            self.report['business_quality'].update(group_unknown_rows=len(selected)-len(known), selected_rows=len(known))
-            for row in selected:
-                number = self.positions[id(row)]
-                for col in grouping.intersection(self.gaps.get(number, {})):
-                    if len(self.examples) < 4:
-                        self.examples.append(col+str(number))
         summary = self.report['business_quality']
         if self.unknown:
             summary['filter_unknown_row_examples'] = sorted(self.unknown)[:8]
-            summary['matched_row_examples'] = [self.positions[id(row)] for row in known[:8]]
-        return known
+            summary['matched_row_examples'] = [self.positions[id(row)] for row in selected[:8]]
+        return selected
 
     def finish(self, query, result):
         super().finish(query, result)
@@ -252,12 +242,9 @@ class XlsxSources:
         if fact:
             self.audit.names = names
             self.audit.dependencies = {label: {col} for col, label in names.items()}
-        fields = _source_names(query, alias)
+        fields = required_names(query, alias, self.audit.quality)
         if alias == query['from'] and any(lookup['source'] == alias for lookup in query.get('lookups', [])):
             require(not book.gaps, 'Self lookup requires a complete source')
-        if fact:
-            for key in ('business_key', 'required_fields'):
-                fields.update(self.audit.quality.get(key, []))
         required = [col for col, label in names.items() if label in fields]
         try:
             masks = zero_masks(book)
@@ -294,18 +281,26 @@ class XlsxSources:
                     'recalculated_formula_cells': recalculated, 'unavailable': dict(Counter(affected.values())),
                     'field_integrity': {'required_columns': required, 'status': 'unverified' if incomplete else 'complete'},
                     'recovery_summary': report}
-        return prepare_frame(meta['header_schema'], rows, spec, meta['date_system']), evidence
+        return prepare_frame(meta['header_schema'], rows, spec, meta['date_system'],
+                             query=query if fact else None, gaps=self.audit.gaps, evidence=evidence), evidence
 
 
-def stream_source(spec, bounds):
+def stream_source(spec, bounds, *, probe=None):
     """Use the native archive limits while omitting unrelated worksheet payloads."""
     from pathlib import Path
     from tabular_package import worksheet_stream
     require(Path(spec['file']).suffix.lower() in ('.xlsx', '.xlsm'), 'Expected native XLSX/XLSM')
-    data, digest = snapshot(spec['file'], limit=MAX_BYTES)
-    return worksheet_stream(data, digest, spec, bounds, xml, validate_package)
+    book = spec.get('_book')
+    data, digest = book.snapshot(snapshot, spec, MAX_BYTES) if book else snapshot(spec['file'], limit=MAX_BYTES)
+    return worksheet_stream(data, digest, spec, bounds, xml, validate_package, probe=probe)
 
 
 def main(argv):
     sources = XlsxSources()
-    return run_compute(sources.load, check_tl_dependencies, controlled_cleanup, argv, pass_query=True, audit=sources.audit, stream_source=stream_source)
+    return run_compute(sources.load, check_tl_dependencies, controlled_cleanup, argv, pass_query=True, audit=sources.audit, stream_source=stream_source, probe=probe_source)
+
+
+def probe_source(name, sheet):
+    """Discover candidate headers and ranges using the provider's own preflight."""
+    from tabular_probe import discover
+    return discover(name, sheet, stream_source)

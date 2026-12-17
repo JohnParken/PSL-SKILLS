@@ -1,10 +1,16 @@
 # PSL-SKILLS
 
+日常读取遇到局部损坏时，ET 可逐处隔离部分异常值，tll-xlsx 普通读取可自动恢复可定位的保存值。恢复页须逐表核实遗漏，不作为完整业务统计依据。
+
+ET 与 tll-xlsx 读取 OOXML 单元格时区分正文和注音，并识别布尔格中的数字与文本形式。普通文本编号和布尔字样仍按原类型保留。
+
 任务文件参数直接使用工作目录顶层的文件名，例如 `报告 甲.docx`；不要求输入 `./` 或目录。命令需正确引用含空格的文件名。安装路径、内部归档和工具结果引用不适用此约定。
 
 2026-11-16：移除脚本对 uname 的直接及已确认间接依赖，修复旧版 Python 在 Linux 分支导入 uuid 的阻断；[根因与验证边界](docs/validation/uname-sandbox-20261116.md)。
 
 运行检查按任务区分：仅读只做指定最小自检，输入可读即读；实际写入才检查写入能力，纯指导不执行环境检查。不主动倾倒挂载/系统信息，不以根目录只读推断任务目录不可用，安全检查保留。详见[说明](docs/minimal-runtime-checks.md)。
+
+ET 和 tll-xlsx 的批量统计可按文件隔离异常，按业务键及流水键核对分笔账目，并生成可分页的差异复核清单。详见 [ET 查询说明](skills/et/references/compute-query.md) 和 [XLSX 查询说明](skills/tll-xlsx/references/compute-query.md)。
 
 面向银行材料写作、Word 文档处理、电子表格读写计算、WPS 文字读取与受控编辑、RTF 文档生成和 DOCX 兼容导出、WPS 表格（.et/.ett）有限读取、OFD 1.0/1.1/1.2 XML 结构与存储文字提取、受限 SVG 到原生 PPTX 的创建与有界读取、多源表格模板填报、交付物归档与受控清理，以及 Skill 开发规范与质量检查器的 Agent Skills 集合。每个 Skill 包含独立的 `SKILL.md`，并按需附带脚本、参考文档和资源，可按完整目录加载或独立分发。
 
@@ -33,10 +39,10 @@
 | --- | --- | --- | --- |
 | [文档任务导航（document-navigation）](skills/document-navigation/SKILL.md) | 独立纯指导文档 | 20261216.1227.4201 | 在 `./` 用 `ls -la` 核对混合格式、未指明名称或需盘点的附件，再按实际格式、操作与可用能力交接。单一明确格式可直接使用具备所需能力的入口。 |
 | [通用与专业写作（general-writing）](skills/general-writing/SKILL.md) | 源自原 `bank-writing` 升级扩展 | 20261216.1227.4201 | 覆盖通用职场、新媒体、商业方案、技术学术、跨语言英文、创意演讲与银行专业材料的起草、改写、去AI味、摘要、仿写和审校，按原文核党建提法与引语。支持长文共创门控、分级占位交付与通用/银行双模月报复盘。默认交付文本，明确需要 DOCX/PPTX 时按需交接 `tl-docx`/`tl-pptx` |
-| [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261216.0533.2003 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别，主标题或最后一个副标题后默认空一行；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。 |
-| [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（`openpyxl==3.0.7`、`pandas==2.3.3`） | 20261217.1016.5971 | 独立提供 XLSX/XLSM 及 CSV/TSV 读取、紧凑分页、二维 `preview`、`pandas-profile`、创建、已有 XLSX 排序、筛选、去重和删行另存，支持配对 ET 原件隔离无关错误值，按所需字段核验交接，编辑与填报默认继承并校验原格式、保留缓存的受控编辑、公式子集、原生图表、ET 维表关联、单位换算、分组排名、计算结果按键回填和表头续填、多源模板填报（`workflow`）、条件统计（`compute`）、专项分析、AI 声明及自动归档；新建默认黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头。 |
-| [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261216.1227.4201 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别，标题区末尾与主送单位等后续内容之间默认空一行；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选 LibreOffice。支持定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。 支持独立 MS-DOC 格式核稿及 `--check-preset official` 公文预设校验。 |
-| [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261217.1016.5971 | 离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；分级恢复受损工作表和共享字符串，隔离绘图内部异常，单列文本框说明，按筛选记录、指标及透视维度核验统计，报告业务填报质量并支持 XLSX 交接。CLI 默认紧凑行聚合有界内容页（`projection_revision=4`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
+| [tl-docx](skills/tl-docx/SKILL.md) | `skills/tl-docx` | 20261217.1310.3007 | 基于 python-docx 按关系读取内容、公式片段与图表缓存，默认省略内部结构，局部失败明确 partial，普通读取首批直接用默认 32 KiB，支持分页报告和无损分片；短稿直接走 stdin，长稿可在任务目录分段写入草稿后生成，发布前核对段落角色和大纲级别，主标题或最后一个副标题后默认空一行；支持 Profile、角色及表格文字样式、分节尺寸、原生编号及起号、模板填充、经典与现代线程批注、受控 run 合并。 新增定向表格读取、按业务键原位批量回填和合并表头数据区的模板行批量追加。 |
+| [tll-xlsx](skills/tll-xlsx/SKILL.md) | `skills/tll-xlsx`（`openpyxl==3.0.7`、`pandas==2.3.3`） | 20261218.0612.5995 | 支持选区建议、明细行分类、金额单位证据、计量单位与筛选明细核对、空结果保护及统计勾稽复核。读取 OOXML 线程批注、图形表格和已存透视表定义。支持金额单位、业务期间、编号和多层表头核对、单元格可信度查询、受限公式链核验与显式恢复、多表预检复用、分区求和、异常隔离、分级小计、按键逐笔对账和受限的 SUM、SUBTOTAL、SUMIF、SUMIFS 核验。独立提供 XLSX/XLSM 及 CSV/TSV 读取、紧凑分页、二维 `preview`、`pandas-profile`、创建、已有 XLSX 排序、筛选、去重和删行另存，支持配对 ET 原件隔离无关错误值，按所需字段核验交接，编辑与填报默认继承并校验原格式、保留缓存的受控编辑、公式子集、原生图表、ET 维表关联、单位换算、分组排名、计算结果按键回填和表头续填、多源模板填报（`workflow`）、条件统计（`compute`）、专项分析、AI 声明及自动归档；新建默认黑色全网格和 A4 横向一页宽打印，识别出的表头使用淡蓝底，可逐表指定标题、表头或无表头。 |
+| [wps](skills/wps/SKILL.md) | 本地限定实现；WPS 文字处理 | 20261217.2006.2301 | 标准库生成RTF（默认.wps后缀，显式.rtf保留，非金山原生格式），公文默认参数参照DOCX，新建写入命名标题样式和大纲级别，标题区末尾与主送单位等后续内容之间默认空一行；默认精简 content 读取文字、表格/嵌套关系、对象文字及支持的二进制/OOXML 图表保存值（含带宏 `macroEnabled.main+xml` ZIP 文档只读提取并严格忽略 `vbaProject.bin`）；显式 maximum 读取内嵌 PNG 及布局证据，--profile full保留原结构；内容重排编辑及DOCX兼容导出；发布前核对规范化文字/块顺序/单元格及支持的合并标记；CLI自动归档与受控配置清理；保留partial诊断，不承诺无损或视觉分页；导出可选 LibreOffice。支持定向表格读取与按业务键受控填表，并在 RTF 重建时保留可核验的表格样式。 支持独立 MS-DOC 格式核稿及 `--check-preset official` 公文预设校验。 |
+| [et](skills/et/SKILL.md) | 本地限定实现；从原 WPS 家族读取实现拆分 | 20261218.0612.5995 | 支持选区建议、明细行分类、金额单位证据、计量单位与筛选明细核对、空结果保护及统计勾稽复核。读取 OOXML 线程批注、图形表格和已存透视表定义。支持金额单位、业务期间、编号和多层表头核对、单元格可信度查询、受限公式链核验与显式恢复、多表预检复用、分区求和、异常隔离、分级小计、按键逐笔对账和受限的 SUM、SUBTOTAL、SUMIF、SUMIFS 核验。离线读取 .et/.ett 的 BIFF5/7核心、BIFF8/OOXML 保存值与公式缓存（BIFF8 SST 异常 FormatRun 仅忽略格式并保留正文与续块）；分级恢复受损工作表和共享字符串，隔离绘图内部异常，单列文本框说明，按筛选记录、指标及透视维度核验统计，报告业务填报质量并支持 XLSX 交接。CLI 默认紧凑行聚合有界内容页（`projection_revision=7`，纯文本/布尔直存、`format_codes` 与 `numeric_interpretation_defaults` 页级去重、`merges`/`blank_ranges` 批量输出，首屏含 `value_read_summary` 区分纯元数据 partial 与真实缺口，按公式计数避免误报提示，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，`--summary` 返回 `non_blank_range`），完整原 schema 用 `--profile full`；`analyze_et.py` 支持预览、筛选、排序、去重、统计及分组汇总并默认 `--source-diagnostics compact` 聚合源诊断；批量统计用 `compute` 生成按键 JSON，允许消费覆盖完整的保存值及可用公式缓存；不重算公式、不写回或转换办公文件 |
 | [ofd](skills/ofd/SKILL.md) | 独立标准库限定实现 | 20261203.0802.2220 | CLI 按页提取正文和页码，通过 stdout 返回结果。支持分层筛选、长文本续读及显式结构读取，默认正文可附精简缺口分类。 |
 | [tl-pdf](skills/tl-pdf/SKILL.md) | 独立只读实现，使用 pdfplumber 和 PDFium | 20261206.2056.5782 | 支持目录、关键词、表格及表单详情。默认在受保护的 CLI 进程内读取和渲染单页 PNG。显式本地 OCR 需要预装 Tesseract。 |
 | [dps](skills/dps/SKILL.md) | 独立标准库实现 | 20261206.0033.0320 | WPS 演示及旧版 PPT/POT 只读。按保存页序读正文、备注、表格和支持的图表缓存，支持检索和页内续读。 |

@@ -19,6 +19,7 @@ MAX_SHARED_STRING_TEXT = 1_048_576
 MAX_SHARED_TEXT = 64 * 1024 * 1024
 MAX_ROWS = 1_048_576
 MAX_COLUMNS = 16_384
+MAX_MERGES = 65_536
 MAX_ATTRIBUTES = 128
 MAX_ATTRIBUTE_TEXT = 1_048_576
 
@@ -123,18 +124,83 @@ def _validate_bounds(bounds):
 
 
 def _validate_strings(strings):
-    """Check that shared strings are a bounded list of strings or invalid slots."""
-    if not isinstance(strings, list) or len(strings) > MAX_SHARED_STRINGS:
-        raise ValueError("strings must be a bounded list")
+    """Check that shared strings are a bounded list or sparse index mapping."""
+    if isinstance(strings, list):
+        values = strings
+        allow_invalid_slots = True
+    elif isinstance(strings, dict):
+        if len(strings) > MAX_SHARED_STRINGS:
+            raise ValueError("strings must be a bounded list or mapping")
+        for index in strings:
+            if (isinstance(index, bool) or not isinstance(index, int)
+                    or not 0 <= index < MAX_SHARED_STRINGS):
+                raise ValueError("strings contains an invalid index")
+        values = strings.values()
+        allow_invalid_slots = False
+    else:
+        raise ValueError("strings must be a bounded list or mapping")
+    if len(strings) > MAX_SHARED_STRINGS:
+        raise ValueError("strings must be a bounded list or mapping")
     total = 0
-    for value in strings:
+    for value in values:
         if value is None:
+            if not allow_invalid_slots:
+                raise ValueError("strings contains an invalid item")
             continue
         if not isinstance(value, str) or len(value) > MAX_SHARED_STRING_TEXT:
             raise ValueError("strings contains an invalid item")
         total += len(value)
         if total > MAX_SHARED_TEXT:
             raise ValueError("shared strings exceed the text limit")
+
+
+def _ranges_overlap(first, second):
+    """Return whether two inclusive worksheet rectangles intersect."""
+    return not (
+        first[2] < second[0] or second[2] < first[0]
+        or first[3] < second[1] or second[3] < first[1]
+    )
+
+
+def _checked_merge_range(reference):
+    """Parse a merge reference and reject ranges that contain one cell."""
+    merge = _range_reference(reference)
+    if merge[0] == merge[2] and merge[1] == merge[3]:
+        raise ValueError("Merged-cell range must contain multiple cells")
+    return merge
+
+
+def _check_worksheet_root(local):
+    """Require the transitional worksheet root element."""
+    if local != "worksheet":
+        raise ValueError("Unsupported worksheet XML root")
+
+
+def _start_worksheet_root_child(local, root_counts):
+    """Validate a worksheet section and reject duplicate data or merge sections."""
+    if local not in _SHEET_CHILDREN:
+        raise ValueError("Unsupported worksheet structure")
+    if local in root_counts:
+        root_counts[local] += 1
+        if root_counts[local] > 1:
+            raise ValueError("Duplicate worksheet section")
+
+
+def _validate_known_merges(merges, bounds):
+    """Validate the bounded ordered merge list supplied by a metadata scan."""
+    if not isinstance(merges, list) or len(merges) > MAX_MERGES:
+        raise ValueError("merges must be a bounded list")
+    validated = []
+    for merge in merges:
+        if not isinstance(merge, tuple):
+            raise ValueError("merges must contain coordinate tuples")
+        rectangle = _validate_bounds(merge)
+        if rectangle[0] == rectangle[2] and rectangle[1] == rectangle[3]:
+            raise ValueError("Merged-cell range must contain multiple cells")
+        if not _ranges_overlap(rectangle, bounds):
+            raise ValueError("merges must intersect bounds")
+        validated.append(rectangle)
+    return tuple(validated)
 
 
 class _GuardedXMLParser:
@@ -238,6 +304,7 @@ def _cell_record(attributes):
     """Create bounded state for a cell while retaining only its projected text."""
     cell = {
         "ref": attributes.get("r"),
+        "style": attributes.get("s", "0"),
         "kind": attributes.get("t", "n"),
         "formula": False,
         "formula_type": None,
@@ -279,31 +346,63 @@ def _decode_number(raw, _strings):
     return value, None
 
 
-def _decode_shared_string(raw, strings):
-    """Resolve a shared-string index without accepting malformed slots."""
+def _shared_string_index(raw):
+    """Parse a bounded ASCII shared-string index or return ``None``."""
     index_text = raw.strip()
     if not index_text.isascii() or not index_text.isdigit():
-        return None, "invalid_shared_string"
+        return None
     significant = index_text.lstrip("0") or "0"
     if len(significant) > 7:
+        return None
+    return int(significant)
+
+
+_ESCAPE = re.compile(r"_x([dD][89aAbB][0-9A-Fa-f]{2})__x([dD][c-fC-F][0-9A-Fa-f]{2})_|_x([0-9a-fA-F]{4})_")
+
+
+def saved_text(text):
+    """Decode SpreadsheetML UTF-16 escapes once, preserving protected literals and isolated surrogates."""
+    if not isinstance(text, str) or "_x" not in text:
+        return text
+
+    def character(match):
+        if match[2]:
+            return chr(0x10000 + ((int(match[1], 16) - 0xD800) << 10) + int(match[2], 16) - 0xDC00)
+        unit = int(match[3], 16)
+        return match[0] if 0xD800 <= unit <= 0xDFFF else chr(unit)
+
+    return _ESCAPE.sub(character, text)
+
+
+def _decode_shared_string(raw, strings):
+    """Resolve a shared-string index without accepting malformed slots."""
+    index = _shared_string_index(raw)
+    if index is None:
         return None, "invalid_shared_string"
-    index = int(significant)
-    if index >= len(strings) or strings[index] is None:
+    if isinstance(strings, _SharedStringReferenceCollector):
+        return strings.resolve(index)
+    if isinstance(strings, dict):
+        value = strings.get(index)
+    elif index < len(strings):
+        value = strings[index]
+    else:
+        value = None
+    if value is None:
         return None, "invalid_shared_string"
-    return strings[index], None
+    return value, None
 
 
 def _decode_boolean(raw, _strings):
     """Parse an OOXML boolean payload."""
-    boolean = raw.strip()
-    if boolean not in ("0", "1"):
+    boolean = raw.strip(" \t\r\n")
+    if boolean not in ("0", "1", "false", "true"):
         return None, "invalid_boolean"
-    return boolean == "1", None
+    return boolean in ("1", "true"), None
 
 
 def _decode_text(raw, _strings):
     """Return a cached string payload without trimming its content."""
-    return raw, None
+    return saved_text(raw), None
 
 
 def _decode_date(raw, _strings):
@@ -330,6 +429,21 @@ _VALUE_DECODERS = {
 _MISSING_REASONS = {"s": "invalid_shared_string", "b": "invalid_boolean", "e": "cell_error"}
 
 
+class _SharedStringReferenceCollector(dict):
+    """Resolve bounded shared-string references while recording their indices."""
+
+    def __init__(self):
+        super().__init__()
+        self.wanted = set()
+
+    def resolve(self, index):
+        """Record one supported index for the selected worksheet cells."""
+        if index >= MAX_SHARED_STRINGS:
+            return None, "invalid_shared_string"
+        self.wanted.add(index)
+        return "", None
+
+
 def _decode_cell(cell, strings):
     """Return (value, reason) for a selected cell using its cached OOXML value."""
     kind = cell["kind"]
@@ -340,7 +454,7 @@ def _decode_cell(cell, strings):
     if cell["inline_seen"]:
         if cell["formula"] or cell["value_seen"] or kind != "inlineStr":
             return None, "unsupported_cell_content"
-        return "".join(cell["inline_parts"]), None
+        return saved_text("".join(cell["inline_parts"])), None
     raw = "".join(cell["value_parts"])
     if not cell["value_seen"] or (kind == "n" and not raw.strip()):
         reason = _MISSING_REASONS.get(kind, None if kind in ("n", "str", "inlineStr") else "unsupported_cell_type")
@@ -354,11 +468,19 @@ def _decode_cell(cell, strings):
 class _WorksheetStream:
     """Convert worksheet SAX callbacks into bounded projected row dictionaries."""
 
-    def __init__(self, bounds, strings):
+    def __init__(self, bounds, strings, merges=None, merge_collector=None):
         self.bounds = bounds
+        self.extent = None
+        self.batch_evidence = None
         self.strings = strings
         self.ready_rows = deque()
-        self.root_counts = {"sheetData": 0, "mergeCells": 0}
+        self.state = {"sheetData": 0, "mergeCells": 0}
+        if merge_collector is not None:
+            self.state["merge_collector"] = merge_collector
+            self.state["merge_count"] = 0
+        if merges is not None:
+            self.state["expected_merges"] = _validate_known_merges(merges, bounds)
+            self.state["expected_merge_index"] = 0
         self.current_row = None
         self.current_cell = None
         self.last_row = 0
@@ -381,17 +503,11 @@ class _WorksheetStream:
     @staticmethod
     def _start_root(local):
         """Require the transitional worksheet root element."""
-        if local != "worksheet":
-            raise ValueError("Unsupported worksheet XML root")
+        _check_worksheet_root(local)
 
     def _start_root_child(self, local):
         """Accept defined worksheet sections and count unique data sections."""
-        if local not in _SHEET_CHILDREN:
-            raise ValueError("Unsupported worksheet structure")
-        if local in self.root_counts:
-            self.root_counts[local] += 1
-            if self.root_counts[local] > 1:
-                raise ValueError("Duplicate worksheet section")
+        _start_worksheet_root_child(local, self.state)
 
     def _start_data_child(self, local, attributes):
         """Require worksheet data to contain physical row elements."""
@@ -473,9 +589,11 @@ class _WorksheetStream:
         if column <= row["last_column"]:
             raise ValueError("Worksheet cells are duplicate or out of order")
         if row["leading"]:
-            if column != len(row["leading"]) + 1:
+            if column != row["last_column"] + len(row["leading"]) + 1:
                 raise ValueError("Worksheet row has ambiguous cell references")
-            for inferred, record in enumerate(row["leading"], 1):
+            for inferred, record in enumerate(row["leading"], row["last_column"] + 1):
+                if self.batch_evidence and self.batch_evidence.get('strict'):
+                    record['inferred_coordinate'] = True
                 self._store_cell(inferred, record)
             row["leading"].clear()
         row["last_column"] = column
@@ -484,9 +602,31 @@ class _WorksheetStream:
     def _store_cell(self, column, cell):
         row_number = self.current_row["number"]
         top, left, bottom, right = self.bounds
+        if self.extent is not None and (cell['formula'] or cell['value_seen'] or cell['inline_seen']):
+            self.extent.observe(row_number, column)
+            if row_number > bottom and column <= right and not cell['formula'] and not cell['unsupported']:
+                if cell['kind'] == 's':
+                    index = _shared_string_index(''.join(cell['value_parts']))
+                    if index is not None and index < MAX_SHARED_STRINGS:
+                        self.extent.last_shared[column] = (row_number, index)
+                elif cell['kind'] in ('inlineStr', 'str'):
+                    self.extent.text_marker(row_number, column, ''.join(cell['inline_parts'] or cell['value_parts']))
         if top <= row_number <= bottom and left <= column <= right:
+            if self.batch_evidence and 'formats' in self.batch_evidence:
+                code = self.batch_evidence['styles'].get(cell['style'])
+                if code != '':
+                    self.batch_evidence['formats'][row_number, column] = code
             value, reason = _decode_cell(cell, self.strings)
-            self.current_row["cells"][column] = (value, reason, cell["formula"])
+            if cell.get('inferred_coordinate') and not reason:
+                reason = 'inferred_coordinate'
+            formula = cell["formula"]
+            if self.batch_evidence is not None and formula and cell["formula_type"] != "shared" and not cell["formula_unsupported"] and not cell["unsupported"]:
+                formula = "".join(cell.get("expression", ())) or True
+                if self.batch_evidence.get('strict') and (cell.get('special_formula') or cell['kind'] != 'n'):
+                    formula = True
+            self.current_row["cells"][column] = (value, reason, formula)
+        elif self.batch_evidence is not None and column > right and (cell["value_seen"] or cell["formula"] or cell["inline_seen"]):
+            self.batch_evidence["width_truncated"] = True
 
     def _finish_cell(self):
         cell = self.current_cell
@@ -494,7 +634,7 @@ class _WorksheetStream:
         if cell["column"] is not None:
             self._store_cell(cell["column"], cell)
             return
-        if row["last_column"]:
+        if row["last_column"] and not (self.batch_evidence and self.batch_evidence.get('strict')):
             column = row["last_column"] + 1
             if column > MAX_COLUMNS:
                 raise ValueError("Worksheet column is outside Excel bounds")
@@ -520,6 +660,7 @@ class _WorksheetStream:
         cell["formula"] = True
         formula_type = attributes.get("t")
         cell["formula_type"] = formula_type
+        cell['special_formula'] = bool(set(attributes) - {'t'})
         if any(
             _name_parts(name)[0] or _name_parts(name)[1] not in _FORMULA_ATTRIBUTES
             for name in attributes
@@ -571,6 +712,11 @@ class _WorksheetStream:
             return
         if len(path) == 5 and path[-1] == "f":
             _append_cell_text(self.current_cell, None, data)
+            if self.batch_evidence is not None:
+                if self.current_cell["text_length"] <= 8192:
+                    self.current_cell.setdefault("expression", []).append(data)
+                else:
+                    self.current_cell.pop("expression", None)
         elif len(path) == 5 and path[-1] == "v":
             _append_cell_text(self.current_cell, "value_parts", data)
         elif (path[-1] == "t" and path[-2] in ("is", "r")
@@ -587,17 +733,76 @@ class _WorksheetStream:
 
     @staticmethod
     def _overlaps(first, second):
-        return not (
-            first[2] < second[0] or second[2] < first[0]
-            or first[3] < second[1] or second[3] < first[1]
-        )
+        return _ranges_overlap(first, second)
 
     def _check_merge(self, reference):
-        merge = _range_reference(reference)
-        if merge[0] == merge[2] and merge[1] == merge[3]:
-            raise ValueError("Merged-cell range must contain multiple cells")
-        if self._overlaps(merge, self.bounds):
+        merge = _checked_merge_range(reference)
+        merge_collector = self.state.get("merge_collector")
+        if merge_collector is not None:
+            self.state["merge_count"] += 1
+            if self.state["merge_count"] > MAX_MERGES:
+                raise ValueError("Worksheet merges exceed the limit")
+        if not self._overlaps(merge, self.bounds):
+            return
+        if merge_collector is not None:
+            merge_collector.append(merge)
+            return
+        expected_merges = self.state.get("expected_merges")
+        if expected_merges is None:
             raise ValueError("Merged cells overlap selection")
+        merge_index = self.state["expected_merge_index"]
+        if merge_index >= len(expected_merges):
+            raise ValueError("Worksheet merges do not match metadata scan")
+        if merge != expected_merges[merge_index]:
+            raise ValueError("Worksheet merges do not match metadata scan")
+        self.state["expected_merge_index"] = merge_index + 1
+
+    def finish(self, parser):
+        """Require a complete worksheet root and exactly one sheetData section."""
+        if parser.root != "worksheet" or not parser.root_closed:
+            raise ValueError("Invalid worksheet XML root")
+        if self.state["sheetData"] != 1:
+            raise ValueError("Missing or duplicate sheetData element")
+        if self.current_row is not None or self.current_cell is not None:
+            raise ValueError("Incomplete worksheet structure")
+        expected_merges = self.state.get("expected_merges")
+        if (expected_merges is not None
+                and self.state["expected_merge_index"] != len(expected_merges)):
+            raise ValueError("Worksheet merges do not match metadata scan")
+
+
+class _MergeScanner:
+    """Collect intersecting merge metadata without retaining worksheet text."""
+
+    def __init__(self, bounds):
+        self.bounds = bounds
+        self.root_counts = {"sheetData": 0, "mergeCells": 0}
+        self.merge_count = 0
+        self.merges = []
+
+    def start(self, local, attributes, path):
+        """Validate worksheet section paths and collect merge references."""
+        if len(path) == 1:
+            _check_worksheet_root(local)
+        elif len(path) == 2 and path[0] == "worksheet":
+            _start_worksheet_root_child(local, self.root_counts)
+        elif path[:2] == ("worksheet", "mergeCells"):
+            if len(path) != 3 or local != "mergeCell":
+                raise ValueError("Invalid mergeCells structure")
+            self.merge_count += 1
+            if self.merge_count > MAX_MERGES:
+                raise ValueError("Worksheet merges exceed the limit")
+            merge = _checked_merge_range(attributes.get("ref", ""))
+            if _ranges_overlap(merge, self.bounds):
+                self.merges.append(merge)
+
+    @staticmethod
+    def end(_local, _path):
+        """Ignore closing tags after the guarded parser validates their paths."""
+
+    @staticmethod
+    def text(_data, _path):
+        """Discard all worksheet text during the metadata-only pass."""
 
     def finish(self, parser):
         """Require a complete worksheet root and exactly one sheetData section."""
@@ -605,23 +810,32 @@ class _WorksheetStream:
             raise ValueError("Invalid worksheet XML root")
         if self.root_counts["sheetData"] != 1:
             raise ValueError("Missing or duplicate sheetData element")
-        if self.current_row is not None or self.current_cell is not None:
-            raise ValueError("Incomplete worksheet structure")
 
 
-def iter_rows(stream, bounds, strings):
-    """Yield physical rows as ``(row_number, {column: (value, reason, formula)})``.
+def scan_merges(stream, bounds, *, catalog=None):
+    """Return ordered, inclusive merge ranges intersecting the given bounds.
 
-    Bounds are inclusive 1-based ``(top, left, bottom, right)`` coordinates. The
-    input must be the already-selected uncompressed worksheet XML stream. Consume
-    the iterator through exhaustion so late XML or structure failures are seen;
-    callers must discard that worksheet's accumulated statistics if iteration
-    raises.
+    The scan uses the worksheet XML guards and reads through EOF. It does not
+    decode or retain cell contents; at most ``MAX_MERGES`` references are counted
+    and only references intersecting ``bounds`` are retained.
     """
     rectangle = _validate_bounds(bounds)
+    handler = _MergeScanner(rectangle)
+    parser = _GuardedXMLParser(*(catalog.callbacks(handler) if catalog else (handler.start, handler.end, handler.text)))
+    for _ in _parse_chunks(stream, parser):
+        pass
+    handler.finish(parser)
+    return handler.merges
+
+
+def _project_rows(stream, bounds, strings, *, merges=None, merge_collector=None, extent=None, batch_evidence=None, catalog=None):
+    """Yield projected rows, optionally collecting selected merge ranges."""
+    rectangle = _validate_bounds(bounds)
     _validate_strings(strings)
-    handler = _WorksheetStream(rectangle, strings)
-    parser = _GuardedXMLParser(handler.start, handler.end, handler.text)
+    handler = _WorksheetStream(rectangle, strings, merges, merge_collector)
+    handler.extent = extent
+    handler.batch_evidence = batch_evidence
+    parser = _GuardedXMLParser(*(catalog.callbacks(handler) if catalog else (handler.start, handler.end, handler.text)))
     for _ in _parse_chunks(stream, parser):
         while handler.ready_rows:
             yield handler.ready_rows.popleft()
@@ -630,11 +844,51 @@ def iter_rows(stream, bounds, strings):
         yield handler.ready_rows.popleft()
 
 
+def iter_rows(stream, bounds, strings, *, merges=None, batch_evidence=None):
+    """Yield physical rows as ``(row_number, {column: (value, reason, formula)})``.
+
+    Bounds are inclusive 1-based ``(top, left, bottom, right)`` coordinates. The
+    input must be the already-selected uncompressed worksheet XML stream. Consume
+    the iterator through exhaustion so late XML or structure failures are seen;
+    callers must discard that worksheet's accumulated statistics if iteration
+    raises.
+    """
+    yield from _project_rows(stream, bounds, strings, merges=merges, batch_evidence=batch_evidence)
+
+
+def scan_references(stream, bounds, *, extent=None, catalog=None):
+    """Return selected merge ranges and valid shared-string indices.
+
+    The guarded row projection resolves implicit cell columns as normal and only
+    decodes cells within ``bounds``. It consumes the worksheet through EOF so
+    late XML and structural errors are not hidden by the selection.
+    """
+    merges = []
+    strings = _SharedStringReferenceCollector()
+    for _ in _project_rows(stream, bounds, strings, merge_collector=merges, extent=extent, catalog=catalog):
+        pass
+    return merges, strings.wanted
+
+
+def _validate_wanted(wanted):
+    """Return a bounded copy of requested shared-string indices."""
+    if not isinstance(wanted, (set, frozenset)) or len(wanted) > MAX_SHARED_STRINGS:
+        raise ValueError("wanted must be a bounded set of shared-string indices")
+    if any(
+            isinstance(index, bool) or not isinstance(index, int)
+            or not 0 <= index < MAX_SHARED_STRINGS
+            for index in wanted):
+        raise ValueError("wanted contains an invalid shared-string index")
+    return set(wanted)
+
+
 class _SharedStringsStream:
     """Collect bounded shared strings while excluding OOXML phonetic runs."""
 
-    def __init__(self):
-        self.values = []
+    def __init__(self, wanted=None):
+        self.wanted = None if wanted is None else _validate_wanted(wanted)
+        self.values = [] if wanted is None else {}
+        self.item_count = 0
         self.item = None
         self.total_text = 0
 
@@ -647,9 +901,19 @@ class _SharedStringsStream:
         if len(path) == 2 and path[0] == "sst":
             if local != "si":
                 raise ValueError("Unsupported shared strings structure")
-            if len(self.values) >= MAX_SHARED_STRINGS:
+            if self.item_count >= MAX_SHARED_STRINGS:
                 raise ValueError("Shared strings exceed the item limit")
-            self.item = {"parts": [], "text_length": 0, "invalid": False}
+            index = self.item_count
+            self.item_count += 1
+            retain = self.wanted is None or index in self.wanted
+            self.item = {
+                "index": index,
+                "parts": [],
+                "retain": retain,
+                "text_length": 0,
+                "value_length": 0,
+                "invalid": False,
+            }
             return
         if self.item is None:
             raise ValueError("Invalid shared strings structure")
@@ -671,19 +935,26 @@ class _SharedStringsStream:
             raise ValueError("Shared string exceeds the text limit")
         if (path[-1] == "t" and "rPh" not in path and "phoneticPr" not in path
                 and "rPr" not in path):
-            self.item["parts"].append(data)
+            self.item["value_length"] += len(data)
+            if self.item["retain"]:
+                self.item["parts"].append(data)
 
     def end(self, _local, path):
         """Append one bounded item when its closing tag arrives."""
         if len(path) == 2 and path == ("sst", "si"):
             if self.item["invalid"]:
-                self.values.append(None)
+                if self.wanted is None:
+                    self.values.append(None)
             else:
-                value = "".join(self.item["parts"])
-                self.total_text += len(value)
+                self.total_text += self.item["value_length"]
                 if self.total_text > MAX_SHARED_TEXT:
                     raise ValueError("Shared strings exceed the total text limit")
-                self.values.append(value)
+                if self.item["retain"]:
+                    value = saved_text("".join(self.item["parts"]))
+                    if self.wanted is None:
+                        self.values.append(value)
+                    else:
+                        self.values[self.item["index"]] = value
             self.item = None
 
     def finish(self, parser):
@@ -692,14 +963,16 @@ class _SharedStringsStream:
             raise ValueError("Invalid shared strings XML root")
 
 
-def read_strings(stream):
+def read_strings(stream, *, wanted=None):
     """Return bounded shared strings from an uncompressed OOXML sharedStrings part.
 
     Rich-text runs are concatenated in order. Phonetic runs and properties are
     excluded. Semantically unsupported individual items occupy a ``None`` slot
-    so their cell references can be reported as invalid by :func:`iter_rows`.
+    in the default list result so their cell references are reported as invalid
+    by :func:`iter_rows`. When ``wanted`` is a set, return only valid requested
+    indices in a sparse dictionary without reindexing them.
     """
-    handler = _SharedStringsStream()
+    handler = _SharedStringsStream(wanted)
     parser = _GuardedXMLParser(handler.start, handler.end, handler.text)
     for _ in _parse_chunks(stream, parser):
         pass

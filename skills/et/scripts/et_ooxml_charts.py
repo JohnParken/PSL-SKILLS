@@ -5,6 +5,7 @@ sheet; only drawing relationships referenced by the worksheet are traversed.
 """
 from decimal import Decimal, InvalidOperation
 
+from tabular_drawing import chart_references, multi_category
 from wps_ooxml import (fromstring, read_part, relationships, rels_path, split_tag,
                        is_security_error)
 from et_ooxml_shapes import DRAW_NS, TEXT_NS, ShapeContent
@@ -85,6 +86,11 @@ class ChartContent:
         self.check_duplicates(refs, 'source_reference', sheet)
         if refs:
             output['source_reference'] = self.value(refs[0].text)
+        categories, used = multi_category(node, CHART_NS, self.value, MAX_POINTS-self.points, lambda code: self.report.add(code, sheet=sheet))
+        if categories:
+            self.points += used
+            output.update(categories)
+            return output
         caches = [item for item in node.iter() if split_tag(item.tag)[0] in CHART_NS
                   and split_tag(item.tag)[1] in ('strCache', 'numCache', 'strLit', 'numLit')]
         if not caches:
@@ -226,17 +232,15 @@ class ChartContent:
                     self.report.add('chart_anchor_not_read', sheet=sheet)
                     continue
                 self.text_boxes.extend(self.shape_content.anchor(anchor, path, sheet))
-                hidden = any(_is(item, 'cNvPr', DRAW_NS) and item.get('hidden') in ('1', 'true')
-                             for item in anchor.iter())
-                for ref in anchor.iter():
-                    if not _is(ref, 'chart'):
-                        continue
+                for ref, hidden, groups in chart_references(anchor, DRAW_NS, CHART_NS, lambda code: self.report.add(code, sheet=sheet)):
                     if hidden:
                         self.report.add('hidden_chart_omitted', sheet=sheet)
                         continue
                     chart_path = self.relation(drawing_rels.get(_rel_id(ref)), 'chart', sheet)
                     if chart_path:
                         item = self.chart(chart_path, sheet)
+                        if groups:
+                            item['group_path'] = list(groups)
                         item['position'] = len(result) + 1
                         starts = [n for n in anchor if _is(n, 'from', DRAW_NS)]
                         if starts:

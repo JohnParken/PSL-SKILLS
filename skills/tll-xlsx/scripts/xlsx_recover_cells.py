@@ -3,6 +3,8 @@
 
 from xml.etree import ElementTree as ET
 
+from tabular_sheet_rows import saved_text
+from xlsx_xml import saved_boolean, spreadsheet_text
 from stdlib_xlsx_input import MAX_CELLS, _col_letters, address
 
 
@@ -59,9 +61,7 @@ def _parse_cell(cell, strings):
         reason = "Missing shared string index" if kind == "s" else "Missing boolean value"
         return None, error_code, reason
     if kind == "inlineStr":
-        value = "".join(part.text or "" for part in cell.findall(NS + "is/" + NS + "t"))
-        if not value:
-            value = "".join(part.text or "" for part in cell.findall(NS + "is/" + NS + "r/" + NS + "t"))
+        value = spreadsheet_text(cell.find(NS + "is"))
     elif kind == "str" and value_node is not None:
         value = text_value or ""
     elif text_value is not None:
@@ -74,9 +74,10 @@ def _parse_cell(cell, strings):
                 return None, "invalid_shared_string_index", "Invalid shared string index"
             value = strings[index]
         elif kind == "b":
-            if text_value not in ("0", "1"):
+            try:
+                value = saved_boolean(text_value)
+            except ValueError:
                 return None, "invalid_boolean_value", "Invalid boolean value"
-            value = text_value == "1"
         elif kind in ("str", "e", "d"):
             value = text_value
         elif kind == "n":
@@ -90,7 +91,7 @@ def _parse_cell(cell, strings):
         return None, "unknown_cell_type", "Unknown cell type"
 
     entry = {
-        "value": value,
+        "value": saved_text(value) if kind in ("s", "inlineStr", "str") else value,
         "type": kind,
         "style": cell.get("s", "0"),
         "formula": formula.text or "" if formula is not None else None,
@@ -152,7 +153,35 @@ def _recover_missing_coordinates(records, row_number, row_number_error, warnings
                 _add_warning(warnings, "recovered_cell_coordinate")
 
 
-def recover_cells(root, strings, rectangle):
+def _isolated_value(cell, strings):
+    """Keep an unambiguous formula when its saved operand is damaged, without inventing a result."""
+    from datetime import datetime
+    formula = cell.find(NS + 'f')
+    value = cell.find(NS + 'v')
+    inline = cell.find(NS + 'is')
+    if any(len(cell.findall(NS + part)) > 1 for part in ('v', 'f', 'is')) or (inline is not None and (formula is not None or value is not None)):
+        return None, 'ambiguous_payload', 'Multiple cell payloads'
+    if formula is not None and (len(formula) or '_damaged_scalar' in formula.attrib):
+        return None, 'damaged_formula', 'Damaged formula'
+    if any('_damaged_scalar' in child.attrib for child in cell.iter()) or (value is not None and len(value)):
+        error = 'damaged_scalar'
+    elif cell.get('t') == 'd' and value is not None and value.text:
+        try:
+            datetime.fromisoformat(value.text.strip().replace('Z', '+00:00'))
+        except ValueError:
+            error = 'invalid_date'
+        else:
+            return _parse_cell(cell, strings)
+    else:
+        entry, error, reason = _parse_cell(cell, strings)
+        if not error or formula is None:
+            return entry, error, reason
+    if formula is None:
+        return None, error, error
+    return dict(value=None, type=cell.get('t', 'n'), formula=formula.text or '', cache_status='missing'), error, error
+
+
+def recover_cells(root, strings, rectangle, *, isolate=False):
     """Recover parser-shaped cells within a 1-based inclusive rectangle.
 
     ``root`` must be the safely parsed OOXML worksheet root. Ambiguous or
@@ -181,6 +210,7 @@ def recover_cells(root, strings, rectangle):
     candidates = {}
     conflicted_refs = set()
     unresolved_coordinates = False
+    parse = _isolated_value if isolate else _parse_cell
     for row_node in sheet_data.findall(NS + "row"):
         row_number, row_number_error = _row_number(row_node)
         if row_number_error:
@@ -224,11 +254,12 @@ def recover_cells(root, strings, rectangle):
             if row_number_error:
                 _add_gap(gaps, ref, "Invalid row index", rectangle)
                 continue
-            entry, error_code, reason = _parse_cell(record["cell"], strings)
+            entry, error_code, reason = parse(record["cell"], strings)
             if error_code:
                 _add_warning(warnings, error_code)
-                _add_gap(gaps, ref, reason, rectangle)
-                continue
+                if entry is None:
+                    _add_gap(gaps, ref, reason, rectangle)
+                    continue
             if ref in conflicted_refs:
                 continue
             if ref not in candidates:
@@ -241,7 +272,7 @@ def recover_cells(root, strings, rectangle):
                 _add_warning(warnings, "conflicting_duplicate_cell")
                 _add_gap(gaps, ref, "Conflicting duplicate cell values", rectangle)
 
-    if unresolved_coordinates:
+    if unresolved_coordinates and not isolate:
         raise ValueError("Cannot safely locate a worksheet cell without a unique address")
 
     for ref, entry in candidates.items():

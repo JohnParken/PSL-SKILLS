@@ -45,6 +45,21 @@ def cell(row_node, ref=None, *, kind=None, style=None, value=None, formula=None,
 
 
 class RecoverCellsTests(unittest.TestCase):
+    def test_recover_mixed_text_and_lexical_booleans(self):
+        """Retain order, exclude pronunciation and reject ambiguous booleans."""
+        root, sheet_data = worksheet()
+        first = row(sheet_data, 1)
+        first.append(ET.fromstring(f'<c xmlns="{NS[1:-1]}" r="A1" t="inlineStr"><is><r><t>重</t></r><t>庆</t><rPh><t>cq</t></rPh></is></c>'))
+        cell(first, "B1", kind="b", value=" true ")
+        cell(first, "C1", kind="b", value="false")
+        cell(first, "D1", kind="b", value="yes")
+        cells, gaps, warnings = recover_cells(root, [], (1, 1, 1, 4))
+        self.assertEqual(cells['A1']['value'], '重庆')
+        self.assertIs(cells['B1']['value'], True)
+        self.assertIs(cells['C1']['value'], False)
+        self.assertIn('D1', gaps)
+        self.assertEqual(warnings['invalid_boolean_value'], 1)
+
     def test_parser_shape_and_rectangle_filter(self):
         root, sheet_data = worksheet()
         first_row = row(sheet_data, 1)

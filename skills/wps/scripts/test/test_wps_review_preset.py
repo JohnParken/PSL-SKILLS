@@ -414,6 +414,111 @@ class WpsReviewPresetTests(unittest.TestCase):
                 else:
                     self.assertEqual(check['status'], 'incomplete')
 
+    def test_heading_violations_report_explicit_1based_level_and_role(self):
+        body = '一、首级标题\r（一）次级标题\r'.encode('utf-16le')
+        word, table = _streams(document([(body, False)]))
+        _attach(word, table, 15, _font_table())
+        _attach(word, table, 1, _preset_styles(True, False))
+        section = _section_properties()
+        struct.pack_into('<H', word, 2000, len(section))
+        word[2002:2002 + len(section)] = section
+        _attach(word, table, 6, struct.pack('<IIHIHI', 0, len(body) // 2, 13, 2000, 0, 0xFFFFFFFF))
+        _attach(word, table, 31, b'\x01\0' + bytes(82))
+        boundaries = [4096, 4096 + 14, 4096 + 30]
+        paps = [b'\0\0' + prl(0x2640, 'B', 0), b'\0\0' + prl(0x2640, 'B', 1)]
+        chps = [_character_properties(5, 32), _character_properties(4, 32)]
+        _format_pages(word, table, 13, boundaries, paps, 8192)
+        _format_pages(word, table, 12, boundaries, chps, 12288)
+        check = _preset(_pack(word, table))
+        font_violations = _violations(check, 'headings.font_east_asian')
+        self.assertEqual(len(font_violations), 2)
+        first, second = font_violations
+        self.assertEqual((first['paragraphs'], first['role'], first['heading_level'], first['outline_level'], first['expected']),
+                         ([1, 1], 'heading_1', 1, 0, '黑体'))
+        self.assertEqual(first['message'], 'Checked as heading_1 (level 1; 0-based outline_level=0).')
+        self.assertEqual((second['paragraphs'], second['role'], second['heading_level'], second['outline_level'], second['expected']),
+                         ([2, 2], 'heading_2', 2, 1, '楷体_GB2312'))
+        self.assertEqual(second['message'], 'Checked as heading_2 (level 2; 0-based outline_level=1).')
+        rtf = br'{\rtf1\ansi\paperw11906\paperh16838\outlinelevel1\qc\sl-480\slmult0 Sub\par}'
+        rtf_check = _preset(rtf)
+        rtf_align = _violations(rtf_check, 'headings.alignment')[0]
+        self.assertEqual((rtf_align['role'], rtf_align['heading_level'], rtf_align['outline_level']), ('heading_2', 2, 1))
+
+    def test_builtin_headings_ignore_sprmpoutlvl_while_custom_styles_inherit_and_override(self):
+        header = struct.pack('<9H', 16, 10, 1, 108, 0, 0, 3, 0, 0)
+        custom_styles = b''.join((
+            struct.pack('<H', len(header)), header,
+            _style(0, 'Normal', 1, 0xFFF, prl(0x6412, 'hH', -560, 0)),
+            _builtin_style(1, 'Heading 1', 1),
+            _builtin_style(2, 'Heading 2', 2),
+            bytes(24),
+            _style(15, 'InheritedHeading', 1, 1),
+        ))
+        texts = ('一、内置一级\r', '（一）内置二级\r', '二、继承一级\r', '三、自定义改正文\r')
+        body = ''.join(texts).encode('utf-16le')
+        word, table = _streams(document([(body, False)]))
+        _attach(word, table, 15, _font_table())
+        _attach(word, table, 1, custom_styles)
+        section = _section_properties()
+        struct.pack_into('<H', word, 2000, len(section))
+        word[2002:2002 + len(section)] = section
+        _attach(word, table, 6, struct.pack('<IIHIHI', 0, len(body) // 2, 13, 2000, 0, 0xFFFFFFFF))
+        _attach(word, table, 31, b'\x01\0' + bytes(82))
+        boundaries = [4096]
+        for text in texts:
+            boundaries.append(boundaries[-1] + len(text.encode('utf-16le')))
+        paps = [
+            struct.pack('<H', 1) + prl(0x2640, 'B', 1),
+            struct.pack('<H', 2) + prl(0x2640, 'B', 0),
+            struct.pack('<H', 15),
+            struct.pack('<H', 15) + prl(0x2640, 'B', 9) + prl(0x2461, 'B', 3) + prl(0x4457, 'h', 200),
+        ]
+        chps = [
+            _character_properties(4, 32),
+            _character_properties(5, 32),
+            _character_properties(4, 32),
+            _character_properties(0, 32),
+        ]
+        _format_pages(word, table, 13, boundaries, paps, 8192)
+        _format_pages(word, table, 12, boundaries, chps, 12288)
+        data = _pack(word, table)
+        details = read_format_review(data, profile='review-details', paragraph_range='1:4')['paragraphs']
+        self.assertEqual([(item['format']['outline_level']['value'], item['format']['outline_level']['source'])
+                          for item in details],
+                         [(0, 'style'), (1, 'style'), (0, 'style'), (9, 'direct')])
+        check = _preset(data)
+        self.assertEqual(check['violations'], [])
+        self.assertEqual({role: counts['passed'] for role, counts in check['summary']['paragraph_roles'].items()},
+                         {'heading_1': 2, 'heading_2': 1, 'body': 1})
+
+    def test_custom_nonheading_style_at_istd_2_does_not_force_heading_outline(self):
+        header = struct.pack('<9H', 15, 10, 1, 108, 0, 0, 3, 0, 0)
+        body_pap = prl(0x2461, 'B', 3) + prl(0x4457, 'h', 200)
+        custom_styles = b''.join((
+            struct.pack('<H', len(header)), header,
+            _style(0, 'Normal', 1, 0xFFF, prl(0x6412, 'hH', -560, 0)),
+            bytes(2),
+            _style(2, '自定义正文', 1, 0, body_pap),
+            bytes(24),
+        ))
+        body = '普通正文段落\r'.encode('utf-16le')
+        word, table = _streams(document([(body, False)]))
+        _attach(word, table, 15, _font_table())
+        _attach(word, table, 1, custom_styles)
+        section = _section_properties()
+        struct.pack_into('<H', word, 2000, len(section))
+        word[2002:2002 + len(section)] = section
+        _attach(word, table, 6, struct.pack('<IIHIHI', 0, len(body) // 2, 13, 2000, 0, 0xFFFFFFFF))
+        _attach(word, table, 31, b'\x01\0' + bytes(82))
+        _format_pages(word, table, 13, [4096, 4096 + len(body)], [struct.pack('<H', 2)], 8192)
+        _format_pages(word, table, 12, [4096, 4096 + len(body)], [_character_properties(0, 32)], 12288)
+        data = _pack(word, table)
+        detail = read_format_review(data, profile='review-details', paragraph_range='1:1')['paragraphs'][0]
+        self.assertEqual(detail['format']['outline_level']['value'], 9)
+        check = _preset(data)
+        self.assertEqual(check['violations'], [])
+        self.assertEqual(check['summary']['paragraph_roles'], {'body': {'passed': 1, 'failed': 0, 'unverified': 0}})
+
 
 if __name__ == '__main__':
     unittest.main()

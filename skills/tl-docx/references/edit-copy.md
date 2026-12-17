@@ -58,6 +58,8 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 先用 `<skill-root>/scripts/tl_docx.py` 的 `read` 子命令配合 `--tables-only --table-index N` 检查正文顶层表格；`table_index`、物理行和单元格索引均从 0 开始，并与编辑器一致。`header_rows` 是按顺序列出的零基物理表头行；列路径按这些行的非空文字组成，例如 `['本期', '收入']`。`row_key_columns` 将结果中的键字段映射到唯一表头路径，也可用直接字符串表示单层表头。`fixed_key_values` 可为其余键字段提供固定值。
 
+自动填报会拒绝标记为待复核或不允许交接的统计结果，包括业务键或必填字段缺失。旧结果也核对已有的业务质量和核对状态。请修正来源后重新计算，保留文件指纹校验。
+
 `fill_table_by_key` 输入 `tabular_compute_result_v1` 完整结果：`status` 必须为 `ok`，`key_fields` 给出键字段顺序，`by_key` 用紧凑 JSON 数组键索引记录，每个记录在 `values` 中按指标提供 `raw` 和 `display`。表格键按 DOCX 原文字符串精确匹配，不转换数字、不去空格；固定值保留其 JSON 类型。表格键与结果键必须一一对应，拒绝重复键、缺失/多余键、重复或不存在的表头路径、缺少指标、复杂内容、数据区合并和合并续格。选定的指标值若显式为 `null`，写为空单元格；指标字段缺失仍拒绝。目标单元格写成一个普通段落和文本 run，保留原首段 `pPr` 和首 run `rPr`，其他段落和文字 run 会被目标单元格替换。独立差异守卫仅允许这些目标格的文字载荷改变。
 
 ```python

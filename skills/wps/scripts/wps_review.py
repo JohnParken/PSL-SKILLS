@@ -137,7 +137,11 @@ class ParagraphFormatting:
         for sprm, operand in prls[:direct_start]:
             if (sprm >> 10) & 7 != 5:
                 self.note('paragraph_style_reset_preceding_operands', operand.location(), sprm=hex(sprm))
-        if 1 <= index <= 9:
+        definition = self.styles.definitions.get(index)
+        builtin = definition.get('builtin_id') if definition else None
+        if builtin is not None and 1 <= builtin <= 9:
+            formatting['outline_level'] = property_value(builtin - 1, 'style', istd=index)
+        elif definition is None and 1 <= index <= 9:
             formatting['outline_level'] = property_value(index - 1, 'style', istd=index)
         ilfo, ilvl = (formatting[key]['value'] for key in ('list_override_index', 'list_level'))
         self._list_formatting(ilfo, ilvl, formatting, source)
@@ -149,7 +153,6 @@ class ParagraphFormatting:
             prefix = MANUAL_NUMBER.match(preview)
             numbering = {'prefix': prefix.group().strip()} if prefix else None
             numbering_kind = 'text_prefix_candidate' if prefix else 'none_observed'
-        definition = self.styles.definitions.get(index)
         result = {'index': location['index'] + 1, 'cp_start': start, 'cp_end': end, 'text_cp_end': mark,
                   'paragraph_style': {'istd': index, 'name': definition['name'] if definition else None},
                   'source': source, 'verified_papx': group is not None and not self.input.text.prms[self.input.text.piece_index(mark)],
@@ -160,6 +163,9 @@ class ParagraphFormatting:
     def _apply_style_chain(self, formatting, char_base, index, kind, source):
         chain = self.styles.chain(index, kind, self.note, source)
         for style in chain:
+            builtin = style.get('builtin_id')
+            if kind == 'paragraph' and builtin is not None and 1 <= builtin <= 9:
+                formatting['outline_level'] = property_value(builtin - 1, 'style', istd=style['istd'])
             prls = style['groups'].get('papx', ())
             self.charge(len(prls))
             apply_paragraph(formatting, prls, self.note, source='style', istd=style['istd'])

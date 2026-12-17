@@ -29,7 +29,16 @@ WRAPPERS = {Path('skills') / skill / 'scripts/archive_delivery.py' for skill in 
 CLI_WITHOUT_DESCRIPTION = {'archive_delivery.py', 'cleanup_task.py'}
 PARSER_CALL = b'argparse.ArgumentParser(description=__doc__)'
 COMPUTE_FILES = ('tabular_compute.py', 'tabular_compute_query.py', 'tabular_compute_result.py', 'tabular_quality.py',
-                 'tabular_package.py', 'tabular_sheet_rows.py', 'tabular_stream.py')
+                 'tabular_probe.py', 'tabular_preview.py', 'tabular_regions.py', 'tabular_batch.py',
+                 'tabular_criteria.py', 'tabular_controls.py', 'tabular_keyindex.py', 'tabular_ledger.py',
+                 'tabular_formula.py', 'tabular_xml_isolation.py', 'tabular_units.py',
+                 'tabular_business.py',
+                 'tabular_period.py',
+                 'tabular_context.py',
+                 'tabular_drawing.py',
+                 'tabular_guidance.py',
+                 'tabular_sumrefs.py', 'tabular_package.py', 'tabular_sheet_rows.py', 'tabular_stream.py',
+                 'tabular_store.py', 'tabular_joins.py', 'tabular_bulk.py', 'tabular_pages.py', 'tabular_diff_index.py', 'tabular_differences.py')
 RESULT_INPUT = 'tabular_result_input.py'
 DIFF_LINES = 36
 

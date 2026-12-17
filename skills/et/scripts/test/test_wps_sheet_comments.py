@@ -48,6 +48,13 @@ class CommentsTests(unittest.TestCase):
             self.assertEqual(value['cell_count'], 1)
             self.assertIn('comment_layout_not_decoded', codes(value))
 
+    def test_encoded_author_and_protected_literal(self):
+        """Decode stored comment text and authors once."""
+        body = ('<authors><author>_x5F20_</author></authors><commentList>'
+                '<comment ref="B2" authorId="0"><text><t>_x6838__x5BF9__x005F_x0041_</t></text></comment></commentList>')
+        note = result(sample(body=body))['sheets'][0]['comments'][0]
+        self.assertEqual((note['author'], note['text']), ('张', '核对_x0041_'))
+
     def test_bad_refs_authors_duplicates_and_nested_text_degrade(self):
         cases = {
             '<authors><author>A</author></authors><commentList>'

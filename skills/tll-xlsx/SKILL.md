@@ -1,7 +1,7 @@
 ---
 name: tll-xlsx
-version: "20261217.1016.5971"
-description: 读取、统计、创建和受控编辑 XLSX/XLSM，并读取 CSV/TSV。已有 Excel 默认保留并校验原格式，支持 XLSX 整行排序、筛选、去重、删行另存及按键填报模板。支持公式审计、图表、条件汇总、透视、维表关联和 ET 原件回填。不读取加密、签名、Strict OOXML 或 XLS。
+version: "20261218.0612.5995"
+description: 读取、统计、创建和受控编辑 XLSX/XLSM，并读取 CSV/TSV。保留并校验原格式，支持整行排序、筛选、去重、删行另存及按键填报模板。支持金额单位、期间、编号核对、公式审计、图表、条件汇总、透视、维表关联和 ET 原件回填。不读取加密、签名、Strict OOXML 或 XLS。
 dependency:
   python:
     - openpyxl==3.0.7
@@ -11,6 +11,8 @@ dependency:
 # TLL XLSX（openpyxl 3.0.7） 表格读写
 
 本 Skill 固定使用 `openpyxl==3.0.7` 运行时，提供 XLSX/XLSM 与 CSV/TSV 的读取、预览、统计、创建、受控编辑，以及多源去重、维表补列、业务勾稽后受控回填既有 XLSX 模板与逐格溯源。支持范围以本入口已列出的格式、公式与目标格操作为限。
+
+计算结果用于自动填报前，须核对 `safe_for_automatic_handoff` 和 `review_required`。有待复核项时暂停自动填报，修正数据后重算。 机构归属缺失时分别报告已分配和未分配金额。明细行排除、金额舍入及类型异常隔离见 `<skill-root>/references/compute-query.md`。
 
 ## 执行环境约束与首步自检
 
@@ -39,7 +41,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 - 新建原样副本用 `--from-et`。筛选、分组求和、按多列排序、排名、动态比率和合计、汇总与明细同簿优先用 `--et-plan`，下方有示例。
 - 明细关联机构表并汇总换算可一次 `--et-plan 收款.et`。先确认首行表头，例中先按原单位求和，再换算数值和表头，用换算后列名排序。工作表声明必须使用输出的实际 target。只读概况不含明细也能提交完整计划。源列“收入（元）”要换算为万元并四舍五入到两位小数，可在输出表加 `"units":{"收入（元）":{"from_unit":"元","to_unit":"万元","label":"金额（万元）","decimals":2,"rounding":"half_up"}}`。
   `{"lookups":[{"sheet":"流水","dimension":"机构表","on":{"编号":"编号"},"select":{"区域":"区域"}}],"outputs":[{"output":"汇总.xlsx","sheet":"流水","target":"区域汇总","sum":"金额","group_by":["区域"],"label":"金额","units":{"金额":{"from_unit":"元","to_unit":"万元"}},"order_by":[{"field":"金额（万元）","descending":true},{"field":"区域"}]}]}`
-- 多指标复杂聚合用 ET `compute --output-temp` 后 `--from-compute`。单键按编号回填可配 `--edit`。明确要求按编号把本批多笔金额加到原台账时，直接 `--from-et-edit` 配 `--edit`，映射顶层同时写 `"mode":"group_sum","overwrite":"add_values"`，只映射一个金额列。已用 compute 汇总则只写 overwrite，不重复分组。同时要笔数和金额时用 compute 的 count、sum 两项，金额显示两位用 formats 中该指标的 decimals=2。每张表多项聚合只用 compute，勿把 aggregates、row_products 放进 --et-plan。先逐行相乘再汇总，在 compute 顶层声明 `"row_products":{"销售额":["数量","单价"]}`，再对销售额求和。具体示例见 `<skill-root>/references/et-and-tabular.md`。
+- 多指标聚合后新建原值大分组表用 ET `compute --output-pages 汇总.jsonl` 后 `--from-compute`。普通有界结果用 `compute --output-temp` 交接。单键按编号回填可配 `--edit`。明确要求按编号把本批多笔金额加到原台账时，直接 `--from-et-edit` 配 `--edit`，映射顶层同时写 `"mode":"group_sum","overwrite":"add_values"`，只映射一个金额列。已用 compute 汇总则只写 overwrite，不重复分组。同时要笔数和金额时用 compute 的 count、sum 两项，金额显示两位用 formats 中该指标的 decimals=2。每张表多项聚合只用 compute，勿把 aggregates、row_products 放进 --et-plan。先逐行相乘再汇总，在 compute 顶层声明 `"row_products":{"销售额":["数量","单价"]}`，再对销售额求和。具体示例见 `<skill-root>/references/et-and-tabular.md`。
 
 1. 用户明确要求分步保存才用 `--header-draft --create 台账.xlsx` 创建表头初稿。核对归档和 `same_turn_edit_ready=true`，记录回执中的 output、sha256。初稿的 `requires_continuation=true`，不能当作填好版交付。用户只要空模板时用 `--allow-empty-data`。
 2. 用实际来源、文件名、上次摘要、空白声明位置和预期行数替换下面的示例。仅表头续填用 fill_rows，已有编号按键匹配时省略 mode。
@@ -60,7 +62,37 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 ## 常用读取与定位
 
-**已有 XLSX/XLSM 的业务统计**　使用 `<skill-root>/scripts/run_xlsx_task.py` 的 `compute`，先读 `<skill-root>/references/compute-query.md`。指定表、完整范围和物理表头行。业务名称不一定是工作表标签。表名不确定时先用 `read 文件.xlsx --summary`，即使返回部分目录也要核对实际标签再重试。附表损坏时仍可按范围尝试，普通读取失败可用 `read 文件.xlsx --sheet 明细 --range A1:C20` 提取选区。读取恢复不授权原件改写。核对 `metric_integrity`、`business_quality` 和来源 `recovery_summary`。说明缺口按 gap_examples 的字段名和格址引用，待核行数取 filter_unknown_rows，禁止把匹配计数当待核行数。未知值不能按空白筛选，退出 3 只能报告已确认部分和待核位置。金额单位、合并文本继承、排除合计、可见行和重算按明确业务要求启用。
+普通内容页中，formula_meta.check 给出独立十进制核对值，普通读取不重算工作簿，待核公式的 formula_meta.trust 标明等级及深度或原因，formula_levels 按表汇总。matched 表示核对相符，mismatch 表示缓存冲突，candidate 表示缺缓存候选。直接区域公式核对相符时用 verified_decimal 简写独立计算值。calculated 不替换 v。财务显示不替换保存值。没有核对证据时禁止推断。
+
+查 OOXML 报表口径先用普通读取，按 next_arguments 续页。threaded_comment 按表、thread_part 和 number 关联回复，print_text 保留页眉页脚代码。图形表格、图表缓存及 pivot_table 仅供核对，统计只取已确认的工作表单元格，不刷新缓存。
+
+统计区域不清时用 `compute --probe 原件.xlsx --intent statistics`。并排报表先核对 detail_blocks 的字段、表头和结束边界，再看 candidates。合并选区报错时按 diagnostics 核实候选，禁止直接缩小口径。明细统计先跨列排除已确认的小计、总计。报价单等含页尾说明时，先核实明细边界，按业务名称与数量或单价同时 not_blank 筛选，保留零。matched_rows 不是有效笔数。核对 metric_integrity.valid_rows 及复核中的 detail_check，有缺口先报告。跨页取值按文件、工作表、坐标共同定位，禁止跨表覆盖。金额无明确依据时单位填 null，禁止默认元。按计量单位列逐行核对，不能从品名猜单位。筛选先核对原列取值，类别和指标分开。空结果或 filter_check 异常先复核，禁止推断为零。按片区统计笔数和金额用 group_by 同查。金额换算的 types 写在对应来源内（如 sources.f.types），勿放顶层。复核用 `compute --review` 提交同一查询，可加 verification，详见 `<skill-root>/references/compute-query.md#选区建议与统计复核`。
+
+核实合并表头、金额单位、期间或编号，用 `compute --business 原件.xlsx --sheet 明细 --range A1:F20 --header-rows 2:3`，按 next_arguments 续查。按统计查询说明显式声明 amount、period 或 identifier。单位冲突、累计口径和编号归一化须复核，禁止自动交接。
+
+统计时按 compute-query.md 示例使用 `compute <<'JSON'`，下一行是完整查询，末行单写 JSON。只按实际成功的回执报告结果。查公式链或异常位置，用下方统计入口的 `compute --trust 原件.xlsx --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
+
+compute 在 sources 的 types 中可声明 `{"统计期":{"type":"date","period_start":true},"净额":{"type":"decimal","allow_thousands":true,"allow_parentheses":true},"执行率":{"type":"decimal","allow_percent":true},"机构代码":"text"}`。按季分组使用 date_buckets 的 quarter。文本编号保留前导零，金额和比例按各自原单位统计。
+
+OOXML 普通读取可在 formula_meta.group 查看共享公式的来源、范围或数组公式的起点。derived_text 仅为简单引用的推导，不能替代保存公式、缓存值或重算结果。流式读取仅保留组标记，不推导成员公式。默认包含隐藏数据。filter_info 记录已保存的筛选证据，不重新执行筛选，也不推断隐藏原因。
+
+区域识别和批量统计可沿嵌套合并表头保留完整列路径。统计前核对候选表头、首条明细及汇总行。按可见范围读取时排除起始锚点落在隐藏行列的图形，文本框保留显式换行与制表符。
+
+普通及流式内容页的 v 保留原数值和日期序列，fmt 是格式，display 可给出补零编号、带中文单位金额或年月标签。iso 保留序列对应的日期，pct 是百分比解释，leap 标记 Excel 虚构的 1900-02-29。不要对照显示值重复换算单位或替换原始统计值。
+
+普通 read 或只指定 --sheet 时遇到局部损坏会自动尝试恢复。返回 recovered_saved_cells_only 时逐表检查 recovery_status、gaps 和 warnings。unreadable 表内容未知，不能计零。仅引用能定位的保存值，保留公式缓存状态，不要据此推断日期、显示格式、隐藏范围或完整总额。
+
+读取共享字符串和单元格内的混合富文本时，按保存顺序合并正文，排除注音。布尔格支持 0、1、false、true。普通及流式内容页已更新至 revision 15，旧游标和旧缓存须从首页重新读取。
+
+**大表局部核实与多区域统计**　只查某格、表尾、任意连续小区块优先用 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/run_xlsx_task.py" compute --preview 明细.xlsx --sheet 明细 --range A10:C12`，最多 256 格。已知上下分表、左右并排或需核实中间汇总时，同一命令把 `--preview 明细.xlsx --sheet 明细 --range A10:C12` 换成 `--regions 明细.xlsx`，可加 --sheet。检查所有 regions 的范围、字段和 examples。按纯明细要求使用 detail_policy 排除完整合计和重复表头，分段前缀须明确 confirmed_labels。同表多区或核对小计差额，先 --regions，再用同一入口 `compute --batch 计划.json`。单表计划必含 file、sheet、sha256、regions，每区给 range、marker 和 column（多列改用 columns 数组），按需给 confirmed_labels。多列逐项检查 metrics 下的 summary_checks 和 formula_checks，金额相符也须核对 SUM 引用。详见 `<skill-root>/references/compute-query.md`。
+
+跨文件按 workbooks 编排。分笔核对须明确 cardinality 和 line_keys，完整差异用 compute --batch 计划.json --output-differences 差异.jsonl，仅供复核。详见 `<skill-root>/references/compute-query.md` 的分笔核对。
+
+多工作表批量求和、总分账和分级小计核对、SUBTOTAL 或 SUMIF、SUMIFS 条件核验，先按表定位候选，再用 compute --batch。按 `<skill-root>/references/compute-query.md` 的多工作表计划填写 sheets、ledgers、levels 和 expected_formulas。 逐笔核对时在 ledgers 的每一组中加 keys（例如 ["合同编号","机构"]），检查 by_key 的错账、单边缺失、重复键和空键。总差额为零也要查逐笔结果。按需支持同表或跨表条件单元格、DATE 和通配符，详见同一参考。
+
+统计时未知表名、表头或范围，先用 `"<skill-root>/scripts/.venv/bin/python" -I -B "<skill-root>/scripts/run_xlsx_task.py" compute --probe 明细.xlsx`，可加 `--sheet 实际表名`。按 sheet_names 核对目标表，检查 candidates 中的 range、header_rows、columns 和疑似合计。探测只提供候选，需核对 possible_footer_row、表尾与完整业务范围。确认后按 `<skill-root>/references/compute-query.md` 用 streaming=true 统计。月度同比与环比用 period_change，offset 分别为 12 和 1，大分组可用 --output-pages。
+
+**已有 XLSX/XLSM 的业务统计**　使用 `<skill-root>/scripts/run_xlsx_task.py` 的 `compute`，先读 `<skill-root>/references/compute-query.md`。指定表、完整范围和物理表头行。业务名称不一定是工作表标签。完整目录补查用 `read 文件.xlsx --summary`，即使返回部分目录也要核对实际标签再重试。附表损坏时仍可按范围尝试，普通读取失败可用 `read 文件.xlsx --sheet 明细 --range A1:C20` 提取选区。读取恢复不授权原件改写。核对 `metric_integrity`、`business_quality` 和来源 `recovery_summary`。说明缺口按 gap_examples 的字段名和格址引用，待核行数取 filter_unknown_rows，禁止把匹配计数当待核行数。未知值不能按空白筛选，退出 3 只能报告已确认部分和待核位置。金额单位、合并文本继承、排除合计、可见行和重算按明确业务要求启用。
 
 ```python
 execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/scripts/xlsx_cli.py\" run read input.xlsx")
@@ -167,7 +199,9 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 - 几百行以上的统计必须用统一 `compute` 一次计算，禁止分页拉取明细到上下文估算。按需读 `<skill-root>/references/compute-query.md`，其中包含条件聚合、日期分桶、透视、维表关联及文档回填 JSON 契约。
 
-单表大明细用同一入口。超过 20 万格自动尝试流式统计，也可在查询顶层设 `"streaming":true`。先核对实际表名、完整业务范围和表头。核对 `reconciliation`、各指标有效行和缺口，不能将部分结果当作完整总额。具体限制见 `<skill-root>/references/compute-query.md`。
+选区首行作表头优先用 `"header_row_count":1`。header_rows 只填工作表实际行号，二选一。公式缓存可按保存值统计，未核实时效不得自动交接。
+
+大明细用同一 compute 入口。纯 one_to_one 金额对账可省略 aggregates 和 select。需要全部差异或重号明细用 `compute --output-differences 差异.jsonl`，只交给 tll-xlsx 的 --from-differences 生成复核清单。按单号等高基数字段分组新建原值报表时，首次就用 `compute --output-pages 汇总.jsonl`，不要指定 --output-temp。大维表用 many_to_one，按唯一单号双表对账用 one_to_one 和 compare。分组或关联超过 1 万行时对支持的查询自动尝试流式统计。大分组和大关联需要标准库 sqlite3 与任务目录可写空间。收到 JSONL 回执按 next_arguments 续读，禁止把单页当作全量。新建汇总表可将完整文件、摘要和清理清单交给 tll-xlsx 的 --from-compute。高基数精确去重会按需使用任务目录内的私有临时文件，退出时关闭清理。超过 20 万格自动尝试流式统计，也可在查询顶层设 `"streaming":true`。先核对实际表名、完整业务范围和表头。多层表头用 `header_rows`，纵向合并文本按列声明 `fill_merged`，全局或组内去重用 `count_distinct`。核对 `reconciliation`、各指标有效行和缺口，不能将部分结果当作完整总额。具体限制见 `<skill-root>/references/compute-query.md`。
 - 区域统计与表间匹配用 `<skill-root>/references/data-analysis.md`。
 - CSV/TSV 导入导出、ET 原件新建及模板填报用 `<skill-root>/references/et-and-tabular.md`。
 - 银行业务分析用 `<skill-root>/references/banking-analytics.md`。

@@ -19,7 +19,7 @@ from xml.etree import ElementTree as ET
 # Explicit local import also works when launched with python -I -S -B.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from formula_engine import FormulaError, evaluate
-from xlsx_xml import parse_xml
+from xlsx_xml import parse_xml, saved_boolean, spreadsheet_text
 from stdlib_xlsx_input import (MAX_CELLS, MAX_CSV_BYTES, MAX_CSV_FIELD, MAX_JSON_DEPTH,
                                _col_letters, _expand_sheet_rows, address, check_json_depth, clean_text,
                                parse_spec, read_spec, validate_spec as _validate_spec)
@@ -323,8 +323,7 @@ class Workbook:
         for rel in rels.values():
             if rel.get("Type", "").endswith("/sharedStrings"):
                 shared_path = relation_target("xl/workbook.xml", rel.get("Target", ""))
-                strings = ["".join(t.text or "" for t in item.iter(NS + "t"))
-                           for item in xml(self.parts[shared_path])]
+                strings = [spreadsheet_text(item) for item in xml(self.parts[shared_path]).findall(NS + "si")]
         self.cells = {}
         self.sheets = {}
         count = 0
@@ -353,9 +352,7 @@ class Workbook:
                 text = v.text if v is not None else None
                 value = None
                 if kind == "inlineStr":
-                    value = "".join(t.text or "" for t in cell.findall(NS + "is/" + NS + "t"))
-                    if not value:
-                        value = "".join(t.text or "" for t in cell.findall(NS + "is/" + NS + "r/" + NS + "t"))
+                    value = spreadsheet_text(cell.find(NS + "is"))
                 elif kind == "str" and v is not None:
                     # An empty string result has a present but empty <v/>.
                     # A missing <v> still means a missing formula cache.
@@ -367,9 +364,7 @@ class Workbook:
                             raise ValueError("Invalid shared string index")
                         value = strings[index]
                     elif kind == "b":
-                        if text not in ("0", "1"):
-                            raise ValueError("Invalid boolean value")
-                        value = text == "1"
+                        value = saved_boolean(text)
                     elif kind in ("str", "e", "d"):
                         value = text
                     elif kind == "n":

@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Visible-content extraction for tll-xlsx using openpyxl + Decimal core + XML security gate.
-
-Builds the content-first projection (tl_xlsx_content_v1) surfacing user-visible
-spreadsheet information: saved cell values (exact Decimal precision & leading-zero
-preservation), number formats & safe numeric/date interpretations, formula text & cache
-status, Excel structured tables (ListObjects), workbook/sheet defined names, drawing
-textboxes, merged cell ranges, cell comments, hyperlinks (never followed), hidden
-sheet/row/col states, compressed explicit blank ranges, and OOXML chart caches.
-"""
+"""Visible-content extraction for tll-xlsx using openpyxl + Decimal core + XML security gate."""
 from collections import Counter
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP, localcontext
@@ -17,10 +9,14 @@ from pathlib import Path
 import re
 
 from stdlib_xlsx import MAX_CELLS, Workbook, address, read_csv
+from tabular_sheet_rows import saved_text
+from tabular_sumrefs import formula_group, resolve_groups
+from tabular_formula import sheet_levels
 from tl_ooxml_charts import extract_workbook_drawings_all
 from xlsx_runtime_profile import USES_LEGACY_OPENPYXL
 from xlsx_openpyxl import managed_workbook
-from xlsx_xml import parse_xml
+from tabular_context import ReportContext, private_pivot_view, context_records
+from xlsx_xml import parse_xml, reader_bytes, reader_part
 
 MAX_COMMENT_CHARS = 4096
 MAX_HYPERLINK_CHARS = 2048
@@ -188,23 +184,104 @@ def _percentage_text(value, section, *, negative_section):
     return f'{prefix}{digits}%{suffix}'
 
 
+_PADDED = re.compile(r'(?:"([^";\x00-\x1f]{1,32})")?(0{2,32})')
+_UNIT = re.compile(r'(#,##0|0)(?:\.(0{1,12}))?"(元|万元|亿元|人|户|笔|件|台|吨|万元/年)"')
+_MONTH = re.compile(r'yyyy(?:(?:"年"|年)(mm?)(?:"月"|月)|([/-])(mm?))', re.IGNORECASE)
+
+
+def _business_label(value, section):
+    """Project only unambiguous literal labels. A unit suffix never scales the saved value."""
+    if not value.is_finite() or value.adjusted() > 307:
+        return None
+    padded = _PADDED.fullmatch(section)
+    if padded and value >= 0 and value == value.to_integral_value():
+        return (padded[1] or '') + str(int(value)).zfill(len(padded[2]))
+    unit = _UNIT.fullmatch(section)
+    if unit:
+        decimals = len(unit[2] or '')
+        with localcontext() as context:
+            context.prec = 330
+            amount = value.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+        return format(amount, (',' if unit[1].startswith('#') else '') + f'.{decimals}f') + unit[3]
+    return None
+
+
+_FINANCIAL = re.compile(r'(?:\[Red\])?(\()?([¥￥$]?)(#,##0|0)(?:\.(0{1,12}))?(?:"(元|万元|亿元)")?(\)?)', re.I)
+
+
+def _financial_label(value, sections, index):
+    """Render a bounded positional money section without changing its unit."""
+    section = sections[index]
+    for position, part in enumerate(sections[:3]):
+        if position == 2 and part in ('"-"', '"—"'):
+            continue
+        parsed = _FINANCIAL.fullmatch(part)
+        if not parsed or bool(parsed[1]) != bool(parsed[6]):
+            return None
+    if index == 2 and section in ('"-"', '"—"'):
+        return section[1:-1]
+    match = _FINANCIAL.fullmatch(section)
+    if not match or bool(match[1]) != bool(match[6]) or value.adjusted() > 307:
+        return None
+    digits = len(match[4] or '')
+    with localcontext() as context:
+        context.prec = 330
+        number = value.copy_abs().quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
+    body = format(number, (',' if match[3] == '#,##0' else '') + f'.{digits}f')
+    return (match[1] or '') + match[2] + body + (match[5] or '') + match[6]
+
+
+_CONDITION = re.compile(r'\[(<=|>=|<>|=|<|>)([+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))\]')
+
+
+def _conditional_section(value, sections):
+    """Match at most two ordered numeric tests. Never guess which conditional branch applies."""
+    if len(sections) > 4 or not _CONDITION.match(sections[0]):
+        return None
+    for index, section in enumerate(sections[:3]):
+        test = _CONDITION.match(section)
+        if test is None:
+            return section if _number_format_sections(section)[1] else None
+        if index > 1:
+            return None
+        bound = Decimal(test[2])
+        if {'<': value < bound, '<=': value <= bound, '>': value > bound, '>=': value >= bound,
+                '=': value == bound, '<>': value != bound}[test[1]]:
+            active = section[test.end():]
+            return active if _number_format_sections(active)[1] else None
+    return None
+
+
 def _interpret_number(value, number_format, date1904):
     """Return a bounded, non-rendering numeric interpretation when format is unambiguous."""
     if not isinstance(value, Decimal) or not number_format or number_format == 'General':
         return None
+    if not value.is_finite() or len(number_format) > MAX_PERCENT_FORMAT_CHARS:
+        return None
     sections, positional = _number_format_sections(number_format)
+    if not positional:
+        active = _conditional_section(value, sections)
+        if not active:
+            return None
+        sections = [active]
     section_index = 1 if value < 0 and len(sections) > 1 else (
         2 if value == 0 and len(sections) > 2 else 0
     )
     section = sections[section_index]
+    if positional:
+        label = _business_label(value, section) if len(sections) == 1 else _financial_label(value, sections, section_index)
+        if label is not None:
+            return dict(kind='number', display_text=label, not_excel_rendering=True)
     cleaned, elapsed_units = _number_format_fields(section)
     lower = cleaned.lower()
     if '%' in cleaned:
-        display = _percentage_text(value, section, negative_section=section_index == 1) if positional else None
+        display = _percentage_text(value, section, negative_section=section_index == 1)
+        if display is None:
+            return None
         return {
             'kind': 'percentage',
             'format_code': number_format[:120],
-            'interpreted_value': display if display is not None else str(value * Decimal(100)) + '%',
+            'interpreted_value': display,
             'not_excel_rendering': True,
         }
     has_date = re.search(r'[yd]', lower) is not None or ('m' in lower and '/' in lower)
@@ -234,8 +311,14 @@ def _interpret_number(value, number_format, date1904):
                 'negative_date': True,
                 'not_excel_rendering': True,
             }
+        if value >= Decimal(2958466):
+            return None
         days = int(value)
         fraction = value - Decimal(days)
+        seconds = _rounded_seconds(fraction) if has_time else 0
+        if has_date and seconds == 86400:
+            days += 1
+            seconds = 0
         if days > 2958465:
             return None
         if date1904 and days > (date.max - date(1904, 1, 1)).days:
@@ -252,12 +335,12 @@ def _interpret_number(value, number_format, date1904):
             }
         if not date1904 and days == 60:
             return {
-                'kind': 'date',
+                'kind': 'datetime' if has_time else 'date',
                 'format_code': number_format[:120],
                 'date_system': '1900',
                 'excel_leap_day': True,
                 'valid_gregorian_date': False,
-                'iso_date': '1900-02-29',
+                **({'iso_datetime': '1900-02-29T' + _clock_text(seconds)} if has_time else {'iso_date': '1900-02-29'}),
                 'not_excel_rendering': True,
             }
         try:
@@ -270,7 +353,7 @@ def _interpret_number(value, number_format, date1904):
                 target_date = base + timedelta(days=adjusted)
             if has_time:
                 dt_val = datetime(target_date.year, target_date.month, target_date.day) + timedelta(
-                    seconds=_rounded_seconds(fraction)
+                    seconds=seconds
                 )
                 return {
                     'kind': 'datetime',
@@ -281,6 +364,11 @@ def _interpret_number(value, number_format, date1904):
                 }
         except (OverflowError, ValueError):
             return None
+        month = _MONTH.fullmatch(section) if positional else None
+        if month:
+            digits = str(target_date.month).zfill(len(month[1] or month[3]))
+            label = f'{target_date.year:04d}' + (f'年{digits}月' if month[1] else month[2]+digits)
+            return dict(kind='date', iso_date=target_date.isoformat(), date_system=date_system, display_text=label, not_excel_rendering=True)
         return {
             'kind': 'date',
             'format_code': number_format[:120],
@@ -291,7 +379,7 @@ def _interpret_number(value, number_format, date1904):
     return None
 
 
-def _compress_blank_ranges(cells):
+def compress_blank_ranges(cells):
     """Losslessly compress pure explicit blank cells into rectangular ranges."""
     rows = {}
     blank_refs = set()
@@ -349,7 +437,7 @@ def _group_issues(issues):
     return list(grouped.values())
 
 
-def validate_openpyxl_input(book):
+def validate_openpyxl_input(book, *, replacements=None):
     """Gate XML and bound the cells that openpyxl materializes for merges."""
     from xlsx_read_view import bounds
 
@@ -359,6 +447,10 @@ def validate_openpyxl_input(book):
         if name not in worksheet_uses and not name.lower().endswith(('.xml', '.rels')):
             continue
         root = parse_xml(raw)
+        if replacements is not None:
+            adapted = private_pivot_view(name, root) or reader_part(root)
+            if adapted is not None:
+                replacements[name] = adapted
         if name not in worksheet_uses:
             continue
         for group in root.iter('{http://schemas.openxmlformats.org/spreadsheetml/2006/main}mergeCells'):
@@ -570,11 +662,11 @@ def _extract_openpyxl_metadata(
                     number_formats[ref] = fmt
                 if cell.comment is not None and not (visible_only and cell_hidden):
                     if len(comments) < MAX_COMMENTS_PER_SHEET:
-                        raw_text = cell.comment.text or ''
+                        raw_text = saved_text(cell.comment.text or '')
                         truncated = len(raw_text) > MAX_COMMENT_CHARS
                         entry = {
                             'cell': ref,
-                            'author': (cell.comment.author or '')[:256],
+                            'author': saved_text(cell.comment.author or '')[:256],
                             'text': raw_text[:MAX_COMMENT_CHARS],
                         }
                         if truncated:
@@ -638,6 +730,7 @@ def _extract_openpyxl_metadata(
                 'hidden_state': ws.sheet_state or 'visible',
                 'frozen_panes': frozen_panes,
                 'auto_filter': auto_filter_ref,
+                'filter_info': _filter_info(ws, auto_filter_ref),
                 'dimension': dimension,
                 'hidden_rows': hidden_rows,
                 'hidden_cols': hidden_cols,
@@ -652,14 +745,41 @@ def _extract_openpyxl_metadata(
     return meta, defined_names
 
 
+def _filter_info(ws, ref):
+    """Describe saved filter evidence without executing it or exposing the criteria values."""
+    mode = getattr(ws.sheet_properties, 'filterMode', None)
+    if not ref and not mode:
+        return None
+    columns = ws.auto_filter.filterColumn if ws.auto_filter is not None else ()
+    kinds = ('filters', 'customFilters', 'dynamicFilter', 'top10', 'colorFilter', 'iconFilter')
+    return dict(range=ref, saved_filter_mode=mode, filter_column_count=len(columns), conditions_evaluated=False,
+                criteria_types=sorted({key for column in columns for key in kinds if getattr(column, key, None) is not None}))
+
+
+def _visible_drawings(objects, hidden_rows, hidden_cols):
+    """Omit objects whose saved starting cell is outside the visible rows or columns."""
+    for item in objects:
+        if item.get('anchor_cell'):
+            row, col = address(item['anchor_cell'])
+            if row in hidden_rows or col in hidden_cols:
+                continue
+        yield item
+
+
 def extract_workbook_content(data, source, *, visible_only=False):
     """Extract user-visible content projection (tl_xlsx_content_v1) from XLSX/XLSM bytes."""
     book = Workbook.from_bytes(data, source)
-    validate_openpyxl_input(book)
+    replacements = {}
+    validate_openpyxl_input(book, replacements=replacements)
     issues = []
+
+    def read_context(path):
+        return parse_xml(book.parts[path])
+
+    context = ReportContext(read_context('xl/workbook.xml'), 'xl/workbook.xml', read_context, lambda code, sheet: issues.append(dict(code=code, sheet=sheet)))
     xml_data_validations = _extract_xml_data_validations(book, list(book.sheets), issues)
     meta_by_sheet, defined_names = _extract_openpyxl_metadata(
-        data, list(book.sheets), issues, visible_only=visible_only,
+        reader_bytes(data, replacements), list(book.sheets), issues, visible_only=visible_only,
         xml_data_validations=xml_data_validations,
     )
     charts_by_sheet, textboxes_by_sheet, images_by_sheet, drawing_issues = extract_workbook_drawings_all(book)
@@ -706,12 +826,17 @@ def extract_workbook_content(data, source, *, visible_only=False):
                 'type': cell['type'],
                 'value': str(cell['value']) if isinstance(cell['value'], Decimal) else cell['value'],
             }
+            if cell['type'] in ('s', 'str', 'inlineStr'):
+                item['value'] = saved_text(item['value'])
             if cell.get('formula') is not None:
                 item['formula'] = {
                     'text': cell['formula'],
                     'cache_may_be_stale': True,
                 }
                 item['cache_status'] = cell['cache_status']
+                group = formula_group(cell.get('formula_attributes') or {})
+                if group:
+                    item['formula']['group'] = group
             fmt = number_formats.get(ref)
             if fmt:
                 item['number_format'] = fmt
@@ -722,7 +847,8 @@ def extract_workbook_content(data, source, *, visible_only=False):
                 item['hidden'] = True
             projected_cells[ref] = item
 
-        blank_refs, blank_ranges = _compress_blank_ranges(projected_cells)
+        resolve_groups(projected_cells)
+        blank_refs, blank_ranges = compress_blank_ranges(projected_cells)
         non_blank_cells = {ref: val for ref, val in projected_cells.items() if ref not in blank_refs}
         total_cells += len(projected_cells)
 
@@ -740,6 +866,13 @@ def extract_workbook_content(data, source, *, visible_only=False):
             'comments': sheet_meta.get('comments', []),
             'hyperlinks': sheet_meta.get('hyperlinks', []),
         }
+        if visible_only:
+            for key in ('textboxes', 'images', 'charts'):
+                sheet_entry[key] = list(_visible_drawings(sheet_entry[key], hidden_rows, hidden_cols))
+        if sheet_meta.get('filter_info'):
+            sheet_entry['filter_info'] = sheet_meta['filter_info']
+        if hidden_rows or hidden_cols or sheet_entry.get('filter_info'):
+            sheet_entry['hidden_cause'] = 'not_determined_from_saved_flags'
         if sheet_meta.get('dimension'):
             sheet_entry['dimension'] = sheet_meta['dimension']
         if sheet_meta.get('frozen_panes'):
@@ -752,6 +885,13 @@ def extract_workbook_content(data, source, *, visible_only=False):
             sheet_entry['hidden_columns'] = _compact_col_ranges(hidden_cols)
         if blank_refs:
             sheet_entry['stored_blank_cells'] = {'count': len(blank_refs), 'ranges': blank_ranges}
+        part = book.sheets[name]
+        notes = context.sheet_items(name, part, read_context(part), include_tables=False)
+        if visible_only:
+            notes = list(context_records(notes, None, None, visible=lambda ref, rows=hidden_rows, cols=hidden_cols: address(ref)[0] not in rows and address(ref)[1] not in cols))
+        if notes:
+            sheet_entry['report_items'] = notes
+        sheet_levels(sheet_entry, issues)
         sheets_out.append(sheet_entry)
 
     grouped_issues = _group_issues(issues)
@@ -783,7 +923,7 @@ def extract_workbook_content(data, source, *, visible_only=False):
                 'image_ocr_text',
                 'standalone_chart_sheets',
                 'chart_layout_and_extensions',
-                'pivot_table_definitions',
+                'pivot_cache_records_and_refresh',
                 'external_link_targets',
             ],
         },

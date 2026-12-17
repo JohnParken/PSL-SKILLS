@@ -17,7 +17,9 @@ import re
 from stdlib_xlsx import address
 from xlsx_read_view import WorksheetSelectionError, bounds as parse_range_bounds
 
-PROJECTION_REVISION = 10
+from tabular_context import context_records
+
+PROJECTION_REVISION = 16
 DEFAULT_PAGE_SIZE = 100
 DEFAULT_OUTPUT_BUDGET = 32768
 SUMMARY_OUTPUT_BUDGET = 4096
@@ -46,6 +48,10 @@ def sheet_overview(sheet, *, compact=False):
         'name': sheet['name'],
         'stored_cells': len(sheet['cells']) + blanks,
     }
+    if 'recovery_status' in sheet:
+        result['recovery_status'] = sheet['recovery_status']
+        if sheet['recovery_status'] == 'unreadable':
+            result['stored_cells'] = None
     hidden_state = sheet.get('hidden_state', 'visible')
     if hidden_state != 'visible' or not compact:
         result['hidden_state'] = hidden_state
@@ -110,12 +116,23 @@ def _compact_cell_value(cell):
     if 'formula' in cell:
         entry['f'] = cell['formula']['text'] if isinstance(cell['formula'], dict) else cell['formula']
         entry['cache'] = cell.get('cache_status', 'unverified')
+        if isinstance(cell['formula'], dict):
+            metadata = {key: cell['formula'][key] for key in ('group', 'check', 'trust') if key in cell['formula']}
+            check = metadata.get('check', {})
+            if ':' in (entry['f'] or '') and check.get('status') == 'matched' and check['method'] == 'direct_decimal':
+                entry['verified_decimal'] = metadata.pop('check')['calculated']
+            if metadata:
+                entry['formula_meta'] = metadata
     if 'number_format' in cell:
         entry['fmt'] = cell['number_format']
     if 'numeric_interpretation' in cell:
         interp = cell['numeric_interpretation']
         ikind = interp.get('kind')
-        if ikind == 'percentage' and 'interpreted_value' in interp:
+        if ikind == 'date' and 'display_text' in interp:
+            entry['display'] = interp['display_text']
+        if ikind == 'number' and 'display_text' in interp:
+            entry['display'] = interp['display_text']
+        elif ikind == 'percentage' and 'interpreted_value' in interp:
             entry['pct'] = interp['interpreted_value']
         elif ikind == 'date' and 'iso_date' in interp:
             entry['iso'] = interp['iso_date']
@@ -155,6 +172,10 @@ def expand_row_cells(row_record):
             if 'f' in raw:
                 item['formula'] = {'text': raw['f'], 'cache_may_be_stale': True}
                 item['cache_status'] = raw.get('cache', 'unverified')
+                if 'verified_decimal' in raw:
+                    item['formula']['check'] = dict(status='matched', method='direct_decimal', calculated=raw['verified_decimal'])
+                if 'formula_meta' in raw:
+                    item['formula'].update(raw['formula_meta'])
             if 'fmt' in raw:
                 item['number_format'] = raw['fmt']
             if 'interp' in raw:
@@ -164,9 +185,13 @@ def expand_row_cells(row_record):
             elif 'iso' in raw:
                 iso_val = raw['iso']
                 ni = {'kind': 'datetime', 'iso_datetime': iso_val} if 'T' in iso_val else {'kind': 'date', 'iso_date': iso_val}
+                if 'display' in raw:
+                    ni['display_text'] = raw['display']
                 if raw.get('leap'):
                     ni['excel_leap_day'] = True
                 item['numeric_interpretation'] = ni
+            elif 'display' in raw:
+                item['numeric_interpretation'] = dict(kind='number', display_text=raw['display'], not_excel_rendering=True)
             elif 'time' in raw:
                 item['numeric_interpretation'] = {'kind': 'time', 'display_text': raw['time']}
             elif 'dur' in raw:
@@ -186,11 +211,13 @@ def expand_row_cells(row_record):
 
 def _records(sheets, defined_names=(), area=None, cell_layout='rows'):
     list_keys = (
+        'report_items',
         'cells', 'charts', 'textboxes', 'images', 'tables',
         'conditional_formats', 'data_validations', 'merges',
         'comments', 'hyperlinks', 'stored_blank_cells',
     )
     count_keys = (
+        'report_items',
         'charts', 'textboxes', 'images', 'tables',
         'conditional_formats', 'data_validations', 'merges', 'comments', 'hyperlinks',
     )
@@ -204,6 +231,8 @@ def _records(sheets, defined_names=(), area=None, cell_layout='rows'):
         if blank_count:
             metadata['stored_blank_count'] = blank_count
         yield {'kind': 'worksheet', 'sheet': name, 'data': metadata}
+        for item in context_records(sheet.get('report_items', []), area, _range_overlaps):
+            yield dict(item, sheet=name)
         for index, tbl in enumerate(sheet.get('tables', [])):
             if not tbl.get('ref') or _range_overlaps(tbl['ref'], area):
                 yield {'kind': 'table', 'sheet': name, 'index': index, 'data': tbl}
@@ -584,6 +613,8 @@ def project_content_page(
             start=page_start,
             items=[],
         )
+        if len(selected) > 1:
+            page['cell_identity'] = ['source_sha256', 'sheet', 'row', 'column']
         return page
 
     def finish(page, page_start, total_items, end, *, sizing=False):

@@ -1,4 +1,5 @@
 """Bounded best-effort legacy SpreadsheetML comments; never VML layout rendering."""
+from wps_ooxml_escape import decode_ooxml_text
 from wps_ooxml import IssueLog, read_part, split_tag
 
 MAX_COMMENTS = 4096
@@ -86,7 +87,7 @@ def _read_comments_part(package, path, relationship_id, report, sheet, text_valu
                        sheet=sheet, part=path)
             continue
         if len(authors) < MAX_COMMENTS:
-            authors.append(author.text or '')
+            authors.append(decode_ooxml_text(author.text or '')[0])
     result = []
     seen = set()
     size = 0

@@ -14,6 +14,8 @@ from formula_engine import evaluate, FormulaError
 from stdlib_xlsx import MAX_BYTES, MAX_MEMBERS, MAX_CELLS, NS, REL, Workbook, address, numeric, relation_target, xml
 from tabular_compute_query import require
 from xlsx_recover_cells import recover_cells
+from tabular_sumrefs import formula_group, resolve_groups
+from xlsx_xml import spreadsheet_text
 from xlsx_tabular import column_name
 
 
@@ -27,13 +29,54 @@ def rectangle(value):
     return top, left, bottom, right
 
 
-def scalar_xml(data, expected, warnings):
+def _closed_prefix(data, expected, warnings):
+    """The declaration-free XML gate already reached EOF. Use only fully closed rows or items."""
+    from xml.etree.ElementTree import Element, XMLPullParser
+    parser = XMLPullParser(events=('start', 'end'))
+    target = Element(NS+expected)
+    container = SubElement(target, NS+'sheetData') if expected == 'worksheet' else target
+    direct = (NS+expected, NS+'sheetData') if expected == 'worksheet' else (NS+expected,)
+    record = NS+('row' if expected == 'worksheet' else 'si')
+    stack = []
+    seen = False
+    for offset in range(0, len(data), 65536):
+        parser.feed(data[offset:offset+65536])
+        for event, node in parser.read_events():
+            if event == 'start':
+                stack.append(node.tag)
+                if len(stack) == len(direct) and tuple(stack) == direct:
+                    require(not seen, 'Invalid XML duplicate data section')
+                    seen = True
+                if len(stack) == len(direct)+1 and tuple(stack[:-1]) == direct:
+                    require(node.tag == record, 'Invalid XML record order')
+            else:
+                if len(stack) == len(direct)+1 and tuple(stack[:-1]) == direct and node.tag == record:
+                    container.append(node)
+                stack.pop()
+    require(len(container), 'Invalid XML without any closed records')
+    warnings['truncated_'+expected] += 1
+    return target
+
+
+def scalar_xml(data, expected, warnings, *, allow_prefix=False):
     """Only quarantine invalid control bytes inside scalar text. Never guess tag boundaries."""
     try:
         root = xml(data)
     except ValueError as exc:
         if not isinstance(exc.__cause__, expat.ExpatError) or b'\x00' in data:
             raise
+        if expected == 'worksheet' and getattr(exc.__cause__, 'code', None) == 7:
+            from tabular_xml_isolation import isolate
+            repaired, notes = isolate(data)
+            if notes:
+                root = xml(repaired)
+                require(root.tag == NS+expected, 'Invalid XML root')
+                warnings['unclosed_cells_isolated'] += len(notes)
+                lost = {ref for ref, _ in notes}
+                for cell in root.iter(NS+'c'):
+                    if cell.get('r') in lost:
+                        cell.set('_damaged_scalar', '1')
+                return root
         end = b'</'+expected.encode('ascii')+b'>'
         closed_data = b'</sheetData>' if expected == 'worksheet' else b'</si>'
         if data.rstrip().endswith(closed_data):
@@ -41,11 +84,13 @@ def scalar_xml(data, expected, warnings):
             require(root.tag == NS+expected, 'Invalid XML root')
             warnings['missing_final_xml_tag'] += 1
             return root
+        if allow_prefix and getattr(exc.__cause__, 'code', None) in (3, 5, 6):
+            return _closed_prefix(data, expected, warnings)
         marker = 'PSL_QUARANTINE_36C9C5'
         invalid = re.compile(rb'[\x01-\x08\x0b\x0c\x0e-\x1f]')
         require(sum(1 for _ in invalid.finditer(data)) <= 4096, 'Invalid XML outside recovery limits')
         repaired, count = re.subn(rb'[\x01-\x08\x0b\x0c\x0e-\x1f]', marker.encode(), data)
-        require(0 < count <= 4096 and marker.encode() not in data, 'Invalid XML outside recovery limits')
+        require(count > 0 and marker.encode() not in data, 'Invalid XML outside recoverable text')
         root = xml(repaired)
         found = 0
         for node in root.iter():
@@ -63,7 +108,7 @@ def damaged(node):
     return any('_damaged_scalar' in child.attrib for child in node.iter())
 
 
-def strings_from(parts, relations, warnings):
+def strings_from(parts, relations, warnings, *, allow_prefix=False):
     refs = [item for item in relations if item.get('Type', '').endswith('/sharedStrings')]
     if not refs:
         return []
@@ -73,9 +118,9 @@ def strings_from(parts, relations, warnings):
         warnings['missing_shared_strings'] += 1
         return []
     try:
-        root = scalar_xml(parts[path], 'sst', warnings)
+        root = scalar_xml(parts[path], 'sst', warnings, allow_prefix=allow_prefix)
     except ValueError as exc:
-        if not str(exc).startswith('Invalid XML'):
+        if not str(exc).startswith('Invalid XML') or 'limits' in str(exc):
             raise
         warnings['unreadable_shared_strings'] += 1
         return []
@@ -86,8 +131,7 @@ def strings_from(parts, relations, warnings):
         if item.tag != NS+'si':
             warnings['ambiguous_string_order'] += 1
             break
-        texts = item.findall(NS+'t') + item.findall(NS+'r/'+NS+'t')
-        result.append(None if damaged(item) else ''.join(t.text or '' for t in texts))
+        result.append(None if damaged(item) else spreadsheet_text(item))
     return result
 
 
@@ -307,3 +351,119 @@ def recover_directory(data, args, continuation, max_chars, max_bytes):
             'message': '仅恢复目录。用实际标签和目标范围读取或统计，未核验各表内容。'}
     entries = [summary_sheet(name, book.states[name], None) for name in names]
     return page_summary(view, entries, cursor=args.cursor, continuation_args=continuation, max_chars=max_chars, max_bytes=max_bytes)
+
+
+def _recovery_sheet(root, strings, warnings):
+    """Retain saved values only, preserving formulas even when their caches are unusable."""
+    bounds = (1, 1, 1048576, 16384)
+    entries, gaps, notes = recover_cells(root, strings, bounds, isolate=True)
+    warnings.update(notes)
+    cells = {}
+    for ref, cell in entries.items():
+        value = cell['value']
+        item = {'type': cell['type'], 'value': str(value) if isinstance(value, Decimal) else value}
+        if cell['formula'] is not None:
+            item.update(formula={'text': cell['formula'], 'cache_may_be_stale': True}, cache_status=cell['cache_status'])
+            group = formula_group(cell.get('formula_attributes') or {})
+            if group:
+                item['formula']['group'] = group
+            if cell['cache_status'] == 'missing':
+                gaps.setdefault(ref, 'missing_cache')
+        if cell['type'] == 'e':
+            gaps.setdefault(ref, 'cell_error')
+        cells[ref] = item
+    resolve_groups(cells, derive=False)
+    return cells, gaps
+
+
+def _checked_sheet(raw, warnings, remaining):
+    """Keep structural damage local. Never downgrade declaration or resource failures."""
+    from xlsx_read_view import bounds
+    try:
+        root = scalar_xml(raw, 'worksheet', warnings, allow_prefix=True)
+    except ValueError as exc:
+        if 'DTD/entity' in str(exc) or 'limits' in str(exc):
+            raise
+        return None
+    sections = root.findall(NS+'sheetData')
+    if len(sections) != 1 or any(child.tag != NS+'row' for child in sections[0]):
+        return None
+    for merge in root.iter(NS+'mergeCell'):
+        top, left, bottom, right = bounds(merge.get('ref', '').replace('$', '').upper())
+        remaining[1] -= (bottom-top+1)*(right-left+1)
+        require(remaining[1] >= 0, 'Merged cell area exceeds workbook limit')
+    remaining[0] -= sum(1 for _ in root.iter(NS+'c'))
+    require(remaining[0] >= 0, 'Workbook exceeds cell limit')
+    return root
+
+
+def _read_saved_sheets(book, selected, strings):
+    """Read one worksheet at a time, without losing the identity of an unreadable sheet."""
+    from tl_content import compress_blank_ranges
+    sheets = []
+    remaining = [MAX_CELLS, MAX_CELLS]
+    for name, path in book.sheets.items():
+        if selected is not None and name != selected:
+            continue
+        warnings = Counter()
+        root = None
+        if path in book.parts:
+            root = _checked_sheet(book.parts.package.read(path), warnings, remaining)
+        sheet = dict(name=name, hidden_state=book.states[name], cells={}, recovery_status='unreadable')
+        if root is not None:
+            cells, gaps = _recovery_sheet(root, strings, warnings)
+            blanks, ranges = compress_blank_ranges(cells)
+            if blanks:
+                sheet['stored_blank_cells'] = dict(count=len(blanks), ranges=ranges)
+                for ref in blanks:
+                    del cells[ref]
+            uncertain = bool(gaps or warnings['ambiguous_cell_coordinate'] or warnings['invalid_row_index'] or warnings['truncated_worksheet'])
+            sheet.update(cells=cells, recovery_status='gaps' if uncertain else 'saved_values', gaps=gap_report(gaps), warnings=dict(warnings))
+        sheets.append(sheet)
+    return sheets
+
+
+def _check_recovery_parts(book, rels):
+    """Reapply XML safety checks even if the original read stopped at the first bad cell."""
+    worksheets = set(book.sheets.values())
+    styles = {relation_target('xl/workbook.xml', rel.get('Target', '')) for rel in rels
+              if rel.get('Type', '').endswith('/styles') and rel.get('TargetMode') != 'External'}
+    shared = {relation_target('xl/workbook.xml', rel.get('Target', '')) for rel in rels
+              if rel.get('Type', '').endswith('/sharedStrings') and rel.get('TargetMode') != 'External'}
+    for name in book.parts.package.namelist():
+        if not name.lower().endswith(('.xml', '.rels')) and name not in worksheets and name not in styles and name not in shared:
+            continue
+        try:
+            xml(book.parts.package.read(name))
+        except ValueError as exc:
+            if not isinstance(exc.__cause__, expat.ExpatError):
+                raise
+            if name in styles:
+                book.warnings['unreadable_styles'] += 1
+            elif name not in worksheets and name not in shared:
+                raise
+
+
+def recover_workbook(data, source, selected=None):
+    """Recover ordinary content pages. This representation never authorizes editing or handoff."""
+    from xlsx_read_view import WorksheetSelectionError
+    with io.BytesIO(data) as stream, ZipFile(stream) as package:
+        validate_package(package)
+        book = ScopeBook(_SelectedParts(package), {}, spec={'sheet': None})
+        if selected is not None and selected not in book.sheets:
+            raise WorksheetSelectionError(selected, book.sheets)
+        rels = xml(book.parts['xl/_rels/workbook.xml.rels'])
+        _check_recovery_parts(book, rels)
+        strings = strings_from(book.parts, rels, book.warnings, allow_prefix=True)
+        sheets = _read_saved_sheets(book, selected, strings)
+    require(any(item.get('value') is not None or item.get('formula') is not None for sheet in sheets for item in sheet['cells'].values()),
+            'No reliable worksheet cells recovered')
+    missing = sum(sheet['recovery_status'] == 'unreadable' for sheet in sheets)
+    uncertain = any(sheet['recovery_status'] != 'saved_values' for sheet in sheets)
+    return dict(schema_version='tl_xlsx_content_v1', format=Path(source).suffix[1:].lower(), date_system='1904' if book.date1904 else '1900',
+                status='partial', partial=True, safe_for_automatic_handoff=False, review_required=True,
+                cell_value_coverage='recovered_saved_cells_only', omissions_affect_cell_values=uncertain,
+                cell_count=sum(len(sheet['cells']) + sheet.get('stored_blank_cells', {}).get('count', 0) for sheet in sheets),
+                unreadable_sheet_count=missing,
+                issues=[dict(code='saved_values_recovered', count=1, message='仅恢复可定位的原始值。格式、日期显示和附属对象未核验，请检查各表缺口。')],
+                warnings=dict(book.warnings), sheets=sheets)

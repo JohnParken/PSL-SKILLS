@@ -89,7 +89,7 @@ class ContentPageTests(unittest.TestCase):
         for page in pages:
             for field in ('output_projection', 'continuation'):
                 self.assertNotIn(field, page)
-            self.assertEqual(page['projection_revision'], 4)
+            self.assertEqual(page['projection_revision'], 9)
         self.assertEqual(pages[0]['content_scope'], {'not_rendered': True})
         self.assertIn('value_read_summary', pages[0])
         self.assertNotIn('content_scope', pages[1])

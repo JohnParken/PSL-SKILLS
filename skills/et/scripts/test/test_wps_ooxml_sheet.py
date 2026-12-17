@@ -192,6 +192,24 @@ class SheetTests(unittest.TestCase):
         self.assertEqual(cells['B1']['rich_text']['segments'], expected)
         self.assertIn('rich_string_formatting_not_applied', codes(value))
 
+    def test_guides_do_not_change_base_text_or_boolean_values(self):
+        """Retain valid phonetics independently, including a shared string."""
+        text = '<t>重庆</t><rPh sb="0" eb="2"><t>chongqing</t></rPh>'
+        xml = f'<sst xmlns="{T}"><si>{text}</si></sst>'
+        raw = ('<c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is>' + text +
+               '</is></c><c r="C1" t="b"><v> false </v></c>')
+        book = self.success(package(raw, overrides={'xl/sharedStrings.xml': xml}))
+        cells = cells_of(book)
+        guide = [dict(sb=0, eb=2, text='chongqing')]
+        self.assertEqual(book['shared_string_formatting'][0]['phonetics'], guide)
+        self.assertEqual(cells['B1']['rich_text']['phonetics'], guide)
+        self.assertEqual([cells[ref]['value'] for ref in ('A1', 'B1')], ['重庆', '重庆'])
+        self.assertIs(cells['C1']['value'], False)
+        self.assertNotIn('string_element_not_interpreted', codes(book))
+        bad = self.success(package(raw.replace('eb="2"', 'eb="5"'), overrides={'xl/sharedStrings.xml': xml}))
+        self.assertIn('phonetic_run_invalid', codes(bad))
+        self.assertEqual(cells_of(bad)['B1']['value'], '重庆')
+
     def test_saved_row_and_column_dimensions_are_optional_metadata(self):
         sheet = (f'<worksheet xmlns="{T}"><cols><col min="1" max="2" width="12.5" hidden="1"/>'
                  '<col min="3" max="3" width="NaN"/><col min="4" max="4"/></cols><sheetData>'

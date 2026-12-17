@@ -67,11 +67,23 @@ def _handle_cell_record(reader, state, records, index, record, kind, payload):
             return index
         string_index = struct.unpack_from('<I', payload, 6)[0]
         if string_index >= len(reader.strings):
-            reader.value_gaps.note('unresolved_shared_string', state.bound['name'], _single_ref(row, col), sst_index=string_index)
+            cell = _single_ref(row, col)
+            reader.value_gaps.note('unresolved_shared_string',
+                                   state.bound['name'], cell,
+                                   sst_index=string_index)
             state.omit(record, 'sst_index_out_of_range_omitted',
                        'Shared-string index outside the parsed SST; record '
                        'skipped', sst_index=string_index,
-                       cell=_single_ref(row, col))
+                       cell=cell)
+            return index
+        if string_index in reader.invalid_sst_indices:
+            cell = _single_ref(row, col)
+            reader.value_gaps.note('unresolved_shared_string',
+                                   state.bound['name'], cell,
+                                   sst_index=string_index)
+            state.omit(record, 'sst_index_unresolved_omitted',
+                       'Shared-string text is unavailable; record skipped',
+                       sst_index=string_index, cell=cell)
             return index
         state.put(row, col, xf, 'text', reader.strings[string_index], record,
                   sst_index=string_index)
@@ -267,7 +279,7 @@ def _handle_formula(reader, state, index, record, payload, row, col,
                'needs_recalculation_flag': bool(flags & 1),
                'cache_raw_hex': payload[6:14].hex(),
                'cache_may_be_stale': True,
-               **formula_text_fields(tokens, ancillary)}
+               **formula_text_fields(tokens, ancillary, getattr(reader, 'extension_names', ()))}
     if special is not None and isinstance(cache_status, str) and \
             cache_status.startswith('unknown'):
         reader.issue({'code': 'unknown_formula_value_type', 'sheet': name,
@@ -410,7 +422,12 @@ def _handle_multi_cell(state, index, record, kind, payload):
         state.omit(record, 'cell_value_record_omitted',
                    'Malformed MulRk/MulBlank bounds or length; record skipped')
         return index
-    for col in range(first, last + 1):
+    low, high = first, last
+    window = state.reader.cell_window
+    if window is not None and state.bound['name'] == window.name:
+        low = max(first, window.bounds[1]-1)
+        high = min(last, window.bounds[3]-1)
+    for col in range(low, high + 1):
         start = 4 + (col - first) * width
         xf = struct.unpack_from('<H', payload, start)[0]
         raw = payload[start + 2:start + 6] if kind == 0x00BD else None

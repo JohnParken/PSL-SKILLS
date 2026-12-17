@@ -2,7 +2,7 @@
 """Resolve physical input fields for the validated tabular_compute_v1 operations."""
 from collections import Counter
 
-from tabular_quality import _source_names
+from tabular_quality import required_names
 
 from et_table_data import bounds
 from et_value_integrity import check_selection
@@ -14,7 +14,7 @@ def alias_is_physical_count(query, alias, dependencies):
             and all(item.get('op') == 'count' and not item.get('column') for item in query['aggregates'].values()))
 
 
-def required_columns(query, spec, table):
+def required_columns(query, spec, table, quality=None):
     """Validate all referenced fields. Pure physical counts use the declared row bounds."""
     all_columns = set(table['columns'])
     if query is None:
@@ -23,7 +23,7 @@ def required_columns(query, spec, table):
         aliases = [key for key, source in query['sources'].items() if source is spec]
         if len(aliases) != 1:
             return all_columns
-        dependencies = _source_names(query, aliases[0])
+        dependencies = required_names(query, aliases[0], quality or {})
         names = column_names(table['header'])
         selected = {key for key, name in names.items() if name in dependencies}
         if alias_is_physical_count(query, aliases[0], dependencies):

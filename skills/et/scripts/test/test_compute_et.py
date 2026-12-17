@@ -1,8 +1,10 @@
 """Exercise the ET CLI on bounded synthetic worksheet packages."""
 from io import BytesIO
+from decimal import Decimal
 import json
 from pathlib import Path
 import subprocess
+import struct as formula_struct
 import sys
 import tempfile
 from time import monotonic
@@ -11,6 +13,8 @@ from unittest.mock import patch
 from xml.sax.saxutils import escape
 from zipfile import ZipFile
 
+import test_wps_biff8 as biff_fixtures
+import test_wps_cfb as cfb_fixtures
 from test_wps_ooxml_sheet import T, package
 from tabular_compute import operation_capabilities
 from tabular_compute_query import TypeConversionDiagnosticError, prepare_frame
@@ -189,6 +193,209 @@ class TestEtCompute(unittest.TestCase):
         self.assertEqual(result['sources']['f']['input_mode'], 'bounded_biff_index')
         self.assertEqual(result['business_quality']['physical_rows'], 59999)
         self.assertEqual(result['reconciliation']['control_totals'], {'sum': '43.0', 'valid': 2})
+
+    def test_isolated_sst_slot_cannot_be_counted_as_blank(self):
+        """Keep a later valid header and block a sum over an unreadable amount."""
+        import struct
+        from test_wps_biff8 import cell, rec, string, workbook
+        from test_wps_cfb import synthetic_cfb
+        refs = [(0, 0, 0), (0, 1, 2), (1, 0, 1)]
+        records = b''.join(rec(0x00FD, cell(row, col) + struct.pack('<I', idx)) for row, col, idx in refs)
+        records += rec(0x0203, cell(1, 1) + struct.pack('<d', 42))
+        raw = workbook([records], names=['Data'], strings=['金额', '坏', '收入'])
+        raw = raw.replace(string('坏'), string('坏')[:-2]+b'\x00\xd8')
+        (self.work/'source.et').write_bytes(synthetic_cfb({'Workbook': raw}, major=4))
+        for area, column in [('B1:B2', '收入'), ('A1:A2', '金额')]:
+            spec = dict(file='source.et', sheet='Data', range=area, header_rows=1)
+            query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'streaming': True, 'sources': {'f': spec},
+                     'aggregates': {'total': {'op': 'sum', 'column': column}}}
+            code, result = self.invoke(query=query)
+            if area == 'B1:B2':
+                self.assertEqual(code, 0, result)
+                self.assertEqual(result['reconciliation']['control_totals']['total'], '42')
+            else:
+                self.assertNotEqual(code, 0, result)
+                self.assertNotIn('reconciliation', result)
+
+    def test_binary_large_record_count_and_projected_sst(self):
+        """Read 120000 individual numeric records while keeping only the requested text."""
+        import struct
+        from test_wps_biff8 import cell, rec, workbook
+        from test_wps_cfb import synthetic_cfb
+        data = b''.join(rec(0x00FD, cell(0, col) + struct.pack('<I', col)) for col in range(3))
+        data += b''.join(rec(0x0203, cell(row, col) + struct.pack('<d', row+col))
+                         for row in range(1, 60001) for col in range(2))
+        stream = workbook([data], names=['Data'], strings=['编号', '金额', '无关字段'])
+        (self.work / 'source.et').write_bytes(synthetic_cfb({'Workbook': stream}, major=4))
+        spec = {'file': 'source.et', 'sheet': 'Data', 'range': 'B1:B60001', 'header_rows': 1}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'streaming': True, 'sources': {'f': spec},
+                 'aggregates': {'total': {'op': 'sum', 'column': '金额'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 0, result)
+        source = result['sources']['f']
+        self.assertEqual(source['biff_fixed_records'], 120003)
+        self.assertEqual(source['biff_skipped_records'], 60002)
+        self.assertEqual(source['shared_strings_retained'], 1)
+        self.assertEqual(result['reconciliation']['control_totals']['total'], str(sum(range(2, 60002))))
+
+    def test_binary_large_simple_formula_run_and_reject_policy(self):
+        """Defer 100000+ direct numeric formulas and preserve cached/reject policy."""
+        data = (biff_fixtures.rec(
+            0x00FD, biff_fixtures.cell(0, 0) + formula_struct.pack('<I', 0))
+                + biff_fixtures.rec(
+                    0x00FD, biff_fixtures.cell(0, 1) + formula_struct.pack('<I', 1)))
+        data += b''.join(
+            biff_fixtures.formula(
+                row, col, formula_struct.pack('<d', 1.0), tokens=b'\x1e\x01\x00')
+            for row in range(1, 50_001) for col in (0, 1))
+        data += biff_fixtures.formula(
+            50_001, 0, formula_struct.pack('<d', 1.0), tokens=b'\x1e\x01\x00')
+        stream = biff_fixtures.workbook(
+            [data], names=['Data'], strings=['金额一', '金额二'])
+        source_path = self.work / 'source.et'
+        source_path.write_bytes(
+            cfb_fixtures.synthetic_cfb({'Workbook': stream}, major=4))
+        spec = {'file': 'source.et', 'sheet': 'Data', 'range': 'A1:B50002',
+                'header_rows': 1}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'streaming': True, 'sources': {'f': spec},
+                 'aggregates': {'total_a': {'op': 'sum', 'column': '金额一'},
+                                'total_b': {'op': 'sum', 'column': '金额二'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 0, result)
+        source = result['sources']['f']
+        self.assertEqual(source['biff_deferred_formulas'], 100_001)
+        self.assertEqual(source['formula_caches_used'], 100_001)
+        controls = result['reconciliation']['control_totals']
+        self.assertEqual(Decimal(controls['total_a']),
+                         Decimal(50_001))
+        self.assertEqual(Decimal(controls['total_b']), Decimal(50_000))
+
+        spec['formulas'] = 'reject'
+        code, rejected = self.invoke(query=query)
+        self.assertEqual(code, 1, rejected)
+        self.assertEqual(rejected['status'], 'error')
+        self.assertIn('Formula rejected at A2', rejected['error'])
+
+    def test_binary_string_and_complex_formula_caches_keep_associations(self):
+        """Only direct numeric constants defer; STRING and complex formulas remain parsed."""
+        data = biff_fixtures.rec(
+            0x00FD, biff_fixtures.cell(0, 0) + formula_struct.pack('<I', 0))
+        data += biff_fixtures.formula(
+            1, 0, formula_struct.pack('<d', 1.0), tokens=b'\x1e\x01\x00')
+        data += biff_fixtures.formula(
+            2, 0, biff_fixtures.special(0), tokens=b'\x1e\x01\x00')
+        data += biff_fixtures.rec(0x0207, biff_fixtures.string('2'))
+        complex_tokens = b'\x1e\x01\x00\x1e\x02\x00\x03'
+        data += biff_fixtures.formula(
+            3, 0, formula_struct.pack('<d', 9.0), tokens=complex_tokens)
+        stream = biff_fixtures.workbook([data], names=['Data'], strings=['金额'])
+        source_path = self.work / 'source.et'
+        source_path.write_bytes(
+            cfb_fixtures.synthetic_cfb({'Workbook': stream}, major=4))
+        spec = {'file': 'source.et', 'sheet': 'Data', 'range': 'A1:A4',
+                'header_rows': 1}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'streaming': True, 'sources': {'f': spec},
+                 'aggregates': {'count': {'op': 'count', 'column': '金额'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 0, result)
+        source = result['sources']['f']
+        self.assertEqual(source['biff_deferred_formulas'], 1)
+        self.assertEqual(source['formula_caches_used'], 3)
+        self.assertEqual(result['groups'][0]['values']['count']['raw'], 3)
+
+    def test_binary_missing_formula_cache_fails_closed(self):
+        """An unpaired formula STRING cache remains an incomplete selection."""
+        data = biff_fixtures.rec(
+            0x00FD, biff_fixtures.cell(0, 0) + formula_struct.pack('<I', 0))
+        data += biff_fixtures.formula(
+            1, 0, biff_fixtures.special(0), tokens=b'\x1e\x01\x00')
+        stream = biff_fixtures.workbook([data], names=['Data'], strings=['金额'])
+        source_path = self.work / 'source.et'
+        source_path.write_bytes(
+            cfb_fixtures.synthetic_cfb({'Workbook': stream}, major=4))
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'streaming': True,
+                 'sources': {'f': {'file': 'source.et', 'sheet': 'Data',
+                                   'range': 'A1:A2', 'header_rows': 1}},
+                 'aggregates': {'count': {'op': 'count', 'column': '金额'}}}
+        code, error = self.invoke(query=query)
+        self.assertEqual(code, 1, error)
+        self.assertEqual(error['status'], 'error')
+        self.assertIn('missing_formula_cache', error['error'])
+
+    def test_binary_formula_duplicate_expression_conflict_is_preserved(self):
+        """Equal caches with different deferred tokens remain an ambiguous duplicate."""
+        data = biff_fixtures.rec(
+            0x00FD, biff_fixtures.cell(0, 0) + formula_struct.pack('<I', 0))
+        data += biff_fixtures.formula(
+            1, 0, formula_struct.pack('<d', 1.0), tokens=b'\x1e\x01\x00')
+        num_token = b'\x1f' + formula_struct.pack('<d', 1.0)
+        data += biff_fixtures.formula(
+            1, 0, formula_struct.pack('<d', 1.0), tokens=num_token)
+        stream = biff_fixtures.workbook([data], names=['Data'], strings=['金额'])
+        source_path = self.work / 'source.et'
+        source_path.write_bytes(
+            cfb_fixtures.synthetic_cfb({'Workbook': stream}, major=4))
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f',
+                 'streaming': True,
+                 'sources': {'f': {'file': 'source.et', 'sheet': 'Data',
+                                   'range': 'A1:A2', 'header_rows': 1}},
+                 'aggregates': {'total': {'op': 'sum', 'column': '金额'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 3, result)
+        source = result['sources']['f']
+        self.assertEqual(source['biff_deferred_formulas'], 2)
+        self.assertEqual(source['formula_caches_used'], 0)
+        self.assertEqual(source['gap_examples'][0]['reason'],
+                         'duplicate_cell_conflict')
+
+    def test_binary_dense_projection(self):
+        """A dense 210000-cell sheet must not consume the full-reader cell budget."""
+        import struct
+        from test_wps_biff8 import cell, rec, workbook
+        from test_wps_cfb import synthetic_cfb
+        data = b''.join(rec(0x00FD, cell(0, col) + struct.pack('<I', col)) for col in range(2))
+        data += b''.join(rec(0x00BD, struct.pack('<HH', row, 0) + struct.pack('<HI', 0, (row%10 << 2)|2)*210 + struct.pack('<H', 209))
+                         for row in range(1, 1001))
+        data += rec(0x0203, cell(1200, 1) + struct.pack('<d', 999))
+        stream = workbook([data], names=['Data'])
+        (self.work / 'source.et').write_bytes(synthetic_cfb({'Workbook': stream}, major=4))
+        spec = {'file': 'source.et', 'sheet': 'Data', 'range': 'A1:B1001', 'header_rows': 1}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'streaming': True, 'sources': {'f': spec},
+                 'aggregates': {'total': {'op': 'sum', 'column': '金额'}, 'unique': {'op': 'count_distinct', 'column': '金额'}}}
+        code, ordinary = self.invoke(query=dict(query, streaming=False))
+        self.assertEqual(code, 0, ordinary)
+        for spec['range'] in ('A1:B1001', 'A1:HB1001'):
+            code, result = self.invoke(query=query)
+            self.assertEqual(code, 0, result)
+            self.assertEqual(result['groups'], ordinary['groups'])
+            self.assertEqual(result['sources']['f']['biff_materialized_cells'], 0)
+            self.assertEqual(result['sources']['f']['biff_skipped_records'], 1)
+            self.assertEqual({k: v['raw'] for k, v in result['groups'][0]['values'].items()}, {'total': '4500', 'unique': 10})
+
+    def test_binary_merged_groups_and_saved_formula(self):
+        """Use actual BIFF merge records and keep formula values on their original path."""
+        import struct
+        from test_wps_biff8 import cell, formula, rec, workbook
+        from test_wps_cfb import synthetic_cfb
+        data = b''.join(rec(0x00FD, cell(row, col) + struct.pack('<I', index))
+                        for index, (row, col) in enumerate(((0, 0), (0, 1), (1, 1), (1, 2), (2, 0), (2, 2), (3, 2))))
+        data += rec(0x0203, cell(2, 1)+struct.pack('<d', 5.5)) + formula(3, 1, struct.pack('<d', 4.5))
+        data += rec(0x00E5, struct.pack('<H', 3)+b''.join(struct.pack('<4H', *span) for span in ((0, 1, 0, 0), (0, 0, 1, 2), (2, 3, 0, 0))))
+        stream = workbook([data], names=['Data'], strings=['部门', '贷款', '金额', '客户', '甲', '001', '001'])
+        (self.work / 'source.et').write_bytes(synthetic_cfb({'Workbook': stream}))
+        spec = {'file': 'source.et', 'sheet': 'Data', 'range': 'A1:C4', 'header_rows': '1:2', 'fill_merged': ['部门']}
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'streaming': True, 'sources': {'f': spec}, 'group_by': ['部门'],
+                 'aggregates': {'total': {'op': 'sum', 'column': '贷款 / 金额'}, 'unique': {'op': 'count_distinct', 'column': '贷款 / 客户'}}}
+        code, result = self.invoke(query=query)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result['sources']['f']['inherited_cells'], 1)
+        self.assertEqual(result['sources']['f']['formula_caches_used'], 1)
+        self.assertEqual(len(result['groups']), 1)
+        self.assertEqual(result['groups'][0]['values']['unique']['raw'], 1)
+        self.assertEqual(result['groups'][0]['values']['total']['raw'], '10.0')
 
     def test_capabilities_use_engine_enumerations(self):
         code, result = self.invoke('--capabilities')

@@ -85,6 +85,13 @@ class ProjectionRegressionTests(unittest.TestCase):
         self.assertNotIn('A2', visible_sheet['cells'])
         self.assertNotIn('B1', visible_sheet['cells'])
 
+    def test_financial_negative_zero_and_literal_unit(self):
+        """Display signed amounts without rescaling the underlying unit."""
+        code = '#,##0.00"万元";[Red](#,##0.00"万元");"-"'
+        for value, label in [('-1250.505', '(1,250.51万元)'), ('0', '-'), ('265.125', '265.13万元')]:
+            self.assertEqual(_interpret_number(Decimal(value), code, False)['display_text'], label)
+        self.assertIsNone(_interpret_number(Decimal('-1.5'), '[h]:mm:ss;0', False))
+
     def test_clock_and_elapsed_time_formats_do_not_emit_epoch_dates(self):
         from openpyxl.utils.datetime import CALENDAR_MAC_1904
         import openpyxl
@@ -155,6 +162,54 @@ class ProjectionRegressionTests(unittest.TestCase):
             expected = '1904-01-01T12:00:00' if date1904 else '1900-03-01T12:00:00'
             self.assertEqual(cells['B1']['numeric_interpretation']['iso_datetime'], expected)
 
+    def test_business_formats_and_saved_dates(self):
+        """Compare both public reads to literal values under both workbook epochs."""
+        import openpyxl
+        from openpyxl.utils.datetime import CALENDAR_MAC_1904
+
+        for mac, day in [(False, '2025-04-03'), (True, '2029-04-04')]:
+            with self.subTest(mac=mac), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder)/'分行.xlsx'
+                book = openpyxl.Workbook()
+                if mac:
+                    book.epoch = CALENDAR_MAC_1904
+                sheet = book.active
+                sheet.title = '明细'
+                for col, (value, fmt) in enumerate([(123, '000000'), (42, '"京-"0000'), (12345, '#,##0.00"万元"'),
+                                                    (45750, 'yyyy"年"m"月"'), (45750.5, 'yyyy/m/d h:mm'), (60.5, 'yyyy-mm-dd hh:mm:ss'),
+                                                    (0.1535, '0.0%'), ('00123', 'General')], 1):
+                    sheet.cell(1, col, value).number_format = fmt
+                book.save(path)
+                book.close()
+                for extra in ([], ['--streaming', '--sheet', '明细']):
+                    proc = _run_cli(folder, 'read', path.name, *extra)
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    row = next(item['cells'] for item in json.loads(proc.stdout)['items'] if item.get('row') == 1)
+                    self.assertEqual([(row[k]['v'], row[k]['display']) for k in 'ABC'],
+                                     [('123', '000123'), ('42', '京-0042'), ('12345', '12,345.00万元')])
+                    self.assertEqual((row['D']['iso'], row['D']['display']), (day, day[:4]+'年4月'))
+                    self.assertEqual((row['E']['v'], row['E']['iso']), ('45750.5', day+'T12:00:00'))
+                    self.assertEqual(row['F']['iso'], ('1904-03-01' if mac else '1900-02-29')+'T12:00:00')
+                    self.assertEqual(row['F'].get('leap', False), not mac)
+                    self.assertEqual((row['G']['v'], row['G']['pct'], row['H']), ('0.1535', '15.4%', '00123'))
+
+    def test_no_invented_number_labels(self):
+        """Keep unsupported and ambiguous formats raw, including scaled suffixes."""
+        for value, fmt in [('1.5', '0000'), ('-4', '000'), ('9', '0'*33), ('6', '0,,"万元"'), ('4', '[<5]0000;00')]:
+            self.assertIsNone(_interpret_number(Decimal(value), fmt, False))
+        rolled = _interpret_number(Decimal('59.99999999'), 'yyyy-mm-dd hh:mm:ss', False)
+        self.assertTrue(rolled['excel_leap_day'])
+        self.assertEqual(rolled['iso_datetime'], '1900-02-29T00:00:00')
+
+    def test_conditional_percent_uses_matching_section(self):
+        """A saved fraction may be a plain amount in the fallback section."""
+        fmt = '[>=1]0.0%;[<0]0.00%;0.00'
+        self.assertIsNone(_interpret_number(Decimal('0.2'), fmt, False))
+        self.assertIsNone(_interpret_number(Decimal('0.2'), '[>=1]0.0%', False))
+        self.assertIsNone(_interpret_number(Decimal('3'), '0%%', False))
+        self.assertEqual(_interpret_number(Decimal('1.025'), fmt, False)['interpreted_value'], '102.5%')
+        self.assertEqual(_interpret_number(Decimal('-0.25'), fmt, False)['interpreted_value'], '-25.00%')
+
     def test_percentage_formats_round_in_compact_cell_and_streaming_reads(self):
         import openpyxl
 
@@ -192,7 +247,7 @@ class ProjectionRegressionTests(unittest.TestCase):
                 compact_result.stdout + compact_result.stderr,
             )
             compact = json.loads(compact_result.stdout)
-            self.assertEqual(compact['projection_revision'], 10)
+            self.assertEqual(compact['projection_revision'], 16)
             row = next(item for item in compact['items'] if item['kind'] == 'row')
             for ref, (value, number_format, interpreted) in expected_cells.items():
                 raw = row['cells'][ref[:-1]]
@@ -225,7 +280,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             streaming = json.loads(streaming_result.stdout)
             self.assertEqual(streaming['parse_mode'], 'streaming_sheet_slice')
-            self.assertEqual(streaming['projection_revision'], 10)
+            self.assertEqual(streaming['projection_revision'], 16)
             stream_row = next(item for item in streaming['items'] if item['kind'] == 'row')
             for ref, (value, number_format, interpreted) in expected_cells.items():
                 raw = stream_row['cells'][ref[:-1]]
@@ -247,7 +302,7 @@ class ProjectionRegressionTests(unittest.TestCase):
             )
             self.assertEqual(first_result.returncode, 0, first_result.stdout + first_result.stderr)
             first = json.loads(first_result.stdout)
-            self.assertEqual(first['projection_revision'], 10)
+            self.assertEqual(first['projection_revision'], 16)
             self.assertTrue(first['has_more'])
             self.assertEqual(
                 first['scope']['parse_options'],

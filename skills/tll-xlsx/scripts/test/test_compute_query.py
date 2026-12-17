@@ -19,7 +19,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 from tabular_compute import render_result
-from tabular_compute_query import TypeConversionDiagnosticError, as_date, prepare_condition, prepare_frame, read_source_spec
+from tabular_compute_query import TypeConversionDiagnosticError, as_date, convert, prepare_condition, prepare_frame, read_source_spec
 
 
 def condition(column, op, value):
@@ -54,6 +54,26 @@ class TestPhysicalTypeErrors(unittest.TestCase):
                 prepare_frame(schema, [(5, cells)], spec, '1900')
             self.assertIn(f"Sheet '明细' at {address}: Invalid decimal value", str(caught.exception))
             self.assertFalse(caught.exception.diagnostics['sample_truncated'])
+
+    def test_date_precision_and_invalid_periods(self):
+        """Keep dates strict unless an explicit business date policy is supplied."""
+        declared = {'type': 'date', 'period_start': True}
+        for token in ['2025年2月29日', '2025年累计', '2025-Q5', '2024-01-02 24:01', '2024/03-04', '2024-01-02T12:00Z', 60]:
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                convert(token, declared, '1900')
+        self.assertEqual(convert('2024/2/29 12:30', declared, '1900'), date(2024, 2, 29))
+        self.assertEqual(convert(0, declared, '1904'), date(1904, 1, 1))
+        with self.assertRaises(ValueError):
+            convert('2025年4月', {'type': 'date'}, '1900')
+
+    def test_opt_in_financial_text(self):
+        """Refuse double signs or invalid grouping and preserve decimal precision."""
+        declared = {'type': 'decimal', 'allow_percent': True, 'allow_thousands': True, 'allow_parentheses': True}
+        self.assertEqual(convert('(12.5%)', declared, None), Decimal('-0.125'))
+        self.assertEqual(convert('12.12345678901234567890123456789%', declared, None), Decimal('0.1212345678901234567890123456789'))
+        for token in ['(-1)', '(+1)', '12,34.00', '10%%', '1_2', '20万元']:
+            with self.subTest(token=token), self.assertRaises(ValueError):
+                convert(token, declared, None)
 
     def test_explicit_cleaning_options_and_zero_padding(self):
         schema = {'columns': [{'column': 'A', 'path': [{'value': 'Code'}]},
@@ -138,6 +158,34 @@ class TestComputeCli(unittest.TestCase):
                                 capture_output=True, text=True, timeout=35, check=False)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return json.loads(result.stdout)
+
+    def test_rounding_and_unallocated_amount_across_batches(self):
+        """Keep original values for means and isolate the final incomplete group."""
+        book = Workbook(write_only=True)
+        sheet = book.create_sheet('Data')
+        sheet.append(['Code', 'Amount'])
+        for _ in range(4096):
+            sheet.append(['001', '1.005'])
+        sheet.append(['=1+1', '9.005'])
+        sheet.append(['001', '3.005'])
+        book.save(self.task / 'money.xlsx')
+        book.close()
+        query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'group_by': ['Code'],
+                 'sources': {'f': source('money.xlsx', 'Data', 'A1:B4099', {'Amount': 'decimal'})},
+                 'aggregates': {'total': {'op': 'sum', 'column': 'Amount'}, 'avg': {'op': 'mean', 'column': 'Amount'},
+                                'large': {'op': 'sum', 'column': 'Amount', 'where': condition('Amount', 'gt', 4)}},
+                 'amount_policy': {'column': 'Amount', 'decimal_places': 2, 'rounding': 'half_even', 'round_at': 'per_row'}}
+        for streaming in (False, True):
+            with self.subTest(streaming=streaming):
+                result = self.invoke(dict(query, streaming=streaming), expected=3)
+                sums = result['group_coverage']['sum_metrics']
+                self.assertEqual(sums['total']['all_known_amount'], '4108.00')
+                self.assertEqual(sums['large']['unallocated_amount'], '9.00')
+                self.assertIsNone(sums['large']['allocated_amount'])
+                self.assertEqual(result['rounding_totals']['total']['original_total'], '4119.485')
+                self.assertEqual(result['rounding_totals']['total']['rounded_total'], '4099.00')
+                mean = Decimal(result['groups'][0]['values']['avg']['raw'])
+                self.assertEqual(mean.quantize(Decimal('0.000001')), Decimal('1.005488'))
 
     def test_invalid_decimal_and_date_cells_are_batched_and_redacted(self):
         workbook = Workbook()

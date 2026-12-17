@@ -103,7 +103,7 @@ def _select_workbook(compound, location):
 
 def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, chart_policy=None,
                 requested_chart_policy=None, salvage_unknown_metadata=False,
-                retain_metadata_payloads=True, read_charts=False, selected_sheet=None, **ignored_kwargs):
+                retain_metadata_payloads=True, read_charts=False, selected_sheet=None, _cell_window=None, **ignored_kwargs):
     """Identify content first; suffix is provenance, never a format selector."""
     if ignored_kwargs:
         raise TypeError('Unsupported read options: ' + ', '.join(sorted(ignored_kwargs)))
@@ -136,7 +136,10 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
 
     require(data.startswith(SIGNATURE), {'stage': 'container'},
             'Unknown container; native private ET formats unsupported', 'unsupported')
-    compound = load_compound(data, compatibility)
+    book = getattr(_cell_window, 'book', None)
+    compound = book.compound if book and book.compound is not None else load_compound(data, compatibility)
+    if book:
+        book.compound = compound
     workbook = _select_workbook(compound,
                                 {'stage': 'routing', 'stream': 'Workbook'})
     from wps_biff8 import read_container, normalize_result
@@ -145,7 +148,7 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
         result = read_container(compound, path=source, compatibility='data',
                                 chart_policy=effective_chart,
                                 salvage_unknown_metadata=salvage_unknown_metadata,
-                                retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet)
+                                retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet, cell_window=_cell_window)
     except ValueError as exc:
         location = {'stage': 'BIFF', 'stream': workbook[0], 'compatibility_mode': 'data'}
         location.update(getattr(exc, 'location', {}))
@@ -331,19 +334,66 @@ def _continuation_arguments(args):
     return values
 
 
+def _limit_probe(args, data, failure_result):
+    """Offer partial discovery on the same BIFF8 snapshot for ordinary first reads."""
+    from et_compute import _binary_source, _probe_binary
+    from tabular_probe import discover
+    from tabular_compute_result import encode
+    digest = hashlib.sha256(data).hexdigest()
+    def binary(spec, _bounds, *, probe):
+        return _probe_binary(data, digest, spec, probe)
+    def selected(spec, bounds):
+        return _binary_source(data, digest, spec, bounds)
+    try:
+        if args.sheet and args.cell_range and not (args.cache or args.cache_token or args.page_size or args.cell_items):
+            from tabular_preview import preview
+            try:
+                page = preview(str(args.input), args.sheet, args.cell_range, selected)
+                enriched = dict(failure_result, preview=page)
+                payload = encode(enriched, args.max_output_bytes)
+                if args.max_output_chars is None or len(payload.decode('utf-8')) <= args.max_output_chars:
+                    return enriched
+            except (ValueError, OverflowError):
+                pass
+        report = discover(str(args.input), args.sheet, binary)
+        if not any((args.cell_range, args.cache, args.cache_token, args.page_size is not None, args.cell_items)):
+            from et_limit_samples import sample_pages
+            from wps_read_view import encoded
+            samples = sample_pages(str(args.input), report, selected)
+            partial = dict(status='partial', partial=True, coverage='sample_only', review_required=True,
+                           safe_for_automatic_handoff=False, original_failure=failure_result, probe=report,
+                           guidance='仅含定位样本，未读取完整明细。核对工作表和范围后用 compute 统计。')
+            choices = [samples, *({key: page} for key, page in samples.items()), {}]
+            for subset in choices:
+                candidate = dict(partial, samples=subset)
+                text = encoded(candidate)
+                if (len((text+'\n').encode('utf-8')) <= args.max_output_bytes
+                        and (args.max_output_chars is None or len(text) <= args.max_output_chars)):
+                    return candidate
+        enriched = dict(failure_result, probe=report)
+        payload = encode(enriched, args.max_output_bytes)
+        if args.max_output_chars is None or len(payload.decode('utf-8')) <= args.max_output_chars:
+            return enriched
+    except (ValueError, OSError, OverflowError):
+        # Diagnostic discovery must never hide the original refusal.
+        return failure_result
+    return failure_result
+
+
 def _bounded_read(args, options, content_page, cache):
     """Read one content/legacy view; a cache only changes how content is obtained."""
     from et_read_view import project
-    from et_content_page import DEFAULT_OUTPUT_BUDGET
+    from et_content_page import DEFAULT_OUTPUT_BUDGET, PROJECTION_REVISION
     args.max_output_bytes = DEFAULT_OUTPUT_BUDGET if args.max_output_bytes is None else args.max_output_bytes
     if content_page:
         from et_content_page import project as project_content_page, DEFAULT_PAGE_SIZE
+    data = None
     try:
         data = read_input(args.input)
         existing = None
         binding = None
         if cache is not None:
-            parse_identity = json.dumps([hashlib.sha256(data).hexdigest(), args.input, options, 'drawing_text_integrity_v3'],
+            parse_identity = json.dumps([hashlib.sha256(data).hexdigest(), args.input, options, 'drawing_text_integrity_v3', PROJECTION_REVISION],
                                         sort_keys=True, ensure_ascii=False, separators=(',', ':'))
             binding = hashlib.sha256(parse_identity.encode('utf-8')).hexdigest()
             if args.cache_token is not None:
@@ -380,6 +430,9 @@ def _bounded_read(args, options, content_page, cache):
     except (ParseError, OSError) as exc:
         result = failure(getattr(exc, 'status', 'io_error'),
                          getattr(exc, 'location', {'stage': 'input'}), str(exc))
+        if (data is not None and isinstance(exc, ParseError) and exc.status == 'resource_limit' and str(exc) == 'BIFF record count limit exceeded'
+                and exc.location.get('stage') == 'BIFF' and not args.cursor and not args.search and not args.visible_only):
+            result = _limit_probe(args, data, result)
     except ValueError as exc:
         # Only explicitly named cache validation failures become cache errors.
         from et_read_cache import CacheError

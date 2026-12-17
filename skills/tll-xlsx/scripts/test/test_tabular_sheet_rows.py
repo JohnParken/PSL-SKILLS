@@ -13,7 +13,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 # The test runner uses -I, so the Skill script directory must be added explicitly.
 # pylint: disable=wrong-import-position
-from tabular_sheet_rows import iter_rows, read_strings
+from tabular_sheet_rows import iter_rows, read_strings, scan_merges, scan_references
 
 
 MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -74,6 +74,66 @@ class TabularSheetRowsTests(unittest.TestCase):
         self.assertEqual(values[1], ("rich", None, False))
         self.assertEqual(values[2], (None, "invalid_shared_string", False))
         self.assertEqual(values[3], ("onethree", None, False))
+        sparse_xml = (
+            f'<sst xmlns="{MAIN}"><si><t>unused</t></si>'
+            '<si><r><rPr><b/></rPr><t>rich</t></r>'
+            '<rPh sb="0" eb="1"><t>sound</t></rPh></si>'
+            '<si><unsupported/></si><si><t>also unused</t></si></sst>'
+        ).encode()
+        sparse = read_strings(BytesIO(sparse_xml), wanted={1, 2, 9})
+        self.assertEqual(sparse, {1: "rich"})
+        sparse_source = worksheet(
+            '<row r="1"><c r="A1" t="s"><v>1</v></c>'
+            '<c r="B1" t="s"><v>2</v></c></row>'
+        )
+        sparse_values = self.parse(sparse_source, (1, 1, 1, 2), sparse)[0][1]
+        self.assertEqual(sparse_values[1], ("rich", None, False))
+        self.assertEqual(sparse_values[2], (None, "invalid_shared_string", False))
+
+        total_xml = f'<sst xmlns="{MAIN}"><si><t>abc</t></si>' \
+            '<si><t>def</t></si></sst>'.encode()
+        with patch("tabular_sheet_rows.MAX_SHARED_TEXT", 5):
+            with self.assertRaises(ValueError):
+                read_strings(BytesIO(total_xml), wanted={1})
+        trailing_damage = f'<sst xmlns="{MAIN}"><si><t>ok</t></si>' \
+            '<si><t>unused</t></si><broken>'.encode()
+        with self.assertRaises(ValueError):
+            read_strings(BytesIO(trailing_damage), wanted={0})
+
+        source = worksheet('<row r="1"><c r="A1" t="s"><v>0</v></c></row>')
+        for strings in (
+                {True: "bad"}, {-1: "bad"}, {1_048_576: "bad"}, {0: None}, {0: 4}):
+            with self.subTest(strings=strings), self.assertRaises(ValueError):
+                list(iter_rows(BytesIO(source), (1, 1, 1, 1), strings))
+        for wanted in ([0], {True}, {-1}, {1_048_576}):
+            with self.subTest(wanted=wanted), self.assertRaises(ValueError):
+                read_strings(BytesIO(f'<sst xmlns="{MAIN}"/>'.encode()), wanted=wanted)
+
+    def test_scan_references_collects_only_selected_valid_indices(self):
+        """Reuse projected implicit columns and deduplicate selected references."""
+        source = worksheet(
+            '<row r="1"><c t="s"><v>2</v></c>'
+            '<c r="B1" t="s"><v>2</v></c>'
+            '<c t="s"><v>1</v></c><c r="D1" t="s"><v>4</v></c>'
+            '<c r="E1" t="s"><v>1048576</v></c></row>',
+            '<mergeCells><mergeCell ref="A1:C2"/>'
+            '<mergeCell ref="G5:H6"/></mergeCells>',
+        )
+        bounds = (1, 1, 1, 3)
+        merges, wanted = scan_references(BytesIO(source), bounds)
+        self.assertEqual(merges, scan_merges(BytesIO(source), bounds))
+        self.assertEqual(merges, [(1, 1, 2, 3)])
+        self.assertEqual(wanted, {1, 2})
+        out_of_bounds = worksheet(
+            '<row r="1"><c r="A1" t="s"><v>1048576</v></c>'
+            '<c r="B1" t="s"><v>12345678</v></c>'
+            '<c r="C1" t="s"><v>2</v></c></row>'
+        )
+        self.assertEqual(scan_references(BytesIO(out_of_bounds), (1, 1, 1, 2)), ([], set()))
+        truncated = b'<worksheet xmlns="' + MAIN.encode() + b'"><sheetData>' \
+            b'<row r="1"><c r="A1" t="s"><v>0</v></c></row><broken>'
+        with self.assertRaises(ValueError):
+            scan_references(BytesIO(truncated), (1, 1, 1, 1))
 
     def test_reports_invalid_values_and_missing_formula_cache(self):
         """Expose unusable values with explicit reasons instead of counting them."""
@@ -194,6 +254,95 @@ class TabularSheetRowsTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             self.parse(array, (2, 2, 3, 3))
+
+    def test_scan_merges_returns_unclipped_intersections_without_decoding_cells(self):
+        """Collect ordered ranges intersecting bounds without decoding cell text."""
+        source = worksheet(
+            '<row r="1"><c r="A1"><v>not-decoded</v></c></row>',
+            '<mergeCells><mergeCell ref="A1:D3"/>'
+            '<mergeCell ref="C2:E2"/><mergeCell ref="H8:I9"/></mergeCells>',
+        )
+        bounds = (2, 2, 2, 4)
+        with patch("tabular_sheet_rows._decode_cell", side_effect=AssertionError):
+            merges = scan_merges(BytesIO(source), bounds)
+        self.assertEqual(merges, [(1, 1, 3, 4), (2, 3, 2, 5)])
+
+    def test_scan_merges_rejects_malformed_ranges_and_repeated_sections(self):
+        """Reject invalid range syntax, singleton merges, and duplicate sections."""
+        for reference in ("A1", "A1:A1", "B2:A1", "XFE1:XFE2", "A0:B1"):
+            source = worksheet(
+                '<row r="1"/>',
+                f'<mergeCells><mergeCell ref="{reference}"/></mergeCells>',
+            )
+            with self.subTest(reference=reference), self.assertRaises(ValueError):
+                scan_merges(BytesIO(source), (1, 1, 2, 2))
+        repeated = worksheet(
+            '<row r="1"/>',
+            '<mergeCells><mergeCell ref="A1:B2"/></mergeCells>'
+            '<mergeCells><mergeCell ref="C1:D2"/></mergeCells>',
+        )
+        with self.assertRaises(ValueError):
+            scan_merges(BytesIO(repeated), (1, 1, 2, 2))
+
+    def test_scan_merges_rejects_too_many_merges_dtd_and_truncated_xml(self):
+        """Keep scan counts bounded and apply the shared XML completeness guards."""
+        source = worksheet(
+            '<row r="1"/>',
+            '<mergeCells><mergeCell ref="A1:B2"/>'
+            '<mergeCell ref="C1:D2"/></mergeCells>',
+        )
+        with patch("tabular_sheet_rows.MAX_MERGES", 1):
+            with self.assertRaises(ValueError):
+                scan_merges(BytesIO(source), (8, 8, 9, 9))
+        dtd = b'<!DOCTYPE worksheet [<!ENTITY x "1">]>' + worksheet('<row r="1"/>')
+        with self.assertRaises(ValueError):
+            scan_merges(BytesIO(dtd), (1, 1, 2, 2))
+        truncated = b'<worksheet xmlns="' + MAIN.encode() + b'"><sheetData/>'
+        with self.assertRaises(ValueError):
+            scan_merges(BytesIO(truncated), (1, 1, 2, 2))
+
+    def test_iter_rows_accepts_only_ordered_pre_scanned_intersections(self):
+        """Allow selected merges only when the complete ordered scan is repeated."""
+        source = worksheet(
+            '<row r="2"/>',
+            '<mergeCells><mergeCell ref="A1:D3"/>'
+            '<mergeCell ref="C2:E2"/><mergeCell ref="H8:I9"/></mergeCells>',
+        )
+        bounds = (2, 2, 2, 4)
+        merges = scan_merges(BytesIO(source), bounds)
+        self.assertEqual(
+            list(iter_rows(BytesIO(source), bounds, [], merges=merges)),
+            [(2, {})],
+        )
+
+    def test_iter_rows_rejects_extra_missing_mismatched_and_reordered_merges(self):
+        """Match every intersecting worksheet range exactly and in source order."""
+        one_merge = worksheet(
+            '<row r="2"/>',
+            '<mergeCells><mergeCell ref="A1:B2"/></mergeCells>',
+        )
+        bounds = (2, 2, 3, 3)
+        invalid_lists = (
+            [],
+            [(1, 1, 3, 3)],
+            [(1, 1, 2, 2), (2, 2, 3, 3)],
+        )
+        for merges in invalid_lists:
+            with self.subTest(merges=merges), self.assertRaises(ValueError):
+                list(iter_rows(BytesIO(one_merge), bounds, [], merges=merges))
+
+        two_merges = worksheet(
+            '<row r="2"/>',
+            '<mergeCells><mergeCell ref="A1:B2"/>'
+            '<mergeCell ref="C2:D3"/></mergeCells>',
+        )
+        with self.assertRaises(ValueError):
+            list(iter_rows(
+                BytesIO(two_merges),
+                bounds,
+                [],
+                merges=[(2, 3, 3, 4), (1, 1, 2, 2)],
+            ))
 
     def test_unsupported_formula_on_selected_cell_is_marked(self):
         """Mark formula types whose cache semantics are not supported."""

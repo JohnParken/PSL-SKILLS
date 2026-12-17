@@ -103,8 +103,9 @@ class Reader(GlobalSubstreamMixin, ResultAssemblyMixin):
 
     def __init__(self, data, *, compatibility=None, chart_policy=None,
                  salvage_unknown_metadata=False, extract_stored_values=False,
-                 retain_metadata_payloads=True, selected_sheet=None):
+                 retain_metadata_payloads=True, selected_sheet=None, cell_window=None):
         self.selected_sheet = selected_sheet
+        self.cell_window = cell_window
         require(compatibility is None or compatibility in READING_MODES,
                 'Unknown BIFF compatibility mode')
         require(type(salvage_unknown_metadata) is bool,
@@ -121,7 +122,17 @@ class Reader(GlobalSubstreamMixin, ResultAssemblyMixin):
         self.extract_stored_values = True
         self.limits = _limits()
         self.data = data
-        self.records = records(data)
+        book = getattr(cell_window, 'book', None)
+        if book and book.records is not None and book.records.data == data:
+            self.records = book.records
+        else:
+            self.records = records(data) if cell_window is None else frame_records(
+                data, max_stream_bytes=MAX_STREAM_BYTES, max_records=MAX_RECORDS, lazy=True)
+            if book:
+                book.records = self.records
+                book.stats['biff_frames'] += 1
+        if cell_window is not None:
+            cell_window.bind(self.records, MAX_SHARED_STRINGS)
         self.issues = []
         self.grouped_issues = {}
         self.truncated_issue_count = 0
@@ -418,7 +429,7 @@ class Reader(GlobalSubstreamMixin, ResultAssemblyMixin):
 
 def parse_stream(data, *, compatibility=None, chart_policy=None,
                  salvage_unknown_metadata=False,
-                 extract_stored_values=False, retain_metadata_payloads=True, selected_sheet=None):
+                 extract_stored_values=False, retain_metadata_payloads=True, selected_sheet=None, cell_window=None):
     """Parse BIFF8 bytes with the single tolerant policy.
 
     ``compatibility``/``salvage_unknown_metadata``/``extract_stored_values``
@@ -430,11 +441,12 @@ def parse_stream(data, *, compatibility=None, chart_policy=None,
     if isinstance(data, bytes) and len(data) >= 8 and data[:2] == b'\x09\x08' and data[4:6] == b'\x00\x05':
         from wps_biff5 import LegacyReader
         reader_class = LegacyReader
+        cell_window = None
     reader = reader_class(data, compatibility=compatibility,
                     chart_policy=chart_policy,
                     salvage_unknown_metadata=salvage_unknown_metadata,
                     extract_stored_values=extract_stored_values,
-                    retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet)
+                    retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet, cell_window=cell_window)
     try:
         return reader.parse()
     except ValueError as exc:
@@ -494,7 +506,7 @@ def read_file(path, *, compatibility=DEFAULT_FILE_COMPATIBILITY,
 def read_container(container, path=None, *,
                    compatibility=DEFAULT_FILE_COMPATIBILITY,
                    chart_policy=None,
-                   salvage_unknown_metadata=False, retain_metadata_payloads=True, selected_sheet=None):
+                   salvage_unknown_metadata=False, retain_metadata_payloads=True, selected_sheet=None, cell_window=None):
     """Read one Workbook/Book stream from a validated CFB container."""
     if container.encrypted:
         raise EncryptedError('Encrypted compound workbook unsupported; no '
@@ -521,7 +533,7 @@ def read_container(container, path=None, *,
     result = parse_stream(
         content, compatibility=compatibility, chart_policy=chart_policy,
         salvage_unknown_metadata=salvage_unknown_metadata,
-        extract_stored_values=True, retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet)
+        extract_stored_values=True, retain_metadata_payloads=retain_metadata_payloads, selected_sheet=selected_sheet, cell_window=cell_window)
     macro_streams = [list(stream) for stream in container.streams
                      if any(part.casefold() in ('vba', '_vba_project_cur',
                                                 'macros')

@@ -150,6 +150,7 @@ class PresetStructureTests(unittest.TestCase):
         self.assertFalse(checks['numbering.mixed_representation']['ok'])
         self.assertFalse(checks['numbering.native_list_level_jump']['ok'])
         self.assertFalse(checks['numbering.outline_level_jump']['ok'])
+        self.assertEqual(checks['numbering.outline_level_jump']['actual']['examples'][0]['heading_levels'], [1, 3])
         self.assertTrue(all(checks[key]['severity'] == 'warning' for key in checks
                             if key.startswith('numbering.')))
 

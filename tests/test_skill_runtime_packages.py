@@ -221,6 +221,53 @@ class SkillRuntimePackages(unittest.TestCase):
                     interpreter=self.tll_xlsx_python(), site_packages=True)
         return spec
 
+    def test_report_context_from_readonly_packages(self):
+        """Both independent packages must expose saved report notes through ordinary reads."""
+        self.workbook()
+        with zipfile.ZipFile(self.work/'source.xlsx') as original:
+            parts = {name: original.read(name) for name in original.namelist()}
+        key = 'xl/worksheets/sheet1.xml'
+        sheet = ElementTree.fromstring(parts[key])
+        namespace = sheet.tag.split('}')[0]+'}'
+        footer = ElementTree.SubElement(sheet, namespace+'headerFooter')
+        ElementTree.SubElement(footer, namespace+'oddFooter').text = '按万元列报'
+        parts[key] = ElementTree.tostring(sheet, encoding='utf-8')
+        for skill, suffix in [('et', 'et'), ('tll-xlsx', 'xlsx')]:
+            path = self.work/('report.'+suffix)
+            with zipfile.ZipFile(path, 'w') as package:
+                for name, raw in parts.items():
+                    package.writestr(name, raw)
+            before = hashlib.sha256(path.read_bytes()).digest()
+            if suffix == 'et':
+                result = self.invoke(skill, 'et_cli.py', 'run', path.name, expected=(0, 3))
+            else:
+                result = self.invoke(skill, 'xlsx_cli.py', 'run', 'read', path.name, interpreter=self.tll_xlsx_python(), site_packages=True, expected=(0, 3))
+            items = json.loads(result.stdout)['items']
+            self.assertEqual([item['data']['text'] for item in items if item['kind'] == 'print_text'], ['按万元列报'])
+            self.assertEqual(before, hashlib.sha256(path.read_bytes()).digest())
+
+    def test_business_conversion_from_readonly_packages(self):
+        """Check isolated providers, source fingerprints and explicit unit conversions."""
+        self.workbook()
+        data = (self.work/'source.xlsx').read_bytes()
+        (self.work/'source.et').write_bytes(data)
+        for name, filename, script in [('et', 'source.et', 'et_cli.py'), ('tll-xlsx', 'source.xlsx', 'run_xlsx_task.py')]:
+            options = {'site_packages': True, 'interpreter': self.tll_xlsx_python()} if name == 'tll-xlsx' else {}
+            report = self.invoke(name, script, 'compute', '--business', filename, '--sheet', 'Data', '--range', 'A1:B3', '--header-rows', '1', expected=3, **options)
+            self.assertEqual(json.loads(report.stdout)['items'][1]['counts']['unknown_unit'], 2)
+            source = dict(file=filename, sheet='Data', range='A1:B3', header_rows=1, sha256=json.loads(report.stdout)['sha256'],
+                          types={'金额': dict(type='amount', default_unit='万元', target_unit='元')})
+            query = {'schema_version': 'tabular_compute_v1', 'sources': {'f': source}, 'from': 'f', 'aggregates': {'金额': dict(op='sum', column='金额')}}
+            result = json.loads(self.invoke(name, script, 'compute', payload=query, **options).stdout)
+            self.assertEqual(result['reconciliation']['control_totals']['金额'], '200000')
+            check = dict(query, verification=dict(matched_rows=2, control_totals={'金额': '200000'}))
+            review = self.invoke(name, script, 'compute', '--review', payload=check, expected=3, **options)
+            self.assertEqual(json.loads(review.stdout)['metrics']['金额']['comparison'], 'matched')
+            probe = self.invoke(name, script, 'compute', '--probe', filename, '--intent', 'cells', '--range', 'B2', expected=(0, 3), **options)
+            self.assertEqual(json.loads(probe.stdout)['recommendation']['entry'], 'preview')
+            self.assertFalse(result['safe_for_automatic_handoff'])
+            self.assertEqual((self.work/filename).read_bytes(), data)
+
     def test_tll_xlsx_sort_from_readonly_package(self):
         """Deliver a sorted copy without the source tree or another Skill."""
         self.workbook()
@@ -952,8 +999,15 @@ class SkillRuntimePackages(unittest.TestCase):
             page = run('read', 'stream.xlsx', '--sheet', 'Probe', '--range', 'A2:D2', *option)
             cells = next(item['cells'] for item in page['items'] if item['kind'] == 'row')
             self.assertEqual(cells['A'], {'t': 'n', 'v': '1.5', 'fmt': '[h]:mm:ss', 'dur': '36:00:00'})
-            self.assertEqual(cells['B'], {'t': 'n', 'v': None, 'f': 'SUM(1,2)', 'cache': 'missing'})
-            self.assertEqual(cells['C'], {'t': 'n', 'v': '5', 'f': 'SUM(2,3)', 'cache': 'unverified'})
+            status = 'unresolved' if option else 'array_source'
+            self.assertEqual(cells['B'], {
+                't': 'n', 'v': None, 'f': 'SUM(1,2)', 'cache': 'missing',
+                'formula_meta': {'group': {'kind': 'array', 'range': 'B2', 'status': status}},
+            })
+            self.assertEqual(cells['C'], {
+                't': 'n', 'v': '5', 'f': 'SUM(2,3)', 'cache': 'unverified',
+                'formula_meta': {'group': {'kind': 'array', 'range': 'C2', 'status': status}},
+            })
             self.assertEqual(cells['D'], '=1+1')
         preview = run('preview', 'stream.xlsx', '--sheet', 'Probe', '--range', 'A2:D2', '--streaming')
         self.assertEqual(preview['rows'][0]['cells']['A'], '36:00:00')

@@ -1,6 +1,50 @@
 # ET：WPS 表格只读提取与统计
 
-单表统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持筛选、分组、计数、求和、均值和极值。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/et/references/compute-query.md)。
+使用文件、工作表、行和列定位原值。金额单位没有依据时保留未知，计量单位以实际明细列为准。参见[单位和坐标核对](../maintenance/et/unit-review-20261217.md)。
+
+统计筛选先确认原列类别，再指定指标。全局 where 的 `filter_check` 分别报告筛选前行数、各条件命中与未知行数、组合匹配结果。无匹配时保留 count 的零与金额的 null，暂停自动交接。相似词只供核对。分组笔数与金额应使用同一次 group_by 查询。详见[筛选和百例验收](../maintenance/et/filter-review-20261217.md)。 原生 BIFF8 工作表仅对结构完整的 Sort 记录保留排序设置，不排序或刷新数据。
+
+统计笔数时先确认一笔业务的必备字段，在查询的 `quality.required_fields` 声明。用 `compute --review` 查看 `detail_check` 中的明细候选、空行、缺字段、重复表头、疑似说明或汇总和未知行，按原表行号复核。独立已知笔数可用 `verification.detail_rows` 核对。未声明必备字段时不提供已确认的业务笔数。详见[明细口径和双端验证](../maintenance/et/business-detail-20261217.md)。
+
+普通内容页中，formula_meta.check 给出独立十进制核对值，待核公式的 formula_meta.trust 标明等级及深度或原因，formula_levels 按表汇总。matched 表示核对相符，mismatch 表示缓存冲突，candidate 表示缺缓存候选。calculated 不替换 v。财务显示不替换保存值。没有核对证据时禁止推断。
+
+查 OOXML 报表口径先用普通读取，按 next_arguments 续页。threaded_comment 按表、thread_part 和 number 关联回复，print_text 保留页眉页脚代码。图形表格、图表缓存及 pivot_table 仅供核对，统计只取已确认的工作表单元格，不刷新缓存。
+
+普通内容页新增 [报表说明](../../skills/et/scripts/tabular_context.py) 与 [组合图形](../../skills/et/scripts/tabular_drawing.py)。单元格范围按批注坐标或对象范围相交过滤，按可见性筛选时仅保留可定位的可见批注，省略无法逐格判断的新结构说明。图形表格按行保留制表符及锚点，多层分类按保存顺序及点索引读取，不用缺失点补零。透视表返回位置、字段、筛选描述与缓存定义，结果值仍查原表。未知 WPS 工作表扩展保留未解释提示。详见[第三批验收](../maintenance/et/report-context-20261217.md)。
+
+统计区域不明时用 `compute --probe` 配合 `--intent statistics` 查看候选及选择依据。合并冲突仍拒绝执行。用 `compute --review` 在 Top N 前查全部入选行的汇总标签，核对独立控制数、加总等式及主键。详见[跨列复核与盲测](../maintenance/et/summary-review-20261217.md)。见[选区和复核验收](../maintenance/et/selection-review-20261217.md)。
+
+核实合并表头、金额单位、期间或编号，用 `compute --business 原件.et --sheet 明细 --range A1:F20 --header-rows 2:3`，按 next_arguments 续查。按统计查询说明显式声明 amount、period 或 identifier。单位冲突、累计口径和编号归一化须复核，禁止自动交接。
+
+查公式链或异常位置，按[统计查询说明](../../skills/et/references/compute-query.md)执行 `compute --trust 原件.et --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
+
+严格策略按当前工作表选区建立依赖链，最多 20 万个位置、256 列。页内 `intervals` 依次为列、等级、原因或等级、起止行。合并区域只显示锚点和末格。严格统计排除推断坐标，取值前检查 `inferred_coordinate`。分别核对 `workbook_status`、`selected_range_status`、`statistics_status` 和 `metric_integrity`。
+
+compute 在 sources 的 types 中可声明 `{"统计期":{"type":"date","period_start":true},"净额":{"type":"decimal","allow_thousands":true,"allow_parentheses":true},"执行率":{"type":"decimal","allow_percent":true},"机构代码":"text"}`。按季分组使用 date_buckets 的 quarter。文本编号保留前导零，金额和比例按各自原单位统计。
+
+OOXML 普通读取可在 formula_meta.group 查看共享公式的来源、范围或数组公式的起点。derived_text 仅为简单引用的推导，不能替代保存公式、缓存值或重算结果。有隐藏行列时不推导。默认包含隐藏数据。filter_info 记录已保存的筛选证据，不重新执行筛选，也不推断隐藏原因。
+
+区域识别和批量统计可沿嵌套合并表头保留完整列路径。统计前核对候选表头、首条明细及汇总行。BIFF5 明确声明代码页 54936 时按 GB18030 严格解码。BIFF8 普通共享字符串损坏时，只有边界明确才保留后续索引。
+
+普通读取将支持的数字格式解释放在 ni 中。v 保留保存值，ni.iv 给出解释值，ni.dt 在显示有差异时给出显示文本。年月格式如 yyyy年m月 仅显示年月，保留序列对应的实际日期。明确的带前缀补零编号如 "京-"0000 可显示为京-0042。旧缓存和游标请从首页重新读取。
+
+普通读取与统计预览对 OOXML 单元格文字执行单次转义解码，保留受保护的字面文本。compute --probe 可根据嵌套横向合并识别多层表头候选。核对完整列路径、首条明细和统计范围后再计算。
+
+OOXML 工作表及共享字符串表增加多处异常值隔离，保留原始格址与共享字符串索引。超过修复上限或结构不可靠时仍可能只保留可信前缀。
+
+OOXML 读取兼容性更新。普通读取与 compute --preview 区分注音和正文，布尔格支持 0、1、false、true 及其外侧 XML 空白。未知布尔值在选区预览中标记为 invalid_boolean，不推断为否。有效的 rPh 注音按原始 sb、eb 偏移保存在共享字符串格式或单元格 rich_text 的 phonetics 中。注音错误不替代、不清空正文，格式未渲染时仍可能提示 partial。
+
+计算结果用于自动填报前，须核对 `safe_for_automatic_handoff` 和 `review_required`。有待复核项时暂停自动填报，修正数据后重算。 机构归属缺失时分别报告已分配和未分配金额。
+
+纯一对一金额对账可省略 aggregates，使用 --output-differences 生成完整差异清单，tll-xlsx 通过 --from-differences 新建复核工作簿。header_row_count 按选区首行计算表头行数。使用未核实公式缓存的统计不得自动填报。
+
+批量计划支持最多 8 个文件独立统计。分笔核对需指定方向与流水键，可分页查看双方差异原行或导出复核清单。
+
+多表计划复用同一文件快照和已校验结构。ledgers 中指定 keys 可逐笔核对复合业务键，分别报告金额抵消、单边缺失及重复键。条件核验支持单元格、日期序列及文本通配符。
+
+同一文件多工作表可用 `compute --batch` 按表隔离失败，按 levels 核验分级小计，按 ledgers 比对总分账明细和。支持受限的 SUBTOTAL、SUMIF 和 SUMIFS 核验，业务条件需独立指定。
+
+局部核验用 `compute --preview`，多表候选与中间汇总定位用 `compute --regions`，可用 `compute --batch 计划.json` 共用数据流核对同表最多八区、十六项指标的明细、小计和累计差额，并检查简单 SUM 对明细的引用范围。BIFF8 常规首次读取超出记录上限时可返回部分定位样本，退出 3。统计前可用 `compute --probe` 发现候选表头及业务范围，需复核表尾。大分组支持按日历月、季、年分区的同比及环比。大表支持按键关联大维表、一对一逐笔金额核对、SQLite 外部分组及带 SHA-256 的 JSONL 分页。可通过 tll-xlsx 的 --from-compute 从完整分页文件新建未缩放的汇总表。共享字符串按选区保留，精确去重超过内存阈值后写入任务内私有排序文件并归并。统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持多行合并表头、指定列纵向文本继承、筛选、分组、全局或组内精确去重、计数、求和、均值和极值。BIFF8 普通统计跳过选区外的定长值，流式统计对常见数字、共享字符串引用与空白记录按行索引，缓存与单个数值常量精确匹配的独立公式可按需解码，其他公式仍用原解码器。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/et/references/compute-query.md)。
 
 ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
@@ -8,7 +52,7 @@ ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位�
 
 ET 与原生 XLSX 共享 tabular_quality 指标证据及未知条件处理，ET 仍独立解析原件。
 
-核对日期：2026-12-16。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261217.1016.5971`（默认紧凑行聚合有界内容页 `projection_revision=4`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-12-17。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261218.0612.5995`（默认紧凑行聚合有界内容页 `projection_revision=8`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。读取仍按整本文件报告缺口。BIFF8 和 OOXML 按工作表、单元格区间独立记录漏读位置，`value_integrity` 提供原因和示例。指定范围读取、预览、分析及计算报告 `range_integrity`。统计另报 `field_integrity`，核对全部表头和实际使用的数据列。未使用的备注列缺缓存不阻断金额合计。相关列缺值、截断工作表或全局风险未排除时不能确认统计完整。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 

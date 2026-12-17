@@ -100,11 +100,19 @@ def _overlaps_binding(records, candidate, owner, bounds, offset_index,
     return False
 
 
-def recover_worksheet_offsets(records, bounds, global_end):
+def bound_positions(records, bounds):
+    """Only declared offsets and their immediate recovery candidates can be bound."""
+    targets = {item['offset'] + delta for item in bounds for delta in (-1, 0, 1)}
+    offsets = getattr(records, 'offsets', None)
+    if offsets is None:
+        offsets = (record[0] for record in records)
+    return {offset: index for index, offset in enumerate(offsets) if offset in targets}
+
+
+def recover_worksheet_offsets(records, bounds, global_end, offsets=None):
     """Return unique ``id(bound) -> byte offset`` matches one byte away."""
-    offsets = {}
-    for index, record in enumerate(records):
-        offsets.setdefault(record[0], index)
+    if offsets is None:
+        offsets = bound_positions(records, bounds)
     counts = {}
     for bound in bounds:
         counts[bound['offset']] = counts.get(bound['offset'], 0) + 1

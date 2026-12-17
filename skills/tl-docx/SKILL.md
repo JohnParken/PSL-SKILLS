@@ -1,6 +1,6 @@
 ---
 name: tl-docx
-version: "20261216.0533.2003"
+version: "20261217.1310.3007"
 description: 读取与校验 DOCX/DOTX，提取正文、合并表格、修订和图表保存值。可创建 DOCX 公文、报告、通知及申报书，并受控修改 DOCX 副本。支持多级编号、分节版式、模板填充与线程批注。不支持 DOCX/DOTX 互转、页面渲染、图片 OCR 或旧版 .doc、.rtf、.wps 文件。
 dependency:
   python:
@@ -12,6 +12,8 @@ dependency:
 # TL DOCX
 
 多文件比对（含混合格式）只按需读 `<skill-root>/references/read-basic.md` 的“多文件比对”小节；普通单文件跳过。
+
+计算结果用于自动填报前，须核对 `safe_for_automatic_handoff` 和 `review_required`。有待复核项时暂停自动填报，修正数据后重算。
 
 ## 执行环境约束与首步自检
 

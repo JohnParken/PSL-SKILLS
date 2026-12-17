@@ -8,19 +8,33 @@ stable ``biff8_readonly_v1`` result. Nothing is executed or written back.
 """
 from wps_biff8_globals import COMMON_END
 from wps_biff8_sheet import parse_sheet, scan_substream_end, skeleton_sheet
-from et_biff_recovery import (isolated_worksheet_segments,
+from et_biff_recovery import (bound_positions, isolated_worksheet_segments,
                               recover_worksheet_offsets)
 from wps_numeric import interpret_cell_number
 from wps_rich_text import attach_biff_segments
+
+
+class RecordSpan:
+    """Slice a potentially large unbound region without expanding the framing index."""
+
+    def __init__(self, records, positions):
+        self.records = records
+        self.positions = positions
+
+    def __len__(self):
+        return len(self.positions)
+
+    def __getitem__(self, item):
+        if isinstance(item, slice):
+            return RecordSpan(self.records, self.positions[item])
+        return self.records[self.positions[item]]
 
 
 class ResultAssemblyMixin:
     """Result assembly methods mixed into ``wps_biff8.Reader``."""
 
     def _read_sheets(self, bounds, global_end):
-        offset_index = {}
-        for position, record in enumerate(self.records):
-            offset_index.setdefault(record[0], position)
+        offset_index = bound_positions(self.records, bounds)
         aliased = len({item['offset'] for item in bounds}) != len(bounds)
         if aliased:
             self.issue({'code': 'worksheet_offset_aliased',
@@ -28,13 +42,15 @@ class ResultAssemblyMixin:
                                    'substream offset; later duplicates are '
                                    'represented as skipped sheets.'})
         recovered_offsets = recover_worksheet_offsets(
-            self.records, bounds, global_end)
+            self.records, bounds, global_end, offset_index)
         physical = sorted(
             bounds,
             key=lambda item: (recovered_offsets.get(id(item), item['offset']),
                               item['offset']))
         position = min(global_end, len(self.records))
         sheets = {}
+        if getattr(self.cell_window, 'choose_sheet', None):
+            self.selected_sheet = self.cell_window.choose_sheet(bounds)
         selected = self.selected_sheet
         isolated = dict(isolated_worksheet_segments(self.records)) if selected is not None else {}
         for bound in physical:
@@ -60,7 +76,7 @@ class ResultAssemblyMixin:
                                                        'offset_unmatched')
                 continue
             if target > position:
-                unbound = self.records[position:target]
+                unbound = RecordSpan(self.records, range(position, target))
                 self._retain_unbound(unbound, 'globals',
                                      'unbound_worksheet_prelude_retained',
                                      'Records between the globals and the '
@@ -124,7 +140,7 @@ class ResultAssemblyMixin:
             sheet, position = parse_sheet(self, target, result_bound)
             sheets[bound['name']] = sheet
         if position < len(self.records):
-            trailing = self.records[position:]
+            trailing = RecordSpan(self.records, range(position, len(self.records)))
             zero_ok = all(kind == 0 and not payload
                           for _offset, kind, payload in trailing)
             eof_only = all(kind == COMMON_END and not payload
