@@ -21,6 +21,8 @@ TEST_LINT_PATHS = {
     'tests/et-xlsx': ('et/scripts/test', 'et/scripts', 'tll-xlsx/scripts'),
 }
 TEST_LINT_GROUPS = {
+    'tests/test_read_view_budget.py': ('tests', 'tests/wps'),
+    'tests/benchmark_read_view_cost.py': 'tests/wps',
     'tests/test_wps_docx_official_parity.py': 'tests/wps',
     'tests/wps_abc_official_probe.py': 'tests/wps',
     'tests/wps_boc_ccb_icbc_probe.py': 'tests/wps',
@@ -164,8 +166,11 @@ def lint_files(root, files, *, required_only=False):
     for name in files:
         parts = PurePosixPath(name).parts
         group = '/'.join(parts[:2]) if parts[0] == 'skills' and len(parts) > 2 else parts[0]
-        groups.setdefault(TEST_LINT_GROUPS.get(name, group), []).append(name)
+        selected = TEST_LINT_GROUPS.get(name, group)
+        for selected_group in (selected,) if isinstance(selected, str) else selected:
+            groups.setdefault(selected_group, []).append(name)
     diagnostics = []
+    seen = set()
     commands = []
     for group, paths in sorted(groups.items()):
         directories = [root / 'tests', root / 'tools']
@@ -203,7 +208,11 @@ def lint_files(root, files, *, required_only=False):
         if outcome['exit_code'] & 3 and not any(item.get('type') in ('fatal', 'error') for item in items):
             return {'name': 'pylint', 'status': 'failed', 'reason': 'Pylint reported an error without diagnostics',
                     'commands': commands, 'stderr': outcome.get('stderr', '')}
-        diagnostics.extend(items)
+        for item in items:
+            key = tuple(item.get(field) for field in ('path', 'line', 'column', 'message-id', 'message'))
+            if key not in seen:
+                seen.add(key)
+                diagnostics.append(item)
     required = [item for item in diagnostics if item['message-id'][0] in 'EF'
                 or item['message-id'] in ('C0103', 'C0301', 'C0321')]
     return {'name': 'pylint', 'status': 'failed' if required else 'passed',

@@ -3,7 +3,7 @@
 主门禁的五个任务固定使用 Ubuntu 24.04 x64 与 Python 3.12.12。升级镜像或解释器前，先在 [GitHub Actions Python 构建清单](https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json) 确认目标版本、系统和架构的组合可用，再一起验证五个任务。
 
 `restricted-host-ci.yml` 在 push 和 pull request 上运行结构与文档检查、变更 Python 的 Pylint、标准库与 TL 依赖双层并行回归（`stdlib-regression`、`tl-regression`）、全部 12 个运行包的构建与独立安装验收，以及受限宿主回归。
-`structure-and-lint` 直接复用 `tools/precheck.py --lint-only --required-only` 对变更（或全量）Python 启用 E/F/C0103/C0301/C0321，与本地 `tools/precheck.py` 共用同一套模块搜索路径与必过规则。Python 源码每行最多 200 个字符，每行一条语句；跳过隐藏目录、`__pycache__` 和符号链接目录。
+`structure-and-lint` 直接复用 `tools/precheck.py --lint-only --required-only` 对变更（或全量）Python 启用 E/F/C0103/C0301/C0321，与本地 `tools/precheck.py` 共用同一套模块搜索路径与必过规则。读取预算测试分别使用 ET 与 WPS 两套导入路径，读取成本基准使用 WPS 路径。每组保留独立命令及退出码，汇总时按路径、行、列、消息编号和消息正文去重。同一位置的不同诊断分别保留。Python 源码每行最多 200 个字符，每行一条语句；跳过隐藏目录、`__pycache__` 和符号链接目录。
 `structure-and-lint` 在文档检查后、安装依赖前执行 `tools/check_vendored_parity.py --check`，本地预检也将此检查纳入汇总和 JSON 报告；本地可通过 `pyproject.toml` 中的 `lint` 依赖组安装 `pylint==4.0.4`。
 `stdlib-regression` 使用 `--jobs 4 --layer stdlib` 并行运行标准库套件，`tl-regression` 安装各 Skill 声明依赖后使用 `--jobs 4 --layer tl` 运行 `et`、`tl-docx`、`tl-pdf`、`tl-pptx`、`tll-xlsx` 及跨技能交接回归。
 选择 `--layer tl` 或全量运行时指定 `--include-tl`，上述五个测试目录均须存在。每个缺失目录都会单独记为 `failed`，即使交接测试全部通过，汇总仍会失败并退出非零。

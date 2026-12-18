@@ -152,23 +152,47 @@ class PrecheckTests(unittest.TestCase):
     def test_test_lint_isolates_same_named_providers(self):
         """Do not resolve WPS readers against ET or hide missing XLSX imports."""
         expected = {
-            'tests/wps_read_quality_profile.py': ['wps/scripts/test', 'wps/scripts'],
-            'tests/benchmark_large_workbooks.py': ['tll-xlsx/scripts'],
-            'tests/test_et_xlsx_workflow_handoff.py': ['et/scripts/test', 'et/scripts', 'tll-xlsx/scripts'],
-            'tests/test_read_view_budget.py': ['et/scripts/test', 'et/scripts'],
+            ('tests/test_read_view_budget.py',): ['et/scripts/test', 'et/scripts'],
+            ('tests/test_et_xlsx_workflow_handoff.py',): ['et/scripts/test', 'et/scripts', 'tll-xlsx/scripts'],
+            ('tests/wps_read_quality_profile.py', 'tests/benchmark_read_view_cost.py', 'tests/test_read_view_budget.py'):
+                ['wps/scripts/test', 'wps/scripts'],
+            ('tests/benchmark_large_workbooks.py',): ['tll-xlsx/scripts'],
         }
+        files = ['tests/wps_read_quality_profile.py', 'tests/benchmark_large_workbooks.py',
+                 'tests/test_et_xlsx_workflow_handoff.py', 'tests/benchmark_read_view_cost.py',
+                 'tests/test_read_view_budget.py']
         probe = {'status': 'passed', 'stdout': 'pylint fixture'}
         lint = {'exit_code': 0, 'stdout': '[]'}
         with patch.object(PRECHECK, 'run_command', side_effect=[probe] + [lint] * len(expected)) as run:
-            result = PRECHECK.lint_files(ROOT, list(expected))
+            result = PRECHECK.lint_files(ROOT, files)
         self.assertEqual(result['status'], 'passed')
         self.assertEqual(len(result['commands']), len(expected))
+        observed = {}
         for call in run.call_args_list[1:]:
             argv = call.args[1]
             hook = next(arg for arg in argv if arg.startswith('--init-hook='))
             paths = ast.literal_eval(hook.split(' = ', 1)[1])
-            providers = [str(ROOT / 'skills' / path) for path in expected[argv[-1]]]
-            self.assertEqual(paths, providers + [str(ROOT / 'tests'), str(ROOT / 'tools')])
+            group_files = tuple(arg for arg in argv if arg in files)
+            observed[group_files] = paths
+        self.assertEqual(set(observed), set(expected))
+        for group_files, providers in expected.items():
+            self.assertEqual(observed[group_files], [str(ROOT / 'skills' / path) for path in providers]
+                             + [str(ROOT / 'tests'), str(ROOT / 'tools')])
+
+    def test_lint_deduplicates_provider_diagnostics(self):
+        """Keep both runs and distinct messages, counting shared findings only once."""
+        shared = {'path': 'tests/test_read_view_budget.py', 'line': 1, 'column': 0,
+                  'message-id': 'E0401', 'message': 'shared', 'type': 'error'}
+        distinct = dict(shared, message='distinct')
+        probe = {'status': 'passed', 'stdout': 'pylint fixture'}
+        runs = [{'exit_code': 2, 'stdout': json.dumps(items)}
+                for items in ([shared], [shared, distinct])]
+        with patch.object(PRECHECK, 'run_command', side_effect=[probe] + runs):
+            result = PRECHECK.lint_files(ROOT, ['tests/test_read_view_budget.py'])
+        self.assertEqual(result['status'], 'failed')
+        self.assertEqual(result['required'], [shared, distinct])
+        self.assertEqual(result['diagnostics'], 2)
+        self.assertEqual([item['exit_code'] for item in result['commands']], [2, 2])
 
     def test_test_lint_rejects_linked_provider(self):
         """Never put an external directory into the test lint import path."""
