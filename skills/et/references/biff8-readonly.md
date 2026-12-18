@@ -72,7 +72,7 @@ wps_compatibility_verified always remain false, even after successful BIFF extra
 
 ## Default tolerant policy
 
-- 原生 BIFF8 可将独立公式中参数齐备的 ROUNDUP、ROUNDDOWN 记为公式文本。仅在受限语法和选区边界内独立核对，不能用转写结果覆盖原缓存。共享组、外链及未知令牌不推导。按 `<skill-root>/references/compute-query.md` 选择统计策略。
+- 原生 BIFF8 可将独立公式中参数齐备的 ROUNDUP、ROUNDDOWN 记为公式文本。仅在受限语法和选区边界内独立核对，不能用转写结果覆盖原缓存。共享组、外链及未知令牌不推导。按 `<skill-root>/references/compute-evidence.md` 选择统计策略。
 - 中文 SST 富文本损坏时，仅当正文位于同一记录内、恰好在记录末结束，且下一条 CONTINUE 能完整容纳已声明的格式记录时，才隔离该损坏正文并继续检查后项。跨记录字符解码失败、无法定位格式边界或含注音扩展时仍停止续接。统计及预览只缩小有完整位置索引的共享字符串和缺缓存缺口，未知位置仍停止。
 
 ET API、读取 CLI、read/metadata 协议和低层 `wps_biff8.read_file` 统一使用**内容优先的容错策略**，不再选择 strict/legacy 模式；旧 `--compatibility`、`--salvage-unknown-metadata`、`--chart-policy` 仅作为 no-op 接受并附 `compatibility_option_ignored` / `salvage_option_ignored`，低层 `parse_stream` 保留参数名但忽略严格性。旧策略语义只存在于下方历史兼容节。

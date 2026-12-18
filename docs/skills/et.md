@@ -16,7 +16,7 @@
 
 核实合并表头、金额单位、期间或编号，用 `compute --business 原件.et --sheet 明细 --range A1:F20 --header-rows 2:3`，按 next_arguments 续查。按统计查询说明显式声明 amount、period 或 identifier。单位冲突、累计口径和编号归一化须复核，禁止自动交接。
 
-查公式链或异常位置，按[统计查询说明](../../skills/et/references/compute-query.md)执行 `compute --trust 原件.et --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
+查公式链或异常位置，按[统计查询说明](../../skills/et/references/compute-evidence.md)执行 `compute --trust 原件.et --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
 
 严格策略按当前工作表选区建立依赖链，最多 20 万个位置、256 列。页内 `intervals` 依次为列、等级、原因或等级、起止行。合并区域只显示锚点和末格。严格统计排除推断坐标，取值前检查 `inferred_coordinate`。分别核对 `workbook_status`、`selected_range_status`、`statistics_status` 和 `metric_integrity`。
 
@@ -44,7 +44,7 @@ OOXML 读取兼容性更新。普通读取与 compute --preview 区分注音和�
 
 同一文件多工作表可用 `compute --batch` 按表隔离失败，按 levels 核验分级小计，按 ledgers 比对总分账明细和。支持受限的 SUBTOTAL、SUMIF 和 SUMIFS 核验，业务条件需独立指定。
 
-局部核验用 `compute --preview`，多表候选与中间汇总定位用 `compute --regions`，可用 `compute --batch 计划.json` 共用数据流核对同表最多八区、十六项指标的明细、小计和累计差额，并检查简单 SUM 对明细的引用范围。BIFF8 常规首次读取超出记录上限时可返回部分定位样本，退出 3。统计前可用 `compute --probe` 发现候选表头及业务范围，需复核表尾。大分组支持按日历月、季、年分区的同比及环比。大表支持按键关联大维表、一对一逐笔金额核对、SQLite 外部分组及带 SHA-256 的 JSONL 分页。可通过 tll-xlsx 的 --from-compute 从完整分页文件新建未缩放的汇总表。共享字符串按选区保留，精确去重超过内存阈值后写入任务内私有排序文件并归并。统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持多行合并表头、指定列纵向文本继承、筛选、分组、全局或组内精确去重、计数、求和、均值和极值。BIFF8 普通统计跳过选区外的定长值，流式统计对常见数字、共享字符串引用与空白记录按行索引，缓存与单个数值常量精确匹配的独立公式可按需解码，其他公式仍用原解码器。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/et/references/compute-query.md)。
+局部核验用 `compute --preview`，多表候选与中间汇总定位用 `compute --regions`，可用 `compute --batch 计划.json` 共用数据流核对同表最多八区、十六项指标的明细、小计和累计差额，并检查简单 SUM 对明细的引用范围。BIFF8 常规首次读取超出记录上限时可返回部分定位样本，退出 3。统计前可用 `compute --probe` 发现候选表头及业务范围，需复核表尾。大分组支持按日历月、季、年分区的同比及环比。大表支持按键关联大维表、一对一逐笔金额核对、SQLite 外部分组及带 SHA-256 的 JSONL 分页。可通过 tll-xlsx 的 --from-compute 从完整分页文件新建未缩放的汇总表。共享字符串按选区保留，精确去重超过内存阈值后写入任务内私有排序文件并归并。统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持多行合并表头、指定列纵向文本继承、筛选、分组、全局或组内精确去重、计数、求和、均值和极值。BIFF8 普通统计跳过选区外的定长值，流式统计对常见数字、共享字符串引用与空白记录按行索引，缓存与单个数值常量精确匹配的独立公式可按需解码，其他公式仍用原解码器。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/et/references/compute-batch.md)。
 
 ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
@@ -52,7 +52,7 @@ ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位�
 
 ET 与原生 XLSX 共享 tabular_quality 指标证据及未知条件处理，ET 仍独立解析原件。
 
-核对日期：2026-12-17。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261218.0612.5995`（默认紧凑行聚合有界内容页 `projection_revision=8`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-12-17。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261219.0608.2234`（默认紧凑行聚合有界内容页 `projection_revision=8`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。读取仍按整本文件报告缺口。BIFF8 和 OOXML 按工作表、单元格区间独立记录漏读位置，`value_integrity` 提供原因和示例。指定范围读取、预览、分析及计算报告 `range_integrity`。统计另报 `field_integrity`，核对全部表头和实际使用的数据列。未使用的备注列缺缓存不阻断金额合计。相关列缺值、截断工作表或全局风险未排除时不能确认统计完整。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source_skill_version": "20261218.0612.5995",
+  "source_skill_version": "20261219.0608.2234",
   "license": "Calculation source and copies share the repository source terms. No separate license is declared for these new internal modules. The copied cleanup runtime retains its existing source terms.",
   "files": {
     "tabular_compute.py": {
@@ -37,7 +37,7 @@
     },
     "tabular_sheet_rows.py": {
       "source": "skills/tll-xlsx/scripts/tabular_sheet_rows.py",
-      "sha256": "0f4a096bdd7bf7bc612637ca3097d5cf3fb09e5d8db8860e1695bedd41738b50"
+      "sha256": "25a5cd89b47937dc1c4e3809283b71b218434251bf45bb40d92d6f66ed2a58a0"
     },
     "tabular_store.py": {
       "source": "skills/tll-xlsx/scripts/tabular_store.py",
@@ -130,6 +130,10 @@
     "tabular_guidance.py": {
       "source": "skills/tll-xlsx/scripts/tabular_guidance.py",
       "sha256": "b89def022cc20b8bcf1d7ebac9a401d74f31793c556b902f618190e898c2acd2"
+    },
+    "tabular_cell_values.py": {
+      "source": "skills/tll-xlsx/scripts/tabular_cell_values.py",
+      "sha256": "add420c4671d2c262d11f58c1f597b371c5c0532f6624a8029791047d1bfe6b3"
     }
   }
 }

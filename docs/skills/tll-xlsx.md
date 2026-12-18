@@ -16,7 +16,7 @@
 
 核实合并表头、金额单位、期间或编号，用 `compute --business 原件.xlsx --sheet 明细 --range A1:F20 --header-rows 2:3`，按 next_arguments 续查。按统计查询说明显式声明 amount、period 或 identifier。单位冲突、累计口径和编号归一化须复核，禁止自动交接。
 
-查公式链或异常位置，按[统计查询说明](../../skills/tll-xlsx/references/compute-query.md)执行 `compute --trust 原件.xlsx --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
+查公式链或异常位置，按[统计查询说明](../../skills/tll-xlsx/references/compute-evidence.md)执行 `compute --trust 原件.xlsx --sheet 明细 --range A1:F20`。按 next_arguments 逐页续读并核对 sha256。统计默认用保存缓存，要求仅采纳核对相符的公式时设 `"formulas":"verified"`，明确授权推导才用 `"formulas":"recover_safe"`。缺失缓存的推导值必须复核，冲突和不支持的公式均不纳入这两种统计。
 
 严格策略按当前工作表选区建立依赖链，最多 20 万个位置、256 列。页内 `intervals` 依次为列、等级、原因或等级、起止行。合并区域只显示锚点和末格。严格统计排除推断坐标，取值前检查 `inferred_coordinate`。分别核对 `workbook_status`、`selected_range_status`、`statistics_status` 和 `metric_integrity`。
 
@@ -44,11 +44,11 @@ OOXML 读取兼容性更新。普通读取与 compute --preview 区分注音和�
 
 同一文件多工作表可用 `compute --batch` 按表隔离失败，按 levels 核验分级小计，按 ledgers 比对总分账明细和。支持受限的 SUBTOTAL、SUMIF 和 SUMIFS 核验，业务条件需独立指定。
 
-局部核验用 `compute --preview`，多表候选与中间汇总定位用 `compute --regions`，可用 `compute --batch 计划.json` 共用数据流核对同表最多八区、十六项指标的明细、小计和累计差额，并检查简单 SUM 对明细的引用范围。统计前可用 `compute --probe` 发现候选表头及业务范围，需复核表尾。大分组支持按日历月、季、年分区的同比及环比。大表支持按键关联大维表、一对一逐笔金额核对、SQLite 外部分组及带 SHA-256 的 JSONL 分页。可通过 tll-xlsx 的 --from-compute 从完整分页文件新建未缩放的汇总表。共享字符串按选区保留，精确去重超过内存阈值后写入任务内私有排序文件并归并。统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持多行合并表头、指定列纵向文本继承、筛选、分组、全局或组内精确去重、计数、求和、均值和极值。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/tll-xlsx/references/compute-query.md)。
+局部核验用 `compute --preview`，多表候选与中间汇总定位用 `compute --regions`，可用 `compute --batch 计划.json` 共用数据流核对同表最多八区、十六项指标的明细、小计和累计差额，并检查简单 SUM 对明细的引用范围。统计前可用 `compute --probe` 发现候选表头及业务范围，需复核表尾。大分组支持按日历月、季、年分区的同比及环比。大表支持按键关联大维表、一对一逐笔金额核对、SQLite 外部分组及带 SHA-256 的 JSONL 分页。可通过 tll-xlsx 的 --from-compute 从完整分页文件新建未缩放的汇总表。共享字符串按选区保留，精确去重超过内存阈值后写入任务内私有排序文件并归并。统计通过 `compute` 对完整选区分批聚合。超过 20 万格自动尝试流式路径，支持多行合并表头、指定列纵向文本继承、筛选、分组、全局或组内精确去重、计数、求和、均值和极值。OOXML 按声明的工作表解压并扫描到末尾，未选表不构成全簿完整性证明。结果在 Top N 之前核对物理行数、筛选去向、分组行数及金额与计数。详见[计算契约](../../skills/tll-xlsx/references/compute-batch.md)。
 
 ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。ET 与原生 XLSX 使用同一指标质量判断。原生 compute 按表和选区核对地址、重复值、共享字符串及缓存，隔离未使用的工作表和附属对象，普通范围读取可退回仅恢复保存值的部分结果。支持显式中文金额、期间、编号转换、可见行、合并文本、汇总行策略和选区内有限重算。详见[业务统计与恢复](../../skills/tll-xlsx/references/compute-query.md)。原件编辑不使用恢复结果。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
-本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261218.0612.5995`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261219.0608.2234`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
 

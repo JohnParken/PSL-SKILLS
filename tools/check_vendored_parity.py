@@ -37,7 +37,7 @@ COMPUTE_FILES = ('tabular_compute.py', 'tabular_compute_query.py', 'tabular_comp
                  'tabular_context.py',
                  'tabular_drawing.py',
                  'tabular_guidance.py',
-                 'tabular_sumrefs.py', 'tabular_package.py', 'tabular_sheet_rows.py', 'tabular_stream.py',
+                 'tabular_sumrefs.py', 'tabular_package.py', 'tabular_cell_values.py', 'tabular_sheet_rows.py', 'tabular_stream.py',
                  'tabular_store.py', 'tabular_joins.py', 'tabular_bulk.py', 'tabular_pages.py', 'tabular_diff_index.py', 'tabular_differences.py')
 RESULT_INPUT = 'tabular_result_input.py'
 DIFF_LINES = 36

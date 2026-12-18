@@ -63,7 +63,7 @@ python3 -I -S -B tools/package_ofd.py dist/runtime/ofd-review.zip
 | `archive_delivery.py`、`artifact_files.py`、`output_location.py`、`router_config.py` | ET、PPTX、TL-DOCX、TL-PPTX 平铺逐字节复制。TLL-XLSX 的 `scripts/_artifact_runtime/` 和 WPS 的 `scripts/_wps_artifact_runtime/` 使用下述子包变换。 |
 | `controlled_cleanup.py`、`cleanup_task.py` | TL-PPTX 平铺逐字节复制。TLL-XLSX 和 WPS 的两个子包使用下述变换，ET 平铺的 `controlled_cleanup.py` 也使用同一变换。 |
 | `lifecycle.py` | TL-PPTX 平铺逐字节复制，来源另见其 `references/cleanup-upstream.json`。 |
-| `tabular_compute.py`、`tabular_compute_query.py`、`tabular_compute_result.py`、`tabular_formula.py`、`tabular_xml_isolation.py`、`tabular_business.py`、`tabular_units.py`、`tabular_period.py`、`tabular_context.py`、`tabular_drawing.py`、`tabular_guidance.py` 等共享统计与读取模块 | 以 TLL-XLSX 为源，ET 逐字节复制。 |
+| `tabular_compute.py`、`tabular_compute_query.py`、`tabular_compute_result.py`、`tabular_formula.py`、`tabular_xml_isolation.py`、`tabular_business.py`、`tabular_units.py`、`tabular_period.py`、`tabular_context.py`、`tabular_drawing.py`、`tabular_guidance.py`、`tabular_sheet_rows.py`、`tabular_cell_values.py` 等共享统计与读取模块 | 以 TLL-XLSX 为源，ET 逐字节复制。 |
 | `tabular_result_input.py` | 以 TLL-XLSX 为源，ET、TL-DOCX、WPS 逐字节复制。 |
 | `pptx_ai_notice.py` | 以 PPTX 为源，TL-PPTX 逐字节复制。 |
 
