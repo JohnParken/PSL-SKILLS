@@ -60,6 +60,17 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(report['check_status'], 'unconfirmed')
         self.assertEqual(report['artifact_validation'], 'not_run')
 
+    def test_dps_requires_exact_single_result(self):
+        """Reject an ambiguous or partial DPS response even on exit zero."""
+        script = self.directory / 'skills/dps/scripts/dps_cli.py'
+        script.parent.mkdir(parents=True)
+        with patch.object(ADAPTER, 'ROOT', self.directory):
+            for output in ('', 'environment-ok extra', 'environment-ok\nerror', 'environment-ok\n' + 'x' * 100000):
+                script.write_text(f'print({output!r})', encoding='utf-8')
+                report = ADAPTER.run_check('dps')
+                self.assertEqual(report['exit_code'], 0)
+                self.assertEqual(report['check_status'], 'unconfirmed')
+
     def test_success_retains_warning_without_mixing_channels(self):
         report = self.fixture_check(
             'import sys\nprint("check_kind=environment artifact_validation=not_run")\n'
@@ -122,7 +133,7 @@ class ExecutionTests(unittest.TestCase):
                 self.assertIsNone(report['exit_code'])
 
     def test_adapter_registers_live_checks_and_all_current_skills(self):
-        self.assertEqual(set(ADAPTER.CHECKS), {'et', 'wps', 'ofd', 'pptx'})
+        self.assertEqual(set(ADAPTER.CHECKS), {'dps', 'et', 'wps', 'ofd', 'pptx'})
         self.assertEqual(set(ADAPTER.SKILLS), CURRENT_SKILLS)
 
     def test_parser_error_returns_envelope_without_faking_child_stderr(self):
@@ -139,7 +150,7 @@ class ExecutionTests(unittest.TestCase):
         from xml.parsers import expat
         if sys.version_info < (3, 10) or expat.version_info < (2, 6, 0):
             self.skipTest('Live fixed checks require Python >=3.10 and Expat >=2.6')
-        for check_id in ('wps', 'ofd', 'pptx'):
+        for check_id in ('dps', 'et', 'wps', 'ofd', 'pptx'):
             with self.subTest(check_id=check_id):
                 process = subprocess.run(
                     [sys.executable, '-I', '-S', '-B', str(ROOT / 'tools/run_skill_check.py'),
@@ -151,6 +162,8 @@ class ExecutionTests(unittest.TestCase):
                 self.assertEqual(report['check_status'], 'passed')
                 self.assertTrue(report['invocation_id'])
                 self.assertEqual(report['artifact_validation'], 'not_run')
+                if check_id == 'et':
+                    self.assertIn('pandas=not_required', report['stdout'])
                 if check_id == 'pptx':
                     self.assertEqual(json.loads(report['stdout'])['status'], 'environment-ok')
                 else:

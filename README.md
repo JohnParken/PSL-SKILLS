@@ -26,7 +26,7 @@ ET 和 tll-xlsx 的批量统计可按文件隔离异常，按业务键及流水�
 - [tl-pdf](docs/skills/tl-pdf.md) 支持 PDF 目录和关键词定位、正文与表格读取、表单详情、单页视觉复核及有界 OCR 补读。
 - [tll-xlsx](docs/skills/tll-xlsx.md) 是唯一 XLSX/XLSM Skill，固定使用 `openpyxl==3.0.7` 和 `pandas==2.3.3`，支持可见内容分页、统计、创建、受控编辑、图表、公式计算、多源模板填报和归档。可通过同一安装根下的 et 公开接口在内存中原样复制、筛选、汇总和批量交付。正式创建与编辑发布前检查明细和清空风险。
 - [文档任务导航](docs/skills/document-navigation.md)：上传文档优先列出本轮附件，再交给格式专用技能；导航不直接读取文档内容。
-- 当前导读以 2026-11-12（UTC）的源码 `fb6cdff0161a137ebb0e64ebc64d09d11534d6d2` 加本轮工作区变更为基线，涵盖 ET 容错读取、文档导航与归档展示契约，Skill 版本以各自 `SKILL.md` 为准。[分批提交核验](docs/maintenance/commit-preparation/validation-20261112.md) 记录本轮实际检查；下文日期化验收记录只代表当时基线，不自动成为当前全量重测。
+- 当前能力与版本见下方收录表。2026-11-12（UTC）的历史导读以源码 `fb6cdff0161a137ebb0e64ebc64d09d11534d6d2` 加当时工作区变更为基线，涵盖 ET 容错读取、文档导航与归档展示契约，Skill 版本以各自 `SKILL.md` 为准。[分批提交核验](docs/maintenance/commit-preparation/validation-20261112.md) 记录当时实际检查；下文日期化验收记录只代表当时基线，不自动成为当前全量重测。
 - [历史文档核验](docs/skill-docs-validation-20261107.json) 与 [文档防漂移检查](tools/check_project_docs.py) 分别记录实际检查结果和可重复检查入口。
 - 本项目维护 Skill 层，不修改 Deep Agents 宿主或加载机制。基础包自包含；组合型 workflow 通过声明的公开契约协作，不能推断存在自动路由服务或 token 节省保证。
 - [2026-11-10 优先优化记录](docs/maintenance/skill-review/optimization-451-20261110.md)：ET/XLSX 按需加载、七项描述与 PPTX 数学读取诊断，含实际验证及未验证范围。
@@ -107,6 +107,7 @@ python3 -I -S -B tools/provision_skill_python.py --skills-root /path/to/installe
 
 - **document-navigation**：只有 `SKILL.md`；使用宿主已有的上下文、技能目录和读取/列目录能力，无脚本及 Python 依赖。所选格式 Skill 的执行条件另行自检。
 - **general-writing**（原 `bank-writing`）：主要面向云端 Linux 容器的对话式文本写作，开发可用 macOS、Windows 或 Linux；包内无脚本、第三方包或办公软件依赖。按任务读取参考，精确长度用宿主已有能力只读计数，不能核验时如实说明。
+- **tl-pdf**：Python 3.10+，POSIX 需支持 dir_fd 和 O_NOFOLLOW。按 [依赖清单](skills/tl-pdf/requirements.txt) 预置 PDF 解析与渲染组件。仅 OCR 另需 Tesseract 及所选语言包。
 - **tl-docx**：Python 3.10 及以上、`python-docx==1.2.0`（唯一直接依赖）及任务目录的安全文件操作。部署时提供该组件的上游依赖，所有 TL-DOCX 生产命令显式使用 `"<skill-root>/scripts/.venv/bin/python" -I -B`；该路径由真实入口定位，缺失则停止，不回退全局 Python、不自动安装。
 - **tll-xlsx**：Python 3.10 及以上、Expat ≥2.6.0，直接依赖固定为 `openpyxl==3.0.7` 和 `pandas==2.3.3`。生产命令使用 `"<skill-root>/scripts/.venv/bin/python" -I -B`（禁止 `-S`），缺少指定依赖时停止，不自动安装。
 - **wps**：Python 3.10 及以上，纯 Python 创建、读取、编辑与 RTF 导出仅用标准库；OOXML 读取另需 Expat >=2.6；二进制导出可选系统 LibreOffice。
@@ -391,11 +392,11 @@ OFD 政务原件相关验收证据已因既有 Library scope 拒绝撤回，不�
 
 仓库维护与接入可用 [run_skill_check.py](tools/run_skill_check.py) 执行固定自检入口并输出独立回传 JSON；[入口清单、用法及边界](docs/check-execution.md)列出全部 Skill 和未验证范围。该适配器不随独立 Skill 发布，不安装或修改项目专属 execute 工具；原 Skill 命令仍可直接执行，宿主按原生接口回传。
 
-适配器登记的标准库环境自检标识为 `wps`、`ofd`、`pptx`。完整源码目录使用 `skill-structure --skill <名称>` 检查。TLL-XLSX 的源码和解包后的安装目录均可独立进行严格结构检查。TL-DOCX 和 TLL-XLSX 使用各自的预置解释器与主入口自检。 [TLL-XLSX 验收](docs/skills/tll-xlsx.md#验收)
+适配器登记的标准库环境自检标识为 `dps`、`et`、`wps`、`ofd`、`pptx`。完整源码目录使用 `skill-structure --skill <名称>` 检查。TLL-XLSX 的源码和解包后的安装目录均可独立进行严格结构检查。TL-DOCX 和 TLL-XLSX 使用各自的预置解释器与主入口自检。 [TLL-XLSX 验收](docs/skills/tll-xlsx.md#验收)
 
 ## 云端 Linux 生产发布验收规范
 
-[Linux 验收清单](docs/linux-release-acceptance.md) 原方案固定于 2026-10-29 的三个历史 ZIP，不是当前十技能已通过报告，也不表示这些 ZIP 等同当前源码；当前源码验收应按该页新增的入口选择测试。原方案明确：
+[Linux 验收清单](docs/linux-release-acceptance.md) 原方案固定于 2026-10-29 的三个历史 ZIP，不代表当前全部 Skill 均已通过验收，也不表示这些 ZIP 等同当前源码；当前源码验收应按该页新增的入口选择测试。原方案明确：
 - 固定发布包 SHA-256 哈希校验与完整解包校验。
 - 采用非 root 运行用户、安装目录只读、任务目录可写以及 `/tmp` 限制等真实生产环境约束。
 - 业务成功、业务失败、序列化失败、语法错误、归档受阻、删除受阻等 9 类案例的独立验证标准。

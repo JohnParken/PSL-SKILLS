@@ -21,6 +21,7 @@ SKILLS = ('document-navigation', 'dps', 'et', 'general-writing', 'ofd', 'pptx',
           'skill-development-standards', 'tl-docx', 'tl-pdf',
           'tl-pptx', 'tll-xlsx', 'wps')
 CHECKS = {
+    'dps': ('dps/scripts/dps_cli.py', ['--check'], 'environment-ok'),
     'et': ('et/scripts/et_cli.py', ['run', '--check'], 'environment-ok'),
     'wps': ('wps/scripts/read_wps.py', ['--check'], 'environment-ok'),
     'ofd': ('ofd/scripts/read_ofd.py', ['--check'],
@@ -76,6 +77,8 @@ def check_passed(check_id, report, marker):
                 and data.get('check_kind') == 'environment'
                 and data.get('artifact_validation') == 'not_run')
     lines = report['stdout'].splitlines()
+    if check_id == 'dps':
+        return lines == [marker]
     return marker in lines and 'check_kind=environment artifact_validation=not_run' in lines
 
 
