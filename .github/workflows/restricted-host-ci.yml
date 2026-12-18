@@ -139,3 +139,70 @@ jobs:
           for archive in "$RUNNER_TEMP"/restricted-packages/*.zip; do unzip -q "$archive" -d "$RUNNER_TEMP/restricted-installed"; done
           python -I -B "$RUNNER_TEMP/restricted-installed/tl-pptx/scripts/attribution_guard.py"
           python -I -B tests/probes/restricted_package_smoke.py "$RUNNER_TEMP/restricted-installed"
+
+  openeuler-smoke:
+    runs-on: ubuntu-24.04
+    env:
+      OPENEULER_IMAGE: openeuler/openeuler:25.09@sha256:c4edb4683c17f34b133628e8628074e0da7515a3fe4fa4a7751fdf74112e4dfc
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull pinned openEuler image
+        run: |
+          for attempt in 1 2 3; do
+            if docker pull --platform linux/amd64 "$OPENEULER_IMAGE"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
+      - name: Prepare isolated standard-library packages
+        run: |
+          staging="$(mktemp -d "$RUNNER_TEMP/psl-smoke.XXXXXXXX")"
+          echo "SMOKE_ROOT=$staging" >> "$GITHUB_ENV"
+          python3 -I -S -B tools/package_skills.py et dps --output-dir "$staging/packages" > "$staging/packages.json"
+          for package in "$staging"/packages/*.zip; do
+            python3 -I -S -B -m zipfile -e "$package" "$staging/install"
+          done
+          mkdir "$staging/task"
+          python3 -I -S -B - "$staging/task" <<'PY'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, str(Path('tests').resolve()))
+          from test_compute_phase4 import write_workbook
+          write_workbook(Path(sys.argv[1]) / 'ledger.et', ['id', 'amount'], [('001', 13), ('002', 29)])
+          PY
+          chmod -R a+rX "$staging/install" "$staging/task"
+      - name: Verify installed packages on openEuler without network or writable inputs
+        run: |
+          docker run --rm -i --pull=never --platform linux/amd64 --network none --read-only \
+            --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges=true \
+            -v "$SMOKE_ROOT/install:/install:ro" -v "$SMOKE_ROOT/task:/task:ro" \
+            -w /task "$OPENEULER_IMAGE" python3 -I -S -B - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          assert (os.getuid(), os.getgid()) == (65534, 65534)
+
+          def run(script, *args, query=None):
+              result = subprocess.run([sys.executable, '-I', '-S', '-B', script, *args],
+                                      text=True, input=query, stdout=subprocess.PIPE, check=True, timeout=60)
+              return result.stdout
+
+          et = '/install/et/scripts/et_cli.py'
+          markers = run(et, 'run', '--check').splitlines()
+          assert {'environment-ok', 'pandas=not_required', 'ooxml-sheet=available'} <= set(markers), markers
+          assert run('/install/dps/scripts/dps_cli.py', '--check').splitlines() == ['environment-ok']
+          source = dict(file='ledger.et', sheet='Data', range='A1:B3', header_rows=1)
+          query = {'schema_version': 'tabular_compute_v1', 'from': 'f', 'sources': {'f': source},
+                   'aggregates': {'amount': {'op': 'sum', 'column': 'amount'}}}
+          result = json.loads(run(et, 'compute', query=json.dumps(query)))
+          assert result['groups'][0]['values']['amount']['raw'] == '42'
+          print('openEuler ET compute and DPS environment passed', sys.version)
+          PY
