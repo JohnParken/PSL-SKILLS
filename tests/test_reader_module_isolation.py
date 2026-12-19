@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK_READERS = r"""
-import importlib
+import importlib.util
 from pathlib import Path
 import sys
 
@@ -22,6 +22,9 @@ for skill in sys.argv[3:]:
     scripts = root / 'skills' / skill / 'scripts'
     if not preloaded:
         sys.path.insert(0, str(scripts))
+    if skill == 'wps':
+        for legacy_name in ('read_wps', 'wps_cfb'):
+            assert Path(importlib.util.find_spec(legacy_name).origin).parent == scripts, legacy_name
     reader = importlib.import_module('read_' + skill)
     readers[skill] = reader
     assert Path(reader.__file__).parent == scripts
@@ -51,7 +54,10 @@ assert readers['et'].read_bytes(synthetic_cfb({'Workbook': workbook()}))['sheets
 class ReaderIsolationTests(unittest.TestCase):
     """Neither provider may replace the other one's cached Python modules."""
 
-    def test_both_import_orders(self):
+    def test_both_reader_orders_with_wps_priority_on_first_wps_import(self):
+        """Exercise reader order while resolving WPS names from WPS first."""
+        # ET retains read_wps.py and wps_cfb.py for CLI compatibility. If both
+        # directories are present, WPS must lead when those names first resolve.
         for order in (('sequential', 'et', 'wps'), ('sequential', 'wps', 'et'),
                       ('preloaded', 'et', 'wps'), ('preloaded', 'wps', 'et')):
             with self.subTest(order=order):

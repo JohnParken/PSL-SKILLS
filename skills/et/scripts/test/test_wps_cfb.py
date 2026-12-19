@@ -18,6 +18,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from et_cfb import CompoundFile,SIGNATURE,FREE,END,FAT_SECTOR
 
 
+CFB_COMMANDS = ('et_cfb.py', 'wps_cfb.py')
+
+
 def entry(name,kind,start=END,size=0,right=FREE,child=FREE):
     block=bytearray(128)
     name_bytes=name.encode('utf-16le')+bytes(2)
@@ -257,23 +260,28 @@ class CompoundTests(unittest.TestCase):
             self.assertFalse(report['cells_decoded'])
 
     def test_cli_is_synthetic_container_only_and_no_files_written(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/'synthetic-container.cfb'
-            path.write_bytes(synthetic_cfb())
-            command=[sys.executable,'-I','-B',str((Path(__file__).resolve().parents[1] / 'wps_cfb.py')),str(path)]
-            before=path.read_bytes()
-            run=subprocess.run(command,capture_output=True,text=True,env={'PATH':''})
-            self.assertEqual(run.returncode,0,run.stdout+run.stderr)
-            report=json.loads(run.stdout)
-            self.assertEqual(report['status'],'container_readable')
-            self.assertFalse(report['biff_parsed'])
-            self.assertFalse(report['native_et_ett_parsed'])
-            self.assertEqual(path.read_bytes(),before)
-            self.assertEqual(len(list(Path(folder).iterdir())),1)
-            path.write_bytes(b'broken')
-            run=subprocess.run(command,capture_output=True,text=True)
-            self.assertEqual(run.returncode,1)
-            self.assertEqual(json.loads(run.stdout)['status'],'invalid_or_unsupported')
+        """Both ET commands inspect the same bytes without writing side files."""
+        for script in CFB_COMMANDS:
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'synthetic-container.cfb'
+                before = synthetic_cfb()
+                path.write_bytes(before)
+                command = [sys.executable, '-I', '-B', str(Path(__file__).resolve().parents[1] / script), str(path)]
+                run = subprocess.run(command, capture_output=True, text=True, env={'PATH': ''}, check=False, timeout=5)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                report = json.loads(run.stdout)
+                self.assertEqual(report['status'], 'container_readable')
+                self.assertFalse(report['biff_parsed'])
+                self.assertFalse(report['native_et_ett_parsed'])
+                self.assertFalse(report['cells_decoded'])
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(list(Path(folder).iterdir()), [path])
+                path.write_bytes(b'broken')
+                run = subprocess.run(command, capture_output=True, text=True, check=False, timeout=5)
+                self.assertEqual(run.returncode, 1)
+                self.assertEqual(json.loads(run.stdout)['status'], 'invalid_or_unsupported')
+                self.assertEqual(path.read_bytes(), b'broken')
+                self.assertEqual(list(Path(folder).iterdir()), [path])
 
 
 class FileBoundaryTests(unittest.TestCase):
@@ -291,9 +299,12 @@ class FileBoundaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'pipe.et'
             os.mkfifo(path)
-            result = subprocess.run([sys.executable, '-I', '-B', str((Path(__file__).resolve().parents[1] / 'wps_cfb.py')), str(path)], capture_output=True, text=True, timeout=5)
-            self.assertEqual(result.returncode, 1)
-            self.assertIn('regular file', result.stdout)
+            for script in CFB_COMMANDS:
+                with self.subTest(script=script):
+                    command = [sys.executable, '-I', '-B', str(Path(__file__).resolve().parents[1] / script), str(path)]
+                    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=5)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn('regular file', result.stdout)
 
     def test_changed_metadata_is_rejected(self):
         from types import SimpleNamespace
