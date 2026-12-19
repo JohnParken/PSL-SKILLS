@@ -16,7 +16,7 @@
 
 `stdlib-regression` 获取完整 Git 历史，供读取快照回归访问固定提交。比较基线由 `tools/ci_diff_base.py` 选择。普通 push 比较推送前后的提交，PR 合并检出使用其第一父提交，新分支优先使用与默认分支的共同祖先。首次发布默认分支或新建无共同祖先的分支时，以空树为基线。旧 push 提交缺失时先尝试补取，再使用可用的默认分支共同祖先核对空白，并对全部已跟踪 Python 做 lint。没有可核验的空白基线时仍运行全量 lint，门禁报告空白检查未完成并失败。
 
-四个监听 PR 的专项工作流均固定 Ubuntu 24.04。`wps-public-sample.yml` 和 `wps-readonly-ci.yml` 单项超时 20 分钟，`wps-biff8-audit.yml` 和 `wps-biff8-real-source.yml` 分别为 15、8 分钟。`wps-readonly-ci.yml` 保留基于路径过滤的 PR 回归和手动触发。`wps-biff8-audit.yml` 在相关 PR 上运行 Python 3.11/3.13 的 ET 源码和打包器回归。全仓独立包验收由 `restricted-host-ci.yml` 执行。`wps-biff8-real-source.yml` 和 `wps-public-sample.yml` 按路径在 PR 上分别核对固定 ET/ETT 的保存值、公式缓存和固定 WPS 文档的主文独立解码。手动探针统一从 [wps-manual-probes.yml](../../.github/workflows/wps-manual-probes.yml) 的 Run workflow 选择 `probe`，每次仅运行所选任务。默认的 `read-quality-profile` 使用合成数据。原调用方将 `wps-<选项>.yml` 改为 `gh workflow run wps-manual-probes.yml -f probe=<选项>`。任务使用 Ubuntu 24.04，保留各自超时、自检和来源限制。主门禁不调用手动外部样本探针。
+四个监听 PR 的专项工作流均固定 Ubuntu 24.04。`wps-public-sample.yml` 和 `wps-readonly-ci.yml` 单项超时 20 分钟，`wps-biff8-audit.yml` 和 `wps-biff8-real-source.yml` 分别为 15、8 分钟。`wps-readonly-ci.yml` 保留基于路径过滤的 PR 回归和手动触发。`wps-biff8-audit.yml` 在相关 PR 上运行 Python 3.11/3.13 的 ET 源码和打包器回归。全仓独立包验收由 `restricted-host-ci.yml` 执行。`wps-biff8-real-source.yml` 和 `wps-public-sample.yml` 按路径在 PR 上分别核对固定 ET/ETT 的保存值、公式缓存和固定 WPS 文档的主文独立解码。手动探针统一从 [wps-manual-probes.yml](../../.github/workflows/wps-manual-probes.yml) 的 Run workflow 选择 `probe`，每次仅运行所选任务。默认的 `read-quality-profile` 使用合成数据。原调用方将 `wps-<选项>.yml` 改为 `gh workflow run wps-manual-probes.yml -f probe=<选项>`。任务使用 Ubuntu 24.04，保留各自超时和来源限制。所有手动探针均关闭 checkout 凭据持久化。三个 `biff8-` 探针先自检 ET，其余六个先自检 WPS。主门禁不调用手动外部样本探针。
 
 | probe | 维护脚本 |
 | --- | --- |

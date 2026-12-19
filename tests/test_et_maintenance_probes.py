@@ -1,6 +1,7 @@
 """Offline import/routing regressions, not acceptance of public ET originals."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import textwrap
@@ -8,6 +9,45 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class ManualProbeWorkflowTests(unittest.TestCase):
+    """Check the manual workflow offline without adding a YAML dependency."""
+
+    @classmethod
+    def setUpClass(cls):
+        workflow = (ROOT / '.github/workflows/wps-manual-probes.yml').read_text(encoding='utf-8')
+        cls.jobs = re.split(r'(?m)^  [\w-]+:\s*$', workflow.split('\njobs:\n', 1)[1])[1:]
+
+    def test_each_checkout_disables_persisted_credentials(self):
+        """The checkout itself must disable credential persistence in every job."""
+        self.assertEqual(len(self.jobs), 9)
+        for job in self.jobs:
+            with self.subTest(probe=job.strip().splitlines()[0]):
+                checkouts = [step for step in job.split('      - ') if step.startswith('uses: actions/checkout@')]
+                self.assertEqual(len(checkouts), 1)
+                self.assertIn('\n        with:\n          persist-credentials: false\n', checkouts[0])
+
+    def test_reader_check_precedes_matching_probe(self):
+        """Select the reader by probe script, including ET probes with a WPS prefix."""
+        et_probes = {
+            'wps_biff8_builtin_real_source_discovery.py',
+            'wps_biff8_gov_et_discovery.py',
+            'wps_biff8_salvage_government_probe.py',
+        }
+        seen = set()
+        for job in self.jobs:
+            commands = [line.strip().removeprefix('run: ') for line in job.splitlines()]
+            probes = [line for line in commands if line.startswith('python -I -S -B tests/probes/')]
+            self.assertEqual(len(probes), 1)
+            script = Path(probes[0]).name
+            seen.add(script)
+            with self.subTest(script=script):
+                expected = ('python -I -B skills/et/scripts/read_et.py --check' if script in et_probes
+                            else 'python -I -S -B skills/wps/scripts/read_wps.py --check')
+                self.assertEqual([line for line in commands if line.endswith(' --check')], [expected])
+                self.assertLess(commands.index(expected), commands.index(probes[0]))
+        self.assertTrue(et_probes.issubset(seen))
 
 
 class EtMaintenanceProbeTests(unittest.TestCase):
