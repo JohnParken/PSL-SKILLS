@@ -20,8 +20,8 @@ from et_table_analysis import analyze
 from et_table_preview import preview
 from test_et_table_analysis import BASE_QUERY, fixture, item
 from test_wps_ooxml_sheet import package
-from wps_access import ParseError
-from wps_read_view import encoded, project
+from et_access import ParseError
+from et_page_view import encoded, project
 
 
 def size(value):

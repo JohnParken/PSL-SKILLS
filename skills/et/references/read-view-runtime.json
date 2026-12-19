@@ -4,16 +4,16 @@
   "source_version": "20261107.1827.5323",
   "runtime_revision": "utf8-output-budget-v2-et",
   "projection_revision": 3,
-  "sha256": "e1ede6ca422774f09d3c9e826a16dda3712b05f1dc68db386eb9259e9c82e274",
+  "sha256": "b047805bfdd7bdf031469a45b575bde0f44a759e990655d5927eb48f348a3dc5",
   "copies": [
     "skills/wps/scripts/wps_read_view.py",
-    "skills/et/scripts/wps_read_view.py"
+    "skills/et/scripts/et_page_view.py"
   ],
   "intentional_differences": [
     "ET accepts max-output-bytes up to 64 MiB; WPS remains 16 MiB. Validation text matches each limit.",
     "ET adds max_bytes to the cursor scope at projection revision 3. Older cursors must restart."
   ],
-  "dependencies": "local wps_access.ParseError; Python standard library; no sibling-skill import",
+  "dependencies": "local ParseError from wps_access (WPS) or et_access (ET); Python standard library; no sibling-skill import",
   "license": "Repository-authored runtime; no separate license declaration found for this component; no new license grant.",
-  "maintenance": "Keep shared logic identical except the documented byte ceiling, validation text and ET cursor revision. Run tests/test_read_view_copy.py and tests/test_read_view_budget.py. ET overview fallback lives in et_read_view.py."
+  "maintenance": "Use et_access for the local ParseError. Keep shared logic identical except the documented byte ceiling, validation text and ET cursor revision. Run tests/test_read_view_copy.py and tests/test_read_view_budget.py. ET overview fallback lives in et_read_view.py."
 }

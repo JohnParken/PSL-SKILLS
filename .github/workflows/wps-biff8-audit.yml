@@ -47,4 +47,4 @@ jobs:
       - name: Pinned ET ETT real-source audit
         if: github.event_name == 'workflow_dispatch'
         run: |
-          python -I -S -B tests/wps_biff8_audit_real_samples.py
+          python -I -S -B tests/probes/wps_biff8_audit_real_samples.py

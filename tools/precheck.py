@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_NAME = re.compile(r'[A-Za-z_](?:[A-Za-z_-]*[A-Za-z_])?')
 
 
-# Match repository tests' runtime import order. ET and WPS both ship read_wps,
-# wps_access and wps_cfb, so one combined sys.path would hide wrong imports.
+# Match tests' runtime paths. Legacy CLI filenames and synthetic fixture names
+# still overlap, even though the two readers use distinct internal modules.
 TEST_LINT_PATHS = {
     'tests': ('et/scripts/test', 'et/scripts'),
     'tests/wps': ('wps/scripts/test', 'wps/scripts'),
@@ -24,13 +24,13 @@ TEST_LINT_GROUPS = {
     'tests/test_read_view_budget.py': ('tests', 'tests/wps'),
     'tests/benchmark_read_view_cost.py': 'tests/wps',
     'tests/test_wps_docx_official_parity.py': 'tests/wps',
-    'tests/wps_abc_official_probe.py': 'tests/wps',
-    'tests/wps_boc_ccb_icbc_probe.py': 'tests/wps',
-    'tests/wps_government_attachment_probe.py': 'tests/wps',
-    'tests/wps_public_story_oracle.py': 'tests/wps',
-    'tests/wps_read_quality_profile.py': 'tests/wps',
-    'tests/wps_real_failure_deep_probe.py': 'tests/wps',
-    'tests/wps_real_resource_profile.py': 'tests/wps',
+    'tests/probes/wps_abc_official_probe.py': 'tests/wps',
+    'tests/probes/wps_boc_ccb_icbc_probe.py': 'tests/wps',
+    'tests/probes/wps_government_attachment_probe.py': 'tests/wps',
+    'tests/probes/wps_public_story_oracle.py': 'tests/wps',
+    'tests/probes/wps_read_quality_profile.py': 'tests/wps',
+    'tests/probes/wps_real_failure_deep_probe.py': 'tests/wps',
+    'tests/probes/wps_real_resource_profile.py': 'tests/wps',
     'tests/benchmark_large_workbooks.py': 'tests/xlsx',
     'tests/xlsx_real_business_20261103/verify_real_business.py': 'tests/xlsx',
     'tests/test_et_xlsx_workflow_handoff.py': 'tests/et-xlsx',
@@ -189,6 +189,8 @@ def lint_files(root, files, *, required_only=False):
                 directories.extend(sorted(nested))
         elif group in TEST_LINT_PATHS:
             directories[:0] = [_local_path(root, Path('skills', path)) for path in TEST_LINT_PATHS[group]]
+        if any(path.startswith('tests/probes/') or path == 'tests/et_template_compatibility_probe.py' for path in paths):
+            directories.append(_local_path(root, Path('tests/probes')))
         hook = 'import sys; sys.path[:0] = ' + repr([str(p) for p in directories if p.is_dir()])
         selector = ['--disable=all', '--enable=E,F,C0103,C0301,C0321'] if required_only else []
         command = [*runner, '--persistent=n', '--max-line-length=200', *selector,

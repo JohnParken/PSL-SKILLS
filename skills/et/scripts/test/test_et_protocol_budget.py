@@ -10,7 +10,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import et_cli
 import et_cli_protocol
-from wps_access import ParseError, diagnostic_context
+from et_access import ParseError, diagnostic_context
 from wps_biff8_records import frame_records
 from wps_biff8_errors import ResourceLimitError
 

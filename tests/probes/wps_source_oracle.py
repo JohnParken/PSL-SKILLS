@@ -9,7 +9,7 @@ import hashlib
 import json
 import struct
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 def workbook_stream(data):

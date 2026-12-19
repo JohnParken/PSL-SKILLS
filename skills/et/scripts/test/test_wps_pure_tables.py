@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from read_wps import read_bytes, ParseError
+from read_et import read_bytes, ParseError
 from wps_biff8 import parse_stream
 from test_wps_biff8 import workbook, rec, cell, formula, special, string
 from test_wps_cfb import synthetic_cfb

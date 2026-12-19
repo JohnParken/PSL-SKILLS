@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from wps_dxf import validate_dxf, BOOLEAN_PROPERTIES, SCALAR_PROPERTIES
-from read_wps import read_bytes, read, ParseError
+from read_et import read_bytes, read, ParseError
 from test_wps_dxf_integration import EMPTY_DXF
 from test_wps_biff8 import workbook, rec
 from test_wps_cfb import synthetic_cfb

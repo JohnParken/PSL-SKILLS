@@ -449,7 +449,7 @@ ET 与 tll-xlsx 版本 `20261217.1404.2436`。以下统计使用 `compute`，普
 | [台山省级资金分配表](https://www.cnts.gov.cn/jmtssmzj/attachment/0/380/380386/3511730.xlsx) | 2025 A4:D6 | 明细及表尾合计 | 10 万元 |
 | [台山市级资金分配表](https://www.cnts.gov.cn/jmtssmzj/attachment/0/380/380387/3511730.xlsx) | 2025 A4:D6 | 明细及表尾合计 | 20 万元 |
 
-中山两份原始 BIFF8 附件的摘要见 [政府 ET 维护清单](../../../tests/wps_biff8_gov_et_discovery.py)，两份整簿均为 partial，普通和流式选区结果一致。台山三份附件使用第 4 至 5 行表头，明细横向合并仅保留锚点，使用 openpyxl 独立读取原值和表尾合计。按表中顺序，三份 XLSX 的 SHA-256 如下。
+中山两份原始 BIFF8 附件的摘要见 [政府 ET 维护清单](../../../tests/probes/wps_biff8_gov_et_discovery.py)，两份整簿均为 partial，普通和流式选区结果一致。台山三份附件使用第 4 至 5 行表头，明细横向合并仅保留锚点，使用 openpyxl 独立读取原值和表尾合计。按表中顺序，三份 XLSX 的 SHA-256 如下。
 
 ```text
 1187cddf1299870ae9c7f3fde296428423debe1f35e956e44e8937cadf9e4979

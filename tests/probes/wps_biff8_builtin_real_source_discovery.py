@@ -185,8 +185,8 @@ def parse_attempt(compound):
 
 
 def main():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'skills/et/scripts'))
-    from wps_access import load_compound
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'skills/et/scripts'))
+    from et_access import load_compound
 
     observations = []
     for name, official_page, direct_url in SOURCES:

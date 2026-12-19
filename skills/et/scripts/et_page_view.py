@@ -5,7 +5,7 @@ import json
 import re
 import sys
 
-from wps_access import ParseError
+from et_access import ParseError
 
 # Bump when projection ordering or interpretation changes; legacy cursors fail closed.
 PROJECTION_REVISION = 3

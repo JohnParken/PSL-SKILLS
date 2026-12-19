@@ -4,7 +4,7 @@ from bisect import bisect_right
 import re
 
 from wps_numeric import interpret_number
-from wps_ooxml import relationships, rels_path, split_tag
+from et_ooxml import relationships, rels_path, split_tag
 from wps_ooxml_text import is_main
 from wps_sheet_views import ooxml_sheet_views
 

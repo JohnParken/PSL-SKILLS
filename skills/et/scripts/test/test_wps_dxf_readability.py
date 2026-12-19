@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from read_wps import read_bytes, ParseError
+from read_et import read_bytes, ParseError
 from test_wps_biff8 import workbook, rec
 from test_wps_cfb import synthetic_cfb
 from test_wps_dxf_semantics import dxf

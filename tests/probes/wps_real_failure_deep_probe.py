@@ -79,7 +79,7 @@ def _cfb_header(data):
 
 
 def _locate_msdoc_code(data, byte_offset):
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "wps" / "scripts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "wps" / "scripts"))
     from wps_access import load_compound
     compound = load_compound(data, "data")
     word = compound.streams[("WordDocument",)]
@@ -130,7 +130,7 @@ def _locate_msdoc_code(data, byte_offset):
 def _shape_anchor_evidence(data, cp):
     # MS-DOC FibRgFcLcb97 pair index 40 = fcPlcSpaMom/lcbPlcSpaMom.
     # This is metadata inspection only, not object rendering/decoding.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "wps" / "scripts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "wps" / "scripts"))
     from wps_access import load_compound
     streams=load_compound(data, "data").streams
     word=streams[("WordDocument",)]
@@ -163,7 +163,7 @@ def _cfb_prefix_forensic_only(data):
     remainder=header.get("input_byte_length_remainder")
     if not remainder:
         return {"status":"not_needed"}
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "wps" / "scripts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "wps" / "scripts"))
     from wps_cfb import CompoundFile
     prefix=data[:-remainder]
     try:
@@ -193,7 +193,7 @@ def main():
             row["cfb_header"]=_cfb_header(data)
             if item["id"] == "agricultural_bank_nda_doc":
                 row["aligned_prefix_forensics"] = _cfb_prefix_forensic_only(data)
-                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "wps" / "scripts"))
+                sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "wps" / "scripts"))
                 from read_wps import read_bytes
                 try:
                     read_bytes(data)
@@ -214,7 +214,7 @@ def main():
                     row["shape_anchor_evidence"] = _shape_anchor_evidence(data, row["failing_character"]["cp"])
                 # Exercise production reader in both modes, without executing
                 # fields or objects or exporting the source document text.
-                sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "wps" / "scripts"))
+                sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "skills" / "wps" / "scripts"))
                 from read_wps import read_bytes
                 for policy in ("reject", "placeholder"):
                     try:

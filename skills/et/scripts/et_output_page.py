@@ -8,7 +8,7 @@ from et_content import summarize_source_context
 from et_content_page import DEFAULT_OUTPUT_BUDGET
 from et_table_analysis import analyze
 from et_table_preview import preview
-from wps_read_view import encoded, fail, validate_bytes
+from et_page_view import encoded, fail, validate_bytes
 
 PAGE_REVISION = 1
 

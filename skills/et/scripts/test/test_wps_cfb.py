@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from wps_cfb import CompoundFile,SIGNATURE,FREE,END,FAT_SECTOR
+from et_cfb import CompoundFile,SIGNATURE,FREE,END,FAT_SECTOR
 
 
 def entry(name,kind,start=END,size=0,right=FREE,child=FREE):
@@ -184,7 +184,7 @@ class CompoundTests(unittest.TestCase):
             book=CompoundFile(bytes(data))
             self.assertTrue(book.issues)
             self.assertFalse(book.report()['cells_decoded'])
-        with patch('wps_cfb.MAX_DEPTH',0):
+        with patch('et_cfb.MAX_DEPTH',0):
             book=CompoundFile(original)
             self.assertIn('cfb_directory_depth_limit',[issue['code'] for issue in book.issues])
 
@@ -210,13 +210,13 @@ class CompoundTests(unittest.TestCase):
         data[512]=1
         book=CompoundFile(bytes(data))
         self.assertIn('cfb_nonzero_header_padding',[issue['code'] for issue in book.issues])
-        with patch('wps_cfb.MAX_FILE_BYTES',1024):
+        with patch('et_cfb.MAX_FILE_BYTES',1024):
             with self.assertRaises(ValueError):
                 CompoundFile(original)
-        with patch('wps_cfb.MAX_STREAM_BYTES',4):
+        with patch('et_cfb.MAX_STREAM_BYTES',4):
             book=CompoundFile(original)
             self.assertIn('cfb_user_stream_truncated',[issue['code'] for issue in book.issues])
-        with patch('wps_cfb.MAX_DIRECTORY_ENTRIES',1):
+        with patch('et_cfb.MAX_DIRECTORY_ENTRIES',1):
             with self.assertRaises(ValueError):
                 CompoundFile(original)
 
@@ -282,7 +282,7 @@ class FileBoundaryTests(unittest.TestCase):
             path = Path(tmp)/'large.et'
             with path.open('wb') as stream:
                 stream.truncate(32*1024*1024+1)
-            with patch('wps_cfb.os.fdopen', side_effect=AssertionError('must not read')):
+            with patch('et_cfb.os.fdopen', side_effect=AssertionError('must not read')):
                 with self.assertRaisesRegex(ValueError, 'before reading'):
                     CompoundFile.load(path)
 
@@ -302,7 +302,7 @@ class FileBoundaryTests(unittest.TestCase):
             path.write_bytes(synthetic_cfb())
             info=path.stat()
             altered=SimpleNamespace(st_size=info.st_size, st_mtime_ns=info.st_mtime_ns+1, st_ctime_ns=info.st_ctime_ns)
-            with patch('wps_cfb.os.fstat', side_effect=[info, altered]):
+            with patch('et_cfb.os.fstat', side_effect=[info, altered]):
                 with self.assertRaisesRegex(ValueError, 'changed during read'):
                     CompoundFile.load(path)
 

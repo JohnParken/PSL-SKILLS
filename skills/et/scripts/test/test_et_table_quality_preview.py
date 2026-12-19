@@ -24,7 +24,7 @@ from read_et import read_bytes
 from test_et_table_analysis import BASE_QUERY, fixture, item
 import test_et_table_analysis as analysis_fixtures
 from test_wps_ooxml_sheet import package, T
-from wps_access import ParseError
+from et_access import ParseError
 
 
 class TableQualityTests(unittest.TestCase):

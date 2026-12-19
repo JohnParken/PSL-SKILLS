@@ -5,7 +5,7 @@ import io
 import re
 from xml.parsers import expat
 
-from wps_ooxml import MAX_XML_BYTES
+from et_ooxml import MAX_XML_BYTES
 
 RECOVERY = ContextVar('et_worksheet_recovery', default=False)
 STREAM_THRESHOLD = 256 * 1024

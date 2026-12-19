@@ -116,7 +116,7 @@ class CapacityIntegrationTests(unittest.TestCase):
         result = parse_stream(workbook([merge_records(ranges)], strings=[]))
         self.assertEqual(len(result['sheets'][0]['merges']), 65536)
         self.assertEqual(result['cell_count'], 0)
-        from read_wps import encode_result
+        from read_et import encode_result
         self.assertIsInstance(encode_result(result), str)
         ranges.append((512, 512, 0, 1))
         truncated = parse_stream(workbook([merge_records(ranges)], strings=[]))

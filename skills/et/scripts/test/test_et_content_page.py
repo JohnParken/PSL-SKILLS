@@ -15,7 +15,7 @@ from et_read_view import project as overview
 from read_et import read_bytes
 from test_et_visible_content import chart_package
 from test_wps_ooxml_sheet import package
-from wps_access import ParseError
+from et_access import ParseError
 
 
 def content():

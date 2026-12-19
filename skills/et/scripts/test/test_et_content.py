@@ -14,7 +14,7 @@ from read_et import read_bytes
 from test_wps_biff8 import rec, workbook
 from test_wps_cfb import synthetic_cfb
 from test_wps_ooxml_sheet import package
-from wps_access import ParseError
+from et_access import ParseError
 from wps_biff8 import Reader, parse_stream
 
 

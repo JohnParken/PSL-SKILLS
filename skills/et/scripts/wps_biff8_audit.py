@@ -182,9 +182,12 @@ def main(argv=None):
     # Resolve only this installed Skill script folder, never the task input path.
     from pathlib import Path
     import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from read_wps import read
-    from wps_result import encode_result
+    # Isolated commands need their siblings. Imports must preserve the caller’s provider order.
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if __name__ == '__main__' or scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from read_et import read
+    from et_result import encode_result
     original = read(arguments.input)
     if original.get('status') not in ('ok', 'partial'):
         print(encode_result({'status': 'failed',

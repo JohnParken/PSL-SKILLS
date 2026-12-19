@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 from et_parse_page import read_page
-from wps_access import ParseError
+from et_access import ParseError
 from wps_ooxml_sheet import read_bytes
 from test_wps_ooxml_sheet import package, T, R, SHEET_TYPE
 
@@ -199,7 +199,7 @@ class ParsePageTests(unittest.TestCase):
 
     def test_source_failure_obeys_utf8_budget_in_python_api(self):
         from test_wps_ooxml_sheet import text_parts_of, build_package
-        from wps_read_view import encoded
+        from et_page_view import encoded
         parts = text_parts_of(package())
         long_path = 'xl/' + 'x' * 1000 + '.xml'
         parts[long_path] = '<broken'

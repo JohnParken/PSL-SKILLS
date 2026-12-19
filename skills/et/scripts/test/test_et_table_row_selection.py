@@ -21,7 +21,7 @@ from et_table_analysis import analyze
 from test_et_table_analysis import item
 from test_wps_biff8 import workbook, rec, cell, formula
 from test_wps_cfb import synthetic_cfb
-from wps_access import ParseError
+from et_access import ParseError
 
 
 def report_fixture():

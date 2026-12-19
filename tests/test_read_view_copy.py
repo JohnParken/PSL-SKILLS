@@ -14,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 class ReadViewCopies(unittest.TestCase):
     def test_copies_match_except_documented_et_budget_and_cursor(self):
         source = (ROOT / 'skills/wps/scripts/wps_read_view.py').read_bytes()
-        other = (ROOT / 'skills/et/scripts/wps_read_view.py').read_bytes()
-        expected_et = source.replace(b'max_bytes <= 16 * 1024 * 1024', b'max_bytes <= 64 * 1024 * 1024')
+        other = (ROOT / 'skills/et/scripts/et_page_view.py').read_bytes()
+        expected_et = source.replace(b'from wps_access import ParseError', b'from et_access import ParseError')
+        expected_et = expected_et.replace(b'max_bytes <= 16 * 1024 * 1024', b'max_bytes <= 64 * 1024 * 1024')
         expected_et = expected_et.replace(b'512..16777216', b'512..67108864')
         expected_et = expected_et.replace(b'PROJECTION_REVISION = 2', b'PROJECTION_REVISION = 3')
         expected_et = expected_et.replace(b"'page_size': page_size, 'parse_options': options",

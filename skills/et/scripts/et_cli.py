@@ -5,11 +5,14 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Isolated commands need their siblings. Imports must preserve the caller’s provider order.
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if __name__ == '__main__' or SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
 from et_cli_protocol import PROTOCOL, MAX_FRAME, dumps, loads
 from read_et import read_bytes
-from wps_result import encode_result
-from wps_access import DEFAULT_FILE_COMPATIBILITY, ParseError
+from et_result import encode_result
+from et_access import DEFAULT_FILE_COMPATIBILITY, ParseError
 
 
 def metadata(result):

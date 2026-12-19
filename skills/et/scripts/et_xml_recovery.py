@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 import re
 from xml.parsers import expat
 
-from wps_ooxml import MAX_XML_BYTES, MAX_XML_DEPTH, is_security_error
+from et_ooxml import MAX_XML_BYTES, MAX_XML_DEPTH, is_security_error
 
 NO_ELEMENTS = 3  # Expat XML_ERROR_NO_ELEMENTS
 INVALID_TOKEN = 4  # Expat XML_ERROR_INVALID_TOKEN

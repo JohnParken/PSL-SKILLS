@@ -25,9 +25,9 @@ from test_wps_embedded_charts import CHART, chart_workbook
 from test_wps_ooxml_sheet import (R, T, build_package, cells_of, codes, package,
                                   result, text_parts_of)
 from read_et import read_bytes
-from wps_access import ParseError
+from et_access import ParseError
 from wps_biff8 import parse_stream
-from wps_result import encode_result, write_result_file
+from et_result import encode_result, write_result_file
 
 
 def sheet_package(sheet):
@@ -134,7 +134,7 @@ class CoverageStateTests(unittest.TestCase):
         self.assertEqual(truncated['sheets'][0]['cells'], normal['sheets'][0]['cells'])
         data = package(cells='<c r="A1"><v>12.5</v></c>')
         normal = read_bytes(data)
-        with patch('wps_ooxml.MAX_ISSUE_CODES', 0):
+        with patch('et_ooxml.MAX_ISSUE_CODES', 0):
             truncated = read_bytes(data)
         self.assertEqual(truncated['sheets'][0]['cells'], normal['sheets'][0]['cells'])
 
@@ -149,7 +149,7 @@ class CoverageStateTests(unittest.TestCase):
             b'<theme xmlns="http://schemas.openxmlformats.org/'
             b'spreadsheetml/2006/main"/>')
         data = build_package(parts)
-        with patch('wps_ooxml.MAX_ISSUE_CODES', 1):
+        with patch('et_ooxml.MAX_ISSUE_CODES', 1):
             result = read_bytes(data)
         self.assertEqual(result['status'], 'partial')
         self.assertTrue(result['issues_truncated'])

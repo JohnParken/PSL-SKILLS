@@ -1,6 +1,6 @@
 """Bounded best-effort legacy SpreadsheetML comments; never VML layout rendering."""
 from wps_ooxml_escape import decode_ooxml_text
-from wps_ooxml import IssueLog, read_part, split_tag
+from et_ooxml import IssueLog, read_part, split_tag
 
 MAX_COMMENTS = 4096
 MAX_COMMENT_TEXT = 1024 * 1024
@@ -163,7 +163,7 @@ def _read_comments_part(package, path, relationship_id, report, sheet, text_valu
 
 
 def _read_vml(package, path, budget, comments, report, sheet, reader):
-    from wps_ooxml import relationships
+    from et_ooxml import relationships
     from wps_vml_notes import read_note_anchors
     for relationship, relation in relationships(package, path, budget, report=report,
                                                 scope='vmlDrawing', sheet=sheet).items():
@@ -186,7 +186,7 @@ def read_comments(package, sheet_part, conformance, namespace, types, budget, te
                   used_parts, sheet_root=None, report=None, relations=None, reader=None,
                   sheet_name=None):
     """Read legacy note text and, best effort, VML anchors; never execute VML."""
-    from wps_ooxml import fromstring
+    from et_ooxml import fromstring
     if report is None:
         report = IssueLog()
     sheet = sheet_name if sheet_name is not None else sheet_part
@@ -196,7 +196,7 @@ def read_comments(package, sheet_part, conformance, namespace, types, budget, te
                           budget=budget)
 
     if relations is None:
-        from wps_ooxml import relationships
+        from et_ooxml import relationships
         relations = relationships(package, sheet_part, budget, report=report,
                                   scope='worksheet', sheet=sheet)
     comments_relations = []

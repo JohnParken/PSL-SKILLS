@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 import io
 import re
 
-from wps_access import ParseError
+from et_access import ParseError
 from wps_biff8_headers import column_name
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -145,7 +145,7 @@ class HtmlTables(HTMLParser):
 
 
 def _xml(tables, data):
-    from wps_ooxml import fromstring
+    from et_ooxml import fromstring
     try:
         root = fromstring(data)
     except ValueError as exc:

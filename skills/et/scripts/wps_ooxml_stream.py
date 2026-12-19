@@ -6,7 +6,7 @@ reduces retained row XML, not the size of the caller's cell result or SST.
 import io
 from xml.etree import ElementTree as ET
 
-from wps_ooxml import _checked, split_tag
+from et_ooxml import _checked, split_tag
 from wps_ooxml_text import MAIN_NAMESPACES
 from wps_ooxml_lxml import BackendSyntaxError, iter_rows
 

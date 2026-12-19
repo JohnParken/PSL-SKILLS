@@ -174,7 +174,7 @@ def _inspect(item, read_bytes, story_decoder):
             })
             if kind == 'CFB_OLE' and doc.get('format') == 'ms_doc_subset':
                 try:
-                    expected = story_decoder(data, Path(__file__).resolve().parents[1] / 'skills' / 'wps' / 'scripts')
+                    expected = story_decoder(data, Path(__file__).resolve().parents[2] / 'skills' / 'wps' / 'scripts')
                     actual_paragraph_digest = hashlib.sha256(json.dumps(
                         doc.get('paragraphs', []), ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
                     finding['independent_story'] = {
@@ -202,9 +202,9 @@ def _inspect(item, read_bytes, story_decoder):
 
 
 def main():
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(root / 'skills' / 'wps' / 'scripts'))
-    sys.path.insert(0, str(root / 'tests'))
+    sys.path.insert(0, str(root / 'tests' / 'probes'))
     from read_wps import read_bytes
     from wps_public_story_oracle import independently_decode_main
     samples = [_inspect(item, read_bytes, independently_decode_main) for item in SAMPLES]

@@ -6,7 +6,7 @@ unchanged. The reader owns the workbook-wide retained-text budget and returns
 the truncated value so callers cannot keep unbudgeted cell text.
 """
 from et_value_integrity import ValueGaps
-from wps_ooxml import split_tag
+from et_ooxml import split_tag
 from wps_ooxml_escape import decode_ooxml_text
 from wps_rich_text import MAX_SEGMENTS, ooxml_run_font
 

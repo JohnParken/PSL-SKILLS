@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from read_et import read_bytes
-from wps_access import ParseError
+from et_access import ParseError
 from wps_numeric import interpret_number
 from wps_text_tables import read_text_table
 

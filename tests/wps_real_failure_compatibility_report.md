@@ -67,8 +67,8 @@
 
 ### 可复核证据
 
-- 本轮只读诊断：GitHub Actions `41184963914`、job `124489928317`；`tests/wps_real_failure_deep_probe.py`，只输出边界元数据与字符代码，不输出正文。
-- 机器结果：`tests/wps_real_failure_forensics_evidence.json`，记录固定 SHA、CFB 头、绘图对象 CP/形状锚点、非对齐尾部及 FAT 取证结论。
+- 本轮只读诊断：GitHub Actions `41184963914`、job `124489928317`；`tests/probes/wps_real_failure_deep_probe.py`，只输出边界元数据与字符代码，不输出正文。
+- 机器结果：`tests/probes/wps_real_failure_forensics_evidence.json`，记录固定 SHA、CFB 头、绘图对象 CP/形状锚点、非对齐尾部及 FAT 取证结论。
 - 公开规范：Microsoft `MS-CFB` Header、`MS-DOC` Character Properties、`MS-DOC` PlcfSpa。
 
 ## 六、本轮代码修复结果（2026-10-31）

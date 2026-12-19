@@ -6,7 +6,7 @@ sheet; only drawing relationships referenced by the worksheet are traversed.
 from decimal import Decimal, InvalidOperation
 
 from tabular_drawing import chart_references, multi_category
-from wps_ooxml import (fromstring, read_part, relationships, rels_path, split_tag,
+from et_ooxml import (fromstring, read_part, relationships, rels_path, split_tag,
                        is_security_error)
 from et_ooxml_shapes import DRAW_NS, TEXT_NS, ShapeContent
 

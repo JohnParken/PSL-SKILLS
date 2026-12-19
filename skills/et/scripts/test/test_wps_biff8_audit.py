@@ -190,7 +190,7 @@ class Biff8AuditTests(unittest.TestCase):
     def test_cli_fail_preserves_source_status_without_word_routing(self):
         import contextlib
         import io
-        with patch('read_wps.read', return_value={'status': 'unsupported', 'location': {'stage': 'container'}}):
+        with patch('read_et.read', return_value={'status': 'unsupported', 'location': {'stage': 'container'}}):
             with contextlib.redirect_stdout(io.StringIO()) as stdout:
                 rc = main(['fixture.et'])
         self.assertEqual(rc, 1)

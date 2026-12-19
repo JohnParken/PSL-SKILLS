@@ -55,7 +55,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 
 维护专用 GitHub Actions `41185939341` 已按清单中固定的上游 URL 下载 4 份原件，并在校验文件大小与 SHA-256 后运行旧版的独立保存值验证器（`verify_et_samples.py`）。**198 个已冻结的保存值均匹配**，其中 **33 项为仍未验证新鲜度的 Formula 缓存**。新增 BIFF8 审计器也对四份文件成功运行，并再验原件哈希不变。ET 运行入口不下载文件，不加入新的联网/安装依赖，也没有将这四份第三方文件分发到运行包中。
 
-实际观察：四份样本中共有 **0 条带富格式 SST 字符串**；Font 来源记录分别为 4/9/9/9 条，计算元数据分别为 6/2/2/2 条，XF 记录分别为 21/73/31/42 条。**真实样本验证的是读取及审计操作不会破坏已冻结的保存值**，不是对真实富字符串字体生效、计算结果的新鲜度或复杂格式最终显示的认证。软件制作版本未知，不能将零条富文本样本当作富文本兼容性通过。可复现工具为仓库根目录的 `tests/wps_biff8_audit_real_samples.py`；详见机器证据（`docs/maintenance/et/biff8-stored-audit-evidence.json`）与样本清单（`docs/maintenance/et/et-real-samples.json`）。
+实际观察：四份样本中共有 **0 条带富格式 SST 字符串**；Font 来源记录分别为 4/9/9/9 条，计算元数据分别为 6/2/2/2 条，XF 记录分别为 21/73/31/42 条。**真实样本验证的是读取及审计操作不会破坏已冻结的保存值**，不是对真实富字符串字体生效、计算结果的新鲜度或复杂格式最终显示的认证。软件制作版本未知，不能将零条富文本样本当作富文本兼容性通过。可复现工具为仓库根目录的 `tests/probes/wps_biff8_audit_real_samples.py`；详见机器证据（`docs/maintenance/et/biff8-stored-audit-evidence.json`）与样本清单（`docs/maintenance/et/et-real-samples.json`）。
 
 ## 回归检查
 

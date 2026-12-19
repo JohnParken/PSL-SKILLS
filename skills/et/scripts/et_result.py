@@ -3,7 +3,7 @@ import hashlib
 import io
 import json
 import os
-from wps_access import ParseError
+from et_access import ParseError
 
 # Content-first default: large workbooks are common and a 16 MiB cap discarded
 # fully parsed data. The bound still prevents unbounded stdout/JSON construction;

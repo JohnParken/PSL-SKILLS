@@ -6,12 +6,15 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Isolated commands need their siblings. Imports must preserve the caller’s provider order.
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if __name__ == '__main__' or SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
 from et_duplicates import signature
-from wps_access import ParseError, read_input
-from wps_cfb import MAX_FILE_BYTES
+from et_access import ParseError, read_input
+from et_cfb import MAX_FILE_BYTES
 from wps_ooxml_sheet import read_bytes as read_sheet_bytes
-from wps_read_view import encoded
+from et_page_view import encoded
 from read_et import check_environment, failure
 
 SCHEMA = 'et_parse_page_v1'

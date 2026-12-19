@@ -13,7 +13,7 @@ from read_et import read_bytes
 from test_wps_biff8 import cell, rec, workbook
 from test_wps_cfb import synthetic_cfb
 from test_wps_ooxml_sheet import S, T, package
-from wps_access import ParseError
+from et_access import ParseError
 
 
 def window(flags=0):

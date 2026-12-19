@@ -6,14 +6,17 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Isolated commands need their siblings. Imports must preserve the caller’s provider order.
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if __name__ == '__main__' or SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
 from et_content import summarize_source_context
 from et_content_page import DEFAULT_OUTPUT_BUDGET
 from et_table_analysis import analyze
 from et_table_data import need, MAX_QUERY_BYTES
 from et_table_preview import preview
 from read_et import read_bytes, check_environment, encode_result, failure
-from wps_access import ParseError, read_input
+from et_access import ParseError, read_input
 
 def query_object(pairs):
     result = {}
@@ -91,7 +94,7 @@ def main(argv=None):
         source = read_bytes(data, source=str(args.input))
         if budget is not None:
             from et_output_page import page
-            from wps_read_view import encoded as encode_page
+            from et_page_view import encoded as encode_page
             result = page(source, data, query, is_preview=args.preview, max_bytes=budget, cursor=args.cursor,
                           continuation_args=_continuation_arguments(args, budget),
                           source_diagnostics=args.source_diagnostics)
@@ -106,13 +109,13 @@ def main(argv=None):
         result = failure(getattr(error, 'status', 'io_error'), getattr(error, 'location', {'stage': 'input'}), str(error))
         encoded = json.dumps(result, ensure_ascii=False)
     if budget is not None and budget >= 512:
-        from wps_read_view import check_serialized_bytes
+        from et_page_view import check_serialized_bytes
         try:
             check_serialized_bytes(encoded, budget)
         except ParseError as error:
             result = failure(error.status, error.location, str(error))
             encoded = json.dumps(result, ensure_ascii=False)
-    from wps_read_view import print_json_record
+    from et_page_view import print_json_record
     print_json_record(encoded, max_bytes=budget)
     return 0 if result.get('status') == 'ok' else 3 if result.get('status') == 'partial' else 1
 

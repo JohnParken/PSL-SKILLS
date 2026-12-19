@@ -11,7 +11,7 @@ import re
 
 from et_duplicates import store_cell
 from et_xml_recovery import Repair, ReparseBudget, repair_xml, validate_repair
-from wps_ooxml import (
+from et_ooxml import (
     TRANSITIONAL_REL, STRICT_REL, fromstring, is_security_error, read_part,
     split_tag,
 )

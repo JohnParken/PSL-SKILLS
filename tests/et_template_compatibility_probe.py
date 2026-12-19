@@ -15,7 +15,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tests'))
+sys.path.insert(0, str(ROOT / 'tests' / 'probes'))
 from wps_source_oracle import oracle, workbook_stream, records
 sys.path.insert(0, str(ROOT / 'skills' / 'et' / 'scripts'))
 from read_et import read_bytes
@@ -202,7 +202,7 @@ def main():
     print(json.dumps({'status': 'passed' if passed else 'failed',
                       'platform': sys.platform, 'python': ".".join(map(str, sys.version_info[:3])),
                       'isolated': bool(sys.flags.isolated), 'no_site': bool(sys.flags.no_site),
-                      'oracle_file_sha256': hashlib.sha256((ROOT / 'tests' / 'wps_source_oracle.py').read_bytes()).hexdigest(),
+                      'oracle_file_sha256': hashlib.sha256((ROOT / 'tests' / 'probes' / 'wps_source_oracle.py').read_bytes()).hexdigest(),
                       'samples': reports}, ensure_ascii=False, indent=2))
     return 0 if passed else 1
 

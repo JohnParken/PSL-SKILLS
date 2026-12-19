@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from read_wps import ParseError, read, read_bytes
+from read_et import ParseError, read, read_bytes
 from wps_biff8 import read_file
 from test_wps_biff8 import workbook, rec
 from test_wps_cfb import synthetic_cfb
@@ -187,7 +187,7 @@ class FileAccessTests(unittest.TestCase):
                     raise AssertionError('oversized input must fail before data allocation')
 
             for mode in MODES:
-                with self.subTest(mode=mode), patch('wps_access.os.fdopen', NoDataRead):
+                with self.subTest(mode=mode), patch('et_access.os.fdopen', NoDataRead):
                     self.assertEqual(read(path, compatibility=mode)['status'], 'resource_limit')
                     with self.assertRaises(ValueError) as caught:
                         read_file(path, compatibility=mode)

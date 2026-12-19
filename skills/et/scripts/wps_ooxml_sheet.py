@@ -12,7 +12,7 @@ import zipfile
 import zlib
 
 from et_xml_recovery import recover_strings
-from wps_ooxml import (
+from et_ooxml import (
     IssueLog, XmlBudget, _preflight, check_archive, content_types, fromstring, read_part,
     relationships, rels_path, split_tag, is_security_error,
 )

@@ -126,7 +126,7 @@ class RangeIntegrityTests(unittest.TestCase):
         unused = read_bytes(package(cells=cells, overrides=overrides))
         self.assertEqual(unused['status'], 'partial')
         self.assertFalse(unused['omissions_affect_cell_values'])
-        with patch('wps_ooxml.MAX_ISSUE_CODES', 1):
+        with patch('et_ooxml.MAX_ISSUE_CODES', 1):
             used = read_bytes(package(cells=cells + '<c r="B1" t="s"><v>1</v></c><c r="C1"><f>3</f></c>', overrides=overrides))
         sheet = used['sheets'][0]
         self.assertTrue(used['issues_truncated'])

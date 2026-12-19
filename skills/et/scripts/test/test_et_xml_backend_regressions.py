@@ -10,10 +10,10 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import wps_ooxml
+import et_ooxml
 import wps_ooxml_lxml
 import wps_ooxml_worksheet as worksheet_module
-from wps_ooxml import XmlBudget
+from et_ooxml import XmlBudget
 from wps_ooxml_lxml import RECOVERY, optional_etree
 from wps_ooxml_sheet import read_bytes
 from wps_ooxml_stream import prepare_worksheet, worksheet_rows
@@ -292,7 +292,7 @@ class XmlBackendRegressions(unittest.TestCase):
         budget = XmlBudget()
         malformed = b'<worksheet><sheetData><row></sheetData>'
         repaired = b'<worksheet><sheetData><row/></sheetData></worksheet>'
-        with patch.object(wps_ooxml, 'MAX_XML_ELEMENTS', 3):
+        with patch.object(et_ooxml, 'MAX_XML_ELEMENTS', 3):
             with self.assertRaisesRegex(ValueError, 'Invalid XML'):
                 prepare_worksheet(malformed, budget=budget)
             self.assertEqual(budget.elements, 3)

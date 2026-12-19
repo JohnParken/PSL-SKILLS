@@ -144,7 +144,7 @@ def _inspect(item, read_bytes):
 
 
 def main():
-    scripts = Path(__file__).resolve().parents[1] / "skills" / "wps" / "scripts"
+    scripts = Path(__file__).resolve().parents[2] / "skills" / "wps" / "scripts"
     sys.path.insert(0, str(scripts))
     from read_wps import read_bytes
     results = [_inspect(item, read_bytes) for item in SAMPLES]

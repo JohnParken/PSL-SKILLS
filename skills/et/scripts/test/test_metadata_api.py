@@ -14,7 +14,7 @@ from et_cli_protocol import PROTOCOL, dumps, loads
 from read_et import read_bytes
 from test_wps_biff8 import workbook, formula, special, rec
 from test_wps_cfb import synthetic_cfb
-from wps_access import ParseError
+from et_access import ParseError
 from test_wps_ooxml_sheet import package
 
 
@@ -104,7 +104,7 @@ class MetadataTests(unittest.TestCase):
         stdin = type('Input', (), {'buffer': io.BytesIO(request)})()
         stdout = type('Output', (), {'buffer': io.BytesIO()})()
         with patch.object(sys, 'argv', ['et_cli.py', 'metadata']), patch.object(sys, 'stdin', stdin), patch.object(sys, 'stdout', stdout):
-            with patch('wps_result.encode_result',
+            with patch('et_result.encode_result',
                        side_effect=ParseError('resource_limit', {'stage': 'output'}, 'budget')) as encode:
                 code = et_cli.main()
         self.assertIn(code, (0, 3))

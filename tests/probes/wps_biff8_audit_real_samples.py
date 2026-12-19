@@ -41,7 +41,7 @@ def fetch_original(entry, destination):
 
 
 def main():
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     scripts = root / 'skills' / 'et' / 'scripts'
     sys.path.insert(0, str(scripts))
     sys.path.insert(0, str(scripts / 'test'))

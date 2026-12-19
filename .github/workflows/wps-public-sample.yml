@@ -3,8 +3,8 @@ on:
   pull_request:
     paths:
       - 'skills/wps/**'
-      - 'tests/wps_public_sample_probe.py'
-      - 'tests/wps_public_story_oracle.py'
+      - 'tests/probes/wps_public_sample_probe.py'
+      - 'tests/probes/wps_public_story_oracle.py'
       - '.github/workflows/wps-public-sample.yml'
   workflow_dispatch:
 permissions:
@@ -36,7 +36,7 @@ jobs:
           PY
       - name: Verify public limited smoke assertions without source modifications
         run: |
-          python -I -S -B tests/wps_public_sample_probe.py wps_candidate_fixture.wps skills/wps/scripts/read_wps.py
+          python -I -S -B tests/probes/wps_public_sample_probe.py wps_candidate_fixture.wps skills/wps/scripts/read_wps.py
       - name: Independent bounded MS-DOC main-story decoder cross-check
         run: |
-          python -I -S -B tests/wps_public_story_oracle.py wps_candidate_fixture.wps skills/wps/scripts
+          python -I -S -B tests/probes/wps_public_story_oracle.py wps_candidate_fixture.wps skills/wps/scripts

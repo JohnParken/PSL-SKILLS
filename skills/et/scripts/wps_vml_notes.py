@@ -1,6 +1,6 @@
 """Bounded best-effort Transitional VML note anchors; never drawing execution."""
 import re
-from wps_ooxml import IssueLog, split_tag
+from et_ooxml import IssueLog, split_tag
 
 VML = 'urn:schemas-microsoft-com:vml'
 EXCEL = 'urn:schemas-microsoft-com:office:excel'
@@ -110,7 +110,7 @@ def _check_vml_nodes(root, report, sheet, path):
 
 def read_note_anchors(package, path, budget, comments, report=None, reader=None, sheet=None):
     """Attach saved Note anchors to comment records; degradation is non-fatal."""
-    from wps_ooxml import fromstring, read_part
+    from et_ooxml import fromstring, read_part
     if report is None:
         report = IssueLog()
     sheet = sheet if sheet is not None else path

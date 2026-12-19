@@ -52,7 +52,7 @@ ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位�
 
 ET 与原生 XLSX 共享 tabular_quality 指标证据及未知条件处理，ET 仍独立解析原件。
 
-核对日期：2026-12-17。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261219.0608.2234`（默认紧凑行聚合有界内容页 `projection_revision=8`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
+核对日期：2026-12-17。本文历史源码参考基线 [`9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7`](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)，当前 Skill 版本为 `20261219.0630.5479`（默认紧凑行聚合有界内容页 `projection_revision=8`，首屏附 `value_read_summary`，按项保留公式缓存风险，支持 `--range`/`--visible-only`/`--search`/`--cell-items`，可见区域同时过滤隐藏单元格的批注和链接，分析命令支持 `--source-diagnostics compact`，完整内容与证据按需）。这是仓库级架构与接口说明，不替代业务执行前必须读取的 [SKILL.md](../../skills/et/SKILL.md)。
 
 共享 `compute` 支持全量条件聚合、日期分桶、透视、只读维表关联和按键 JSON。已保存且可读取的公式缓存可参与完整计算，元数据缺口仍保留原来源状态和诊断。读取仍按整本文件报告缺口。BIFF8 和 OOXML 按工作表、单元格区间独立记录漏读位置，`value_integrity` 提供原因和示例。指定范围读取、预览、分析及计算报告 `range_integrity`。统计另报 `field_integrity`，核对全部表头和实际使用的数据列。未使用的备注列缺缓存不阻断金额合计。相关列缺值、截断工作表或全局风险未排除时不能确认统计完整。部署用 `-I -B`，读取和计算使用标准库，可选 lxml 6.0.4。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/et/references/compute-query.md)。
 
@@ -101,7 +101,7 @@ ET Skill 离线读取 `.et/.ett` 中的工作表、单元格保存值和公式�
 flowchart TD
     A["宿主确认的 ET 或 ETT 输入"] --> B["et_cli.py：run / read / metadata"]
     B --> C["read_et.py：按内容路由"]
-    C --> D["wps_cfb.py：CFB 容器校验"]
+    C --> D["et_cfb.py：CFB 容器校验"]
     D --> E["wps_biff8.py：BIFF8 子集"]
     E --> ER["wps_biff8_records.py：分帧与已知记录集合"]
     E --> EG["wps_biff8_globals.py：容错 Globals 子流"]
@@ -120,16 +120,16 @@ flowchart TD
     F --> FW["wps_ooxml_worksheet.py：容错工作表/单元格"]
     F --> FT["wps_ooxml_text.py：保存文本解码与预算"]
     F --> FEs["wps_ooxml_escape.py：_xHHHH_ 单次解码"]
-    F --> G["wps_ooxml.py：ZIP 与 XML 安全原语"]
-    E --> H["wps_diagnostics.py：范围与缺口诊断"]
+    F --> G["et_ooxml.py：ZIP 与 XML 安全原语"]
+    E --> H["et_diagnostics.py：范围与缺口诊断"]
     F --> H
     H --> I["原始完整提取对象"]
     I --> CP["et_content.py：保存内容投影"]
     CP --> PG["et_content_page.py：默认32KiB内容页/可续读"]
     CP --> O2
-    I --> O2["wps_result.py：预算/精简/文件清单"]
+    I --> O2["et_result.py：预算/精简/文件清单"]
     I --> J["et_read_view.py：ET 概况降级"]
-    J --> JV["wps_read_view.py：公共概况与分页投影"]
+    J --> JV["et_page_view.py：公共概况与分页投影"]
     I --> K["et_table_data.py：明确区域与类型"]
     K --> L["et_table_preview.py：物理网格预览"]
     K --> M["et_table_analysis.py：统计与分组"]
@@ -139,7 +139,9 @@ flowchart TD
     I --> O["公开能力契约：跨 Skill 消费"]
 ```
 
-标准入口、跨 Skill 接口及分析 CLI 共用 `read_et.read_bytes()`。OOXML 电子表格解析使用 `wps_ooxml.py` 提供的 ZIP 和 XML 校验。
+ET 内部使用 `et_access`、`et_cfb`、`et_ooxml`、`et_diagnostics`、`et_result` 和 `et_page_view`，不再通过旧名称导入。旧脚本 `read_wps.py`、`wps_cfb.py` 保留命令行兼容。维护测试将两个脚本目录同时加入 Python 搜索路径时，WPS 目录在前，以便 `read_wps` 指向文字入口，ET 通过 `read_et` 加载。生产调用仍按各自公开入口定位。
+
+标准入口、跨 Skill 接口及分析 CLI 共用 `read_et.read_bytes()`。OOXML 电子表格解析使用 `et_ooxml.py` 提供的 ZIP 和 XML 校验。
 
 本轮兼容修复：损坏图表在明确工作表记录处恢复，合法 SERIESDATA 缓存不进入表格，歧义边界保留覆盖风险；重复 OOXML 数据段/行读取不同坐标，冲突采用首个可读值并标 partial。普通统计与预览不因重叠合并终止，歧义填充或表头重建仍拒绝。已确认只影响展示的元数据错误不再一律标成值丢失；AutoFilterInfo 先校验再更新状态。
 
@@ -153,18 +155,18 @@ flowchart TD
 |---|---|
 | [et_cli.py](../../skills/et/scripts/et_cli.py) | `run` 兼容原读取 CLI；`capabilities` 查询接口；`read/metadata` 从 stdin 接收协议请求 |
 | [read_et.py](../../skills/et/scripts/read_et.py) | `read_bytes` / `read`、环境检查、容器识别、原始 JSON 编码与状态退出码 |
-| [wps_access.py](../../skills/et/scripts/wps_access.py) | 受限文件读取、容器策略和错误上下文 |
-| [wps_cfb.py](../../skills/et/scripts/wps_cfb.py) | CFB 容器读取；头部/尾缀/未引用分配等非值差异记 issue，基础分配表无法安全建立仍拒绝；流链异常保留已验证前缀并报告覆盖风险；用户流上限 32 MiB |
+| [et_access.py](../../skills/et/scripts/et_access.py) | 受限文件读取、容器策略和错误上下文 |
+| [et_cfb.py](../../skills/et/scripts/et_cfb.py) | CFB 容器读取；头部/尾缀/未引用分配等非值差异记 issue，基础分配表无法安全建立仍拒绝；流链异常保留已验证前缀并报告覆盖风险；用户流上限 32 MiB |
 | [wps_biff8.py](../../skills/et/scripts/wps_biff8.py) | BIFF8 入口、资源上限、结果装配；容错实现分布在下列模块 |
 | [wps_biff8_globals.py](../../skills/et/scripts/wps_biff8_globals.py)、[wps_biff8_sheet.py](../../skills/et/scripts/wps_biff8_sheet.py) | 容错 Globals / 工作表子流：未知与坏记录保留原始证据并继续，工作表偏移异常记 issue |
 | [wps_biff8_cells.py](../../skills/et/scripts/wps_biff8_cells.py)、[wps_biff8_result.py](../../skills/et/scripts/wps_biff8_result.py) | 单元格/公式缓存解码（单条坏记录跳格+omissions）与工作表定位、结果装配 |
 | [wps_biff8_drawing.py](../../skills/et/scripts/wps_biff8_drawing.py)、[wps_biff8_drawing_notes.py](../../skills/et/scripts/wps_biff8_drawing_notes.py)、[wps_biff8_retain.py](../../skills/et/scripts/wps_biff8_retain.py) | 绘图/对象/图表有界 opaque 保留、已确认 Note 批注文字/作者/单元格读取及共享原始证据助手；不执行、不渲染 |
 | [wps_biff8_hyperlinks.py](../../skills/et/scripts/wps_biff8_hyperlinks.py) | HLink/HLinkTooltip 有界只读元数据（ref/display/target/location/tooltip）；目标不解析、不跟随、不联网 |
 | [wps_ooxml_sheet.py](../../skills/et/scripts/wps_ooxml_sheet.py) | OOXML 包/关系/内容类型/样式入口；未知关系忽略、外来扩展属性允许、诊断聚合 |
-| [wps_ooxml_worksheet.py](../../skills/et/scripts/wps_ooxml_worksheet.py)、[wps_ooxml_worksheet_meta.py](../../skills/et/scripts/wps_ooxml_worksheet_meta.py)、[wps_ooxml.py](../../skills/et/scripts/wps_ooxml.py) | 值承载工作表、合并/批注/绘图元数据与单元格容错解析，及有界 ZIP/XML 安全原语 |
+| [wps_ooxml_worksheet.py](../../skills/et/scripts/wps_ooxml_worksheet.py)、[wps_ooxml_worksheet_meta.py](../../skills/et/scripts/wps_ooxml_worksheet_meta.py)、[et_ooxml.py](../../skills/et/scripts/et_ooxml.py) | 值承载工作表、合并/批注/绘图元数据与单元格容错解析，及有界 ZIP/XML 安全原语 |
 | [wps_ooxml_text.py](../../skills/et/scripts/wps_ooxml_text.py)、[wps_ooxml_escape.py](../../skills/et/scripts/wps_ooxml_escape.py) | OOXML 保存文本的 `_xHHHH_` 单次解码、字面保护、编码证据与统一保留文字预算 |
-| [wps_result.py](../../skills/et/scripts/wps_result.py) | 完整 JSON 预算（默认64 MiB/上限256 MiB）、一次自动精简、`--output` 清单写入 |
-| [wps_diagnostics.py](../../skills/et/scripts/wps_diagnostics.py)、[wps_read_view.py](../../skills/et/scripts/wps_read_view.py) | 提取评估、遗漏诊断、绑定来源的有界输出 |
+| [et_result.py](../../skills/et/scripts/et_result.py) | 完整 JSON 预算（默认64 MiB/上限256 MiB）、一次自动精简、`--output` 清单写入 |
+| [et_diagnostics.py](../../skills/et/scripts/et_diagnostics.py)、[et_page_view.py](../../skills/et/scripts/et_page_view.py) | 提取评估、遗漏诊断、绑定来源的有界输出 |
 | [et_content_page.py](../../skills/et/scripts/et_content_page.py) | 默认有界内容页：全表概况、单元格/blank/图表语义碎片与游标；完整解析后投影 |
 | [et_read_view.py](../../skills/et/scripts/et_read_view.py) | ET 概况超预算时显式汇总诊断；组合公共投影，逐格分页不降级诊断 |
 | [analyze_et.py](../../skills/et/scripts/analyze_et.py) | 分析或预览 CLI；查询文件读取和源文件 SHA-256 |
@@ -173,7 +175,7 @@ flowchart TD
 | [et_table_analysis.py](../../skills/et/scripts/et_table_analysis.py) | `analyze(result, query)`、类型化过滤、稳定排序、统计和分组 |
 | [et_table_preview.py](../../skills/et/scripts/et_table_preview.py)、[et_table_quality.py](../../skills/et/scripts/et_table_quality.py) | 物理网格预览及有界位置样本、统计分母、缓存缺口 |
 
-BIFF8 读取器调用 [记录分帧模块](../../skills/et/scripts/wps_biff8_records.py) 做有界分帧（无法成帧的尾缀单独保留，负载 >8224 字节仍硬拒绝），再由 `wps_biff8_globals.py` / `wps_biff8_sheet.py` / `wps_biff8_cells.py` / `wps_biff8_drawing.py` / `wps_biff8_drawing_notes.py` / `wps_biff8_hyperlinks.py` / `wps_biff8_result.py` 按容错策略解码或保留原始证据，[表头模块](../../skills/et/scripts/wps_biff8_headers.py) 重建指定区域表头。数值、字符串和 SST 解码由 `wps_biff8_values.py` 提供，异常类别由 `wps_biff8_errors.py` 提供。OOXML 值承载解析在 `wps_ooxml_worksheet.py`；完整输出预算与文件清单在 `wps_result.py`。`wps_biff8.py` 保留读取和表头入口及资源上限，所需模块随同一运行清单分发。
+BIFF8 读取器调用 [记录分帧模块](../../skills/et/scripts/wps_biff8_records.py) 做有界分帧（无法成帧的尾缀单独保留，负载 >8224 字节仍硬拒绝），再由 `wps_biff8_globals.py` / `wps_biff8_sheet.py` / `wps_biff8_cells.py` / `wps_biff8_drawing.py` / `wps_biff8_drawing_notes.py` / `wps_biff8_hyperlinks.py` / `wps_biff8_result.py` 按容错策略解码或保留原始证据，[表头模块](../../skills/et/scripts/wps_biff8_headers.py) 重建指定区域表头。数值、字符串和 SST 解码由 `wps_biff8_values.py` 提供，异常类别由 `wps_biff8_errors.py` 提供。OOXML 值承载解析在 `wps_ooxml_worksheet.py`；完整输出预算与文件清单在 `et_result.py`。`wps_biff8.py` 保留读取和表头入口及资源上限，所需模块随同一运行清单分发。
 
 OOXML 工作表流式读取在 Expat 安全预检后执行。当 lxml 在交付首行前报告语法错误时，使用标准库重读同一部件。交付行之后的失败仍保留工作表读取缺口。参见 [工作表流式读取](../../skills/et/scripts/wps_ooxml_stream.py)。
 
@@ -303,7 +305,7 @@ CFB 文件头 FAT 数量为 0 时，可从 DIFAT 明确列出的 FAT 扇区推�
 - [ET/ETT 格式说明](../../skills/et/references/et-ett-readonly.md)
 - [表格分析及统计口径](../../skills/et/references/table-analysis.md)
 - [公开能力与编码契约](../../skills/et/references/cli-contract.md)
-- [结果预算编码](../../skills/et/scripts/wps_result.py)
+- [结果预算编码](../../skills/et/scripts/et_result.py)
 - [字节预算与分页定点回归](../../skills/et/scripts/test/test_et_output_budget.py)、[元数据回归](../../skills/et/scripts/test/test_metadata_api.py)
 - [源码测试目录](../../skills/et/scripts/test/)（不随业务运行包分发）
 

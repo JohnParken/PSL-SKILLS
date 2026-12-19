@@ -23,7 +23,7 @@ from test_wps_ooxml_sheet import (
     P, R, STYLES_TYPE, T, TEMPLATE_TYPE, build_package, cells_of, codes, direct,
     issue, package, result, text_parts_of,
 )
-from wps_access import ParseError
+from et_access import ParseError
 
 if expat.version_info < (2, 6, 0):
     raise unittest.SkipTest('requires Expat >=2.6')
@@ -284,7 +284,7 @@ class DiagnosticsTests(unittest.TestCase):
                  '<c r="B1" t="mystery"/>')
         sheet = (f'<worksheet xmlns="{T}"><sheetData><row r="1">{cells}</row>'
                  '</sheetData><extLst/></worksheet>')
-        with patch('wps_ooxml.MAX_ISSUE_CODES', 2):
+        with patch('et_ooxml.MAX_ISSUE_CODES', 2):
             value = result(sheet_with_rels(sheet, None))
         self.assertEqual(value['status'], 'partial')
         self.assertTrue(value['issues_truncated'])
@@ -307,18 +307,18 @@ class DiagnosticsTests(unittest.TestCase):
 
 class ResourceContractTests(unittest.TestCase):
     def test_resource_constants_support_two_hundred_thousand_cells(self):
-        import wps_ooxml
+        import et_ooxml
         import wps_ooxml_worksheet
         self.assertGreaterEqual(wps_ooxml_worksheet.MAX_CELLS, 200000)
         self.assertGreaterEqual(wps_ooxml_worksheet.MAX_ROWS, 200000)
         self.assertGreaterEqual(wps_ooxml_worksheet.MAX_SST, 200000)
         self.assertGreaterEqual(wps_ooxml_worksheet.MAX_MERGES, 65536)
-        self.assertGreaterEqual(wps_ooxml.MAX_XML_ELEMENTS, 2000000)
-        self.assertGreaterEqual(wps_ooxml.MAX_XML_NODES, 8000000)
-        self.assertGreaterEqual(wps_ooxml.MAX_XML_ATTRIBUTES, 2000000)
-        self.assertEqual(wps_ooxml.MAX_XML_DEPTH, 128)
-        self.assertGreaterEqual(wps_ooxml.MAX_XML_EXPANDED_NAME_CHARS, 64 * 1024 * 1024)
-        self.assertEqual(wps_ooxml.MAX_XML_BYTES, 16 * 1024 * 1024)
+        self.assertGreaterEqual(et_ooxml.MAX_XML_ELEMENTS, 2000000)
+        self.assertGreaterEqual(et_ooxml.MAX_XML_NODES, 8000000)
+        self.assertGreaterEqual(et_ooxml.MAX_XML_ATTRIBUTES, 2000000)
+        self.assertEqual(et_ooxml.MAX_XML_DEPTH, 128)
+        self.assertGreaterEqual(et_ooxml.MAX_XML_EXPANDED_NAME_CHARS, 64 * 1024 * 1024)
+        self.assertEqual(et_ooxml.MAX_XML_BYTES, 16 * 1024 * 1024)
 
     def test_two_hundred_thousand_cells_are_read(self):
         rows = 2000

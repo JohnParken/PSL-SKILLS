@@ -9,10 +9,13 @@ import sys
 import zipfile
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wps_cfb import MAX_FILE_BYTES, SIGNATURE
-from wps_access import DEFAULT_FILE_COMPATIBILITY, ParseError, read_input, load_compound, resolve_chart_policy
-from wps_result import (MAX_JSON_OUTPUT_BYTES, MAX_JSON_OUTPUT_BYTES_LIMIT, compact_result,
+# Isolated commands need their siblings. Imports must preserve the caller’s provider order.
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if __name__ == '__main__' or SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+from et_cfb import MAX_FILE_BYTES, SIGNATURE
+from et_access import DEFAULT_FILE_COMPATIBILITY, ParseError, read_input, load_compound, resolve_chart_policy
+from et_result import (MAX_JSON_OUTPUT_BYTES, MAX_JSON_OUTPUT_BYTES_LIMIT, compact_result,
                         encode_result as _encode_result, write_result_file)
 
 ET_TRANSFER_VERSION = 1
@@ -52,7 +55,7 @@ def require(condition, location, message, status='corrupt'):
 
 
 def failure(status, location, message):
-    from wps_access import diagnostic_context
+    from et_access import diagnostic_context
     return {
         'status': status,
         'location': location,
@@ -158,7 +161,7 @@ def _read_bytes(data, *, source=None, compatibility=DEFAULT_FILE_COMPATIBILITY, 
 
 def read_bytes(data, *, profile='full', _for_page=False, **options):
     """Keep the public API full by default; content is an explicit projection."""
-    from wps_diagnostics import summarize
+    from et_diagnostics import summarize
     if profile not in ('content', 'full'):
         raise ParseError('unsupported', {'stage': 'options'}, 'profile must be content or full')
     if profile == 'content':
@@ -179,7 +182,7 @@ def read(path, **options):
         data = read_input(path)
         return read_bytes(data, source=str(path), **options)
     except (ParseError, OSError) as exc:
-        from wps_diagnostics import summarize
+        from et_diagnostics import summarize
         return summarize(failure(getattr(exc, 'status', 'io_error'),
                                  getattr(exc, 'location', {'stage': 'input'}), str(exc)))
 
@@ -257,7 +260,7 @@ def _full_output(result, args):
             if result.get('status') == 'ok':
                 result['status'] = 'partial'
                 result['partial'] = True
-            from wps_diagnostics import summarize
+            from et_diagnostics import summarize
             summarize(result)
             args.compact = True
             manifest = write_result_file(args.output, result, limit=output_limit)
@@ -275,7 +278,7 @@ def _full_output(result, args):
         if result.get('status') == 'ok':
             result['status'] = 'partial'
             result['partial'] = True
-        from wps_diagnostics import summarize
+        from et_diagnostics import summarize
         summarize(result)
         encoded = _encode_result(result, limit=limit)
         args.compact = True
@@ -358,7 +361,7 @@ def _limit_probe(args, data, failure_result):
         report = discover(str(args.input), args.sheet, binary)
         if not any((args.cell_range, args.cache, args.cache_token, args.page_size is not None, args.cell_items)):
             from et_limit_samples import sample_pages
-            from wps_read_view import encoded
+            from et_page_view import encoded
             samples = sample_pages(str(args.input), report, selected)
             partial = dict(status='partial', partial=True, coverage='sample_only', review_required=True,
                            safe_for_automatic_handoff=False, original_failure=failure_result, probe=report,
@@ -439,7 +442,7 @@ def _bounded_read(args, options, content_page, cache):
         if not isinstance(exc, CacheError):
             raise
         result = failure('read_cache_error', {'stage': 'read_cache'}, str(exc))
-    from wps_read_view import check_serialized_bytes, encoded as encode_view
+    from et_page_view import check_serialized_bytes, encoded as encode_view
     encoded = encode_view(result)
     if args.max_output_bytes is not None and args.max_output_bytes >= 512:
         try:
@@ -459,7 +462,7 @@ READ_STDOUT_MAX_BYTES = 32768
 
 def _emit_read_json(encoded):
     """Emit complete UTF-8 JSON only when the newline-terminated record fits stdout."""
-    from wps_read_view import print_json_record
+    from et_page_view import print_json_record
     fits = len((encoded + '\n').encode('utf-8')) <= READ_STDOUT_MAX_BYTES
     if not fits:
         encoded = json.dumps(failure(

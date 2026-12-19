@@ -61,9 +61,9 @@ def _container_kind(data):
 
 def _codepage_inventory(data):
     # Python -I omits the repository from import search paths.
-    scripts = Path(__file__).resolve().parents[1] / 'skills' / 'et' / 'scripts'
+    scripts = Path(__file__).resolve().parents[2] / 'skills' / 'et' / 'scripts'
     sys.path.insert(0, str(scripts))
-    from wps_access import load_compound
+    from et_access import load_compound
     from wps_biff8 import records, bof
     compound = load_compound(data, 'data')
     names = [x for x in compound.streams
@@ -148,7 +148,7 @@ def _probe(item):
             result['inventory'] = {'status': 'failed',
                                    'reason_type': type(exc).__name__,
                                    'message': str(exc)[:150]}
-    scripts = Path(__file__).resolve().parents[1] / 'skills' / 'et' / 'scripts'
+    scripts = Path(__file__).resolve().parents[2] / 'skills' / 'et' / 'scripts'
     sys.path.insert(0, str(scripts))
     from read_et import read_bytes
     try:

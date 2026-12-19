@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wps_ooxml import IssueLog, XmlBudget
+from et_ooxml import IssueLog, XmlBudget
 from wps_ooxml_worksheet import read_worksheet
 from wps_ooxml_stream import worksheet_rows
 from wps_ooxml_text import TRANS
@@ -50,7 +50,7 @@ class StreamingRowsTests(unittest.TestCase):
         budget = XmlBudget()
         worksheet_rows(source, lambda row: None, budget=budget)
         self.assertEqual(budget.elements, 3)
-        with patch('wps_ooxml.MAX_XML_ELEMENTS', 5):
+        with patch('et_ooxml.MAX_XML_ELEMENTS', 5):
             with self.assertRaisesRegex(ValueError, 'shared elements'):
                 worksheet_rows(source, lambda row: None, budget=budget)
 

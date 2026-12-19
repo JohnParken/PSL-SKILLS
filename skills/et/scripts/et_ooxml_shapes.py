@@ -3,7 +3,7 @@
 
 from tabular_drawing import table_rows, walk_shapes
 from wps_biff8_headers import column_name
-from wps_ooxml import split_tag
+from et_ooxml import split_tag
 
 DRAW_NS = {
     'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing',

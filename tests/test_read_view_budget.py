@@ -2,6 +2,7 @@
 import base64
 import copy
 import hashlib
+import importlib
 import json
 from pathlib import Path
 import sys
@@ -13,14 +14,14 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent.parent
 IS_COPY_WORKER = '--copy-worker' in sys.argv
 if IS_COPY_WORKER:
-    # Each copy runs in its own isolated interpreter; never share same-name imports.
     COPY = sys.argv.pop()
     assert COPY in ('wps', 'et')
-    sys.path.insert(0, str(ROOT / 'skills' / COPY / 'scripts'))
-    import wps_read_view
-    import wps_access
-    assert Path(wps_read_view.__file__).resolve() == ROOT / "skills" / COPY / "scripts/wps_read_view.py"
-    assert Path(wps_access.__file__).resolve() == ROOT / "skills" / COPY / "scripts/wps_access.py"
+    scripts = ROOT / 'skills' / COPY / 'scripts'
+    sys.path.insert(0, str(scripts))
+    read_view = importlib.import_module('et_page_view' if COPY == 'et' else 'wps_read_view')
+    access = importlib.import_module(f'{COPY}_access')
+    assert Path(read_view.__file__).resolve() == scripts / ('et_page_view.py' if COPY == 'et' else 'wps_read_view.py')
+    assert Path(access.__file__).resolve() == scripts / f'{COPY}_access.py'
 
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, default=str, allow_nan=False, separators=(',', ':'))
@@ -39,7 +40,7 @@ class BudgetOracleTests(unittest.TestCase):
     def check_oracle(self):
         source = self.inputs()
         def invoke(budget, cursor=None):
-            return wps_read_view.project(source, b'input bytes', {}, page_size=100, max_chars=budget, cursor=cursor)
+            return read_view.project(source, b'input bytes', {}, page_size=100, max_chars=budget, cursor=cursor)
         whole = invoke(2000000)
         all_items = whole['items']
         binding = hashlib.sha256(canonical(whole['scope']).encode()).hexdigest()
@@ -72,7 +73,7 @@ class BudgetOracleTests(unittest.TestCase):
                     expected = value
             with self.subTest(budget=budget):
                 if expected is None:
-                    with self.assertRaises((ValueError, wps_access.ParseError)):
+                    with self.assertRaises((ValueError, access.ParseError)):
                         invoke(budget)
                 else:
                     actual = invoke(budget)
@@ -87,7 +88,7 @@ class BudgetOracleTests(unittest.TestCase):
     def test_legacy_and_future_cursor_revisions_are_refused(self):
         source = self.inputs()
         def invoke(cursor=None):
-            return wps_read_view.project(source, b'input bytes', {}, page_size=1, cursor=cursor)
+            return read_view.project(source, b'input bytes', {}, page_size=1, cursor=cursor)
         first = invoke()
         token = json.loads(base64.urlsafe_b64decode(first['next_cursor']))
         for change in ('remove', 'future', 'float', 'bool'):
@@ -101,7 +102,7 @@ class BudgetOracleTests(unittest.TestCase):
             else:
                 altered['revision'] = True
             cursor = base64.urlsafe_b64encode(canonical(altered).encode()).decode()
-            with self.subTest(change=change), self.assertRaises((ValueError, wps_access.ParseError)):
+            with self.subTest(change=change), self.assertRaises((ValueError, access.ParseError)):
                 invoke(cursor)
         self.assertEqual(invoke(first['next_cursor'])['start'], 1)
 
@@ -216,8 +217,8 @@ class BudgetOracleTests(unittest.TestCase):
 
     def test_wps_summary_does_not_sort_and_keeps_diagnostics(self):
         source = self.inputs()
-        with patch.object(wps_read_view, 'position', side_effect=AssertionError('Summary sorted cell coordinates')):
-            summary = wps_read_view.project(source, b'input bytes', {}, summary=True)
+        with patch.object(read_view, 'position', side_effect=AssertionError('Summary sorted cell coordinates')):
+            summary = read_view.project(source, b'input bytes', {}, summary=True)
         self.assertEqual(summary['total_items'], 20)
         self.assertEqual(summary['issues'], source['issues'])
         self.assertEqual(summary['status'], 'partial')
@@ -228,7 +229,7 @@ class BudgetOracleTests(unittest.TestCase):
         cursor = None
         parts = []
         while True:
-            result = wps_read_view.project(source, b'text bytes', {}, cursor=cursor, page_size=100, max_chars=1200)
+            result = read_view.project(source, b'text bytes', {}, cursor=cursor, page_size=100, max_chars=1200)
             self.assertLessEqual(len(canonical(result)) + 1, 1200)
             self.assertEqual(result['issues'], source['issues'])
             parts.append(result['text'])

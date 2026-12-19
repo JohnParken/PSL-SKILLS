@@ -125,7 +125,7 @@ class NumberFormats:
 
 def read_style_sheet(package, part, namespace, budget, report, reader=None):
     """Read a saved styles part; every fault becomes an issue, never a read abort."""
-    from wps_ooxml import (MAX_FORMATS, fromstring, read_part, is_security_error,
+    from et_ooxml import (MAX_FORMATS, fromstring, read_part, is_security_error,
                            iter_main_children, split_tag)
     reader = read_part if reader is None else reader
     tag = lambda name: '{' + namespace + '}' + name

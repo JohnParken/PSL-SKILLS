@@ -17,9 +17,12 @@ from pathlib import Path
 import struct
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Isolated commands need their siblings. Imports must preserve the caller’s provider order.
+SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if __name__ == '__main__' or SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
 from et_value_integrity import ValueGaps
-from wps_cfb import MAX_STREAM_BYTES, COMPATIBILITY_MODES
+from et_cfb import MAX_STREAM_BYTES, COMPATIBILITY_MODES
 from wps_biff8_charts import CHART_POLICIES
 from wps_biff8_globals import (COMMON_END, PALETTE_COLOR_COUNT,
                                SHEET_TYPE_NAMES, SUPPORTED_BIFF8_CODE_PAGES,
@@ -459,7 +462,7 @@ def parse_stream(data, *, compatibility=None, chart_policy=None,
         raise
 
 
-from wps_access import (DEFAULT_FILE_COMPATIBILITY, ParseError, load_compound,
+from et_access import (DEFAULT_FILE_COMPATIBILITY, ParseError, load_compound,
                         read_input)
 
 
@@ -499,7 +502,7 @@ def read_file(path, *, compatibility=DEFAULT_FILE_COMPATIBILITY,
                             compatibility=compatibility,
                             chart_policy=chart_policy,
                             salvage_unknown_metadata=salvage_unknown_metadata)
-    from wps_diagnostics import summarize
+    from et_diagnostics import summarize
     return summarize(normalize_result(result))
 
 
@@ -624,12 +627,12 @@ def main():
         elif args.sheet is not None or args.cell_range is not None or \
                 args.header_formulas != 'reject':
             raise ValueError('Header options require explicit header-rows')
-        from wps_result import encode_result
+        from et_result import encode_result
         encoded = encode_result(result)
         print(encoded)
         return 3 if result.get('status') == 'partial' else 0
     except (ValueError, OSError, struct.error, OverflowError) as exc:
-        from wps_access import diagnostic_context
+        from et_access import diagnostic_context
         error_status = getattr(exc, 'status', 'io_error'
                                if isinstance(exc, OSError)
                                else 'invalid_or_unsupported')

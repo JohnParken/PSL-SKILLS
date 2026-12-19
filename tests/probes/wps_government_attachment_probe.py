@@ -196,7 +196,7 @@ def inspect(item, read_bytes):
                 sys.path.insert(0, str(Path(__file__).resolve().parent))
                 from wps_public_story_oracle import independently_decode_main
                 independent = independently_decode_main(
-                    data, Path(__file__).resolve().parents[1] / 'skills' / 'wps' / 'scripts')
+                    data, Path(__file__).resolve().parents[2] / 'skills' / 'wps' / 'scripts')
                 text_match = hashlib.sha256(body.encode('utf-8')).hexdigest() == independent['text_sha256']
                 paragraphs = doc.get('paragraphs', [])
                 paragraph_hash = hashlib.sha256(json.dumps(
@@ -221,7 +221,7 @@ def inspect(item, read_bytes):
 
 
 def main():
-    scripts_dir = Path(__file__).resolve().parents[1] / 'skills' / 'wps' / 'scripts'
+    scripts_dir = Path(__file__).resolve().parents[2] / 'skills' / 'wps' / 'scripts'
     sys.path.insert(0, str(scripts_dir))
     from read_wps import read_bytes
     findings = [inspect(item, read_bytes) for item in SAMPLES]

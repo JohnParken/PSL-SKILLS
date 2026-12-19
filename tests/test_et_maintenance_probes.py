@@ -46,7 +46,7 @@ class EtMaintenanceProbeTests(unittest.TestCase):
             from unittest.mock import patch
             root = Path(sys.argv[1])
             patch('urllib.request.urlopen', side_effect=AssertionError('Network forbidden')).start()
-            module = runpy.run_path(str(root / 'tests' / sys.argv[2]))
+            module = runpy.run_path(str(root / 'tests' / 'probes' / sys.argv[2]))
             data = sys.stdin.buffer.read()
         """
         result = subprocess.run(

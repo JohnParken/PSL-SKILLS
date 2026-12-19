@@ -12,7 +12,7 @@ import json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from wps_biff8 import read_file
-from read_wps import read_bytes, ParseError
+from read_et import read_bytes, ParseError
 
 
 def check_fixed_values(result, expectation):

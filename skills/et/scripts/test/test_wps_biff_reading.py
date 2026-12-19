@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from read_wps import read_bytes
+from read_et import read_bytes
 from test_wps_biff8 import cell, formula, rec, workbook
 from test_wps_cfb import synthetic_cfb
 from wps_biff8 import EncryptedError, Reader, ResourceLimitError, parse_stream

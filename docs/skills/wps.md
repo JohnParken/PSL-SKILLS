@@ -2,7 +2,7 @@
 
 计算结果用于自动填报前，须核对 `safe_for_automatic_handoff` 和 `review_required`。有待复核项时暂停自动填报，修正数据后重算。
 
-> 当前 Skill 版本为 `20261217.2006.2301`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
+> 当前 Skill 版本为 `20261219.0630.5479`。历史源码参考基线为 [9fcf9fc](https://github.com/JohnParken/PSL-SKILLS/tree/9fcf9fca339dd0f6491f7e64e4777f9dc57e61a7)。运行约束见 [SKILL.md](../../skills/wps/SKILL.md)，指定版本 WPS Office 12.1.0.26899 的生产者身份和客户端显示仍待验收。
 
 
 同文档原样复制使用 batch 的 `copy_cell`。例如 `{"operation":"copy_cell","source":{"table_index":0,"row":1,"col":2},"target":{"table_index":0,"row":1,"col":3},"expected_text":"待同步"}`。来源、目标也可直接传各自完整的 `edit_target`。目标原值必填，可放在外层或目标内，两处都有时均须匹配。来源可带原值核对。按编辑前原文快照复制文字，目标保留自身样式处理规则。仅限已确认网格的无合并 RTF 正文表格。禁止自复制、空白来源、重复目标及额外传入 `text`。要保留来源时勿将其列为另一项修改目标。

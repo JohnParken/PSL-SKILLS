@@ -13,11 +13,11 @@ from et_table_data import bounds as table_bounds, extract_table, source_context,
 from wps_biff8_headers import address
 from wps_biff8_records import simple_numeric_formula
 from wps_biff8_values import number, rk_value
-from wps_cfb import SIGNATURE
+from et_cfb import SIGNATURE
 from read_et import read_bytes
 from tabular_compute_query import prepare_frame, require
 from tabular_compute_result import main as run_compute, snapshot
-from wps_access import MAX_FILE_BYTES
+from et_access import MAX_FILE_BYTES
 from wps_ooxml_lxml import RECOVERY, optional_etree
 
 
@@ -318,7 +318,7 @@ def _binary_source(data, digest, spec, bounds):
 def stream_source(spec, bounds, *, probe=None):
     """Require the ET reader's own ZIP preflight and workbook content checks."""
     from tabular_package import worksheet_stream
-    from wps_ooxml import fromstring
+    from et_ooxml import fromstring
     from wps_ooxml_sheet import checked_package_kind, preflight_spreadsheet
     book = spec.get('_book')
     data, digest = book.snapshot(snapshot, spec, MAX_FILE_BYTES) if book else snapshot(spec['file'], limit=MAX_FILE_BYTES)

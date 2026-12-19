@@ -19,7 +19,7 @@ import zlib
 from xml.parsers import expat
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from read_wps import read
+from read_et import read
 
 T = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 S = 'http://purl.oclc.org/ooxml/spreadsheetml/main'
@@ -358,7 +358,7 @@ class SheetTests(unittest.TestCase):
 
     def test_corrupt_compression_is_structured_failure(self):
         from wps_ooxml_sheet import read_bytes
-        from read_wps import read_bytes as unified
+        from read_et import read_bytes as unified
         raw = package()
         with patch('wps_ooxml_sheet.read_part', side_effect=zlib.error('invalid compressed data')):
             value = read_bytes(raw)

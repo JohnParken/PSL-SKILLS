@@ -9,7 +9,7 @@ import re
 from et_content import cell_bounds
 from et_value_integrity import check_selection
 from wps_biff8_headers import address
-from wps_read_view import encoded, fail, position, validate_bytes
+from et_page_view import encoded, fail, position, validate_bytes
 
 from tabular_context import context_records
 

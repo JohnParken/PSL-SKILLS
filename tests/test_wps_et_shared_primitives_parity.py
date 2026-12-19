@@ -30,6 +30,8 @@ _INTENTIONAL_HIGHER_CAPS = (
 
 def _load_isolated_module(skill: str, module_name: str):
     scripts_dir = ROOT / 'skills' / skill / 'scripts'
+    if skill == 'et':
+        module_name = 'et_' + module_name.removeprefix('wps_')
     path = scripts_dir / f'{module_name}.py'
     unique_name = f'_parity_{skill}_{module_name}'
     spec = importlib.util.spec_from_file_location(unique_name, path)

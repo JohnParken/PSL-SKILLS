@@ -16,7 +16,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from test_wps_cfb import synthetic_cfb
 from test_wps_biff8 import workbook,rec
-from wps_cfb import CompoundFile,LEGACY_EXCEL_CLSID
+from et_cfb import CompoundFile,LEGACY_EXCEL_CLSID
 from wps_biff8 import parse_stream,read_file,LEGACY_GLOBAL_METADATA,LEGACY_SHEET_METADATA
 
 MODE='legacy_excel_clsid'
@@ -71,7 +71,7 @@ class LegacyCompatibilityTests(unittest.TestCase):
         report=CompoundFile(bytes(data)).report()
         self.assertIn('cfb_nonzero_reserved_header',
                       [item['code'] for item in report['issues']])
-        with patch('wps_cfb.MAX_STREAM_BYTES',4):
+        with patch('et_cfb.MAX_STREAM_BYTES',4):
             try:
                 report=CompoundFile(original).report()
             except ValueError:

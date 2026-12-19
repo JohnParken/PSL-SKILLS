@@ -26,7 +26,7 @@ from test_wps_biff8 import workbook, rec, cell, formula, special
 from test_wps_biff8_salvage import values
 from test_wps_cfb import synthetic_cfb
 from test_wps_ooxml_sheet import package, T
-from wps_access import ParseError
+from et_access import ParseError
 from verify_et_analysis import verify_bytes
 
 

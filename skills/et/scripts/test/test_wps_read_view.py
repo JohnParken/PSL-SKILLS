@@ -10,9 +10,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from read_wps import read_bytes
-from wps_access import ParseError
-from wps_read_view import project, encoded
+from read_et import read_bytes
+from et_access import ParseError
+from et_page_view import project, encoded
 from test_wps_cfb import synthetic_cfb
 from test_wps_biff8 import workbook
 

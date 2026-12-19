@@ -154,11 +154,11 @@ class PrecheckTests(unittest.TestCase):
         expected = {
             ('tests/test_read_view_budget.py',): ['et/scripts/test', 'et/scripts'],
             ('tests/test_et_xlsx_workflow_handoff.py',): ['et/scripts/test', 'et/scripts', 'tll-xlsx/scripts'],
-            ('tests/wps_read_quality_profile.py', 'tests/benchmark_read_view_cost.py', 'tests/test_read_view_budget.py'):
+            ('tests/probes/wps_read_quality_profile.py', 'tests/benchmark_read_view_cost.py', 'tests/test_read_view_budget.py'):
                 ['wps/scripts/test', 'wps/scripts'],
             ('tests/benchmark_large_workbooks.py',): ['tll-xlsx/scripts'],
         }
-        files = ['tests/wps_read_quality_profile.py', 'tests/benchmark_large_workbooks.py',
+        files = ['tests/probes/wps_read_quality_profile.py', 'tests/benchmark_large_workbooks.py',
                  'tests/test_et_xlsx_workflow_handoff.py', 'tests/benchmark_read_view_cost.py',
                  'tests/test_read_view_budget.py']
         probe = {'status': 'passed', 'stdout': 'pylint fixture'}
@@ -177,7 +177,8 @@ class PrecheckTests(unittest.TestCase):
         self.assertEqual(set(observed), set(expected))
         for group_files, providers in expected.items():
             self.assertEqual(observed[group_files], [str(ROOT / 'skills' / path) for path in providers]
-                             + [str(ROOT / 'tests'), str(ROOT / 'tools')])
+                             + [str(ROOT / 'tests'), str(ROOT / 'tools')]
+                             + ([str(ROOT / 'tests/probes')] if any(f.startswith('tests/probes/') for f in group_files) else []))
 
     def test_lint_deduplicates_provider_diagnostics(self):
         """Keep both runs and distinct messages, counting shared findings only once."""
@@ -201,7 +202,7 @@ class PrecheckTests(unittest.TestCase):
             (root / 'skills').mkdir(parents=True)
             (root / 'skills/wps').symlink_to(directory, target_is_directory=True)
             with patch.object(PRECHECK, 'run_command', return_value={'status': 'passed'}), self.assertRaisesRegex(ValueError, 'Linked'):
-                PRECHECK.lint_files(root, ['tests/wps_read_quality_profile.py'])
+                PRECHECK.lint_files(root, ['tests/probes/wps_read_quality_profile.py'])
 
     def test_lint_missing_is_incomplete_but_broken_probe_fails(self):
         missing = {'status': 'failed', 'exit_code': 1, 'stderr': 'No module named pylint'}

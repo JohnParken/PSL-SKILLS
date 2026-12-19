@@ -14,9 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(SCRIPTS))
 from test_wps_biff8 import workbook
 from test_wps_cfb import synthetic_cfb
-from wps_result import (MAX_JSON_OUTPUT_BYTES, compact_result, encode_result,
+from et_result import (MAX_JSON_OUTPUT_BYTES, compact_result, encode_result,
                         write_result_file)
-from wps_access import ParseError
+from et_access import ParseError
 
 
 class TolerantOutputTests(unittest.TestCase):

@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from et_table_analysis import analyze
 from et_table_preview import preview
 from read_et import read_bytes
-from wps_access import read_input
+from et_access import read_input
 
 SAMPLES = {
     '1124b720ad792c52cf5a5e39cd99bbebd512b200523070dd3fd035ea37af427b': {

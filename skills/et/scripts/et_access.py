@@ -2,7 +2,7 @@
 import os
 import stat
 import struct
-from wps_cfb import (CompoundFile, MAX_FILE_BYTES, SIGNATURE,
+from et_cfb import (CompoundFile, MAX_FILE_BYTES, SIGNATURE,
                      LEGACY_EXCEL_CLSID, LEGACY_WORD_CLSID)
 
 DEFAULT_FILE_COMPATIBILITY = 'data'

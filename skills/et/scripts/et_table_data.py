@@ -7,7 +7,7 @@ import re
 from types import SimpleNamespace
 
 from et_value_integrity import check_selection
-from wps_access import ParseError
+from et_access import ParseError
 from wps_biff8_headers import address, column_name, reconstruct
 
 MAX_TABLE_CELLS = 200000

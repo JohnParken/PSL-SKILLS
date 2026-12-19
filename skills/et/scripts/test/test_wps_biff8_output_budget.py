@@ -15,7 +15,7 @@ from test_wps_ooxml_sheet import (R, STYLES_TYPE, T, build_package, package,
                                   text_parts_of)
 from read_et import read_bytes
 from wps_biff8 import parse_stream
-from wps_result import compact_result
+from et_result import compact_result
 
 
 def custom_workbook(values, fmt):

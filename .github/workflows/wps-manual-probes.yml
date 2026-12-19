@@ -1,0 +1,162 @@
+name: WPS and ET manual probes
+run-name: WPS / ET · ${{ inputs.probe }}
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: Select one maintenance probe
+        required: true
+        type: choice
+        default: read-quality-profile
+        options:
+          - abc-official-probe
+          - biff8-builtin-real
+          - biff8-gov-et
+          - biff8-government-et
+          - boc-ccb-icbc
+          - government-probe
+          - read-quality-profile
+          - real-failure-diagnostics
+          - real-resource-profile
+permissions:
+  contents: read
+jobs:
+  abc-official-doc-probe:
+    if: inputs.probe == 'abc-official-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: WPS Skill read-only self-check
+        run: |
+          python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Fetch bounded ABC official DOC and PDF, inspect actual signatures
+        run: |
+          python -I -S -B tests/probes/wps_abc_official_probe.py
+
+  official-name-attachments:
+    if: inputs.probe == 'biff8-builtin-real'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Offline Skill environment check
+        run: |
+          python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Independent bounded public ET Name record observations
+        run: |
+          python -I -S -B tests/probes/wps_biff8_builtin_real_source_discovery.py
+
+  government-et:
+    if: inputs.probe == 'biff8-gov-et'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: WPS environment precheck
+        run: |
+          python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Inspect exact official ET attachments and real CodePage records
+        run: |
+          python -I -S -B tests/probes/wps_biff8_gov_et_discovery.py
+
+  official-et-probe:
+    if: inputs.probe == 'biff8-government-et'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install ET runtime requirements
+        run: python -I -B -m pip install -r skills/et/requirements.txt
+      - name: ET offline environment check
+        run: |
+          python -I -B skills/et/scripts/read_et.py --check
+      - name: Bounded direct government ET sample comparison
+        run: |
+          python -I -S -B tests/probes/wps_biff8_salvage_government_probe.py
+
+  bank-public-doc-probe:
+    if: inputs.probe == 'boc-ccb-icbc'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: WPS Skill environment check
+        run: |
+          python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Bounded direct BOC CCB ICBC office attachment probe
+        run: |
+          python -I -S -B tests/probes/wps_boc_ccb_icbc_probe.py
+
+  inventory:
+    if: inputs.probe == 'government-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: WPS Skill environment check
+        run: |
+          python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Bounded official attachment download and content-identified read
+        run: |
+          python -I -S -B tests/probes/wps_government_attachment_probe.py
+
+  bounded-profile:
+    if: inputs.probe == 'read-quality-profile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Environment self-check
+        run: python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Synthetic bounded peak-memory and latency observation
+        run: python -I -S -B tests/probes/wps_read_quality_profile.py
+
+  real-failure:
+    if: inputs.probe == 'real-failure-diagnostics'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate WPS reader environment
+        run: python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Inspect pinned public failed sample bytes without printing contents
+        run: python -I -S -B tests/probes/wps_real_failure_deep_probe.py
+
+  real-resource:
+    if: inputs.probe == 'real-resource-profile'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Reader environment self-check
+        run: python -I -S -B skills/wps/scripts/read_wps.py --check
+      - name: Pinned government and public-bank files, no raw text output
+        run: python -I -S -B tests/probes/wps_real_resource_profile.py

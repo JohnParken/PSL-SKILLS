@@ -2,8 +2,8 @@
 from copy import deepcopy
 import re
 from et_content import cell_bounds
-from wps_access import ParseError
-from wps_read_view import encoded, project as shared_project
+from et_access import ParseError
+from et_page_view import encoded, project as shared_project
 
 
 def _attach_summary_bounds(view, summary_meta, view_options, result):

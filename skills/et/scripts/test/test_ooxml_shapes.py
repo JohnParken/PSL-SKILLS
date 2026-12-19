@@ -13,7 +13,7 @@ from et_ooxml_charts import ChartContent
 from read_et import read_bytes
 from test_et_visible_content import CHART
 from test_wps_ooxml_sheet import P, R, package
-from wps_ooxml import IssueLog, XmlBudget, fromstring, relationships
+from et_ooxml import IssueLog, XmlBudget, fromstring, relationships
 
 D = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing'
 A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
@@ -187,7 +187,7 @@ class OoxmlShapeTextTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             worksheet = fromstring(archive.read('xl/worksheets/sheet1.xml'))
             with patch('et_ooxml_charts.read_part', wraps=__import__(
-                    'wps_ooxml', fromlist=['read_part']).read_part) as read_member:
+                    'et_ooxml', fromlist=['read_part']).read_part) as read_member:
                 reader = ChartContent(archive, XmlBudget(), IssueLog(), set())
                 sheet_relations = relationships(
                     archive, 'xl/worksheets/sheet1.xml', reader.budget,
