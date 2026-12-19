@@ -420,6 +420,23 @@ def _add_formula_columns(cells, rows, labels, items, sheet_cells=None):
     return formulas
 
 
+def _sum_cell(rows, col, value):
+    """Carry only a uniform, plain decimal mask from the detail column."""
+    result = {'type': 'number', 'value': value}
+    masks = set()
+    for row in rows.values():
+        if _value(row, col) is None:
+            continue
+        cell = row[col]
+        mask = cell.get('numeric_interpretation', {}).get('format_code') or cell.get('custom_format_raw')
+        if mask not in ('0', '0.00', '#,##0', '#,##0.00'):
+            return result
+        masks.add(mask)
+    if len(masks) == 1:
+        result['custom_format_raw'] = masks.pop()
+    return result
+
+
 def _add_totals(cells, rows, labels, fields):
     if (not isinstance(fields, list) or not fields
             or any(not isinstance(field, str) for field in fields)
@@ -440,7 +457,7 @@ def _add_totals(cells, rows, labels, fields):
             total_value = sum(numbers, Decimal(0))
         ref = column_name(col) + str(footer)
         formula = f'SUM({column_name(col)}2:{column_name(col)}{max(rows)})'
-        cells[ref] = {'type': 'number', 'value': total_value}
+        cells[ref] = _sum_cell(rows, col, total_value)
         formula_map[ref] = formula
     return formula_map
 
@@ -516,7 +533,7 @@ def _add_configured_totals(cells, rows, labels, item):
         if col == first_col:
             raise ValueError('Totals fields cannot replace the row label column')
         ref = column_name(col) + str(footer)
-        cells[ref] = {'type': 'number', 'value': value}
+        cells[ref] = _sum_cell(rows, col, value) if op == 'sum' else {'type': 'number', 'value': value}
         formula_map[ref] = expression
     return formula_map
 

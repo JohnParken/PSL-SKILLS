@@ -26,6 +26,7 @@ import xlsx_wps_result as wps_result
 SCHEMA = 'table_workflow_plan_v1'
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
+ET_SOURCE_SUFFIXES = ('.et', '.ett', '.xls')
 MAX_WRITES = 10000
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 ARCHIVE_RECEIPT_FIELDS = (

@@ -620,8 +620,10 @@ def compute(query, load, *, audit=None, inspect_rows=None):
             'Declare 1..16 sources and an existing fact source')
     related = query.get('lookups', [])
     bucket_specs = query.get('date_buckets', [])
-    require(isinstance(related, list) and len(related) <= 16 and isinstance(bucket_specs, list) and len(bucket_specs) <= 16,
-            'Too many lookups or date buckets')
+    require(isinstance(related, list), 'lookups must be an array')
+    require(isinstance(bucket_specs, list), 'date_buckets must be an array of objects with column, unit and as')
+    require(len(related) <= 16, 'Too many lookups (maximum 16)')
+    require(len(bucket_specs) <= 16, 'Too many date buckets (maximum 16)')
     diagnostics, frames, positions = {}, {}, 0
     for alias, spec in sources.items():
         read_source_spec(spec)

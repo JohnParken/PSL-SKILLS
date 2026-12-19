@@ -132,7 +132,8 @@ class Expression:
 class Checks:
     """Never substitute a saved cache for a failed dependency."""
 
-    def __init__(self, cells):
+    def __init__(self, cells, sum_bounds=None):
+        self.sum_bounds = sum_bounds
         self.cells = cells
         self.active = set()
         self.checked = {}
@@ -158,6 +159,13 @@ class Checks:
             refs.append(key)
             item = self.cells.get(key)
             problem = key
+            # Sparse OOXML omits empty positions. Only a fully scanned window proves absence.
+            if function == 'SUM' and self.sum_bounds and item is None:
+                top, left, bottom, right = self.sum_bounds
+                _, col, row = _parse_cell(key)
+                if top <= row <= bottom and left <= col <= right:
+                    problem = None
+                    return Decimal(0)
             _guard(item and not _uncertain(item), 'unknown_operand')
             if 'formula' in item:
                 outcome = self.check(key)
@@ -167,6 +175,8 @@ class Checks:
                 _guard(depth <= 32, 'dependency_depth')
                 missing_upstream |= outcome['level'] != 'L1'
                 value = Decimal(outcome['calculated_value'])
+            elif function == 'SUM' and self.sum_bounds and item.get('type') == 'blank' and item['value'] is None:
+                value = Decimal(0)
             elif item.get('type') in ('number', 'n'):
                 value = _number(item.get('value'))
             else:
@@ -216,9 +226,9 @@ def _uncertain(cell):
             or cell.get('gap') or formula.get('truncated') or formula.get('flags_raw', 0) & 8)
 
 
-def annotate(cells):
+def annotate(cells, sum_bounds=None):
     """Preserve compact check compatibility and attach detailed evidence only to formulas."""
-    checks = Checks(cells)
+    checks = Checks(cells, sum_bounds)
     for ref, cell in cells.items():
         formula = cell.get('formula')
         if not isinstance(formula, dict):
@@ -231,6 +241,12 @@ def annotate(cells):
             method = 'direct_decimal' if report['depth'] == 1 else 'dependency_decimal'
             formula['check'] = dict(status=status, calculated=report['calculated_value'], method=method)
     return checks.checked
+
+
+def _window_checks(cells, bounds, evidence):
+    complete = (evidence.get('source_status') != 'partial' and not evidence.get('xml_isolation')
+                and evidence.get('input_mode') != 'bounded_biff_index')
+    return annotate(cells, bounds if complete else None)
 
 
 def _grid(rows, bounds):
@@ -258,7 +274,7 @@ def check_rows(iterator, bounds, spec, evidence):
     _guard((bottom-top+1)*(right-left+1) <= 200000, 'Formula verification exceeds 200000 positions')
     rows = list(iterator)
     cells = _grid(rows, bounds)
-    reports = annotate(cells)
+    reports = _window_checks(cells, bounds, evidence)
     counts = Counter(item['level'] for item in reports.values())
     counts['L0'] = sum(not cell.get('formula') and not cell.get('gap') and cell.get('value') is not None for cell in cells.values())
     evidence['_formula_upstream'] = {key: report['upstream'] for key, report in reports.items() if 'upstream' in report}
@@ -345,7 +361,7 @@ def trust_page(args, stream_source):
     with stream_source(spec, bounds) as (iterator, meta):
         with closing(iterator):
             cells = _grid(iterator, bounds)
-    checks = annotate(cells)
+    checks = _window_checks(cells, bounds, meta)
     counts = Counter()
     items = []
     total = 0

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tabular_result_input import diagnostic_name
 from xlsx_workflow_quality import period_coverage
-from xlsx_workflow_runtime import MAX_WRITES, WorkflowError, fields, require, require_readable_region, text_field
+from xlsx_workflow_runtime import ET_SOURCE_SUFFIXES, MAX_WRITES, WorkflowError, fields, require, require_readable_region, text_field
 
 
 def require_worksheet(book, sheet, field, *, target=False):
@@ -60,7 +60,7 @@ def source_table(self, name, spec):
     require(type(spec.get('accept_partial', False)) is bool, 'accept_partial must be boolean')
     if spec.get('et_transfer') is True and hasattr(self.api, 'load_et_selection'):
         path = spec['path']
-        require(Path(path).suffix.lower() in ('.et', '.ett') and Path(path).name == path, 'Expected a bare ET/ETT source')
+        require(Path(path).suffix.lower() in ET_SOURCE_SUFFIXES and Path(path).name == path, 'Expected a bare ET/ETT/XLS source')
         raw, digest = self.source_snapshot(spec)
         request = {'sheet': spec['sheet'], 'range': spec['range']}
         if name in self.sum_fields:

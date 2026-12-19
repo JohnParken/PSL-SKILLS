@@ -15,6 +15,7 @@ from xlsx_workflow_sources import (combine_sources, columns_for, exclusions, req
 from xlsx_workflow_runtime import (
     ARCHIVE_DIAGNOSTIC_FIELD,
     ARCHIVE_RECEIPT_FIELDS,
+    ET_SOURCE_SUFFIXES,
     MAX_REPORT_BYTES,
     MAX_WRITES,
     SCHEMA,
@@ -78,11 +79,11 @@ class Workflow:
         direct = spec.get('et_transfer', False)
         require(type(direct) is bool, 'et_transfer must be boolean')
         if direct:
-            require(Path(path).suffix.lower() in ('.et', '.ett') and Path(path).name == path, 'Expected a bare ET/ETT source')
+            require(Path(path).suffix.lower() in ET_SOURCE_SUFFIXES and Path(path).name == path, 'Expected a bare ET/ETT/XLS source')
         if path not in self.books:
             loader = self.api.load_et if direct else self.api.load
             self.books[path] = self.parse_source(path, raw, loader)
-        elif Path(path).suffix.lower() in ('.et', '.ett'):
+        elif Path(path).suffix.lower() in ET_SOURCE_SUFFIXES:
             require(direct, 'All references to this ET original need et_transfer=true')
         return self.books[path]
 
@@ -91,7 +92,7 @@ class Workflow:
         try:
             return loader(path, raw)
         except Exception as exc:
-            next_action = ('Use et_cli.py run with --profile full to export read-only JSON' if Path(path).suffix.lower() in ('.et', '.ett')
+            next_action = ('Use et_cli.py run with --profile full to export read-only JSON' if Path(path).suffix.lower() in ET_SOURCE_SUFFIXES
                            else 'Check the source with its read-only reader')
             raise WorkflowError(
                 'Source parsing failed. Stop publication. ' + next_action,

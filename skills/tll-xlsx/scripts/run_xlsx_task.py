@@ -651,7 +651,7 @@ def main():
     parser.add_argument('--pivot-result', action='store_true')
     parser.add_argument('--metric-scale', nargs=2, action='append', metavar=('METRIC', 'FACTOR'))
     mode.add_argument('--et-plan', metavar='SOURCE', help='Read an ET export plan from stdin')
-    parser.add_argument('--expected-sha256', help='Optional SHA-256 of the original ET/ETT file')
+    parser.add_argument('--expected-sha256', help='Optional SHA-256 of the original ET/ETT/XLS file')
     parser.add_argument('--accept-metadata-partial', action='store_true', help='Accept ET metadata gaps only with complete cell coverage')
     parser.add_argument('--use-cached-values', action='store_true', help='Allow unverified saved formula values from ET')
     delivery_mode = parser.add_mutually_exclusive_group()
@@ -704,7 +704,10 @@ def main():
                 result['next_action'] = ('Only deliver as-is if an empty template was requested. For ET rows use --from-et-edit SOURCE.et '
                                          '--continue-edit FILE SHA256 with mode=fill_rows. Verify source, latest receipt and final row count.')
     strict = not args.legacy_exit
-    if code == 0 and strict and not result['delivery_complete']:
+    accepted_workflow = (code == 3 and result.get('schema_version') == 'table_workflow_receipt_v1'
+                         and result.get('accepted_metadata_only') is True and result['business_complete']
+                         and result.get('cleanup_complete') is True and not result.get('archive_verified'))
+    if (code == 0 or accepted_workflow) and strict and not result['delivery_complete']:
         code = 4
     if not verbose and isinstance(result, dict):
         if result.get('issues'):

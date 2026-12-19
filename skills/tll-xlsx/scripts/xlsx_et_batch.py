@@ -16,7 +16,7 @@ from xlsx_et_plan import project
 from xlsx_et_selection import plan_selection
 from xlsx_provider import resolve_et
 from xlsx_content_guard import ContentError
-from xlsx_workflow_runtime import snapshot
+from xlsx_workflow_runtime import ET_SOURCE_SUFFIXES, snapshot
 from xlsx_wps_result import MAX_RESULT_BYTES, load_result_bytes
 
 
@@ -96,8 +96,8 @@ def _recheck_exclusions(source, sheet, filters):
 
 
 def _source_path(filename):
-    if Path(filename).name != filename or not filename.lower().endswith(('.et', '.ett')):
-        raise ValueError('Use a task-root ET or ETT filename')
+    if Path(filename).name != filename or Path(filename).suffix.lower() not in ET_SOURCE_SUFFIXES:
+        raise ValueError('Use a task-root ET, ETT or XLS filename')
     return validate_input_path(Path(filename))
 
 

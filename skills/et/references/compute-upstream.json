@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "source_skill_version": "20261219.0608.2234",
+  "source_skill_version": "20261219.1222.4390",
   "license": "Calculation source and copies share the repository source terms. No separate license is declared for these new internal modules. The copied cleanup runtime retains its existing source terms.",
   "files": {
     "tabular_compute.py": {
       "source": "skills/tll-xlsx/scripts/tabular_compute.py",
-      "sha256": "75f5800f6d41720c0af256a68d5ba840153531c4abd158bf0bb12f487b793686"
+      "sha256": "5b04922c0a80e08901c40157b407b9f3eba439bd42b9ed6221a4c98f93c42a2a"
     },
     "tabular_compute_query.py": {
       "source": "skills/tll-xlsx/scripts/tabular_compute_query.py",
@@ -29,7 +29,7 @@
     },
     "tabular_stream.py": {
       "source": "skills/tll-xlsx/scripts/tabular_stream.py",
-      "sha256": "8045aea3f83b076cbe965ecc5da3213eca5d9489381da8e7a744f63b3e8649a2"
+      "sha256": "dd2c04ad5b8d3c1ade1bb9ff138594f2ed759d7a1684c99f0425fea0c8fc7f02"
     },
     "tabular_package.py": {
       "source": "skills/tll-xlsx/scripts/tabular_package.py",
@@ -37,7 +37,7 @@
     },
     "tabular_sheet_rows.py": {
       "source": "skills/tll-xlsx/scripts/tabular_sheet_rows.py",
-      "sha256": "25a5cd89b47937dc1c4e3809283b71b218434251bf45bb40d92d6f66ed2a58a0"
+      "sha256": "90619a96fe07214eaec937608435b09ebe82a642968b80e0d3c4032dd63f805c"
     },
     "tabular_store.py": {
       "source": "skills/tll-xlsx/scripts/tabular_store.py",
@@ -69,7 +69,7 @@
     },
     "tabular_regions.py": {
       "source": "skills/tll-xlsx/scripts/tabular_regions.py",
-      "sha256": "25158c9dda16e5729c96a8d7ae4a51885eecf21df2eb277da83decffab582cc2"
+      "sha256": "021843cf3ce8ed7d262938f0ce8d13f550148c9fd93e0b7aab2522eca541d0aa"
     },
     "tabular_preview.py": {
       "source": "skills/tll-xlsx/scripts/tabular_preview.py",
@@ -101,7 +101,7 @@
     },
     "tabular_formula.py": {
       "source": "skills/tll-xlsx/scripts/tabular_formula.py",
-      "sha256": "a21102cf7087293c2e2185379841ce8edd33d849f7cab6dcab5a8cb4811837fd"
+      "sha256": "7714c32d6edc70efdd43bbbc30adb93acdd395faee8aef9b12d9dbd81aaf26af"
     },
     "tabular_xml_isolation.py": {
       "source": "skills/tll-xlsx/scripts/tabular_xml_isolation.py",

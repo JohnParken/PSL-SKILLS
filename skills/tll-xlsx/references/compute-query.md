@@ -25,6 +25,12 @@
 - 顶层 `"quality":{"business_key":["编号"],"required_fields":["金额"]}` 检查选中行填报情况，不自动去重。空值筛选用 `"where":{"column":"备注","op":"is_blank"}`。未知条件不参与匹配，报告 filter_unknown_rows。count 不指定列时按筛选后物理行计，包含空行。
 - 指标看 metric_integrity，选区缺口看 sources 下的 recovery_summary.gaps，区间依次为列、原因、首行、末行。仅展示前 16 段，完整判断使用所有缺口。源文件的局部异常可与当前指标完整并存。partial、未核实缓存不得用于正式交接。
 
+按更新日期分月汇总并计算环比。date_buckets 是数组，as 命名的月份列同时用于 group_by 和 period_change 的 period。缺上月时留空。
+
+```json
+{"schema_version":"tabular_compute_v1","sources":{"f":{"file":"明细.xlsx","sheet":"明细","range":"A1:B3","header_rows":1,"types":{"更新日期":"date"}}},"from":"f","date_buckets":[{"column":"更新日期","unit":"month","as":"更新月份"}],"group_by":["更新月份"],"aggregates":{"合计":{"op":"sum","column":"金额"}},"derived":{"环比":{"op":"period_change","metric":"合计","period":"更新月份","partition_by":[],"offset":1,"on_missing":"blank"}}}
+```
+
 ## 查询与结果核对
 
 选区首行作表头用 `"header_row_count":1`，指定工作表物理行用 `header_rows`，二选一。区域边界不明先探测。候选表头、分段和合计行须核实后再用。

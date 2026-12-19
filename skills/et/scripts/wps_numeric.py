@@ -221,6 +221,9 @@ def interpret_number(value, format_id, custom_format, date_system):
         if accounting is None:
             return unknown('complex_or_unsupported_accounting_format')
         return dict(result, **accounting)
+    alignment_omitted = fmt in ('0_ ', '0.00_ ')
+    if alignment_omitted:
+        fmt = fmt[:-2]
     match = FIXED.fullmatch(fmt)
     if not match or (match['dec'] and not 2 <= len(match['dec']) <= 13):
         return unknown('complex_or_unsupported_format')
@@ -243,7 +246,8 @@ def interpret_number(value, format_id, custom_format, date_system):
     kind='percentage' if match['percent'] else 'currency' if currency_symbol else 'number'
     return dict(result,status='interpreted',kind=kind,interpreted_value=str(interpreted),
                 display_text=currency_symbol+_optional_decimals(text, placeholders)+match['percent']+suffix,currency_symbol=currency_symbol or None,
-                multiplier=str(multiplier),scale_divisor=str(divisor),decimal_places=places,rounding='half_up',currency_code=None)
+                multiplier=str(multiplier),scale_divisor=str(divisor),decimal_places=places,rounding='half_up',currency_code=None,
+                **({'alignment_omitted': True, 'display_width_verified': False} if alignment_omitted else {}))
 
 
 def interpret_cell_number(value, format_id, custom_format, date_system, xf_raw_hex, *, styles=()):

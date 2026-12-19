@@ -1,5 +1,7 @@
 # tll-xlsx：固定 openpyxl 3.0.7 的独立 XLSX Skill
 
+配对安装时，兼容的旧版 XLS 可经 ET 直接复制、生成报表或回填 XLSX。完整扫描的 OOXML 选区内，公式核对允许 SUM 区间含空白格。并排预算表的分区建议仍需预览核实。合计列可沿用统一的常用数字格式。超出 15 位有效数字的统计原值默认写文本。
+
 使用文件、工作表、行和列定位原值。金额单位没有依据时保留未知，计量单位以实际明细列为准。参见[单位和坐标核对](../maintenance/et/unit-review-20261217.md)。
 
 统计筛选先确认原列类别，再指定指标。全局 where 的 `filter_check` 分别报告筛选前行数、各条件命中与未知行数、组合匹配结果。无匹配时保留 count 的零与金额的 null，暂停自动交接。相似词只供核对。分组笔数与金额应使用同一次 group_by 查询。详见[筛选和百例验收](../maintenance/et/filter-review-20261217.md)。
@@ -48,7 +50,7 @@ OOXML 读取兼容性更新。普通读取与 compute --preview 区分注音和�
 
 ET 与 XLSX 交接支持按键汇总、分区排名、关联维表和带单位的金额导出。ET 与原生 XLSX 使用同一指标质量判断。原生 compute 按表和选区核对地址、重复值、共享字符串及缓存，隔离未使用的工作表和附属对象，普通范围读取可退回仅恢复保存值的部分结果。支持显式中文金额、期间、编号转换、可见行、合并文本、汇总行策略和选区内有限重算。详见[业务统计与恢复](../../skills/tll-xlsx/references/compute-query.md)。原件编辑不使用恢复结果。共享计算先核对关联前后行数、分组成员数和求和指标，再执行排序与 Top N。XLSX 可消费完整 groups、keyed 及显式选择的透视矩阵。单键结果支持受控回填。详见[报表交接](../../skills/tll-xlsx/references/et-and-tabular.md)。
 
-本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261219.0608.2234`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
+本页记录唯一 XLSX Skill `tll-xlsx` 的源码、依赖和验收方式。Skill 版本 `20261219.1222.4390`。主入口为 [SKILL.md](../../skills/tll-xlsx/SKILL.md)，直接依赖见 [requirements.txt](../../skills/tll-xlsx/requirements.txt)，运行配置见 [xlsx_runtime_profile.py](../../skills/tll-xlsx/scripts/xlsx_runtime_profile.py)。
 
 本 Skill 的 `run_xlsx_task.py compute` 使用类型化谓词和日期序列边界。自检要求 `openpyxl==3.0.7`。类型转换失败时报告有界物理格址，显式授权的清洗按来源计数。参见 [查询契约](../../skills/tll-xlsx/references/compute-query.md)。
 

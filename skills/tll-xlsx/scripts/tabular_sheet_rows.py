@@ -464,6 +464,10 @@ class _WorksheetStream:
                 if code != '':
                     self.batch_evidence['formats'][row_number, column] = code
             value, reason = _decode_cell(cell, self.strings)
+            # An empty text record must not become a numeric blank in SUM verification.
+            if (self.batch_evidence and self.batch_evidence.get('strict') and not reason
+                    and value is None and cell['kind'] in ('str', 'inlineStr')):
+                value = ''
             if cell.get('inferred_coordinate') and not reason:
                 reason = 'inferred_coordinate'
             formula = cell["formula"]

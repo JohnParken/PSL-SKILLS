@@ -58,7 +58,7 @@ execute(command="\"<skill-root>/scripts/.venv/bin/python\" -I -B \"<skill-root>/
 ```
 
 - 对同表选区执行 `compute --trust 原件.xlsx --sheet 明细 --range A1:F2`。普通保存值只计数，公式和缺口按格列出。每页默认至多 24 项，按 next_arguments 替换 compute 之后的参数直至 null。续页校验原文件 SHA-256。报告只供核对，不能交接。usable_for_aggregation 表示无需恢复即可采用的公式证据。连续异常按列并成 intervals，至多展示 16 段，明细以分页为准。merge_examples 仅表示已存储的合并锚点和范围，不赋值。检查 confidence、upstream、references、reference_count，引用只示例前 8 个不同位置。区内公式所依赖的区外单元格视为未知。
-- 核对与严格统计使用相同的受限语法。支持十进制常量、同表 A1、括号、四则、SUM 多区间、ABS、MIN、MAX、AVERAGE、COUNT、COUNTA 和三种 ROUND 舍入。COUNT 排除明确文本和布尔引用，COUNTA 计入。缺格、空串、错误、除零、非精确除法、循环、外链、特殊组公式和未支持的语法均不猜测。不执行宏、公式字符串或外部程序。单式最多 1024 字符、256 词元，每个区间至多 256 格，依赖深度至多 32，每次核对最多 5 万个引用。结果是独立十进制证据，不能代替客户端重算。
+- 核对与严格统计使用相同的受限语法。支持十进制常量、同表 A1、括号、四则、SUM 多区间、ABS、MIN、MAX、AVERAGE、COUNT、COUNTA 和三种 ROUND 舍入。COUNT 排除明确文本和布尔引用，COUNTA 计入。完整扫描的 OOXML 选区内，SUM 区间跳过空白格（包括未存储的位置），文本仍待核。选区外引用、其他缺格、空串、错误、除零、非精确除法、循环、外链、特殊组公式和未支持的语法均不猜测。不执行宏、公式字符串或外部程序。单式最多 1024 字符、256 词元，每个区间至多 256 格，依赖深度至多 32，每次核对最多 5 万个引用。结果是独立十进制证据，不能代替客户端重算。
 - 每个严格来源和可信度选区至多 20 万位置、256 列，含隐藏行列。即使 streaming=true，也先保留有界依赖窗口再分块统计。使用明示坐标和常量表头。特殊业务清洗、可见行过滤、批量对账、差异导出和宽松 XML 恢复不与严格策略混用。来源 formula_audit.levels、recovered_in_range 统计全选区，recovered_formula_operands 统计所需列中筛选前的恢复数。公式恢复须人工复核。
 - 分开看来源 workbook_status（未查完整本时为 not_fully_checked）、selected_range_status、统计 statistics_status 和逐项 metric_integrity。上游损坏按公式结果格影响相应指标，upstream_cell_examples 给出样例对应的上游格，使用 --trust 回溯原位置。筛选或分组条件未知时，核对 filter_unknown_rows 和 group_unknown_rows。统计完整不代表可以自动交接，仍须检查 review_required 与 safe_for_automatic_handoff。
 - XML 隔离仅适用于可确认坐标和边界的简单记录，工作表部件至多 16 MiB。恢复后仍验证整个部件。普通读取保留可确认的前缀并标明未知尾部，流式统计不能确认完整范围时停止。预览和统计的 xml_isolation 报告局部损坏及重复记录位置。非法合并不推断继承。

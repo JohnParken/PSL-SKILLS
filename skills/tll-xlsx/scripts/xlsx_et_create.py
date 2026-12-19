@@ -101,8 +101,10 @@ def _sheet_entries(name, cells, args, headers, formulas):
         if ('formula' in cell or not isinstance(formula, str)
                 or not isinstance(cell.get('value'), Decimal)):
             raise ValueError('Invalid internally generated ET report formula')
-        _entry(cell, args.use_cached_values)
+        entry = _entry(cell, args.use_cached_values)
         entries[ref] = {'formula': formula}
+        if 'number_format' in entry:
+            entries[ref]['number_format'] = entry['number_format']
     data_rows = len({address(ref)[0] for ref, cell in cells.items()
                      if cell['value'] not in (None, NOTICE_TEXT)
                      and str(cell['value']).strip() and address(ref)[0] > headers})

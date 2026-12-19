@@ -600,7 +600,9 @@ def stream_compute(query, bounds, stream_source, *, sink=None, observe=None, ins
     fill = spec.pop('fill_merged', query.get('fill_merged', []))
     read_source_spec(spec)
     spec['fill_merged'] = fill
-    require(isinstance(query.get('date_buckets', []), list) and len(query.get('date_buckets', [])) <= 16, 'Too many date buckets')
+    buckets = query.get('date_buckets', [])
+    require(isinstance(buckets, list), 'date_buckets must be an array of objects with column, unit and as')
+    require(len(buckets) <= 16, 'Too many date buckets (maximum 16)')
     with ExitStack() as resources:
         return _run_stream(query, bounds, stream_source, spec, sink, resources, observe, inspect_rows)
 

@@ -2,6 +2,10 @@
 
 ## 先确定交接方式
 
+配对 ET 能读取的旧版 `.xls`（如 BIFF8）与 `.et/.ett` 同走以下原件交接入口，包括 workflow inspect 的 `et_transfer:true` 和 et_sum_fill_v1。只传任务根目录裸文件名，仍须核验实际格式和来源覆盖。
+
+`--from-compute` 按 raw 写入，超过 15 位有效数字时保真写文本，核对 exact_text_metrics。`formats.decimals` 只控制显示。需要数值型金额且允许舍入时，对指定列的 sum 设置 amount_policy 并核对舍入差额及最终精度。该策略不直接舍入 share 等派生比率。
+
 - 纯 ET/ETT 多文件比对在本入口完成，见 `<skill-root>/references/bounded-reading.md#多文件比对按需`。预览或分析先自检，再对原件和指定矩形操作，无需遍历读取页。
 - 需要写入 XLSX 时，按描述选择支持 ET 直接交接和正式归档的入口，公开名称可变。读取双方真实入口，核对配对安装，完成 ET 只读自检和 XLSX 写入自检。
 

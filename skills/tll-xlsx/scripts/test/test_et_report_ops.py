@@ -77,6 +77,20 @@ class ETReportOpsTests(unittest.TestCase):
                 code = run_xlsx_task.main()
         return code, json.loads(output.getvalue())
 
+    def test_sum_format_matches_details(self):
+        """Check the archived workbook with an independent reader."""
+        from openpyxl import load_workbook
+        for row in range(2, 8):
+            self.cells[f'C{row}']['numeric_interpretation'] = {'format_code': '0.00'}
+        spec = {'output': 'sum.xlsx', 'sheet': '明细', 'columns': ['编号', '金额'],
+                'totals': {'label': '合计', 'columns': {'金额': {'op': 'sum'}}}}
+        code, receipt = self._invoke({'outputs': [spec]})
+        self.assertEqual(code, 0, receipt)
+        book = load_workbook('output/report-ops/sum.xlsx')
+        self.addCleanup(book.close)
+        self.assertEqual(book.active['B8'].value, '=SUM(B2:B7)')
+        self.assertEqual([book.active[f'B{row}'].number_format for row in range(2, 9)], ['0.00'] * 7)
+
     def test_rank_methods_honor_partition_ties(self):
         """Verify competition, dense, ordinal and average ranking in one partition."""
         expected = {

@@ -375,6 +375,13 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
             payload = {'files': [{'path': 'original.et', 'et_transfer': True}]} if step == 'inspect' else plan
             proc = self.run_tll_xlsx('xlsx_cli.py', 'run', 'workflow', step, stdin=json.dumps(payload))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        offline = self.run_tll_xlsx('run_xlsx_task.py', '--ai-notice-cell', 'Target', 'E1', '--apply-plan', 'offline.xlsx',
+                                    stdin=json.dumps(plan), env={k: v for k, v in os.environ.items() if k != 'ROUTER_CONFIG_VARIABLES'})
+        self.assertEqual(offline.returncode, 4, offline.stdout + offline.stderr)
+        pending = json.loads(offline.stdout)
+        self.assertTrue(pending['business_complete'])
+        self.assertFalse(pending['delivery_complete'])
+        self.assertEqual(Workbook.load('offline.xlsx').cells['Target']['B2']['value'], Decimal(12))
         direct = apply('direct.xlsx')
         self.assertEqual(direct.returncode, 0, direct.stdout + direct.stderr)
         receipt = json.loads(direct.stdout)
@@ -614,6 +621,24 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
             self.assertEqual(book['S']['B2'].value, 99.5)
             self.assertEqual(book['S']['D1'].value, '本内容由AI生成，仅供参考。')
 
+    def _verify_xls_transfer(self, data):
+        path = Path('旧表.XLS')
+        path.write_bytes(data)
+        inspect = {'files': [{'path': path.name, 'et_transfer': True}]}
+        proc = self.run_tll_xlsx('xlsx_cli.py', 'run', 'workflow', 'inspect', stdin=json.dumps(inspect))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self._deliver('--ai-notice-cell', 'S', 'D1', '--from-et', path.name, 'copied.xlsx')
+        self.assertEqual(Workbook.load('copied.xlsx').cells['S']['A2']['value'], '0001')
+        plan = dict(schema_version='et_sum_fill_v1', unit='元',
+                    target=dict(path='target.xlsx', sheet='Target', range='A1:B2', key='A'),
+                    sources=[dict(path=path.name, sheet='S', range='A1:B2', key='A', measure='B', column='B', period='本期')])
+        self._deliver('--ai-notice-cell', 'Target', 'D1', '--apply-plan', 'filled.xlsx', spec=plan)
+        self.assertEqual(Workbook.load('filled.xlsx').cells['Target']['B2']['value'], Decimal('99.5'))
+        self.assertEqual(path.read_bytes(), data)
+        for invalid in ('./旧表.XLS', '旧表.xlsb'):
+            self._deliver('--ai-notice', '--from-et', invalid, 'rejected.xlsx', success=False)
+            self.assertFalse(Path('rejected.xlsx').exists())
+
     def test_et_biff8_and_content_page_rejection(self):
         self._create_target()
         records = b''.join([
@@ -623,6 +648,8 @@ class EtXlsxWorkflowHandoffTests(unittest.TestCase):
             biff8_rec(0x0203, biff8_cell(1, 1) + struct.pack('<d', 99.5)),
         ])
         Path('biff8.ett').write_bytes(biff8_cfb({'Workbook': biff8_workbook([records], strings=['Key', 'Amount', '0001'], names=['S'])}))
+
+        self._verify_xls_transfer(Path('biff8.ett').read_bytes())
 
         # Full JSON export succeeds and is accepted by the sole XLSX workflow provider.
         original = self.digest('biff8.ett')

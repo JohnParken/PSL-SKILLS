@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Stream independent vertical and horizontal region suggestions, never edit source rows."""
 from collections import defaultdict, deque
+from decimal import Decimal
 from contextlib import ExitStack, closing
 import json
 import re
@@ -32,6 +33,47 @@ def _runs(cells):
         yield start, end
 
 
+def _paired_labels(labels):
+    """Require distinct fields within each half and matching measure names."""
+    if len(labels) < 6 or len(labels) % 2 or not all(labels):
+        return False
+    middle = len(labels) // 2
+    first, second = labels[:middle], labels[middle:]
+    return first[1:] == second[1:] and all(
+        len(set(group)) == middle and re.search('科目|项目|名称|类别', group[0])
+        for group in (first, second))
+
+
+def _independent_data(sides, number, window):
+    """Require different row labels and numeric evidence on both sides."""
+    measured = set()
+    independent = False
+    for row, data in window.items():
+        if row <= number:
+            continue
+        keys = [_label(data[start]) if start in data else '' for start, _ in sides]
+        if all(keys) and keys[0] != keys[1]:
+            independent = True
+        for key, (start, end) in zip(keys, sides):
+            if key and any(not gap and isinstance(value, (int, Decimal)) and not isinstance(value, bool)
+                           for col, (value, gap, _) in data.items() if start < col <= end):
+                measured.add(start)
+    return independent and len(measured) == 2
+
+
+def _bands(expanded, cells, merges, number, window):
+    """Split only flat, symmetric tables with independent data."""
+    for left, right in _runs(expanded):
+        middle = (left + right + 1) // 2
+        sides = ((left, middle - 1), (middle, right))
+        labels = [_label(cells[col]) if col in cells else '' for col in range(left, right + 1)]
+        if (_paired_labels(labels) and not any(low <= right and high >= left for _, low, _, high in merges)
+                and _independent_data(sides, number, window)):
+            yield from sides
+        else:
+            yield left, right
+
+
 def _headers(number, cells, following, merges, window, spans_by_row):
     """Require a contiguous label row, field vocabulary and evidence below it."""
     if not any(_label(cell) for cell in cells.values()):
@@ -41,7 +83,7 @@ def _headers(number, cells, following, merges, window, spans_by_row):
         if low in cells and high <= 256:
             for col in range(low+1, high+1):
                 expanded.setdefault(col, cells[low])
-    for left, right in _runs(expanded):
+    for left, right in _bands(expanded, cells, merges, number, window):
         if left == right:
             continue
         labels = [_label(cell) for col, cell in cells.items() if left <= col <= right]

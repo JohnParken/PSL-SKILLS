@@ -18,11 +18,15 @@
 
 ## 配对自检与操作选择
 
+配对 ET 能读取的旧版 `.xls`（如 BIFF8）与 `.et/.ett` 同走以下原件交接入口，包括 workflow inspect 的 `et_transfer:true` 和 et_sum_fill_v1。只传任务根目录裸文件名，仍须核验实际格式和来源覆盖。
+
+`--from-compute` 按 raw 写入，超过 15 位有效数字时保真写文本，核对 exact_text_metrics。`formats.decimals` 只控制显示。需要数值型金额且允许舍入时，对指定列的 sum 设置 amount_policy 并核对舍入差额及最终精度。该策略不直接舍入 share 等派生比率。
+
 按双方实际读取的 SKILL.md 路径核对配对安装，任务目录与安装目录分离。完成 ET 只读自检和 XLSX 的 `xlsx_cli.py run check --write`，确认 `task_write_check=passed`。直接交接无需配置 ET 路径或导出临时 JSON。
 
 仅在受信任的只读安装根（至多 256 个直属项）内检查相邻提供方声明。目录和 name 保持一致。按 psl.spreadsheet.et 的 spreadsheet.et.transfer v1 识别，旧版无声明仅兼容原 et 目录和名称。遇到同能力冲突、版本不符或来源不可信时停止，不从任务目录或环境变量加载代码。
 
-新建和编辑入口核对 `ET_TRANSFER_VERSION=1` 后调用 `transfer_values(data, source, limit)`。消费者声明 `from_et_edit=1`、`from_et=1`、`et_plan=2`、`et_transfer_required=1`，实际调用还须核对提供方。直接复制和计划只接收 ET/ETT 原件，提供方缺失或不兼容时停止，禁止手工转写或用提取 JSON 冒充原样复制。
+新建和编辑入口核对 `ET_TRANSFER_VERSION=1` 后调用 `transfer_values(data, source, limit)`。消费者声明 `from_et_edit=1`、`from_et=1`、`et_plan=2`、`et_transfer_required=1`，实际调用还须核对提供方。直接复制和计划只接收 ET/ETT 或兼容的 XLS 原件，提供方缺失或不兼容时停止，禁止手工转写或用提取 JSON 冒充原样复制。
 
 其他能力由 `xlsx_cli.py capabilities` 返回 et_lookup、metric_unit、et_report_ops、compute_fill、pivot_result、et_sum_fill，版本各为 1。使用前核对所需能力。以下均在任务根执行，命令前缀和发布检查遵循主入口。
 
@@ -120,12 +124,14 @@ ET 与 XLSX 配对支持按原件核实范围。对 BIFF8/OOXML 原件，`--et-p
 
 显式选列可隔离无关 Excel 错误值和公式。全量复制、涉及错误字段的选列或筛选仍受限。单输出、单表、无关联的直接计划可用配对 ET 的筛选接口核验条件列，独立复核排除行集合。多表、多输出或联查按所需列联合核验，存在无关行缺口时先用 ET compute 按条件计算，再通过回执交接。计算文件中 `metric_integrity`、`group_integrity` 和 `pivot_integrity` 如存在须完整。空行维度和空列维度均不能作为透视归属导出。旧结果缺少证据时建议用当前 ET 重算。
 
+明细列统一使用 `0`、`0.00`、`#,##0` 或 `#,##0.00` 中的一种格式时，total 和 totals 的 sum 合计格沿用该格式。混合格式不推断。
+
 ## 完整计算结果
 
 - 同时要笔数和金额时用 compute 的 count、sum，金额显示两位用 formats 中该指标的 decimals=2。逐行相乘再求和时在顶层声明 `"row_products":{"销售额":["数量","单价"]}`，再对销售额求和。不要把 aggregates 或 row_products 放进 --et-plan。
 - 原值大分组用 ET `compute --output-pages 汇总.jsonl`，普通有界结果用 `compute --output-temp 统计.json`。取回执的 result_file、sha256、cleanup_manifest，新建工作簿无需 stdin。只交接整体成功且指标和透视维度已核实的结果，保留异常标记。
 
-`from_compute=1` 支持 `run_xlsx_task.py --ai-notice --from-compute 统计.json --expected-sha256 摘要 --cleanup-manifest 原清单名 --output 结果.xlsx`。仅接受完整非空的 tabular_compute_result_v1，拒绝未验证公式缓存。分组键保留前导零，指标取 raw，超出安全精度按文本保留。按需指定 --result-sheet 和 --metric-scale 指标名 0.0001，使用十进制数量级倍率。若 groups 含 display_scales，必须显式匹配这些倍率。业务单位换算优先使用 --metric-unit 自动补全列名。只在最后一次消费传原清单；未清理时使用提供方原 cleanup 命令。workflow_et_transfer=1 允许计划按原件摘要直接读 ET。
+`from_compute=1` 支持 `run_xlsx_task.py --ai-notice --from-compute 统计.json --expected-sha256 摘要 --cleanup-manifest 原清单名 --output 结果.xlsx`。仅接受完整非空的 tabular_compute_result_v1，拒绝未验证公式缓存。分组键保留前导零，指标取 raw，超出安全精度按文本保留。按需指定 --result-sheet 和 --metric-scale 指标名 0.0001，使用十进制数量级倍率。若 groups 含 display_scales，必须显式匹配这些倍率。业务单位换算优先使用 --metric-unit 自动补全列名。只在最后一次消费传原清单；归档未核验时保留交接源，核对 pending_source_manifests，按原回执补归档后用 `et_cli.py compute --cleanup 原清单名` 清理统计源并核对 cleanup_complete。workflow_et_transfer=1 允许计划按原件摘要直接读 ET。
 
 - 指定表名用 `--result-sheet 统计`。元转万元按原始聚合名加 `--metric-unit 金额 元 万元`，自动得到“金额（万元）”，同一指标不能再传 --metric-scale。完整 keyed 或 groups 单键回填另加 `--edit 模板.xlsx`，传 stdin `{"sheet":"统计","target":"台账","key":"编号","columns":{"合计":"余额"}}`。键须唯一且类型相同，覆盖已有值还需授权并加 overwrite=replace_values。按业务键把汇总值加到原有数值使用 overwrite=add_values，原值和增量必须为数值，不能遗漏增量。已汇总的增量不再分组。透视结果仅新建，用 --pivot-result 选择矩阵，列名由列轴与指标组成，交叉缺项留空。
 

@@ -77,3 +77,27 @@ class ComputeReferenceContract(unittest.TestCase):
                     self.assertEqual(values['笔数']['raw'], 500)
                     self.assertEqual(path.read_bytes(), original)
                     self.assertEqual(list(Path(directory).iterdir()), [path])
+
+    def test_monthly_change_example(self):
+        """Execute the monthly example and distinguish schema errors from limits."""
+        for provider, script, extension in PROVIDERS:
+            with self.subTest(provider=provider), tempfile.TemporaryDirectory() as directory:
+                root = ROOT / 'skills' / provider
+                guide = (root / 'references/compute-query.md').read_text(encoding='utf-8')
+                query = json.loads(next(line for line in guide.splitlines() if line.startswith('{') and '"period_change"' in line))
+                path = Path(directory) / ('明细.' + extension)
+                rows = [('更新日期', '金额'), ('2026-01-01', 100), ('2026-02-01', 120)]
+                workbook(path, {'明细': (rows, {}, [])})
+                command = [sys.executable, '-I', '-B', str(root / 'scripts' / script), 'compute']
+                for streaming in (False, True):
+                    request = dict(query, streaming=True) if streaming else query.copy()
+                    for buckets, error in [(query['date_buckets'], None), ({}, 'date_buckets must be an array'), ([{}]*17, 'Too many date buckets')]:
+                        request['date_buckets'] = buckets
+                        proc = subprocess.run(command, cwd=directory, input=json.dumps(request), text=True, capture_output=True, timeout=30, check=False)
+                        if error:
+                            self.assertNotEqual(proc.returncode, 0)
+                            self.assertIn(error, proc.stdout + proc.stderr)
+                        else:
+                            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                            groups = json.loads(proc.stdout)['groups']
+                            self.assertEqual([item['values']['环比']['raw'] for item in groups], [None, '0.2'])
