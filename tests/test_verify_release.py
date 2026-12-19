@@ -34,7 +34,7 @@ class ReleaseVerifierTests(unittest.TestCase):
         for relative in ("tools/package_skills.py", *("tests/" + name for name in VERIFIER.ACCEPTANCE_FILES)):
             entry = verification / relative
             entry.parent.mkdir(parents=True, exist_ok=True)
-            entry.touch()
+            entry.write_bytes(f"fixture:{relative}\n".encode("utf-8"))
         contexts.enter_context(patch.object(VERIFIER, "ROOT", verification))
         self.acceptance = contexts.enter_context(patch.object(VERIFIER.subprocess, "run", autospec=True))
 
@@ -71,6 +71,10 @@ class ReleaseVerifierTests(unittest.TestCase):
             self.assertEqual(command[1:5], ["-I", "-B", "-m", "unittest"])
             self.assertFalse(check)
             self.assertEqual(env["PSL_FIXTURE_SOURCE_ROOT"], str(VERIFIER.ROOT))
+            for name in VERIFIER.ACCEPTANCE_FILES:
+                copied = cwd / "tests" / name
+                self.assertTrue(copied.is_file())
+                self.assertEqual(copied.read_bytes(), (VERIFIER.ROOT / "tests" / name).read_bytes())
             for skill in ("alpha", "beta"):
                 self.assertEqual((cwd / f"skills/{skill}/SKILL.md").read_text(encoding="utf-8"), f"# {skill}\n")
                 self.assertTrue((cwd / f"packaging/runtime-manifests/{skill}.json").is_file())
