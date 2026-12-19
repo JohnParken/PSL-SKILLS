@@ -17,6 +17,10 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+ACCEPTANCE_FILES = (
+    "test_skill_runtime_packages.py", "runtime_package_support.py", "runtime_package_document_cases.py",
+    "runtime_package_general_cases.py", "runtime_package_spreadsheet_cases.py", "runtime_package_wps_cases.py",
+)
 
 
 def _check_release_inventory(packages, manifest_dir):
@@ -50,8 +54,8 @@ def main(argv=None):
         (project / "tools").mkdir()
         (project / "tests").mkdir()
         shutil.copy2(ROOT / "tools/package_skills.py", project / "tools/package_skills.py")
-        shutil.copy2(ROOT / "tests/test_skill_runtime_packages.py", project / "tests/test_skill_runtime_packages.py")
-        shutil.copy2(ROOT / "tests/runtime_package_document_cases.py", project / "tests/runtime_package_document_cases.py")
+        for filename in ACCEPTANCE_FILES:
+            shutil.copy2(ROOT / "tests" / filename, project / "tests" / filename)
         shutil.copytree(manifest_dir, project / "packaging/runtime-manifests")
         for item in packages:
             filename = item.get("file") or Path(item["output"]).name

@@ -31,7 +31,7 @@ class ReleaseVerifierTests(unittest.TestCase):
         self.manifests.mkdir(parents=True)
         for name in ("alpha", "beta"):
             (self.manifests / f"{name}.json").write_text('{"files": ["SKILL.md"]}', encoding="utf-8")
-        for relative in ("tools/package_skills.py", "tests/test_skill_runtime_packages.py", "tests/runtime_package_document_cases.py"):
+        for relative in ("tools/package_skills.py", *("tests/" + name for name in VERIFIER.ACCEPTANCE_FILES)):
             entry = verification / relative
             entry.parent.mkdir(parents=True, exist_ok=True)
             entry.touch()
